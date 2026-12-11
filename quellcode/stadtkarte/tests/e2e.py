@@ -1,15 +1,17 @@
-# Ende-zu-Ende-Test der Oberfläche in Chrome (Playwright). Netzwerk wird nachgebildet:
-# Kartenkacheln -> leeres Bild, Overpass -> Testdaten, Nominatim -> feste Treffer.
-# Aufruf: python3 tests/e2e.py [dist/index.html]
+# Ende-zu-Ende-Test der Stadtkarte in Chrome (Playwright), Standardweg ohne Laserscan-Daten.
+# Netzwerk wird nachgebildet: Kartenkacheln -> leeres Bild, Overpass -> Testdaten, Nominatim -> feste Treffer,
+# Laserscan-Dienste (basemap.de 3D/DGM5) -> 404: der Generator muss dann wie bisher mit OSM und Terrain Tiles arbeiten.
+# Aufruf (im Ordner quellcode, nach node build.mjs <ziel>): python3 stadtkarte/tests/e2e.py [<ziel>]
 import json, os, sys, threading, time, zipfile, io, http.server, socketserver, functools, math, re, urllib.parse
 import numpy as np
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
-ROOT = os.path.dirname(os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else 'dist/index.html'))
-OUT = 'out/e2e'
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', '..', '..'))
+OUT = os.path.join(HERE, 'tmp', 'e2e')
 os.makedirs(OUT, exist_ok=True)
-FIXTURE = open('tests/fixtures/synth_rostock.json', 'rb').read()
+FIXTURE = open(os.path.join(HERE, 'fixtures', 'synth_rostock.json'), 'rb').read()
 PNG = bytes.fromhex('89504e470d0a1a0a0000000d4948445200000001000000010806000000'
                     '1f15c4890000000d49444154789c63f8cfc0f01f0005040201a3c2a4ad0000000049454e44ae426082')
 NOMI = json.dumps([{"lat": "54.0887", "lon": "12.1405", "display_name": "Rostock, Mecklenburg-Vorpommern, Deutschland",
@@ -53,7 +55,7 @@ def main():
     httpd = serve()
     port = httpd.server_address[1]
     errors, logs = [], []
-    stats = {'overpass': 0, 'tiles': 0, 'nominatim': 0, 'terrain': 0, 'queries': []}
+    stats = {'overpass': 0, 'tiles': 0, 'nominatim': 0, 'terrain': 0, 'laser404': 0, 'queries': []}
     with sync_playwright() as pw:
         br = pw.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True,
                                 args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
@@ -80,6 +82,9 @@ def main():
                 stats['terrain'] += 1
                 m = re.search(r'/(\d+)/(\d+)/(\d+)\.png', u)
                 return r.fulfill(status=200, body=terrarium_tile(*map(int, m.groups())), headers={'Content-Type': 'image/png', 'Access-Control-Allow-Origin': '*'})
+            if 'gdz_basemapde_3d' in u:
+                stats['laser404'] += 1
+                return r.fulfill(status=404, body='', headers={'Access-Control-Allow-Origin': '*'})
             if 'tile.openstreetmap' in u or 'geodatenzentrum' in u:
                 stats['tiles'] += 1
                 return r.fulfill(status=200, body=PNG, headers={'Content-Type': 'image/png'})
@@ -89,7 +94,7 @@ def main():
             return r.abort()
         page.route('**/*', route)
         t0 = time.time()
-        page.goto(f'http://127.0.0.1:{port}/index.html')
+        page.goto(f'http://127.0.0.1:{port}/stadtkarte.html')
         page.wait_for_function('window.__app !== undefined', timeout=30000)
         print('geladen in', round(time.time() - t0, 1), 's')
         page.screenshot(path=f'{OUT}/01_start.png')

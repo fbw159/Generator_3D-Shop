@@ -498,6 +498,7 @@ async function loadRgbTiles(src, bbox, cellM, ctx) {
       throw e;
     }
     const img = await rgba(buf, ctx);
+    if (img.w !== TS || img.h !== TS) { missing++; return; } // unerwartetes Bild (z. B. Platzhalter): wie fehlend
     const ox = (tx - tx0) * TS, oy = (ty - ty0) * TS;
     for (let y = 0; y < img.h && y < TS; y++) for (let x = 0; x < img.w && x < TS; x++) {
       const i = (y * img.w + x) * 4;
@@ -647,8 +648,14 @@ export async function loadTerrain(bbox, cellM, { makeSampler, fallback, ...ctx }
   const credits = used.map((s) => s.credit);
   const covAll = coverage(null, bbox, (la, lo) => { for (const d of layers) { const v = makeSampler(d)(la, lo); if (Number.isFinite(v)) return v; } return NaN; });
   if (covAll < 0.999 && fallback) {
-    const tt = await fallback();
-    if (tt) { layers.push({ ...tt, source: 'terrain-tiles' }); credits.push(null); }
+    // Lücken (Ausland, Meer ohne Laserdaten) mit den freien Terrain Tiles füllen
+    try {
+      const tt = await fallback();
+      if (tt) { layers.push({ ...tt, source: 'terrain-tiles' }); credits.push(null); }
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      if (ctx.onWarn) ctx.onWarn(`Terrain Tiles als Lückenfüller: ${e.message}`);
+    }
   }
   const dem = layers.length === 1 ? layers[0] : { kind: 'stack', layers, bbox };
   dem.source = used.map((s) => s.id).join('+');

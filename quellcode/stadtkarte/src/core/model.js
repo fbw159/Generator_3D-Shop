@@ -732,7 +732,8 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
   const parts = [];
   const add = (key, name, slot, mesh, ranges, more = {}) => {
     if (!mesh || mesh.isEmpty()) return;
-    parts.push({ key, name, slot, mesh: G.tidy3(mesh), ranges: mergeRanges(ranges), ...more });
+    // Splitterkörper (< 0,02 mm³, z. B. haarfeine Spitzen an Geländestufen) fallen weg: nicht druckbar
+    parts.push({ key, name, slot, mesh: G.clean3(G.tidy3(mesh)), ranges: mergeRanges(ranges), ...more });
   };
   // Fläche je Geländeband aufteilen (ohne Gelände: ein Band = ganze Karte)
   const perBand = (region, fn) => {

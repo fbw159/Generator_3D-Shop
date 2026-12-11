@@ -22,7 +22,7 @@ async function init(msg) {
 
 function build(msg) {
   const osm = msg.osmText ? parseOverpass(msg.osmText) : null;
-  result = buildModel(osm, msg.params, (step, frac) => post({ type: 'progress', step, frac }), { dem: msg.dem || null });
+  result = buildModel(osm, msg.params, (step, frac) => post({ type: 'progress', step, frac }), { dem: msg.dem || null, lod2: msg.lod2 || null });
   post({ type: 'progress', step: 'Netze prüfen', frac: 0.92 });
   meshesOf(result);
   report = makeReport(result);

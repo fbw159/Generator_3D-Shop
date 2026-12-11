@@ -3,7 +3,10 @@ import { zipSync, strToU8 } from 'fflate';
 import { DEFAULTS, withDefaults, planGeometry, bboxCovers, fmtCoord, VERSION } from '../core/model.js';
 import { buildQuery, OVERPASS_SERVERS } from '../core/osm.js';
 import { DETAIL_RANK } from '../core/features.js';
-import { fetchDem, chooseZoom, TERRAIN_CREDIT } from '../core/terrain.js';
+import { fetchDem, chooseZoom, TERRAIN_CREDIT, makeSampler } from '../core/terrain.js';
+import { aggregation } from '../core/buildings.js';
+import { candidates, probeBuildings, loadBuildings, loadTerrain, BUILDING_SOURCES } from '../core/laserdata.js';
+import { loadDecoder, setDracoSource } from '../core/decoders.js';
 import { MapView } from './mapview.js';
 import { Preview } from './preview.js';
 
@@ -61,6 +64,8 @@ const S = {
   params: withDefaults({}),
   osm: null, // { bbox, text, server, fetched, timestamp, bytes, detail }
   dem: null, // Höhendaten { bbox, z, tx0, ty0, w, h, data }
+  lod2: null, // Laserscan: amtliche 3D-Gebäude { bbox, fetched, data (laserdata.loadBuildings oder null) }
+  ldem: null, // Laserscan: Gelände { bbox, cellM, fetched, dem (laserdata.loadTerrain oder null) }
   search: null,
   worker: null,
   built: null,
@@ -137,6 +142,9 @@ function updateVisibility() {
       : p.mount.feet ? 'Die beiden Füße links und rechts neben den unteren Text stellen, möglichst weit außen.' : '';
   $('#feet-hint').textContent = fh2;
   for (const el of $$('.terrain-on')) el.classList.toggle('hidden', !(p.terrain && p.terrain.enabled));
+  $('#terrain-src').textContent = p.laser && p.laser.enabled
+    ? 'Höhendaten: wo vorhanden aus dem Laserscan-Geländemodell der Vermessung (siehe Laserscan oben), sonst EU-DEM (Copernicus), SRTM (USGS) über Terrain Tiles.'
+    : 'Höhendaten: EU-DEM (Copernicus), SRTM (USGS) über Terrain Tiles.';
   $('#feet-label').textContent = p.shape === 'circle' ? 'Ständer zum Hinstellen' : 'Zwei Standfüße';
   const ft = $('#slot-grid [data-slot="feet"] .t');
   if (ft) ft.textContent = p.shape === 'circle' ? 'Ständer' : 'Standfüße';
@@ -161,7 +169,7 @@ function updateSummaries() {
   const mk = { heart: 'Herz', star: 'Stern', dot: 'Punkt', pin: 'Pin' }[p.marker.kind] || '';
   set('marker', esc(p.marker.enabled ? `${mk}, ${p.marker.lat == null ? 'Kartenmitte' : 'eigener Punkt'}` : 'aus'));
   const inc = p.include;
-  const items = [inc.buildings !== false ? (p.roofs === 'off' ? 'Gebäude' : 'Gebäude mit Dächern') : null, p.terrain && p.terrain.enabled ? 'Gelände' : null].filter(Boolean);
+  const items = [p.laser && p.laser.enabled ? 'Laserscan' : null, inc.buildings !== false ? (p.roofs === 'off' ? 'Gebäude' : 'Gebäude mit Dächern') : null, p.terrain && p.terrain.enabled ? 'Gelände' : null].filter(Boolean);
   set('content', esc(items.join(', ') || 'nur Grundfläche'));
   set('colors', p.filaments.map((f) => `<i class="dot" style="background:${esc(f.color)}"></i>`).join(''));
   set('layers', esc(`Sockel ${fmtNum(p.layers.base, 1)} mm`));
@@ -223,6 +231,7 @@ function refreshSelection() {
   $('#scale-info').innerHTML = `Maßstab <b>1:${fmtNum(plan.ratio)}</b>, 1 mm auf der Karte sind ${fmtNum(1 / mmPerM, 1)} m.<br>Kartenfläche ${fmtNum(d.innerW, 0)} × ${fmtNum(d.innerH, 0)} mm für ${fmtNum(plan.groundW)} × ${fmtNum(plan.groundH)} m Gelände.`;
   const covered = S.osm && bboxCovers(S.osm.bbox, plan.bbox) && (DETAIL_RANK[S.osm.detail || 'full'] >= DETAIL_RANK[plan.detail]);
   $('#lod-info').textContent = lodHint(plan, S.params);
+  scheduleProbe();
   $('#mapinfo').innerHTML = `<b>${esc(S.params.name || 'Stadtkarte')}</b> · ${esc(shapeName(S.params.shape))} ${fmtNum(d.outerW)} × ${fmtNum(d.outerH)} mm<br>Maßstab 1:${fmtNum(plan.ratio)} · Mitte ${S.params.center.lat.toFixed(5)}, ${S.params.center.lon.toFixed(5)}<br>${covered ? 'Kartendaten für diesen Ausschnitt sind geladen.' : 'Kartendaten werden beim Erzeugen geladen.'}`;
   return plan;
 }
@@ -442,9 +451,127 @@ function dataInfo() {
   const el = $('#data-info');
   if (!S.osm) { el.textContent = 'Noch keine Daten geladen.'; mapView.setDataBox(null); return; }
   const srv = OVERPASS_SERVERS.find((s) => s.url === S.osm.server);
-  el.textContent = `Geladen: ${fmtNum(S.osm.bytes / 1e6, 1)} MB von ${srv ? srv.name : S.osm.server}, Datenstand ${S.osm.timestamp ? S.osm.timestamp.replace('T', ' ').replace('Z', ' UTC') : 'unbekannt'}.`;
+  let t = `Geladen: ${fmtNum(S.osm.bytes / 1e6, 1)} MB von ${srv ? srv.name : S.osm.server}, Datenstand ${S.osm.timestamp ? S.osm.timestamp.replace('T', ' ').replace('Z', ' UTC') : 'unbekannt'}.`;
+  if (S.lod2 && S.lod2.data) t += ` Laserscan: ${fmtNum(S.lod2.data.buildings.length)} amtliche 3D-Gebäude (${S.lod2.data.label}).`;
+  if (S.ldem && S.ldem.dem) t += ` Gelände: ${S.ldem.dem.label}.`;
+  el.textContent = t;
   mapView.setDataBox(S.osm.bbox);
 }
+
+// ---------------------------------------------------------------------------
+// Laserscan: amtliche 3D-Gebäude und Geländemodelle (laserdata.js)
+// ---------------------------------------------------------------------------
+/** Gibt es bei diesem Maßstab Einzelhäuser (dann passen die amtlichen 3D-Gebäude)? */
+const singleHouses = (plan) => !aggregation(plan.mpmm);
+/** Rasterweite des Geländes im Modell in Metern (wie model.js: Zelle ≈ Kartenbreite / 260). */
+const terrainCellM = (plan) => Math.min(2, Math.max(0.5, plan.dims.innerW / 260)) / plan.scale;
+/** Größte Kartenbreite mit Einzelhäusern (1:11.000) für die gewählte Form und Größe. */
+const maxSingleWidth = (plan) => Math.floor((11 * plan.dims.innerW) / 50) * 50;
+
+let probeTimer = null, probeSeq = 0;
+function scheduleProbe() {
+  clearTimeout(probeTimer);
+  probeTimer = setTimeout(probeLaser, 700);
+}
+
+function laserRow(kind, text, src) {
+  const ic = { ok: '✓', no: '–', warn: '!', busy: '…' }[kind];
+  return `<div class="row ${kind === 'busy' ? 'busy' : kind}"><span class="ic">${ic}</span><span>${text}${src ? ` <span class="src">${src}</span>` : ''}</span></div>`;
+}
+
+/** Zeigt in Schritt 6, welche Laserscan-Daten es für den Ausschnitt gibt (fragt die Dienste kurz an). */
+async function probeLaser() {
+  const el = $('#laser-info');
+  if (!el) return;
+  const p = S.params;
+  if (!(p.laser && p.laser.enabled)) {
+    el.innerHTML = laserRow('no', 'Aus: Gebäude und Gelände wie bisher aus OpenStreetMap und freien Höhendaten.');
+    return;
+  }
+  const plan = planGeometry(p);
+  const seq = ++probeSeq;
+  const c = candidates(plan.bbox);
+  const single = singleHouses(plan);
+  const rows = [];
+  if (p.include.buildings === false) rows.push(laserRow('no', 'Gebäude sind ausgeschaltet.'));
+  else if (!c.buildings.length) rows.push(laserRow('no', 'Keine amtlichen 3D-Gebäude für diesen Ort – Gebäude aus OpenStreetMap.'));
+  else if (!single) rows.push(laserRow('warn', `Bei 1:${fmtNum(plan.ratio)} werden Häuser zu Blöcken zusammengefasst – dafür Gebäude aus OpenStreetMap. Amtliche 3D-Gebäude bis etwa 1:11.000 (hier bis ${fmtKm(maxSingleWidth(plan))} Kartenbreite).`));
+  else rows.push(null);
+  const tRow = c.terrain.length
+    ? laserRow('ok', `Gelände: ${c.terrain.map((t) => esc(t.label)).join(' · ')}`, p.terrain && p.terrain.enabled ? '' : '(wird genutzt, wenn „Gelände als Höhenrelief“ an ist)')
+    : laserRow('no', 'Kein Laserscan-Gelände für diesen Ort – Höhen aus EU-DEM/SRTM (Terrain Tiles).');
+  const render = (bRow) => { el.innerHTML = (bRow || '') + rows.filter(Boolean).join('') + tRow; };
+  if (rows[0] !== null) { render(''); return; }
+  render(laserRow('busy', 'Prüfe amtliche 3D-Gebäude …'));
+  const found = [];
+  for (const src of c.buildings) {
+    try {
+      const r = await probeBuildings(src, plan.bbox);
+      if (r.tiles) found.push(src);
+    } catch (e) { /* Dienst gerade nicht erreichbar: unten als Hinweis */ }
+    if (seq !== probeSeq) return;
+  }
+  render(found.length
+    ? laserRow('ok', `3D-Gebäude: ${found.map((f) => esc(f.label)).join(' · ')}`, `${flatRoofsOnly(found) ? 'gemessene Gebäudehöhen (flache Dächer)' : 'echte Dachformen und gemessene Höhen'}; fehlende Gebäude aus OpenStreetMap`)
+    : laserRow('no', 'Für diesen Ausschnitt liefern die Dienste keine 3D-Gebäude – Gebäude aus OpenStreetMap.'));
+}
+
+/** Nur Quellen mit Gebäudehöhe ohne Dachform (LoD1, z. B. Frankreich)? */
+function flatRoofsOnly(srcs) {
+  return srcs.length > 0 && srcs.every((s) => (typeof s === 'string' ? BUILDING_SOURCES.find((b) => b.id === s) || {} : s).kind === 'wfs-lod1');
+}
+
+function laserCtx(signal, base) {
+  return {
+    signal,
+    loadDecoder,
+    onProgress: (t, f) => busy(t, base + (f || 0) * 0.08),
+    onWarn: (t) => console.warn('Laserscan:', t),
+  };
+}
+
+/** Amtliche 3D-Gebäude laden bzw. aus dem Zwischenspeicher nehmen. Ergebnis: Daten oder null. */
+async function ensureLod2(plan, signal) {
+  if (S.lod2 && bboxCovers(S.lod2.bbox, plan.bbox)) return S.lod2.data;
+  busy('Amtliche 3D-Gebäude suchen …', 0.04);
+  const bbox = expandBbox(plan.bbox, 0.04);
+  const data = await loadBuildings(bbox, laserCtx(signal, 0.04));
+  S.lod2 = { bbox, fetched: new Date().toISOString(), data };
+  return data;
+}
+
+/** Laserscan-Gelände laden (Lücken mit Terrain Tiles gefüllt) bzw. aus dem Zwischenspeicher. */
+async function ensureLaserDem(plan, signal) {
+  const cellM = terrainCellM(plan);
+  if (S.ldem && bboxCovers(S.ldem.bbox, plan.bbox) && S.ldem.cellM <= cellM * 1.05) return S.ldem.dem;
+  busy('Gelände aus dem Laserscan laden …', 0.2);
+  const bbox = expandBbox(plan.bbox, 0.05);
+  const dem = await loadTerrain(bbox, cellM, { ...laserCtx(signal, 0.2), makeSampler, fallback: () => fetchDem(bbox, { signal }) });
+  S.ldem = { bbox, cellM, fetched: new Date().toISOString(), dem };
+  return dem;
+}
+
+/** Kopie eines Höhenmodells für den Rechenprozess (Zahlenfelder werden übertragen). */
+function demForWorker(dem, transfer) {
+  if (!dem) return null;
+  if (dem.kind === 'stack') return { ...dem, layers: dem.layers.map((l) => demForWorker(l, transfer)) };
+  const data = dem.data.slice();
+  transfer.push(data.buffer);
+  return { ...dem, data };
+}
+
+// Auftragsdatei: Zahlenfelder als Base64
+const packReplacer = (k, v) => (v instanceof Float32Array ? { __f32: f32ToB64(v) } : v);
+const unpack = (o) => {
+  if (Array.isArray(o)) return o.map(unpack);
+  if (o && typeof o === 'object') {
+    if (typeof o.__f32 === 'string') return b64ToF32(o.__f32);
+    const r = {};
+    for (const [k, v] of Object.entries(o)) r[k] = unpack(v);
+    return r;
+  }
+  return o;
+};
 
 // ---------------------------------------------------------------------------
 // Worker
@@ -525,10 +652,30 @@ async function generate(forceFetch = false) {
       S.osm = await fetchOsm(expandBbox(plan.bbox, 0.15), S.abort.signal, plan.detail);
       dataInfo();
     }
+    const laser = !!(p.laser && p.laser.enabled);
+    let lod2 = null;
+    S.laserNote = null;
+    if (laser && singleHouses(plan) && p.include.buildings !== false && candidates(plan.bbox).buildings.length) {
+      try {
+        lod2 = await ensureLod2(plan, S.abort.signal);
+      } catch (e) {
+        if (e.name === 'AbortError') throw e;
+        S.laserNote = `Die amtlichen 3D-Gebäude waren nicht erreichbar (${e.message})`;
+        toast('Amtliche 3D-Gebäude konnten nicht geladen werden (' + e.message + ') – die Gebäude kommen aus OpenStreetMap.', 8000);
+      }
+    }
     let dem = null;
     if (p.terrain && p.terrain.enabled) {
       try {
-        dem = await ensureDem(plan, S.abort.signal);
+        if (laser && candidates(plan.bbox).terrain.length) {
+          try {
+            dem = await ensureLaserDem(plan, S.abort.signal);
+          } catch (e) {
+            if (e.name === 'AbortError') throw e;
+            toast('Laserscan-Gelände nicht verfügbar (' + e.message + ') – Höhen aus den freien Höhendaten.', 7000);
+          }
+        }
+        if (!dem) dem = await ensureDem(plan, S.abort.signal);
       } catch (e) {
         if (e.name === 'AbortError') throw e;
         toast('Höhendaten konnten nicht geladen werden (' + e.message + ') – die Karte wird flach erzeugt.', 7000);
@@ -536,10 +683,12 @@ async function generate(forceFetch = false) {
     }
     busy('Rechenkern starten …', 0.31);
     const w = await newWorker();
-    const demMsg = dem ? { ...dem, data: dem.data.slice() } : null;
-    const res = await w.call({ type: 'build', osmText: S.osm.text, params: JSON.parse(JSON.stringify(p)), dem: demMsg }, demMsg ? [demMsg.data.buffer] : [], 'build');
+    const transfer = [];
+    const demMsg = demForWorker(dem, transfer);
+    const res = await w.call({ type: 'build', osmText: S.osm.text, params: JSON.parse(JSON.stringify(p)), dem: demMsg, lod2: lod2 || null }, transfer, 'build');
     S.built = res;
     S.builtParams = JSON.parse(JSON.stringify(p));
+    dataInfo();
     preview.setData({ meshes: res.meshes, plates: res.plates, colors: p.filaments.map((f) => f.color) });
     $('#preview-empty').classList.add('hidden');
     renderLegend();
@@ -616,7 +765,7 @@ function renderReport(res) {
   const c = m.counts || {};
   $('#report').innerHTML = `
     <h2>Prüfbericht – ${esc(p.name || 'Stadtkarte')}</h2>
-    <p class="hint">Maßstab 1:${fmtNum(m.ratio)} · Kartenausschnitt ${fmtNum(m.groundW)} × ${fmtNum(m.groundH)} m · Außenmaß ${fmtNum(m.dims.outerW, 1)} × ${fmtNum(m.dims.outerH, 1)} mm · Daten: ${fmtNum(c.buildings || 0)} Gebäude (${fmtNum(c.estHeights || 0)} mit geschätzter Höhe), ${fmtNum(c.roads || 0)} Straßen, ${fmtNum(c.water || 0)} Gewässer, ${fmtNum(c.green || 0)} Grünflächen${m.sea ? ', Meer aus Küstenlinie' : ''} · Datenstand ${esc((S.osm && S.osm.timestamp) || '–')}</p>
+    <p class="hint">Maßstab 1:${fmtNum(m.ratio)} · Kartenausschnitt ${fmtNum(m.groundW)} × ${fmtNum(m.groundH)} m · Außenmaß ${fmtNum(m.dims.outerW, 1)} × ${fmtNum(m.dims.outerH, 1)} mm · Daten: ${fmtNum(c.buildings || 0)} Gebäude (${m.lod2 ? `${fmtNum(c.lod2 || 0)} amtlich, ` : ''}${fmtNum(c.estHeights || 0)} mit geschätzter Höhe), ${fmtNum(c.roads || 0)} Straßen, ${fmtNum(c.water || 0)} Gewässer, ${fmtNum(c.green || 0)} Grünflächen${m.sea ? ', Meer aus Küstenlinie' : ''} · Datenstand ${esc((S.osm && S.osm.timestamp) || '–')}</p>
     <div class="sum">
       <div class="kpi"><span>Material gesamt (Richtwert)</span><b>~${fmtNum(totalG)} g</b></div>
       <div class="kpi"><span>Druckzeit gesamt (Richtwert)</span><b>~${fmtTime(totalT)}</b></div>
@@ -632,14 +781,22 @@ function renderReport(res) {
       <li>Unter <b>Projekt-Filamente</b> die Farben prüfen bzw. mit dem AMS abgleichen.</li>
       <li>Platte slicen, in der Vorschau Farbwechsel und Zeit kontrollieren, drucken.</li>
     </ol>
-    <p class="hint">Material und Zeit sind Richtwerte (Testschnitt-Kalibrierung, ±20 %). Verbindlich sind die Werte von Bambu Studio nach dem Slicen. Kartendaten © OpenStreetMap-Mitwirkende (ODbL).</p>`;
+    <p class="hint">Material und Zeit sind Richtwerte (Testschnitt-Kalibrierung, ±20 %). Verbindlich sind die Werte von Bambu Studio nach dem Slicen. Kartendaten © OpenStreetMap-Mitwirkende (ODbL)${m.credits && m.credits.length ? '; ' + esc(m.credits.join('; ')) : ''}. Die Quellenangaben gehören ins Angebot und auf den Beileger.</p>`;
 }
 
 function extraInfo(m) {
   const out = [];
+  const c = m.counts || {};
+  if (m.lod2) {
+    out.push(`${m.lod2.label || 'Amtliche 3D-Gebäude'}: ${fmtNum(c.lod2 || 0)} Gebäude mit ${flatRoofsOnly(m.lod2.sources || []) ? 'gemessenen Höhen (flache Dächer)' : 'echten Dachformen und gemessenen Höhen'}.${c.buildingsOsm ? ` ${fmtNum(c.buildingsOsm)} Gebäude, die dort fehlen (z. B. Neubauten), kommen aus OpenStreetMap${c.estHeights ? `, ${fmtNum(c.estHeights)} davon mit angenommener Höhe` : ''}.` : ''}`);
+  } else if (S.builtParams && S.builtParams.laser && S.builtParams.laser.enabled && m.lod && !m.lod.blocks) {
+    out.push(`Laserscan: ${S.laserNote ? esc(S.laserNote) : 'Für diesen Ausschnitt gibt es keine amtlichen 3D-Gebäude'} – die Gebäude kommen aus OpenStreetMap.`);
+  }
+  if (m.terrain && m.demLabel) out.push(`Gelände aus dem Laserscan: ${m.demLabel}.`);
   if (m.roofs) out.push(`${fmtNum(m.roofs)} Gebäude mit Sattel- oder Walmdach.`);
   if (m.lod && m.lod.blocks) out.push(`Maßstab 1:${fmtNum(m.ratio)}: Häuser zu Blöcken zusammengefasst, Nebenstraßen ausgedünnt${m.counts && m.counts.builtUp ? ', Siedlungsflächen statt Einzelgebäuden' : ''}.`);
-  if (m.terrain) out.push(`Gelände: ${m.terrain.levels} Stufen zu je ${fmtNum(m.terrain.step, 1)} mm, Höhen von ${m.terrain.low} bis ${m.terrain.high} m, ${fmtNum(m.terrain.exaggeration, 1)}-fach überhöht${m.terrain.flatWater ? `, ${m.terrain.flatWater} Gewässer mit ebener Oberfläche` : ''}. ${TERRAIN_CREDIT}`);
+  if (m.terrain) out.push(`Gelände: ${m.terrain.levels} Stufen zu je ${fmtNum(m.terrain.step, 1)} mm, Höhen von ${m.terrain.low} bis ${m.terrain.high} m, ${fmtNum(m.terrain.exaggeration, 1)}-fach überhöht${m.terrain.flatWater ? `, ${m.terrain.flatWater} Gewässer mit ebener Oberfläche` : ''}.`);
+  if (m.credits && m.credits.length) out.push('Quellen: ' + m.credits.join(' · '));
   if (m.stand === 'cradle') out.push(`Ständer für den Kreis: Die Nut folgt dem runden Rand, die Karte steht 12° nach hinten geneigt.${m.standFront < 14 ? ` Vorne ist die Kante ${fmtNum(m.standFront, 0)} mm hoch; der untere Text sitzt darüber (Versalhöhe ${fmtNum(m.text.bottom || 0, 1)} mm).` : ''}`);
   if (m.stand === 'feet') out.push('Standfüße: 14 mm tiefe Nut. Die Füße links und rechts neben den unteren Text stellen.');
   return out.length ? `<p class="hint">${out.map(esc).join('<br>')}</p>` : '';
@@ -696,12 +853,17 @@ async function dlStl() {
 }
 
 function orderJson(withData = true) {
+  const p = S.builtParams || S.params;
+  const laser = p.laser && p.laser.enabled;
+  const terrainOn = p.terrain && p.terrain.enabled;
   return JSON.stringify({
     app: 'Stadtkarten-Generator', version: VERSION, saved: new Date().toISOString(),
-    params: S.builtParams || S.params,
+    params: p,
     osm: S.osm ? { bbox: S.osm.bbox, server: S.osm.server, fetched: S.osm.fetched, timestamp: S.osm.timestamp, bytes: S.osm.bytes, detail: S.osm.detail || 'full', text: withData ? S.osm.text : undefined } : null,
-    dem: S.dem && withData && (S.builtParams || S.params).terrain && (S.builtParams || S.params).terrain.enabled ? { ...S.dem, data: f32ToB64(S.dem.data) } : undefined,
-  });
+    dem: S.dem && withData && terrainOn ? { ...S.dem, data: f32ToB64(S.dem.data) } : undefined,
+    // Laserscan: amtliche 3D-Gebäude und Gelände, damit dieselbe Karte ohne neuen Abruf entsteht
+    laser: laser && withData ? { lod2: S.lod2 || undefined, dem: terrainOn && S.ldem ? S.ldem : undefined } : undefined,
+  }, packReplacer);
 }
 
 function f32ToB64(f) {
@@ -757,7 +919,8 @@ function readme() {
     '  auftrag.json           Alle Einstellungen und die Kartendaten – im Generator mit „Auftrag laden“ wieder öffnen',
     '',
     'Kartendaten © OpenStreetMap-Mitwirkende, Lizenz ODbL (openstreetmap.org/copyright).',
-    ...(m.terrain ? [TERRAIN_CREDIT] : []),
+    ...(m.credits || []),
+    ...(m.lod2 ? [`Gebäude: amtliche 3D-Gebäude (${m.lod2.label}); fehlende Gebäude aus OpenStreetMap.`] : []),
     'Die Quellenangabe gehört ins Angebot, auf den Beileger und (eingeprägt) auf die Rückseite.',
   ].join('\r\n');
 }
@@ -772,14 +935,19 @@ async function loadOrder(file) {
   try {
     const j = JSON.parse(await file.text());
     if (!j.params) throw new Error('Keine Auftragsdatei des Stadtkarten-Generators');
+    // Aufträge aus Version 1.x kennen keinen Laserscan: so erzeugen, wie sie damals entstanden sind
+    const old = !j.params.laser;
     S.params = withDefaults(j.params);
+    if (old) S.params.laser = { ...S.params.laser, enabled: false };
     if (j.osm && j.osm.text) S.osm = { detail: 'full', ...j.osm };
     S.dem = j.dem && j.dem.data ? { ...j.dem, data: b64ToF32(j.dem.data) } : null;
+    S.lod2 = j.laser && j.laser.lod2 ? unpack(j.laser.lod2) : null;
+    S.ldem = j.laser && j.laser.dem ? unpack(j.laser.dem) : null;
     writeForm();
     const plan = refreshSelection();
     mapView.fitTo(plan);
     dataInfo();
-    toast('Auftrag geladen' + (j.osm && j.osm.text ? ' (mit Kartendaten – kein neuer Abruf nötig).' : '.'));
+    toast('Auftrag geladen' + (j.osm && j.osm.text ? ` (mit Kartendaten${S.lod2 ? ' und Laserscan-Daten' : ''} – kein neuer Abruf nötig).` : '.'));
   } catch (e) {
     toast('Laden fehlgeschlagen: ' + e.message, 6000);
   }
@@ -852,6 +1020,11 @@ function init() {
     },
   });
   preview = new Preview($('#view3d'));
+  // Draco-Dekoder für die 3D-Kacheln der Schweiz: eingebettet, wird erst bei Bedarf gestartet
+  setDracoSource({
+    get js() { return $('#draco-js').textContent; },
+    get wasm() { const bin = atob($('#draco-b64').textContent.trim()); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; },
+  });
   if (location.protocol === 'file:') $('#file-banner').classList.remove('hidden');
 
   writeForm();
@@ -921,7 +1094,7 @@ function init() {
     writeForm(); paramsChanged();
   });
   $('#btn-build').addEventListener('click', () => generate(false));
-  $('#btn-refetch').addEventListener('click', () => { S.osm = null; dataInfo(); generate(true); });
+  $('#btn-refetch').addEventListener('click', () => { S.osm = null; S.lod2 = null; S.ldem = null; S.dem = null; dataInfo(); generate(true); });
   $('#busy-cancel').addEventListener('click', () => {
     if (S.abort) S.abort.abort();
     if (S.worker) { S.worker.terminate(); S.worker = null; }
@@ -945,7 +1118,7 @@ function init() {
   $('#btn-persp').addEventListener('click', () => preview.persp());
   $('#chk-colors').addEventListener('change', (e) => preview.recolor((S.builtParams || S.params).filaments.map((f) => f.color), e.target.checked));
   setStatus('Bereit. Ort suchen, Ausschnitt einstellen, „Modell erzeugen“.');
-  window.__app = { S, generate, planGeometry, preview, mapView, showTab, writeForm, paramsChanged };
+  window.__app = { S, generate, planGeometry, preview, mapView, showTab, writeForm, paramsChanged, probeLaser };
 }
 
 document.addEventListener('DOMContentLoaded', init);

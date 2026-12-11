@@ -2,12 +2,12 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<!-- Stadtkarten-Generator 1.1 · 3D-Druckservice Rostock. Enthält manifold-3d (Apache-2.0), three.js (MIT),
+<!-- Stadtkarten-Generator 2.0 (Generator 3D-Shop) · 3D-Druckservice Rostock. Enthält manifold-3d (Apache-2.0), three.js (MIT),
      Leaflet (BSD-2-Clause), opentype.js (MIT), fflate (MIT) und die Schriften Fira Sans, Archivo Black,
      Pacifico (SIL OFL 1.1) – Lizenztexte in THIRD_PARTY_LICENSES.txt. Kartendaten © OpenStreetMap-Mitwirkende (ODbL). -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stadtkarten-Generator</title>
-<meta name="description" content="3D-Stadtkarten aus OpenStreetMap-Daten für den Bambu Lab P1S erzeugen – Ausschnitt wählen, Rahmen, Schrift und Farben einstellen, Bambu-Studio-Projekt herunterladen.">
+<meta name="description" content="3D-Stadtkarten aus OpenStreetMap-Daten und amtlichen 3D-Gebäuden (Laserscan) für den Bambu Lab P1S erzeugen – Ausschnitt wählen, Rahmen, Schrift und Farben einstellen, Bambu-Studio-Projekt herunterladen.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b2a3c'/%3E%3Crect x='6' y='16' width='5' height='10' fill='%23e9f1f4'/%3E%3Crect x='13' y='9' width='6' height='17' fill='%23e9f1f4'/%3E%3Crect x='21' y='13' width='5' height='13' fill='%23e9f1f4'/%3E%3Crect x='4' y='26' width='24' height='2' fill='%2300a6c0'/%3E%3C/svg%3E">
 <style>/*LEAFLET_CSS*/</style>
 <style>/*APP_CSS*/</style>
@@ -17,7 +17,7 @@
   <div class="brand">
     <!--__HEIMLINK__-->
     <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#123e57"/><rect x="6" y="16" width="5" height="10" fill="#e9f1f4"/><rect x="13" y="9" width="6" height="17" fill="#e9f1f4"/><rect x="21" y="13" width="5" height="13" fill="#e9f1f4"/><rect x="4" y="26" width="24" height="2" fill="#00a6c0"/></svg>
-    <div><b>Stadtkarten-Generator</b><span>3D-Druckservice Rostock · Bambu Lab P1S · Version 1.1</span></div>
+    <div><b>Stadtkarten-Generator</b><span>3D-Druckservice Rostock · Bambu Lab P1S · Version 2.0 mit Laserscan</span></div>
   </div>
   <nav class="tabs" role="tablist">
     <button type="button" data-tab="map" class="on" role="tab">1 · Ausschnitt</button>
@@ -144,6 +144,10 @@
   <details class="step">
     <summary><i class="stepno" aria-hidden="true"></i><span class="ttl">Karteninhalt</span><span class="sum" data-sum="content"></span></summary>
     <div class="body">
+      <div class="field laser">
+        <label class="switch"><input type="checkbox" data-p="laser.enabled"><span>Laserscan-Daten verwenden</span></label>
+        <div class="laser-box" id="laser-info" aria-live="polite"></div>
+      </div>
       <div class="chips">
         <label class="chip"><input type="checkbox" data-p="include.buildings"><span>Gebäude</span></label>
         <label class="chip"><input type="checkbox" data-p="include.roads"><span>Straßen</span></label>
@@ -175,7 +179,7 @@
             <label>Stufen<select data-p="terrain.step" data-num-f><option value="0.2">0,2 mm</option><option value="0.4">0,4 mm</option><option value="0.6">0,6 mm</option></select></label>
             <label>Höchstens<span class="unit"><input type="number" data-p="terrain.maxRelief" min="1" max="20" step="0.5"><span>mm</span></span></label>
           </div>
-          <p class="hint">Das Gelände wird in Stufen gedruckt wie Höhenlinien. Mit mehreren Farben entstehen auf jeder Stufe Farbwechsel; ein- oder zweifarbig druckt es sich am schnellsten. Höhendaten: EU-DEM (Copernicus), SRTM (USGS) über Terrain Tiles.</p>
+          <p class="hint">Das Gelände wird in Stufen gedruckt wie Höhenlinien. Mit mehreren Farben entstehen auf jeder Stufe Farbwechsel; ein- oder zweifarbig druckt es sich am schnellsten. <span id="terrain-src">Höhendaten: EU-DEM (Copernicus), SRTM (USGS) über Terrain Tiles.</span></p>
         </div>
       </div>
       <label class="full">Meer (aus der Küstenlinie)
@@ -306,6 +310,7 @@
 
 <script id="wasm-b64" type="application/octet-stream">/*WASM_B64*/</script>
 <script id="draco-b64" type="application/octet-stream">/*DRACO_B64*/</script>
+<script id="draco-js" type="text/plain">/*DRACO_JS*/</script>
 <script id="fonts-data" type="application/json">/*FONTS_JSON*/</script>
 <script id="worker-src" type="text/plain">/*WORKER_JS*/</script>
 <script>/*MAIN_JS*/</script>

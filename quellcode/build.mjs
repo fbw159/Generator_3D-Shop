@@ -96,7 +96,10 @@ async function buildStadtkarte() {
   });
   const appCss = fs.readFileSync(S('src/ui/style.css'), 'utf8');
   const wasm = b64(r('node_modules/manifold-3d-stadt/manifold.wasm'));
-  const draco = b64(r('node_modules/draco3dgltf/draco_decoder_gltf.wasm'));
+  // Draco-Dekoder (für die 3D-Kacheln der Schweiz), aus three.js; wird erst bei Bedarf gestartet
+  const dracoDir = r('node_modules/three/examples/jsm/libs/draco/gltf');
+  const draco = b64(path.join(dracoDir, 'draco_decoder.wasm'));
+  const dracoJs = fs.readFileSync(path.join(dracoDir, 'draco_wasm_wrapper.js'), 'utf8');
   const fontsMeta = JSON.parse(fs.readFileSync(S('src/fonts/fonts.json'), 'utf8'));
   const kern = JSON.parse(fs.readFileSync(S('src/fonts/kern.json'), 'utf8'));
   const fonts = { fonts: fontsMeta.map((f) => ({ id: f.id, label: f.label, b64: b64(S(`src/fonts/${f.id}.ttf`)) })), kern };
@@ -111,6 +114,7 @@ async function buildStadtkarte() {
   put('/*APP_CSS*/', appCss);
   put('/*WASM_B64*/', wasm);
   put('/*DRACO_B64*/', draco);
+  put('/*DRACO_JS*/', safeJs(dracoJs));
   put('/*FONTS_JSON*/', JSON.stringify(fonts).replace(/<\//g, '<\\/'));
   put('/*WORKER_JS*/', js(worker));
   put('/*MAIN_JS*/', js(main));
@@ -133,3 +137,6 @@ function buildStart() {
 await buildLithophanie();
 await buildStadtkarte();
 buildStart();
+// Start unter Windows: Webserver nur für diesen Rechner (öffnet die Startseite)
+for (const f of ['Generator starten.bat', 'server.ps1']) fs.copyFileSync(r('start', f), path.join(outDir, f));
+console.log('Generator starten.bat, server.ps1');
