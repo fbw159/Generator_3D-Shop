@@ -40,21 +40,21 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
 </header>
 
 <main class="werkstatt">
-  <section class="buehne" id="buehne" aria-label="Kartenausschnitt und 3D-Vorschau">
-    <div class="umschalter" role="group" aria-label="Ansicht">
-      <button type="button" data-ansicht="karte" aria-pressed="true">Ausschnitt</button>
-      <button type="button" data-ansicht="3d" aria-pressed="false">3D-Vorschau</button>
-    </div>
+  <section class="buehne" id="buehne" aria-label="Kartenausschnitt und 3D-Ansicht">
     <div id="pane-karte"></div>
     <div id="pane-3d" hidden>
-      <canvas id="view3d" aria-label="3D-Vorschau der Stadtkarte"></canvas>
-      <div class="veraltet" id="veraltet" hidden><span>Sie haben etwas geändert.</span><button type="button" class="btn small primary" id="btn-neu">Vorschau aktualisieren</button></div>
+      <canvas id="view3d" aria-label="3D-Ansicht der Stadtkarte: ziehen zum Drehen, Mausrad oder zwei Finger zum Zoomen"></canvas>
+      <div class="buehne-werkzeug" role="group" aria-label="Ansicht">
+        <button type="button" id="zoom-rein" title="Näher heran" aria-label="Näher heran"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button type="button" id="zoom-raus" title="Weiter weg" aria-label="Weiter weg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+        <button type="button" id="ansicht-reset" title="Ansicht zurücksetzen" aria-label="Ansicht zurücksetzen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/></svg></button>
+      </div>
     </div>
     <p class="buehne-hinweis" id="hinweis"><span class="lang">Karte verschieben und zoomen – was im Rahmen liegt, wird gedruckt.</span><span class="kurz">Karte verschieben und zoomen</span></p>
   </section>
 
   <aside class="leiste" aria-label="Gestaltung">
-    <div class="leiste-inhalt">
+    <div class="leiste-inhalt" id="gestalten">
       <h1>Ihre 3D-Stadtkarte</h1>
       <p class="unter">Ein Ort Ihrer Wahl als Relief – Häuser, Straßen und Wasser, mit Rahmen und Beschriftung.</p>
 
@@ -111,16 +111,25 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
         <p class="hint" id="mk-hinweis"></p>
       </section>
 
+      <p class="testbetrieb">Wenn alles passt: „Weiter zur 3D-Ansicht“. Dort sehen Sie Ihre Karte als 3D-Modell und schicken den Auftrag ab.</p>
+    </div>
+
+    <div class="leiste-inhalt" id="pruefen" hidden>
+      <button type="button" class="zurueck" id="zurueck-oben"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Zurück zur Gestaltung</button>
+      <h1>Ihre Karte in 3D</h1>
+      <p class="ansehen-tipp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 1 9-9"/><path d="M21 6v6h-6"/></svg><span>So wird Ihre Karte gedruckt. Drehen Sie das Modell mit der Maus oder dem Finger und zoomen Sie hinein. Passt alles, schicken Sie den Auftrag ab.</span></p>
+      <dl class="zusammenfassung" id="zusammenfassung"></dl>
       <section class="step" id="s-wunsch">
-        <h2><span class="no">6</span>Ihre Wünsche<small>optional</small></h2>
+        <h2>Ihre Wünsche<small>optional</small></h2>
         <label class="field"><span>Was sollen wir noch beachten? <span class="count" id="wunsch-n"></span></span>
           <textarea class="input" id="wunsch" maxlength="1000" rows="4" placeholder="z. B. „Das Herz bitte genau auf unser Haus“ oder „Schrift lieber in Gold“"></textarea></label>
       </section>
-      <p class="testbetrieb">Kartendaten © OpenStreetMap-Mitwirkende, dazu wo vorhanden amtliche 3D-Gebäude und Höhendaten der Vermessung. Testbetrieb: Aufträge werden noch nicht übertragen, sondern als Datei gespeichert.</p>
+      <p class="testbetrieb">Die Farben können am Bildschirm etwas anders wirken als das Filament. Kartendaten © OpenStreetMap-Mitwirkende, dazu wo vorhanden amtliche 3D-Gebäude und Höhendaten der Vermessung. Testbetrieb: Aufträge werden noch nicht übertragen, sondern als Datei gespeichert.</p>
     </div>
     <div class="leiste-fuss">
       <div class="was"><b id="fuss-was"></b><span id="fuss-wo"></span></div>
-      <button class="btn primary big" id="btn-senden" type="button">Auftrag abschicken</button>
+      <button class="btn big" id="btn-zurueck" type="button" hidden>Zurück</button>
+      <button class="btn primary big" id="btn-weiter" type="button">Weiter zur 3D-Ansicht</button>
     </div>
   </aside>
 </main>

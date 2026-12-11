@@ -11,6 +11,7 @@ import { parseCoords, searchPlaces, buildMap, make3mfBytes, orderJson } from '..
 import { Sucher, GW_MIN, GW_MAX, FONT_FAMILY } from './sucher.js';
 import {
   $, $$, esc, fmtNum, busy, bindBusy, toast, orderNumber, orderInfo, packOrder, download, showDone, fileSafe, bindWishCounter,
+  renderSummary, zoomCamera,
 } from './auftrag.js';
 
 const STORE = 'kunde.stadtkarte.v1';
@@ -38,7 +39,8 @@ const S = {
   look: 'klassisch',
   osm: null, dem: null, lod2: null, ldem: null,
   worker: null, built: null, builtParams: null, builtKey: null,
-  busy: false, abort: null, view: 'karte', search: null, autoTitle: null, autoName: null,
+  busy: false, abort: null, search: null, autoTitle: null, autoName: null,
+  phase: 'gestalten', // 'gestalten' (Karte, Schritte 1–5) oder 'ansehen' (3D-Modell, Wunsch, Auftrag abschicken)
 };
 
 let sucher, preview;
@@ -107,7 +109,6 @@ function render() {
   // Fußzeile
   $('#fuss-was').textContent = `${SHAPES[p.shape]}, ${sizeLabel(p.shape, p.width)}`;
   $('#fuss-wo').textContent = `${p.name || 'Ihr Ort'}, Ausschnitt ${fmtKm(p.groundWidth)}`;
-  $('#veraltet').hidden = !(S.built && stale());
   sucher.setParams(p, looks());
 }
 
@@ -158,7 +159,6 @@ function pick(it) {
     p.name = it.place;
     S.autoName = it.place;
   }
-  showView('karte');
   sucher.setSection(p.center, p.groundWidth);
   changed();
 }
@@ -218,21 +218,50 @@ function checkMarker() {
   toast('Die Markierung lag außerhalb des Ausschnitts und steht jetzt in der Mitte.', 5000);
 }
 
-// ------------------------------------------------------------------ 3D-Vorschau
-function showView(v) {
-  S.view = v;
-  for (const b of $$('.umschalter button')) b.setAttribute('aria-pressed', String(b.dataset.ansicht === v));
-  $('#pane-karte').hidden = v !== 'karte';
-  $('#pane-3d').hidden = v !== '3d';
-  if (v === 'karte') hint('Karte verschieben und zoomen – was im Rahmen liegt, wird gedruckt.', 'Karte verschieben und zoomen', S.moved);
-  else hint('Ziehen zum Drehen, Mausrad oder zwei Finger zum Zoomen.', 'Ziehen zum Drehen', false, 6000);
-  if (v === 'karte') sucher.invalidate();
-  else preview.resize();
+// ------------------------------------------------------------------ Gestalten → 3D-Ansicht → Auftrag abschicken
+// Abschicken geht nur in der 3D-Ansicht, und die zeigt immer das Modell der aktuellen Einstellungen
+// (beim Wechsel dorthin wird neu gerechnet, falls sich etwas geändert hat). Herunterladen lässt sich
+// das Modell nicht – erst „Auftrag abschicken“ erzeugt die Druckdatei.
+/** Schrägansicht, die auch auf hochkant schmalen Bildschirmen (Handy) ganz ins Bild passt. */
+function fitView() {
+  preview.persp();
+  const a = preview.camera.aspect;
+  if (a > 0 && a < 1) { zoomCamera(preview.camera, preview.controls, 1 / a); preview._dirty = true; }
 }
 
-async function openPreview() {
-  showView('3d');
-  if (stale()) await build();
+function showPhase() {
+  const ansehen = S.phase === 'ansehen';
+  document.body.classList.toggle('phase-pruefen', ansehen);
+  $('#gestalten').hidden = ansehen;
+  $('#pruefen').hidden = !ansehen;
+  $('#pane-karte').hidden = ansehen;
+  $('#pane-3d').hidden = !ansehen;
+  $('#btn-zurueck').hidden = !ansehen;
+  $('#btn-weiter').textContent = ansehen ? 'Auftrag abschicken' : 'Weiter zur 3D-Ansicht';
+  if (ansehen) {
+    renderSummary($('#zusammenfassung'), summary(S.builtParams));
+    preview.resize();
+    fitView();
+    hint('Ziehen zum Drehen, Mausrad oder zwei Finger zum Zoomen.', 'Ziehen zum Drehen', false, 7000);
+    $('#pruefen').scrollTop = 0;
+    if (window.matchMedia('(max-width: 980px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' });
+  } else {
+    sucher.invalidate();
+    hint('Karte verschieben und zoomen – was im Rahmen liegt, wird gedruckt.', 'Karte verschieben und zoomen', S.moved);
+  }
+}
+
+/** „Weiter zur 3D-Ansicht“: Modell rechnen (falls nötig) und zeigen. */
+async function toView() {
+  if (S.busy) return;
+  if (stale() && !(await build())) return;
+  S.phase = 'ansehen';
+  showPhase();
+}
+
+function toDesign() {
+  S.phase = 'gestalten';
+  showPhase();
 }
 
 /** Daten laden (falls nötig) und das Modell rechnen. Ergebnis: true, wenn es geklappt hat. */
@@ -241,7 +270,7 @@ async function build() {
   const p = JSON.parse(JSON.stringify(S.params));
   S.busy = true;
   S.abort = new AbortController();
-  const title = '3D-Vorschau wird berechnet';
+  const title = 'Ihr 3D-Modell wird berechnet';
   busy(title, 'Kartendaten werden geladen …', 0.02, cancel);
   try {
     const res = await buildMap(S, p, {
@@ -252,7 +281,6 @@ async function build() {
     });
     preview.setData({ meshes: res.meshes, plates: res.plates, colors: p.filaments.map((f) => f.color) });
     S.builtKey = keyOf(p);
-    $('#veraltet').hidden = true;
     return true;
   } catch (e) {
     if (e.name !== 'AbortError') {
@@ -296,7 +324,8 @@ function summary(p) {
 
 async function submit() {
   if (S.busy) return;
-  if (stale() && !(await build())) return;
+  // nur aus der 3D-Ansicht und nur mit dem Modell der aktuellen Einstellungen
+  if (S.phase !== 'ansehen' || stale()) { await toView(); return; }
   S.busy = true;
   const title = 'Auftrag wird abgeschickt';
   try {
@@ -313,7 +342,7 @@ async function submit() {
     const pkg = packOrder(info, { mf, mfName: `${nummer}_Stadtkarte_${fileSafe(p.name) || 'Karte'}.3mf`, json, png, credits });
     download(pkg.bytes, pkg.name);
     busy(null);
-    showDone(info, png, pkg.name);
+    showDone(info, png, pkg.name, toDesign);
   } catch (e) {
     console.error(e);
     toast(`Der Auftrag ließ sich nicht abschicken (${e.message || e}).`, 9000, true);
@@ -419,11 +448,17 @@ function init() {
     else { m.enabled = true; m.kind = b.dataset.v; }
     changed();
   });
-  for (const b of $$('.umschalter button')) b.addEventListener('click', () => (b.dataset.ansicht === '3d' ? openPreview() : showView('karte')));
-  $('#btn-neu').addEventListener('click', () => build());
-  $('#btn-senden').addEventListener('click', submit);
+  $('#btn-weiter').addEventListener('click', () => (S.phase === 'ansehen' ? submit() : toView()));
+  $('#btn-zurueck').addEventListener('click', toDesign);
+  $('#zurueck-oben').addEventListener('click', toDesign);
+  const zoom = (f) => { zoomCamera(preview.camera, preview.controls, f); preview._dirty = true; };
+  $('#zoom-rein').addEventListener('click', () => zoom(0.8));
+  $('#zoom-raus').addEventListener('click', () => zoom(1.25));
+  $('#ansicht-reset').addEventListener('click', fitView);
+  $('#view3d').addEventListener('pointerdown', () => $('#hinweis').classList.add('weg'));
   bindWishCounter($('#wunsch'), $('#wunsch-n'));
-  window.__kunde = { S, build, submit, showView, sucher: () => sucher, preview: () => preview, pick };
+  showPhase();
+  window.__kunde = { S, build, submit, toView, toDesign, stale, sucher: () => sucher, preview: () => preview, pick };
 }
 
 document.addEventListener('DOMContentLoaded', init);

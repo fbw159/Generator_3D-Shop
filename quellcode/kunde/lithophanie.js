@@ -3,7 +3,7 @@
 // Generator nach dem Öffnen des Auftrags geändert werden. Rechenkern, Vorschau und Projektdatei kommen
 // aus der internen Fassung (lithophanie/src).
 import Module from 'manifold-3d';
-import { DEFAULTS, normalize, buildModel, HOLDERS } from '../lithophanie/src/core/model.js';
+import { DEFAULTS, normalize, buildModel, HOLDERS, lightOptions } from '../lithophanie/src/core/model.js';
 import { CONTOURS } from '../lithophanie/src/core/shapes.js';
 import { rgbaToGray, adjustImage, downscale } from '../lithophanie/src/core/image.js';
 import { Viewer, NoViewer } from '../lithophanie/src/ui/viewer.js';
@@ -13,6 +13,7 @@ import {
 } from '../lithophanie/src/ui/werkzeug.js';
 import {
   $, $$, esc, fmtNum, busy, bindBusy, toast, orderNumber, orderInfo, packOrder, download, showDone, bindWishCounter,
+  renderSummary, zoomCamera,
 } from './auftrag.js';
 
 const STORE = 'kunde.lithophanie.v1';
@@ -23,13 +24,14 @@ const SIZES = {
 };
 const HALTER = {
   standfuss: ['Standfuß', 'zum Hinstellen'],
-  leuchtsockel: ['Leuchtsockel', 'mit Mulde für LED-Teelichter bis Ø 40 mm'],
-  bogenfuss_licht: ['Bogenfuß mit Licht', 'mit Mulde für ein LED-Teelicht bis Ø 40 mm'],
+  leuchtsockel: ['Leuchtsockel', 'mit LED-Teelichtern bis Ø 40 mm'],
+  bogenfuss_licht: ['Bogenfuß mit Licht', 'mit LED-Teelichtern bis Ø 40 mm'],
   bogenfuss: ['Bogenfuß', 'zum Hinstellen'],
-  lampensockel: ['Lampensockel', 'mit Mulde für LED-Teelichter bis Ø 40 mm'],
+  lampensockel: ['Lampensockel', 'mit LED-Teelichtern bis Ø 40 mm'],
   keine: ['Ohne Halterung', 'nur das Leuchtbild'],
 };
 const FORMS = { flach: 'Flach', bogen: 'Gebogen', zylinder: 'Lampe' };
+const WITH_LIGHT = ['leuchtsockel', 'bogenfuss_licht', 'lampensockel'];
 
 const S = {
   p: null, size: 'M', gray0: null, gray: null, grayCanvas: null, cropGeom: null,
@@ -37,6 +39,7 @@ const S = {
   MF: null, viewer: null, model: null, holderCache: new Map(),
   light: { on: true, source: 'tealight', color: 'warm', exposure: 1 },
   busy: false,
+  phase: 'gestalten', // 'gestalten' (Foto, Form, Größe, Halterung) oder 'ansehen' (3D-Modell, Wunsch, Auftrag abschicken)
 };
 
 const cm = (mm) => fmtNum(mm / 10, Math.abs(mm / 10 - Math.round(mm / 10)) < 0.05 ? 0 : 1);
@@ -60,6 +63,7 @@ function dimsText(p) {
 
 function applySize() {
   S.p = sized(S.p, S.size);
+  fixLights();
 }
 
 // ------------------------------------------------------------------ Foto
@@ -169,10 +173,9 @@ function render() {
   const hs = Object.keys(HOLDERS[p.shape]);
   $('#halter').innerHTML = hs.map((k) => {
     const [name, sub] = HALTER[k] || [HOLDERS[p.shape][k], ''];
-    const n = k === p.holder && S.model ? S.model.lights.length : 0;
-    const extra = n > 1 ? ` – ${n} Teelichter` : '';
-    return `<button type="button" class="opt" data-v="${k}" aria-pressed="${k === p.holder}"><span>${esc(name)}<small>${esc(sub + extra)}</small></span></button>`;
+    return `<button type="button" class="opt" data-v="${k}" aria-pressed="${k === p.holder}"><span>${esc(name)}<small>${esc(sub)}</small></span></button>`;
   }).join('');
+  renderLights();
   $('#halter-farbe').hidden = p.holder === 'keine';
   const col = COLORS.find((c) => c.hex.toUpperCase() === p.holderColor.toUpperCase()) || COLORS[0];
   $('#farbe-name').textContent = col.label;
@@ -182,10 +185,44 @@ function render() {
   $('#fuss-wo').textContent = p.holder === 'keine' ? 'ohne Halterung' : `${HALTER[p.holder][0]} in ${col.label}`;
 }
 
+/** Auswahl der Teelicht-Anzahl (nur Halterungen mit Licht): 1–4, Empfehlung markiert, was nicht passt, gesperrt. */
+function renderLights() {
+  const p = S.p;
+  const opt = WITH_LIGHT.includes(p.holder) ? lightOptions(p) : null;
+  $('#teelichter').hidden = !opt;
+  if (!opt) return;
+  const eff = p.lights || opt.auto;
+  $('#tl-opts').innerHTML = [1, 2, 3, 4].map((n) => {
+    const ok = !!opt.ok[n];
+    const note = n === opt.auto ? 'empfohlen' : ok ? '' : 'passt nicht';
+    return `<button type="button" class="opt" data-v="${n}" aria-pressed="${n === eff}"${ok ? '' : ` disabled title="${esc(opt.why[n] || '')}"`}>${n}<small>${note || '&nbsp;'}</small></button>`;
+  }).join('');
+  let h;
+  if (!eff) h = 'Bitte wählen Sie, wie viele Teelichter in den Sockel sollen.';
+  else if (p.shape === 'flach' && opt.len && opt.len[eff] > opt.len0 + 0.5) h = `Mit ${eff} Teelichtern wird der Sockel ${cm(opt.len[eff])} cm lang – breiter als das Bild.`;
+  else if (eff < opt.auto) h = 'Weniger als empfohlen: Das Bild leuchtet schwächer.';
+  else if (eff > opt.auto) h = 'Mehr als empfohlen: Das Bild leuchtet heller.';
+  else h = 'Unsere Empfehlung für diese Größe.' + ([2, 3, 4].some((n) => n > eff && opt.ok[n]) ? ' Mehr Teelichter leuchten heller.' : '');
+  const zu = [1, 2, 3, 4].find((n) => !opt.ok[n]);
+  if (zu && opt.why[zu]) h += ' ' + opt.why[zu];
+  $('#tl-hint').textContent = h;
+}
+
+/** Nach Änderungen an Form, Größe oder Halterung: passt die gewählte Anzahl nicht mehr, gilt wieder die Empfehlung. */
+function fixLights() {
+  const p = S.p;
+  if (!p.lights || !WITH_LIGHT.includes(p.holder)) return;
+  const opt = lightOptions(p);
+  if (opt && !opt.ok[p.lights]) {
+    toast(`${opt.why[p.lights] || 'So viele Teelichter passen hier nicht.'} Wir nehmen die Empfehlung (${opt.auto || 'keines'}).`, 6000);
+    S.p.lights = 0;
+  }
+}
+
 function store() {
   clearTimeout(store.t);
   store.t = setTimeout(() => {
-    try { localStorage.setItem(STORE, JSON.stringify({ shape: S.p.shape, contour: S.p.contour, holder: S.p.holder, holderColor: S.p.holderColor, size: S.size })); } catch (e) { /* ohne Speicher */ }
+    try { localStorage.setItem(STORE, JSON.stringify({ shape: S.p.shape, contour: S.p.contour, holder: S.p.holder, holderColor: S.p.holderColor, lights: S.p.lights, size: S.size })); } catch (e) { /* ohne Speicher */ }
   }, 300);
 }
 
@@ -194,7 +231,7 @@ function restore() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE) || 'null');
     if (s) {
-      p = { ...p, shape: s.shape, contour: s.contour, holder: s.holder };
+      p = { ...p, shape: s.shape, contour: s.contour, holder: s.holder, lights: s.lights || 0 };
       const c = COLORS.find((x) => x.hex === s.holderColor);
       if (c) { p.holderColor = c.hex; p.holderColorName = c.file; }
       if (['S', 'M', 'L'].includes(s.size)) S.size = s.size;
@@ -219,13 +256,49 @@ function summary(p, model) {
   ];
 }
 
-async function submit() {
+// ------------------------------------------------------------------ Gestalten → 3D-Ansicht → Auftrag abschicken
+// Abschicken geht nur in der 3D-Ansicht. Dort lassen sich die Einstellungen nicht ändern, das Modell
+// ist also immer das der aktuellen Wahl. Herunterladen lässt es sich nicht – erst „Auftrag abschicken“
+// erzeugt die Druckdatei.
+function showPhase() {
+  const ansehen = S.phase === 'ansehen';
+  document.body.classList.toggle('phase-pruefen', ansehen);
+  $('#gestalten').hidden = ansehen;
+  $('#pruefen').hidden = !ansehen;
+  $('#btn-zurueck').hidden = !ansehen;
+  $('#btn-weiter').textContent = ansehen ? 'Auftrag abschicken' : 'Weiter zur 3D-Ansicht';
+  if (ansehen) {
+    renderSummary($('#zusammenfassung'), summary(S.p, S.model));
+    $('#pruefen').scrollTop = 0;
+    if (window.matchMedia('(max-width: 980px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+}
+
+/** „Weiter zur 3D-Ansicht“: nur mit eigenem Foto; Licht an, Modell in die Mitte. */
+async function toView() {
   if (S.busy) return;
   if (!S.srcPhoto) {
     toast('Bitte laden Sie zuerst Ihr Foto.', 5000);
     $('#s-foto').scrollIntoView({ behavior: 'smooth', block: 'start' });
     return;
   }
+  // Modell der aktuellen Einstellungen abwarten (es wird nach jeder Änderung neu aufgebaut)
+  for (let i = 0; i < 100 && (pending || running); i++) await new Promise((r) => setTimeout(r, 50));
+  S.phase = 'ansehen';
+  showPhase();
+  setLight(true);
+  S.viewer.frame();
+}
+
+function toDesign() {
+  S.phase = 'gestalten';
+  showPhase();
+  setTimeout(() => drawCrop($('#crop'), S, { bg: '#1d2230' }), 30);
+}
+
+async function submit() {
+  if (S.busy) return;
+  if (S.phase !== 'ansehen' || !S.srcPhoto) { await toView(); return; }
   S.busy = true;
   const title = 'Auftrag wird abgeschickt';
   try {
@@ -246,7 +319,7 @@ async function submit() {
     const pkg = packOrder(info, { mf, mfName: `${nummer}_Lithophanie.3mf`, json, png });
     download(pkg.bytes, pkg.name);
     busy(null);
-    showDone(info, png, pkg.name);
+    showDone(info, png, pkg.name, toDesign);
   } catch (e) {
     console.error(e);
     toast(`Der Auftrag ließ sich nicht abschicken (${e.message || e}).`, 9000, true);
@@ -282,6 +355,7 @@ function bind() {
     if (!b || b.dataset.v === S.p.shape) return;
     S.p.shape = b.dataset.v;
     S.p.holder = Object.keys(HOLDERS[S.p.shape])[0];
+    S.p.lights = 0;   // neue Form: wieder die Empfehlung
     applySize();
     schedule({ model: true, frame: true });
   });
@@ -301,7 +375,15 @@ function bind() {
     const b = e.target.closest('.opt'); if (!b) return;
     S.p.holder = b.dataset.v;
     S.p = normalize(S.p);
+    fixLights();
     schedule({ model: true, frame: true });
+  });
+  $('#tl-opts').addEventListener('click', (e) => {
+    const b = e.target.closest('.opt'); if (!b || b.disabled) return;
+    S.p.lights = Number(b.dataset.v);
+    S.p = normalize(S.p);
+    renderLights();
+    schedule({ model: true });
   });
   $('#farben').innerHTML = COLORS.map((c) => `<button type="button" class="swatch" data-hex="${c.hex}" title="${c.label}" aria-label="${c.label}" style="--c:${c.hex}"></button>`).join('');
   $('#farben').addEventListener('click', (e) => {
@@ -314,7 +396,12 @@ function bind() {
   $('#licht').addEventListener('click', () => setLight(!S.light.on));
   $('#view3d').addEventListener('pointerdown', () => $('#hinweis').classList.add('weg'), { once: true });
   $('#vorn').addEventListener('click', () => S.viewer.front());
-  $('#btn-senden').addEventListener('click', submit);
+  $('#btn-weiter').addEventListener('click', () => (S.phase === 'ansehen' ? submit() : toView()));
+  $('#btn-zurueck').addEventListener('click', toDesign);
+  $('#zurueck-oben').addEventListener('click', toDesign);
+  const zoom = (f) => { if (S.viewer.camera) { zoomCamera(S.viewer.camera, S.viewer.controls, f); S.viewer.request(); } };
+  $('#zoom-rein').addEventListener('click', () => zoom(0.8));
+  $('#zoom-raus').addEventListener('click', () => zoom(1.25));
   bindWishCounter($('#wunsch'), $('#wunsch-n'));
   bindBusy();
   window.addEventListener('resize', () => drawCrop($('#crop'), S, { bg: '#1d2230' }));
@@ -346,7 +433,8 @@ async function main() {
   S.viewer.setLight(S.light);
   schedule({ image: true, model: true, frame: true });
   busy(null);
-  window.__kunde = { S, submit, loadPhoto, setLight };
+  showPhase();
+  window.__kunde = { S, submit, toView, toDesign, loadPhoto, setLight };
 }
 
 window.addEventListener('DOMContentLoaded', main);

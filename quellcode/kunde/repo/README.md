@@ -4,32 +4,38 @@ Die Seiten, auf denen Kundinnen und Kunden des 3D-Druckservice Rostock ihr Stüc
 
 **Online:** https://fbw159.github.io/3D-Shop_Kundenversion/ – sobald GitHub Pages eingeschaltet ist (Settings → Pages → Branch `main`, Ordner `/ (root)`).
 
-**Version 1.0 · Stand 11.12.2026 · Testbetrieb** (Aufträge werden noch nicht übertragen, sondern heruntergeladen)
+**Version 1.1 · Stand 11.12.2026 · Testbetrieb** (Aufträge werden noch nicht übertragen, sondern heruntergeladen) – neu: 3D-Ansicht vor dem Abschicken, Anzahl der Teelichter wählbar
 
-<p><img src="bilder/startseite.png" width="49%" alt="Startseite der Kundenversion"> <img src="bilder/lithophanie.png" width="49%" alt="Lithophanie gestalten: Vorschau mit Licht von hinten"></p>
-<p><img src="bilder/stadtkarte.png" width="49%" alt="Stadtkarte gestalten: die Karte unter dem Rahmen verschieben, Beschriftung und Farben sieht man sofort"> <img src="bilder/stadtkarte_3d.png" width="49%" alt="3D-Vorschau der Stadtkarte"></p>
-<p><img src="bilder/fertig.png" width="49%" alt="Bestätigung nach „Auftrag abschicken“ mit Auftragsnummer und Zusammenfassung"> <img src="bilder/handy.png" width="24%" alt="Lithophanie auf dem Handy"></p>
+<p><img src="bilder/startseite.png" width="49%" alt="Startseite der Kundenversion"> <img src="bilder/stadtkarte.png" width="49%" alt="Stadtkarte gestalten: die Karte unter dem Rahmen verschieben, Beschriftung und Farben sieht man sofort"></p>
+<p><img src="bilder/stadtkarte_3d.png" width="49%" alt="3D-Ansicht der Stadtkarte mit Zusammenfassung, Wunschfeld und „Auftrag abschicken“"> <img src="bilder/lithophanie_3d.png" width="49%" alt="3D-Ansicht der Lithophanie im Licht: Herz auf dem Leuchtsockel mit drei Teelichtern"></p>
+<p><img src="bilder/lithophanie.png" width="49%" alt="Lithophanie gestalten: Foto, Form, Größe, Halterung"> <img src="bilder/fertig.png" width="49%" alt="Bestätigung nach „Auftrag abschicken“ mit Auftragsnummer und Zusammenfassung"></p>
+<p><img src="bilder/handy.png" width="24%" alt="3D-Ansicht der Stadtkarte auf dem Handy"></p>
 
 Die Bildschirmfotos stammen aus dem automatischen Test (Kartenkacheln und Kartendaten dort nachgebildet).
 
 ---
 
-## Was Kund:innen wählen
+## Ablauf
 
-| Schritt | Lithophanie | 3D-Stadtkarte |
-|---|---|---|
-| 1 | Foto laden, Ausschnitt verschieben, zoomen, drehen | Ort suchen; die Karte unter dem Rahmen verschieben und zoomen – was im Rahmen liegt, wird gedruckt |
-| 2 | Form: flach (Rechteck, runde Ecken, Rundbogen, Oval, Kreis, Herz), gebogen oder Lampe | Form: Quadrat, Rechteck, Kreis, Sechseck · Größe 15, 18 oder 21 cm (Rechteck und Sechseck groß 23 cm) · aufhängen oder hinstellen |
-| 3 | Größe: klein, mittel, groß (Höhe passend zum Foto) | Beschriftung oben und unten (auch Koordinaten), drei Schriften |
-| 4 | Halterung (Standfuß, Leuchtsockel für LED-Teelichter, Bogenfuß, Lampensockel oder ohne) und ihre Farbe | Farben: sechs Vorlagen |
-| 5 | Wünsche | Markierung: Herz, Stern oder Punkt, auf der Karte verschiebbar |
-| 6 | – | Wünsche |
+1. **Gestalten** – nur das Nötigste:
 
-Alles andere bleibt auf den Standardwerten des Generators (Dicken, Rahmenbreite, Karteninhalte, Gelände, Rückseite …). Amtliche 3D-Gebäude und Geländedaten (Laserscan) werden automatisch genutzt, wo es sie gibt. Die 3D-Vorschau der Stadtkarte entsteht auf Knopfdruck, die der Lithophanie sofort – mit Licht von hinten.
+   | | Lithophanie | 3D-Stadtkarte |
+   |---|---|---|
+   | 1 | Foto laden, Ausschnitt verschieben, zoomen, drehen | Ort suchen; die Karte unter dem Rahmen verschieben und zoomen – was im Rahmen liegt, wird gedruckt |
+   | 2 | Form: flach (Rechteck, runde Ecken, Rundbogen, Oval, Kreis, Herz), gebogen oder Lampe | Form: Quadrat, Rechteck, Kreis, Sechseck · Größe 15, 18 oder 21 cm (Rechteck und Sechseck groß 23 cm) · aufhängen oder hinstellen |
+   | 3 | Größe: klein, mittel, groß (Höhe passend zum Foto) | Beschriftung oben und unten (auch Koordinaten), drei Schriften |
+   | 4 | Halterung (Standfuß, Leuchtsockel, Bogenfuß, Lampensockel oder ohne) und ihre Farbe; bei Halterungen mit Licht die Anzahl der LED-Teelichter (1 bis 4) | Farben: sechs Vorlagen |
+   | 5 | – | Markierung: Herz, Stern oder Punkt, auf der Karte verschiebbar |
+
+   **Teelichter:** Vorgewählt ist die Empfehlung des Generators für Form und Größe. Was nicht passt, ist gesperrt und nennt den Grund (z. B. „Für 2 Teelichter ist die Lampe zu schmal (ab Ø 102 mm).“). Beim flachen Leuchtsockel sind mehr Teelichter möglich als unter das Bild passen – der Sockel wird dann länger, die Seite sagt wie lang. Passt die gewählte Anzahl nach einer Änderung der Größe nicht mehr, gilt wieder die Empfehlung (mit Hinweis).
+
+   Alles andere bleibt auf den Standardwerten des Generators (Dicken, Rahmenbreite, Karteninhalte, Gelände, Rückseite …). Amtliche 3D-Gebäude und Geländedaten (Laserscan) werden automatisch genutzt, wo es sie gibt.
+2. **Weiter zur 3D-Ansicht** – das fertige Modell der gewählten Einstellungen als 3D-Ansicht: drehen (ziehen), zoomen (Mausrad, zwei Finger oder Knöpfe + und −), Ansicht zurücksetzen, bei der Lithophanie Licht an und aus. Daneben die Zusammenfassung und das Feld für Wünsche. Herunterladen lässt sich das Modell nicht.
+3. **Auftrag abschicken** – den Knopf gibt es erst in der 3D-Ansicht. Wer zurück zur Gestaltung geht und etwas ändert, sieht vor dem Abschicken zuerst das neue Modell.
 
 ## „Auftrag abschicken“ (Testbetrieb)
 
-Noch wird nichts übertragen. Der Browser lädt stattdessen **`Auftrag_<Nummer>.zip`** herunter – genau das, was später beim Druckservice ankommen soll:
+Noch wird nichts übertragen. Der Browser lädt stattdessen **`Auftrag_<Nummer>.zip`** herunter – genau das, was später beim Druckservice ankommen soll (die Druckdatei entsteht erst in diesem Moment):
 
 | Datei | Inhalt |
 |---|---|
@@ -61,10 +67,16 @@ cd Generator_3D-Shop/quellcode
 npm install                                    # einmalig
 node build.mjs                                 # interne Fassung + Kundenversion (nach ../../3D-Shop_Kundenversion)
 node build.mjs --kunde /tmp/kunde              # nur die Kundenversion, in einen anderen Ordner
-python3 kunde/tests/kunde_e2e.py /tmp/kunde    # Browser-Test: gestalten, abschicken, im internen Generator öffnen
+node build.mjs /tmp/intern                     # interne Fassung für den Test
+python3 kunde/tests/kunde_e2e.py /tmp/kunde /tmp/intern   # Browser-Test: gestalten, 3D-Ansicht, abschicken, im internen Generator öffnen
 ```
 
 Ohne Programmieren geht es auch: Claude im Projekt sagen, was geändert werden soll.
+
+## Versionen
+
+- **1.1** (11.12.2026): Vor dem Abschicken kommt die 3D-Ansicht des fertigen Modells (drehen, zoomen, nicht herunterladbar); „Auftrag abschicken“ gibt es erst dort. Bei der Lithophanie lässt sich die Anzahl der Teelichter wählen. Auf dem Handy passt die Stadtkarte in der 3D-Ansicht ganz ins Bild.
+- **1.0** (11.12.2026): erste Fassung.
 
 ## Vor dem echten Start
 

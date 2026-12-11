@@ -27,6 +27,8 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 
 ## Erledigt
 
+- **11.12.2026:** Kundenversion 1.1: vor dem Abschicken eine 3D-Ansicht des fertigen Modells (drehen, zoomen, nicht herunterladbar), „Auftrag abschicken“ erst dort; Anzahl der Teelichter bei der Lithophanie wählbar.
+
 - **11.12.2026:** Kundenversion im eigenen Repository [3D-Shop_Kundenversion](https://github.com/fbw159/3D-Shop_Kundenversion) (nur das Nötigste, Wunschfeld, „Auftrag abschicken“ als Download im Testbetrieb) und Knopf **„Auftrag öffnen“** in der internen Fassung (Version 1.1).
 
 - **11.12.2026:** Lithophanie- und Stadtkarten-Generator in einem Programm mit Startseite; Stadtkarte wahlweise mit Laserscan (amtliche 3D-Gebäude und Gelände in DE, CH, NL, FR; Gelände auch ES, CZ, US, JP).

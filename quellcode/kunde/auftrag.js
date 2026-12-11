@@ -10,7 +10,7 @@
 import { zipSync, strToU8 } from 'fflate';
 
 export const SHOP = '3D-Druckservice Rostock';
-export const KUNDEN_VERSION = '1.0';
+export const KUNDEN_VERSION = '1.1';
 
 export const $ = (s) => document.querySelector(s);
 export const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -151,6 +151,24 @@ export function showDone(info, png, zipName, onAgain) {
   dlg.querySelector('#fertig-ok').addEventListener('click', () => { dlg.close(); if (onAgain) onAgain(); });
   dlg.addEventListener('close', () => { if (url) setTimeout(() => URL.revokeObjectURL(url), 1000); }, { once: true });
   if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+}
+
+/** Zusammenfassung (Liste aus [Bezeichnung, Wert]) in ein dl-Element schreiben. */
+export function renderSummary(el, rows) {
+  el.innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+}
+
+/**
+ * Kamera der 3D-Ansicht näher heran (f < 1) oder weiter weg (f > 1) bewegen – für die Knöpfe + und −
+ * (Drehen und Zoomen mit Maus oder Fingern übernehmen die OrbitControls der Vorschau).
+ */
+export function zoomCamera(camera, controls, f) {
+  const off = camera.position.clone().sub(controls.target);
+  const d = off.length() * f;
+  const min = controls.minDistance || 0, max = Number.isFinite(controls.maxDistance) ? controls.maxDistance : Infinity;
+  off.setLength(Math.max(Math.max(min, 1), Math.min(max, d)));
+  camera.position.copy(controls.target).add(off);
+  controls.update();
 }
 
 /** Zeichenzähler unter dem Wunschfeld. */

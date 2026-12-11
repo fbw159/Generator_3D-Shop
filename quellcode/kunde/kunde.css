@@ -103,6 +103,24 @@ textarea.input { height: auto; min-height: 104px; padding: 10px 12px; resize: ve
 .leiste-fuss .was { flex: 1; min-width: 0; font-size: 13.5px; color: var(--ink-2); line-height: 1.35; }
 .leiste-fuss .was b { display: block; color: var(--ink); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* Schritt „Ansehen und abschicken“: erst nach der 3D-Ansicht lässt sich der Auftrag abschicken */
+.phase-pruefen .leiste-fuss .was { display: none; }
+.phase-pruefen .leiste-fuss .btn.primary { flex: 1; }
+.zurueck { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 14px; padding: 0; border: 0; background: none; color: var(--marine); font-weight: 600; font-size: 14.5px; }
+.zurueck svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.zurueck:hover { text-decoration: underline; text-underline-offset: 3px; }
+.zusammenfassung { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 4px 0 14px; padding: 14px 16px; border-radius: 12px; background: var(--paper); font-size: 14px; }
+.zusammenfassung dt { color: var(--ink-3); }
+.zusammenfassung dd { margin: 0; word-break: break-word; }
+.ansehen-tipp { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; color: var(--ink-2); }
+.ansehen-tipp svg { flex: none; width: 22px; height: 22px; margin-top: 1px; fill: none; stroke: var(--marine); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.buehne-werkzeug { position: absolute; z-index: 20; right: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 6px; }
+.buehne-werkzeug button { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .95); color: var(--ink); box-shadow: 0 2px 8px rgba(22, 32, 42, .14); }
+.buehne-werkzeug button:hover { background: #fff; color: var(--marine); }
+.buehne-werkzeug svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.buehne.dunkel .buehne-werkzeug button { border-color: rgba(255, 255, 255, .3); background: rgba(22, 32, 42, .55); color: #fff; box-shadow: none; }
+.buehne.dunkel .buehne-werkzeug button:hover { background: rgba(22, 32, 42, .8); }
+
 /* Umschalter oben auf der Bühne */
 .umschalter { position: absolute; z-index: 500; top: 14px; left: 50%; transform: translateX(-50%); display: flex; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, .94); box-shadow: 0 2px 10px rgba(22, 32, 42, .16); }
 .umschalter button { height: 36px; padding: 0 16px; border: 0; border-radius: 9px; background: none; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
@@ -147,6 +165,8 @@ dialog.fertig::backdrop { background: rgba(22, 32, 42, .55); }
   .leiste-inhalt { overflow: visible; padding: 20px 18px 110px; }
   .leiste-fuss { position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 20px rgba(22, 32, 42, .1); }
   .leiste-fuss .btn.big { height: 48px; padding: 0 18px; font-size: 16px; }
+  .buehne-werkzeug { bottom: 52px; right: 10px; }
+  .buehne-werkzeug button { width: 38px; height: 38px; }
   .toast { bottom: 92px; }
 }
 @media (max-width: 600px) {
