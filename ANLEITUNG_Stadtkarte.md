@@ -1,0 +1,198 @@
+# Stadtkarte – 3D-Stadtkarten für den Bambu Lab P1S
+
+<p><img src="bilder/stadtkarte/echt_rostock.jpg" width="49%" alt="Rostock-Innenstadt als Quadrat 200 mm aus echten OpenStreetMap-Daten"> <img src="bilder/stadtkarte/laserscan_rostock_campus.png" width="49%" alt="Campus Südstadt Rostock mit amtlichen 3D-Gebäuden und Gelände aus dem Laserscan"></p>
+
+*Links wie bisher aus OpenStreetMap (Rostock-Innenstadt, 1,5 km). Rechts neu mit Laserscan: Campus Südstadt Rostock, 665 m, 387 amtliche 3D-Gebäude mit echten Dachformen und Gelände aus dem DGM5.*
+
+Ort suchen, Ausschnitt festlegen, Form, Größe, Rahmen, Beschriftung und Farben einstellen. Der Generator lädt die Kartendaten und baut daraus eine druckfertige 3D-Stadtkarte mit Gebäuden, Straßen, Wasser und Grünflächen. Heraus kommt eine Projektdatei für Bambu Studio (P1S, Filamente und Platten vorbelegt), dazu STL-Einzelteile, Vorschaubild und Prüfbericht.
+
+**Version 2.0 mit Laserscan · Stand 11.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt.
+
+---
+
+## Neu in Version 2.0: Laserscan
+
+Schritt 6 *Karteninhalt* hat den Schalter **Laserscan-Daten verwenden** (Standard: an). Dann nimmt der Generator dort, wo es sie gibt:
+
+- **amtliche 3D-Gebäude** statt der geschätzten OpenStreetMap-Gebäude: echte Dachformen (Sattel-, Walm-, Pult-, Mansarddächer, Anbauten, Türme) und gemessene Höhen,
+- **genaues Gelände** aus dem Laserscan (0,5 bis 5 m Raster) statt der groben freien Höhendaten (etwa 30 m).
+
+Unter dem Schalter steht, sobald ein Ausschnitt gewählt ist, was es für genau diesen Ort gibt, z. B. „✓ 3D-Gebäude: Amtliche 3D-Gebäude LoD2 der Länder (basemap.de)“ und „✓ Gelände: Digitales Geländemodell DGM5“. Wo es nichts gibt, steht „–“, und die Karte entsteht **wie bisher** aus OpenStreetMap und den freien Höhendaten. Ist der Schalter aus, ist alles wie in Version 1.1.
+
+<p><img src="bilder/stadtkarte/laserscan_schritt6.png" width="40%" alt="Schritt 6 mit dem Schalter Laserscan-Daten verwenden und der Anzeige, welche Daten es am Ort gibt"></p>
+
+### Wo es Daten gibt
+
+| Land | 3D-Gebäude | Gelände |
+|---|---|---|
+| **Deutschland** (alle Länder) | LoD2 mit Dachformen (basemap.de) | DGM5, 5 m (basemap.de) |
+| **Schweiz** | swissBUILDINGS3D mit Dachformen (swisstopo) | swissALTI3D, 2 m (swisstopo) |
+| **Niederlande** | 3D BAG LoD2.2 mit Dachformen (TU Delft) | AHN, 0,5 m |
+| **Frankreich** | BD TOPO: Grundriss mit gemessener Höhe, flaches Dach (IGN) | RGE ALTI, 1 m (IGN) |
+| **Spanien** (Festland, Balearen) | – (OpenStreetMap) | MDT05, 5 m (IGN España) |
+| **Tschechien** | – (OpenStreetMap) | DMR 5G, 2 m (ČÚZK) |
+| **USA** | – (OpenStreetMap) | 3DEP, 1–10 m (USGS) |
+| **Japan** | – (OpenStreetMap) | 5 m (GSI) |
+| **alle anderen Länder** | OpenStreetMap wie bisher | freie Höhendaten wie bisher |
+
+Am Rand eines Landes werden die Quellen kombiniert (z. B. Basel: Gelände aus Deutschland und der Schweiz). Einzelne Gebäude, die im amtlichen Modell fehlen (Neubauten), ergänzt der Generator aus OpenStreetMap; der Prüfbericht nennt, wie viele. Alle Dienste wurden am 11.12.2026 mit echten Daten im Browser geprüft (Rostock, Zürich, Amsterdam, Paris, Madrid, Prag, Basel, San Francisco, Tokio). Details, Adressen und Lizenzen: [DATENQUELLEN.md](DATENQUELLEN.md).
+
+<p><img src="bilder/stadtkarte/laserscan_zuerich.png" width="49%" alt="Zürich Altstadt mit swissBUILDINGS3D"> <img src="bilder/stadtkarte/laserscan_amsterdam.png" width="49%" alt="Amsterdam mit 3D BAG"></p>
+
+*Zürich-Altstadt (swissBUILDINGS3D, 250 m) und Amsterdam (3D BAG, 200 m) – nur die amtlichen Gebäude, ohne Straßen und Wasser (Testaufbau).*
+
+### Gut zu wissen
+
+- **Maßstab:** Amtliche 3D-Gebäude gibt es bis etwa 1:11.000 (rund 2,3 km Kartenbreite bei 200 mm). Darüber fasst der Generator Häuser zu Blöcken zusammen und nimmt dafür wie bisher die OpenStreetMap-Gebäude; das Laserscan-Gelände wird trotzdem genutzt.
+- **Sehr genaue Dächer** (Schweiz mit Gauben, Kaminen und Dachfenstern, Niederlande): Bei mehr als 1.500 Dachflächen bekommen die größten eine genaue Neigung, die kleinen werden flach in 0,4-mm-Stufen zusammengefasst. Im Druck (0,2-mm-Schichten) sieht man das kaum; der Prüfbericht nennt die Zahlen. Ein 560-m-Ausschnitt der Zürcher Altstadt (62.000 Dachflächen) rechnet etwa 25 Sekunden.
+- **Datenmenge:** Deutschland und Schweiz laden wenige MB. Die niederländischen Kacheln sind groß (je etwa 2,5 MB, bei 700 m Ausschnitt 20–40 MB).
+- **Auftrag speichern** enthält auch die Laserscan-Daten: Ein gespeicherter Auftrag lässt sich ohne neuen Abruf genau so wieder erzeugen. Aufträge aus Version 1.x laden ohne Laserscan, also genau wie damals.
+- **Quellenangabe:** Die amtlichen Daten sind frei nutzbar, auch für verkaufte Ware, verlangen aber einen Quellenvermerk. Der Generator prägt ihn zusätzlich zur OpenStreetMap-Angabe in die Rückseite, z. B. „Gebäude und Gelände: © GeoBasis-DE / BKG 2026 (Daten verändert), CC BY 4.0“, und nennt ihn im Prüfbericht und in `LIESMICH.txt`. Bitte auch ins Angebot und auf den Beileger übernehmen.
+- **Bäume** aus dem Laserscan sind (noch) nicht dabei.
+
+---
+
+## Starten
+
+Startseite des Generator 3D-Shop öffnen (siehe [README](README.md)) und *Stadtkarte erstellen* wählen. Über *Start* oben links geht es zurück zur Auswahl.
+
+Eine Internetverbindung ist nötig, weil die Kartendaten bei jedem neuen Ausschnitt live geladen werden. Getestet mit Chrome; Edge und Firefox sollten genauso laufen. Wird `stadtkarte.html` direkt (ohne Webserver) geöffnet, bleibt die OpenStreetMap-Hintergrundkarte leer, weil die OSM-Server eine Webadresse als Herkunft verlangen; der Generator nimmt dann die Karte von basemap.de, die nur Deutschland zeigt. Deshalb besser online oder mit `Generator starten.bat`.
+
+---
+
+## Eine Karte in sieben Schritten
+
+Die Seitenleiste folgt diesen Schritten. Eingeklappt zeigt jeder Schritt rechts seine aktuelle Einstellung.
+
+1. **Ort und Ausschnitt:** Adresse, Ort oder Koordinaten (`54.0887, 12.1405`) suchen und einen Treffer anklicken; der Ortsname wird als Titel vorgeschlagen. *Kartenbreite* in Metern legt den Maßstab fest (angezeigt als 1:…). Auf der Karte den Mittelpunkt ⊕ verschieben; *Drehung* dreht die Karte (0° = Norden oben). *Ausschnitt hierher* holt den Ausschnitt in die Mitte der angezeigten Karte. Der Rahmen auf der Karte zeigt genau, was gedruckt wird; der Strich zeigt nach oben.
+2. **Form und Größe:** Quadrat, Rechteck, Kreis oder Sechseck; Breite in mm (Außenmaß mit Rahmen).
+3. **Rahmen und Halterung:** einteilig, als Bilderrahmen oder ohne Rahmen; Schlüssellöcher für die Wand, Standfüße (beim Kreis ein Ständer).
+4. **Beschriftung:** Text oben und unten auf dem Rahmen; *Koordinaten* setzt die Koordinaten der Markierung ein; vier Schriften, Größe automatisch.
+5. **Markierung:** Herz, Stern, Punkt oder Pin. Steht in der Kartenmitte, bis man sie auf der Karte zieht oder *Auf Suchergebnis* wählt; *Auf Kartenmitte* setzt sie zurück. Die Spitze kann eine eigene Farbe haben.
+6. **Karteninhalt:** *Laserscan-Daten verwenden* (siehe oben), was auf die Karte kommt (Gebäude, Straßen, Wasser, Grün …), Dächer und der Schalter *Gelände als Höhenrelief*.
+7. **Farben:** Vorlage wählen oder bis zu vier Filamente selbst festlegen und jedem Teil eine Farbe zuordnen.
+
+Unter *Weitere Einstellungen* liegen Höhen und Schichten, die Rückseite und *Auftrag und Daten*. Dann:
+
+- **Modell erzeugen:** Daten laden (Sekunden bis etwa eine Minute bei großen Ausschnitten), Modell rechnen. Danach 3D-Vorschau (*Produkt* oder *Druckplatten*) und Prüfbericht.
+- **Herunterladen:** *Bambu-Projekt (.3mf)* zum Drucken; *Alles (.zip)* für die Auftragsablage (Projekt, STL-Teile, Vorschaubild, Prüfbericht, Auftragsdatei, LIESMICH mit Quellenangaben).
+- **Auftrag speichern:** sichert alle Einstellungen samt Karten-, Höhen- und Laserscan-Daten. Mit *Auftrag laden* lässt sich die Karte später exakt wieder erzeugen oder ändern, ohne neuen Datenabruf.
+
+**Empfohlene Ausschnitte:** 0,5 bis 3 km Kartenbreite für Karten mit Einzelhäusern und Dächern (mit Laserscan bis etwa 2,3 km). Bis etwa 10 km geht es auch, dann mit Häuserblöcken statt Einzelhäusern. Alles unter 0,5 mm lässt der Generator bewusst weg, weil es nicht druckbar ist.
+
+---
+
+## Die drei Bauformen
+
+| Bauform | Platten | Wann sinnvoll | Montage |
+|---|---|---|---|
+| **Einteilig** (Standard) | 1: Karte mit Rahmen · 2: Standfüße bzw. Ständer | Rahmen in der Farbe von Sockel und Gebäuden; ein Druck, keine Montage | Schlüssellöcher hinten im Rahmen oder Standfüße |
+| **Bilderrahmen** | 1: Kartenplatte · 2: Rahmen · 3: Standfüße bzw. Ständer | Rahmen in eigener Farbe oder aus anderem Material (z. B. Holz-PLA, Schwarz), ohne Farbwechsel im Rahmendruck | Kartenplatte von vorn in den Rahmen drücken; sie liegt hinten auf einer 4-mm-Auflage und wird von Klemmrippen gehalten |
+| **Ohne Rahmen** | 1: Kartenplatte | Untersetzer, Schreibtischplatte, Teil eines größeren Bildes | – |
+
+**Bilderrahmen-Passung:** *Spiel je Seite* 0,3 mm und Klemmrippen mit 0,15 mm Übermaß sind der Startwert. Sitzt die Platte zu locker, 2–3 Tropfen Sekundenkleber auf die Auflage geben; geht sie zu schwer hinein, das Spiel auf 0,4 mm erhöhen. Die Passung ist noch nicht im Druck erprobt.
+
+**Schlüssellöcher:** zwei Stück im linken und rechten Rahmenschenkel, im oberen Drittel. Passend für Schrauben mit Kopf bis 8 mm Durchmesser und Schaft bis 4 mm. Schraube 3–4 mm aus der Wand stehen lassen, Rahmen aufsetzen und nach unten ziehen. Dafür braucht der Rahmen mindestens etwa 13 mm Breite.
+
+**Standfüße:** Die Rahmenunterkante steckt in einem um 12° nach hinten geneigten Schlitz, 14 mm tief, vorn und hinten gleich hoch; die Breite rechnet der Generator aus der Rahmenhöhe (+0,3 mm Spiel). Die Füße gehören links und rechts neben den unteren Text, möglichst weit außen. Jeder Fuß ist 76 mm lang und reicht 50 mm hinter die Nut: Eine 200-mm-Karte kippt erst, wenn man sie um etwa 15° nach hinten neigt. Die Füße liegen beim Druck auf der Seite, ohne Stützen.
+
+**Ständer für runde Karten:** Die Nut ist ein Stück des Kreisbogens (Radius der Karte + 0,3 mm Spiel), 12° nach hinten geneigt und gleich lang abgestützt wie die Füße. Steht unten ein Text, ist die vordere Kante 6 mm hoch, und der untere Text wird so viel kleiner, dass er darüber Platz hat. Er wird ohne Stützen gedruckt.
+
+<p><img src="quellcode/stadtkarte/tests/bilder/staender_vorn.png" width="55%" alt="Runde Karte im Ständer, Ansicht von vorn"></p>
+
+---
+
+## Aufbau und Farben
+
+Die Karte wird in Schichten aufgebaut. Alle Höhen sind Vielfache von 0,2 mm, und jeder Farbwechsel liegt auf einer Schichtgrenze:
+
+| Höhe (Standard) | Teil | Farbe in der Vorlage „Klassisch“ |
+|---|---|---|
+| 0 – 2,4 mm | Sockel, Rückseite mit eingeprägtem Quellenhinweis (spiegelverkehrt) | 1 Weiß |
+| 2,4 – 2,8 mm | Wasser, liegt 0,4 mm tiefer als das Land | 2 Cyan |
+| 2,4 – 3,2 mm | Land, auch unter Brücken und Molen | 1 Weiß |
+| ab 3,2 mm | Straßen und Bahn (+0,4), Grünflächen (+0,4), Gebäude (Höhe × Höhenfaktor), Markierung | 3 Anthrazit · 4 Grün · 1 Weiß |
+| 0 – 6,6 mm | Rahmen mit 45°-Fasen; Schrift 0,6 mm erhaben obenauf | 1 Weiß · 3 Anthrazit |
+
+So liegen die Farbwechsel fast nur in den 4 bis 6 Schichten direkt über dem Sockel. Eine 200-mm-Karte mit vier Farben braucht etwa 10 Filamentwechsel und einen kleinen Reinigungsturm, den der Generator auf der Platte freihält.
+
+**Vorlagen:** Klassisch (4 Farben), Matt elegant (3), Nacht (Schwarz, Blau, Gold), Zweifarbig (Weiß mit blauem Wasser), Einfarbig (nur Relief), Herz (rote Markierung).
+
+**Gebäudehöhen ohne Laserscan:** aus OpenStreetMap (`height` oder `building:levels` × 3 m), sonst nach Gebäudeart geschätzt (Wohnhaus 7 m, Mehrfamilienhaus 14 m, Kirche 18 m, ohne Angabe 10 m). Der *Gebäudehöhe-Faktor* (Standard 2) überhöht die Gebäude, damit sie im kleinen Maßstab sichtbar bleiben – auch bei den amtlichen Gebäuden.
+
+**Dächer ohne Laserscan:** Sattel- oder Walmdach aus der OpenStreetMap-Dachform; ohne Angabe bei Wohnhäusern, Villen, Doppel- und Reihenhäusern bis 600 m² angenommen. Mit Laserscan kommen die Dächer aus dem amtlichen Modell.
+
+**Gelände:** Mit *Gelände als Höhenrelief* druckt der Generator das Gelände in Stufen von 0,2, 0,4 oder 0,6 mm wie Höhenlinien. Die Überhöhung (Standard 2-fach) wird automatisch verringert, wenn das Relief sonst höher als *Höchstens* (Standard 6 mm) würde. Seen, Meer und flache Flüsse liegen eben. Mit mehreren Farben wechselt auf jeder Stufe die Farbe; eine Karte mit vier Farben kommt so auf 50 bis 90 Filamentwechsel (der Generator weist darauf hin). Mit *Zweifarbig* sind es um die 10, mit *Einfarbig* keine.
+
+---
+
+## Drucken
+
+1. Bambu Studio öffnen, **Datei → Projekt öffnen**, die `.3mf` wählen.
+2. **Projekt-Filamente** prüfen oder mit dem AMS abgleichen. Hinterlegt sind P1S 0,4 mm, Prozess „0.20mm Standard“, Textured PEI Plate, Bambu PLA Basic (oder PLA Matte/PETG HF, je nach Auswahl).
+3. Platte slicen und in der **Vorschau** Farbwechsel, Reinigungsturm und Zeit kontrollieren.
+4. Drucken und im Sendedialog die AMS-Slots zuordnen.
+
+**Größe:** Bei mehreren Farben je Schicht braucht der Reinigungsturm Platz; bis etwa 210 mm Kantenlänge passt das neben die Karte. Größere Karten einfarbig drucken: höchstens etwa 236 mm.
+
+**Richtwerte** (Schätzung des Generators):
+
+| Karte | Material | Druckzeit | Wechsel |
+|---|---|---|---|
+| Rostock-Innenstadt (OSM): Kreis 200 mm, 1,5 km, Herz, 4 Farben | ca. 126 g | ca. 4 h 15 min | 10 |
+| Campus Südstadt Rostock mit Laserscan: Quadrat 200 mm, 665 m, Gelände, 4 Farben | ca. 212 g | ca. 5 h | 86 |
+| derselbe Campus mit Laserscan, ohne Gelände | ca. 136 g | – | 10 |
+| Rostock großräumig (OSM): Quadrat 200 mm, 6 km, Häuserblöcke | ca. 133 g | ca. 4 h 5 min | 10 |
+| Zwei Standfüße / Ständer für den Kreis | ca. 13 g / 35 g | 20 / 50 min | 0 |
+
+Die genauen Werte zeigt Bambu Studio nach dem Slicen.
+
+---
+
+## Recht und Quellenangabe (kurz)
+
+- **Kartendaten:** OpenStreetMap, Lizenz ODbL. Gedruckte Karten dürfen verkauft werden, verlangt ist aber eine Quellenangabe – auf Verpackung bzw. Beileger, im Angebot und, soweit möglich, am Produkt selbst. Der Generator prägt „Kartendaten © OpenStreetMap-Mitwirkende (ODbL)“ in die Rückseite.
+- **Laserscan-Daten:** amtliche Daten unter freien Lizenzen (CC BY 4.0, CC0, Licence Ouverte, OGD …), gewerbliche Nutzung erlaubt, Quellenvermerk Pflicht. Der Generator prägt den passenden Vermerk in die Rückseite und nennt ihn im Prüfbericht. Einzelheiten in [DATENQUELLEN.md](DATENQUELLEN.md).
+- **Freie Höhendaten** (ohne Laserscan): Terrain Tiles mit EU-DEM (Copernicus) und SRTM (USGS); Vermerk „Höhen: EU-DEM (Copernicus), SRTM (USGS), Terrain Tiles“.
+- **Auftragsdateien** enthalten die Rohdaten. Intern nutzen, nicht öffentlich weitergeben.
+- **Datendienste:** Overpass, Nominatim, die OSM-Hintergrundkarte und die amtlichen Dienste sind öffentliche Angebote mit Fair-Use-Regeln: ein Abruf je Karte ist in Ordnung, automatisierte Massenabrufe nicht.
+- **Etsy:** Die Karten sind eigene Designs (selbst erzeugt). Personalisierte Ware fällt regelmäßig unter die Ausnahme vom Widerrufsrecht (Wissensspeicher 03). Keine Marken, Logos oder Vereinsnamen im Angebot.
+- Das ist eine Orientierung, keine Rechtsberatung.
+
+---
+
+## Was geprüft wurde (Version 2.0)
+
+- **Echte Laserscan-Daten** im Browser (Chrome, von einer github.io-Seite aus, also mit denselben Zugriffsregeln wie die Online-Fassung): 3D-Gebäude aus Deutschland (Campus Südstadt Rostock: 427 Gebäude), der Schweiz (Zürich: 270 Gebäude, Draco-komprimiert), den Niederlanden (Amsterdam: 228 Gebäude, meshopt-komprimiert) und Frankreich (Paris-Montmartre: 475 Gebäude); Gelände aus Deutschland, der Schweiz, den Niederlanden, Frankreich, Spanien, Tschechien, den USA und Japan sowie an der Grenze Deutschland/Schweiz (Basel). Höhen plausibel (z. B. Zürich 406–439 m, Madrid 619–658 m, Amsterdam −0,2–2,6 m).
+- **Modell mit echten Daten:** Campus Südstadt Rostock mit amtlichen Gebäuden und DGM: 387 amtliche Gebäude, 56 aus OSM ergänzt, Prüfbericht ohne Fehler, Netze geschlossen; wie im Experiment vom 11.12.2026. Zürich (10.000 Dachflächen) und Amsterdam in der Oberfläche erzeugt: Prüfbericht ohne Fehler.
+- **Unverändert ohne Laserscan:** Die 15 Testvarianten aus Version 1.1 ergeben Byte für Byte dieselben STL-Dateien wie vorher (157 Dateien).
+- **Automatische Tests:** `test_laserscan.mjs` (Koordinaten gegen pyproj, GeoTIFF-Leser gegen tifffile, Dachflächen, ganzer Ablauf mit echten basemap.de-Kacheln, Gelände, Modell), Browser-Test mit Laserscan (`e2e_laserscan.py`: Startseite, Lithophanie und zurück, Laserscan-Anzeige, Erzeugen, ZIP mit Laserscan-Daten, Auftrag ohne neuen Abruf laden, Laserscan aus) und der bisherige Browser-Test (`e2e.py`, Laserscan-Dienste nicht erreichbar → wie bisher).
+
+## Was nicht geprüft wurde
+
+- Öffnen und Slicen in **Bambu Studio** selbst, ein **echter Druck** (Dächer und Geländestufen aus dem Laserscan im Druck, Passungen).
+- Das Startskript `Generator starten.bat` unter **Windows**.
+- Sehr große Ausschnitte mit genauen Dächern in Schweiz und Niederlanden direkt im Browser (geprüft mit vervielfachten Zürich-Daten in Node: 62.000 Dachflächen in etwa 25 s).
+- Weitere Länder: Für England und Norwegen gibt es Geländemodelle, deren Dienste aber keinen Abruf aus dem Browser erlauben; Polen, Belgien und Dänemark ebenso bzw. nur mit Anmeldung.
+
+---
+
+## Für Änderungen
+
+Der Quellcode liegt in `quellcode/stadtkarte/` (JavaScript), gebaut wird gemeinsam mit der Lithophanie (siehe [README](README.md)).
+
+| Datei | Inhalt |
+|---|---|
+| `src/core/model.js` | Aufbau der Karte, Standardwerte (`DEFAULTS`), Rahmen, Schrift, Schlüssellöcher, Plattenbelegung |
+| `src/core/laserdata.js` | **Laserscan:** Quellenkatalog (`BUILDING_SOURCES`, `TERRAIN_SOURCES`), Abruf, Lücken füllen |
+| `src/core/tiles3d.js` | 3D Tiles lesen (b3dm/glb, Draco, meshopt, Tilesets) |
+| `src/core/roofs.js`, `lod2.js` | Dachdreiecke zu Dachflächen; Gebäudekörper aus Dachflächen |
+| `src/core/geodesy.js`, `tiff.js`, `decoders.js` | Landeskoordinaten (UTM, RD, LV95, Lambert), GeoTIFF-Leser, Dekoder |
+| `src/core/features.js`, `buildings.js` | OSM-Daten einordnen, Gebäude aus OSM, Dächer, Blockbildung |
+| `src/core/terrain.js` | Höhendaten (Kacheln, Raster, Stapel), Geländestufen, ebene Gewässer |
+| `src/core/coast.js`, `osm.js`, `shapes.js` | Meer aus der Küstenlinie, Overpass-Abfrage, Formen und Halterungen |
+| `src/core/b3mf.js`, `checks.js`, `export.js` | Bambu-Projektdatei, Netzprüfung, Filamentwechsel, Export |
+| `src/ui/` | Oberfläche: Karte (Leaflet), 3D-Vorschau (three.js), Farbvorlagen |
+| `tests/` | Testdaten, Varianten, Laserscan-Tests mit echten Kacheln (`fixtures/laserscan_campus/`), Browser-Tests |
+
+Einen neuen Laserscan-Dienst einzutragen heißt meist nur einen Eintrag in `laserdata.js` ergänzen (Art: 3D Tiles, WCS, STAC, ArcGIS ImageServer, WMS oder Kacheln). Voraussetzung: Der Dienst erlaubt den Abruf aus dem Browser (CORS).

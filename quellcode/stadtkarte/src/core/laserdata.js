@@ -97,6 +97,14 @@ export const TERRAIN_SOURCES = [
     license: 'Licence Ouverte / Open Licence 2.0 (Etalab)',
   },
   {
+    id: 'cnig-mdt05', kind: 'wcs2', country: 'Spanien', flag: 'ES', res: 5,
+    label: 'MDT05 Geländemodell aus dem Laserscan (IGN España)',
+    area: [35.9, -9.4, 43.8, 4.4], // Festland und Balearen (Kanaren: andere Projektion, dort Terrain Tiles)
+    url: 'https://servicios.idee.es/wcs-inspire/mdt', coverage: 'Elevacion25830_5', epsg: 25830, axes: ['x', 'y'],
+    credit: 'MDT05 © Instituto Geográfico Nacional (scne.es), CC BY 4.0',
+    license: 'CC BY 4.0 (IGN España, CNIG, scne.es)',
+  },
+  {
     id: 'cuzk-dmr5g', kind: 'arcgis-image', country: 'Tschechien', flag: 'CZ', res: 2,
     label: 'DMR 5G Geländemodell aus dem Laserscan (ČÚZK)',
     area: [48.5, 12.05, 51.06, 18.87],

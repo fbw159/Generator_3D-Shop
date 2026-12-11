@@ -792,6 +792,7 @@ function extraInfo(m) {
   } else if (S.builtParams && S.builtParams.laser && S.builtParams.laser.enabled && m.lod && !m.lod.blocks) {
     out.push(`Laserscan: ${S.laserNote ? esc(S.laserNote) : 'Für diesen Ausschnitt gibt es keine amtlichen 3D-Gebäude'} – die Gebäude kommen aus OpenStreetMap.`);
   }
+  if (m.lod2 && m.lod2.facesMerged) out.push(`Sehr genaue Dächer: die ${fmtNum((m.lod2.faces || 0) - m.lod2.facesMerged)} größten Dachflächen mit genauer Neigung, ${fmtNum(m.lod2.facesMerged)} kleine (Gauben, Kamine, Dachfenster …) flach in 0,4-mm-Stufen zusammengefasst – im Druck kaum ein Unterschied.`);
   if (m.terrain && m.demLabel) out.push(`Gelände aus dem Laserscan: ${m.demLabel}.`);
   if (m.roofs) out.push(`${fmtNum(m.roofs)} Gebäude mit Sattel- oder Walmdach.`);
   if (m.lod && m.lod.blocks) out.push(`Maßstab 1:${fmtNum(m.ratio)}: Häuser zu Blöcken zusammengefasst, Nebenstraßen ausgedünnt${m.counts && m.counts.builtUp ? ', Siedlungsflächen statt Einzelgebäuden' : ''}.`);
