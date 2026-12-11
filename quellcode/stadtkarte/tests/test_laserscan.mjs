@@ -15,7 +15,7 @@ import { setup, TESTS } from './lib.mjs';
 import { projector, ecefToGeo, geoToEcef } from '../src/core/geodesy.js';
 import { readGeoTiff } from '../src/core/tiff.js';
 import { mergeRoofFaces } from '../src/core/roofs.js';
-import { loadBuildings, inpaint, coverage, BUILDING_SOURCES, _test as LT } from '../src/core/laserdata.js';
+import { loadBuildings, inpaint, fillHoles, coverage, BUILDING_SOURCES, _test as LT } from '../src/core/laserdata.js';
 import { makeSampler } from '../src/core/terrain.js';
 import { parseOverpass } from '../src/core/osm.js';
 import { buildModel } from '../src/core/model.js';
@@ -191,6 +191,12 @@ const gs = makeSampler(grid);
   const filled = inpaint(d, nx, ny, 5);
   const hole = d[18 * nx + 14];
   ok(near(hole, 11.4, 0.3) && Number.isFinite(d[5 * nx + 49]) && Number.isNaN(d[5 * nx + 50]) && filled === 56 + 5 * ny, `Lücken füllen: Loch ${hole.toFixed(2)} m, Rand nur 5 Zellen weit (${filled} Zellen)`);
+  // fillHoles: großes Loch innen ganz (Gebäudeblock 30 Zellen), Lücke am Rand nur 3 Zellen weit
+  const d2 = new Float32Array(nx * ny);
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) d2[y * nx + x] = x < 45 ? 20 : NaN;
+  for (let y = 5; y < 35; y++) for (let x = 5; x < 35; x++) d2[y * nx + x] = NaN;
+  const f2 = fillHoles(d2, nx, ny, 3);
+  ok(near(d2[20 * nx + 20], 20, 1e-6) && Number.isFinite(d2[20 * nx + 47]) && Number.isNaN(d2[20 * nx + 48]) && f2 === 900 + 3 * ny, `Löcher füllen: innen ganz, am Rand 3 Zellen (${f2} Zellen)`);
   // einfarbiges Raster (Dienst ohne Daten liefert überall 0 m) zählt als leer
   const flat0 = { kind: 'grid', epsg: 4326, x0: 8, y1: 48, dx: 0.001, dy: 0.001, nx: 100, ny: 100, data: new Float32Array(10000) };
   const c0 = coverage(flat0, [47.92, 8.01, 47.99, 8.09], makeSampler(flat0)), c1 = coverage(grid, [54.0725, 12.092, 54.0785, 12.102], gs);

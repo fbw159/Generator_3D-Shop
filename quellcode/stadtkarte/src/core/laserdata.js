@@ -524,9 +524,30 @@ async function loadRgbTiles(src, bbox, cellM, ctx) {
     done++;
     if (ctx.onProgress) ctx.onProgress(`Gelände (${src.country}) laden … ${Math.round((done / jobs.length) * 100)} %`, 0.2 + 0.1 * (done / jobs.length));
   });
+  // Am Rand der Daten mischt der Dienst echte Höhen mit der 0-m-Füllung: zwei Pixel daneben verwerfen
+  if (src.zeroNodata) erodeData(data, w, h, 2);
   // Kacheln mit 512 Pixeln entsprechen 256er-Kacheln eine Zoomstufe tiefer (Format von fetchDem)
   const f = TS / 256;
   return { kind: 'tiles', z: z + Math.log2(f), tx0: tx0 * f, ty0: ty0 * f, w, h, data, bbox, missingTiles: missing };
+}
+
+/** Gültige Werte im Abstand r (Pixel) von einer Lücke ebenfalls verwerfen. */
+function erodeData(data, w, h, r) {
+  const gap = new Uint8Array(w * h);
+  for (let i = 0; i < gap.length; i++) if (!Number.isFinite(data[i])) gap[i] = 1;
+  // waagerecht und senkrecht ausdehnen (Quadrat 2r+1)
+  const tmp = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let g = 0;
+    for (let k = Math.max(0, x - r); k <= Math.min(w - 1, x + r) && !g; k++) g = gap[y * w + k];
+    tmp[y * w + x] = g;
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!Number.isFinite(data[y * w + x])) continue;
+    let g = 0;
+    for (let k = Math.max(0, y - r); k <= Math.min(h - 1, y + r) && !g; k++) g = tmp[k * w + x];
+    if (g) data[y * w + x] = NaN;
+  }
 }
 
 function projBox(epsg, bbox) {
@@ -660,18 +681,19 @@ function demCellM(dem, lat) {
  * fehlende Kacheln): von den Rändern her mit dem Mittel der Nachbarn, höchstens maxM weit.
  * Was weiter weg liegt (Ausland, offenes Meer), bleibt leer und kommt aus der nächsten Quelle.
  */
-export function inpaint(data, nx, ny, rounds) {
+export function inpaint(data, nx, ny, rounds, blocked = null) {
   const N = nx * ny;
   const has = new Uint8Array(N), queued = new Uint8Array(N);
   let missing = 0;
   for (let q = 0; q < N; q++) { if (Number.isFinite(data[q])) has[q] = 1; else missing++; }
+  if (blocked) for (let q = 0; q < N; q++) if (blocked[q]) queued[q] = 1; // nie füllen
   if (!missing || missing === N) return 0;
   let front = [];
   const near = (q) => {
     const i = q % nx;
     return (i > 0 && has[q - 1]) || (i < nx - 1 && has[q + 1]) || (q >= nx && has[q - nx]) || (q < N - nx && has[q + nx]);
   };
-  for (let q = 0; q < N; q++) if (!has[q] && near(q)) { front.push(q); queued[q] = 1; }
+  for (let q = 0; q < N; q++) if (!has[q] && !queued[q] && near(q)) { front.push(q); queued[q] = 1; }
   let filled = 0;
   for (let r = 0; r < rounds && front.length; r++) {
     const vals = new Float64Array(front.length);
@@ -698,7 +720,31 @@ export function inpaint(data, nx, ny, rounds) {
   return filled;
 }
 
-const GAP_M = 150; // so weit werden Lücken innerhalb einer Quelle gefüllt
+/**
+ * Lücken einer Quelle füllen: Löcher mitten in den Daten (Gebäude und Gewässer im Geländemodell)
+ * ganz, Lücken am Rand des Rasters (Ausland, offenes Meer) nur edgeRounds Zellen weit – dort folgt
+ * die nächste Quelle. Rückgabe: Zahl der gefüllten Zellen.
+ */
+export function fillHoles(data, nx, ny, edgeRounds) {
+  const N = nx * ny;
+  // Lücken, die den Rand berühren (4er-Nachbarschaft, Flutfüllung vom Rand aus)
+  const outside = new Uint8Array(N);
+  const stack = [];
+  const seed = (q) => { if (!outside[q] && !Number.isFinite(data[q])) { outside[q] = 1; stack.push(q); } };
+  for (let x = 0; x < nx; x++) { seed(x); seed((ny - 1) * nx + x); }
+  for (let y = 0; y < ny; y++) { seed(y * nx); seed(y * nx + nx - 1); }
+  while (stack.length) {
+    const q = stack.pop(), i = q % nx;
+    if (i > 0) seed(q - 1);
+    if (i < nx - 1) seed(q + 1);
+    if (q >= nx) seed(q - nx);
+    if (q < N - nx) seed(q + nx);
+  }
+  const inner = inpaint(data, nx, ny, nx + ny, outside);
+  return inner + inpaint(data, nx, ny, edgeRounds);
+}
+
+const EDGE_M = 30; // so weit wird eine Quelle über ihren Rand hinaus fortgesetzt
 
 /**
  * Laserscan-Gelände für den Ausschnitt. cellM: Rasterweite des Geländes im Modell (m).
@@ -715,7 +761,7 @@ export async function loadTerrain(bbox, cellM, { makeSampler, fallback, ...ctx }
       // erst prüfen, ob die Quelle hier überhaupt Daten hat, dann Lücken (Gebäude, Wasser) füllen
       if (coverage(dem, bbox, makeSampler(dem)) < 0.02) continue;
       const nx = dem.kind === 'tiles' ? dem.w : dem.nx, ny = dem.kind === 'tiles' ? dem.h : dem.ny;
-      dem.filled = inpaint(dem.data, nx, ny, Math.min(800, Math.ceil(GAP_M / Math.max(0.2, demCellM(dem, (bbox[0] + bbox[2]) / 2)))));
+      dem.filled = fillHoles(dem.data, nx, ny, Math.min(200, Math.ceil(EDGE_M / Math.max(0.2, demCellM(dem, (bbox[0] + bbox[2]) / 2)))));
       const cov = coverage(dem, bbox, makeSampler(dem));
       if (cov < 0.02) continue;
       dem.source = src.id; dem.label = src.label; dem.coverage = cov;

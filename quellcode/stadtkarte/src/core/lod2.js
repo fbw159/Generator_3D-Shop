@@ -14,6 +14,7 @@
 import * as G from './geo.js';
 
 const EPS = 0.015; // mm: Dachflächen minimal überlappen lassen, damit keine Ritzen entstehen
+const EXACT_MAX = 1500; // höchstens so viele Dachflächen mit genauer Ebene (Rechenzeit, siehe buildLod2)
 
 function signedArea(r) {
   let a = 0;
@@ -86,14 +87,21 @@ export function prepareLod2(data, proj) {
  * Gebäudekörper. ctx: { scale (mm/m), layers (bldScale, bldMin, bldMax), MA, M, minF, S0,
  *   bands: [{ t, cs }], baseLevel(ringsMM) -> Geländestufe in Schichten (0 ohne Gelände) }.
  * Ergebnis: { all: CrossSection (Grundrisse), mesh: Manifold (Schichteinheiten), ranges, zTop (mm), stats }
+ *
+ * Jede Dachfläche wird ein Prisma, oben von ihrer Ebene abgeschnitten; die Vereinigung aller Prismen
+ * ergibt die Gebäude. Sehr genaue Modelle (swisstopo mit Gauben, Kaminen und Dachfenstern, 3D BAG)
+ * haben Zehntausende Flächen – jedes Prisma kostet bei der Vereinigung etwa 2–4 ms, das dauerte
+ * Minuten. Dann bekommen nur die EXACT_MAX größten Flächen eine genaue Ebene; die übrigen kleinen
+ * Flächen eines Gebäudes werden flach auf ihrer mittleren Höhe in 1-mm-Stufen zusammengefasst
+ * (je Gebäude und Stufe ein Prisma). Im Druck (0,2-mm-Schichten) fällt das kaum auf.
  */
 export function buildLod2(list, ctx) {
   const W = G.wasm();
   const { scale, layers: Lr, MA, M, minF, S0, bands } = ctx;
   const vz = scale * Lr.bldScale; // mm Modellhöhe je m
-  const stats = { buildings: 0, faces: 0, facesSkipped: 0, roofTypes: {}, maxTopM: 0, scaledDown: 0, raisedSmall: 0, maxPlaneRes: 0, outside: 0 };
+  const stats = { buildings: 0, faces: 0, facesSkipped: 0, facesMerged: 0, fillers: 0, roofTypes: {}, maxTopM: 0, scaledDown: 0, raisedSmall: 0, maxPlaneRes: 0, outside: 0 };
   const box = G.bounds2(MA);
-  const prisms = [];
+  const items = [];
   const foot = [];
   let zMax = S0;
   const zLow = (S0 - 0.6) / G.ZU;
@@ -111,31 +119,48 @@ export function buildLod2(list, ctx) {
     const zb = S0 + kb * G.LAYER + lift; // Bodenhöhe des Gebäudes im Modell (mm)
     for (const f of b.faces) {
       const outer = f.rings[0];
-      if (outer.length < 3 || Math.abs(signedArea(outer)) < 0.004) { stats.facesSkipped++; continue; }
+      const area = outer.length >= 3 ? Math.abs(signedArea(outer)) : 0;
+      if (area < 0.004) { stats.facesSkipped++; continue; }
       const pl = fitPlane(f.pts3.map(([x, y, z]) => [x, y, zb + z * k]));
       if (!pl) { stats.facesSkipped++; continue; }
       // senkrechte oder fast senkrechte „Dachflächen“ (Projektion ohne Fläche) überspringen
       if (Math.hypot(pl.a, pl.b) > 25) { stats.facesSkipped++; continue; }
       stats.maxPlaneRes = Math.max(stats.maxPlaneRes, pl.res);
-      const cs0 = G.poly2([orient(outer, true), ...f.rings.slice(1).map((r) => orient(r, false))], 'NonZero');
-      if (cs0.isEmpty()) { stats.facesSkipped++; continue; }
-      const cs = G.offset2(cs0, EPS, 'Miter');
-      foot.push(cs);
-      let zf = -Infinity;
-      for (const q of outer) zf = Math.max(zf, pl.a * q[0] + pl.b * q[1] + pl.c);
-      const zTopU = (zf + 1.0) / G.ZU;
+      const rings = [orient(outer, true), ...f.rings.slice(1).map((r) => orient(r, false))];
+      for (const r of rings) foot.push(r);
+      let zf = -Infinity, zs = 0;
+      for (const q of outer) { const z = pl.a * q[0] + pl.b * q[1] + pl.c; zf = Math.max(zf, z); zs += z; }
       zMax = Math.max(zMax, zf);
-      const pr = G.track(G.track(cs.extrude(zTopU - zLow)).translate([0, 0, zLow]));
-      // behalten: z ≤ a·x + b·y + c (in Schichteinheiten)
-      const A = pl.a / G.ZU, B = pl.b / G.ZU, C = pl.c / G.ZU;
-      const L = Math.hypot(A, B, 1);
-      prisms.push(G.track(pr.trimByPlane([A / L, B / L, -1 / L], -C / L)));
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const q of outer) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; }
+      items.push({ rings, pl, zf, zm: zs / outer.length, area, bi: stats.buildings, bb: [x0, y0, x1, y1] });
       stats.faces++;
     }
   }
-  if (!prisms.length) return { all: G.empty2(), mesh: G.empty3(), ranges: [], zTop: S0, stats };
+  if (!items.length) return { all: G.empty2(), mesh: G.empty3(), ranges: [], zTop: S0, stats };
+  // genaue Flächen: alle, bei sehr vielen nur die größten
+  let exact = items, rest = [];
+  if (items.length > EXACT_MAX) {
+    const order = items.slice().sort((a, b) => b.area - a.area);
+    exact = order.slice(0, EXACT_MAX);
+    rest = order.slice(EXACT_MAX);
+  }
+  const prisms = [];
+  for (const it of exact) {
+    const cs0 = G.poly2(it.rings, 'NonZero');
+    if (cs0.isEmpty()) continue;
+    it.cs = G.offset2(cs0, EPS, 'Miter');
+    const zTopU = (it.zf + 1.0) / G.ZU;
+    const pr = G.track(G.track(it.cs.extrude(zTopU - zLow)).translate([0, 0, zLow]));
+    // behalten: z ≤ a·x + b·y + c (in Schichteinheiten)
+    const A = it.pl.a / G.ZU, B = it.pl.b / G.ZU, C = it.pl.c / G.ZU;
+    const L = Math.hypot(A, B, 1);
+    prisms.push(G.track(pr.trimByPlane([A / L, B / L, -1 / L], -C / L)));
+  }
+  // kleine Flächen: flache Säulen (je Gebäude), mit den Prismen vereinigt
+  if (rest.length) for (const p of restColumns(rest, exact, ctx, stats, zLow)) prisms.push(p);
   // Grundrisse: vereinigt, auf die Karte beschnitten, nicht druckbare Reste entfernt
-  let all = G.inter2(G.union2(foot), MA);
+  let all = G.inter2(G.offset2(G.poly2(foot, 'NonZero'), EPS, 'Miter'), MA);
   if (M && !M.isEmpty()) all = G.diff2(all, M);
   all = G.clean2(G.opened(all, minF, 12, 'Miter'), 0.3);
   // Körper: Vereinigung aller Prismen, unten je Geländestufe auf das Land gestellt
@@ -154,6 +179,54 @@ export function buildLod2(list, ctx) {
   // entstehen beim Runden auf 0,01 µm im Export Dreiecke ohne Fläche.
   const mesh = smooth3(G.clean3(G.inter3(u, clip), 0.05));
   return { all, mesh, ranges, zTop: Math.round(zMax * 100) / 100, stats };
+}
+
+/**
+ * Kleine Dachflächen (Gauben, Kamine, Dachfenster …), wenn es zu viele für genaue Ebenen sind: je
+ * Gebäude flach auf ihrer mittleren Höhe in 0,4-mm-Stufen. Von oben nach unten bekommt jede Stelle
+ * die höchste Stufe; was genaue Flächen oder höhere Gebäude schon abdecken, bleibt frei. Die Säulen
+ * überlappen ihre Nachbarn wie die Prismen nur um EPS (Berührflächen machen die Vereinigung unsauber).
+ */
+function restColumns(rest, exact, ctx, stats, zLow) {
+  const { S0, MA, M } = ctx;
+  const STEP = 2 * G.LAYER;
+  const ex = exact.filter((it) => it.cs).map((it) => ({ cs: it.cs, bb: it.bb }));
+  const byB = new Map();
+  for (const it of rest) { let a = byB.get(it.bi); if (!a) byB.set(it.bi, (a = [])); a.push(it); }
+  // höhere Gebäude zuerst: wo sich Gebäude überlappen, gilt das höhere
+  const groups = [...byB.values()].map((l) => ({ l, top: Math.max(...l.map((it) => it.zm)) })).sort((x, y) => y.top - x.top).map((g) => g.l);
+  const placed = []; // schon vergebene Grundrisse anderer Gebäude { bb, cs }
+  const out = [];
+  const hit = (a, b) => !(a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]);
+  for (const list of groups) {
+    let bb = [Infinity, Infinity, -Infinity, -Infinity];
+    const bins = new Map();
+    for (const it of list) {
+      const b = it.bb;
+      bb = [Math.min(bb[0], b[0]), Math.min(bb[1], b[1]), Math.max(bb[2], b[2]), Math.max(bb[3], b[3])];
+      const L = Math.max(Math.round(S0 / STEP) + 1, Math.round(it.zm / STEP));
+      let a = bins.get(L); if (!a) bins.set(L, (a = [])); for (const r of it.rings) a.push(r);
+    }
+    const bbx = [bb[0] - 0.1, bb[1] - 0.1, bb[2] + 0.1, bb[3] + 0.1];
+    let covered = G.union2(ex.filter((e) => hit(e.bb, bbx)).concat(placed.filter((e) => hit(e.bb, bbx))).map((e) => e.cs));
+    const mine = [];
+    // nur auf der Karte und nicht unter der Markierung
+    let local = G.inter2(MA, G.rect2(bbx[2] - bbx[0], bbx[3] - bbx[1], (bbx[0] + bbx[2]) / 2, (bbx[1] + bbx[3]) / 2));
+    if (M && !M.isEmpty()) local = G.diff2(local, M);
+    for (const L of [...bins.keys()].sort((x, y) => y - x)) {
+      const U = G.poly2(bins.get(L), 'NonZero');
+      const D = G.clean2(G.inter2(G.diff2(U, covered), local), 0.02);
+      covered = G.union2([covered, U]);
+      if (D.isEmpty()) continue;
+      mine.push(D);
+      const zTopU = (L * STEP) / G.ZU;
+      out.push(G.track(G.track(G.offset2(D, EPS, 'Miter').extrude(zTopU - zLow)).translate([0, 0, zLow])));
+      stats.fillers++;
+    }
+    if (mine.length) placed.push({ bb: bbx, cs: G.union2(mine) });
+  }
+  stats.facesMerged = rest.length;
+  return out;
 }
 
 function smooth3(m, tol = 0.002) {

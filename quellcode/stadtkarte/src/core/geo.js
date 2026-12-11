@@ -295,15 +295,58 @@ export function bbox3(m) {
   return [b.min[0], b.min[1], b.min[2] * ZU, b.max[0], b.max[1], b.max[2] * ZU];
 }
 
-/** Splitterkörper (Volumen ~ 0) entfernen. */
+/**
+ * Splitterkörper (Volumen ~ 0) entfernen. Die Einzelkörper werden im Netz selbst gesucht (Punkte über
+ * die Dreiecke verbunden): Manifold.decompose braucht bei Tausenden Körpern sehr lange.
+ */
 export function clean3(m, minVol = 0.02) {
   if (m.isEmpty()) return m;
-  const comps = m.decompose();
-  const keep = comps.filter((c) => c.volume() * ZU >= minVol);
-  let out = m;
-  if (comps.length > 1 && keep.length !== comps.length) out = keep.length ? track(wasm().Manifold.compose(keep)) : empty3();
-  for (const c of comps) c.delete();
-  return out;
+  const mesh = m.getMesh();
+  const np = mesh.numProp, P = mesh.vertProperties, T0 = mesh.triVerts;
+  const nv = P.length / np, nt = T0.length / 3;
+  // an Nähten getrennte Punkte (mergeFromVert -> mergeToVert) als einen Punkt behandeln
+  let T = T0;
+  const mf = mesh.mergeFromVert, mt = mesh.mergeToVert;
+  if (mf && mf.length) {
+    const canon = new Int32Array(nv);
+    for (let i = 0; i < nv; i++) canon[i] = i;
+    for (let k = 0; k < mf.length; k++) canon[mf[k]] = mt[k];
+    T = Uint32Array.from(T0, (v) => canon[v]);
+  }
+  const parent = new Int32Array(nv);
+  for (let i = 0; i < nv; i++) parent[i] = i;
+  const find = (x) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+  for (let t = 0; t < nt; t++) {
+    const a = find(T[t * 3]), b = find(T[t * 3 + 1]), c = find(T[t * 3 + 2]);
+    if (a !== b) parent[a] = b;
+    const b2 = find(b);
+    if (c !== b2) parent[c] = b2;
+  }
+  const vol = new Map();
+  for (let t = 0; t < nt; t++) {
+    const i0 = T[t * 3] * np, i1 = T[t * 3 + 1] * np, i2 = T[t * 3 + 2] * np;
+    const v6 = P[i0] * (P[i1 + 1] * P[i2 + 2] - P[i1 + 2] * P[i2 + 1]) - P[i0 + 1] * (P[i1] * P[i2 + 2] - P[i1 + 2] * P[i2]) + P[i0 + 2] * (P[i1] * P[i2 + 1] - P[i1 + 1] * P[i2]);
+    const r = find(T[t * 3]);
+    vol.set(r, (vol.get(r) || 0) + v6 / 6);
+  }
+  if (vol.size < 2) return m;
+  const drop = new Set();
+  for (const [r, v] of vol) if (v * ZU < minVol) drop.add(r);
+  if (!drop.size) return m;
+  if (drop.size === vol.size) return empty3();
+  // Netz ohne die Splitter neu zusammensetzen (Punkte neu nummeriert)
+  const map = new Int32Array(nv).fill(-1);
+  const vp = [], tv = [];
+  for (let t = 0; t < nt; t++) {
+    if (drop.has(find(T[t * 3]))) continue;
+    for (let k = 0; k < 3; k++) {
+      const v = T[t * 3 + k];
+      if (map[v] < 0) { map[v] = vp.length / 3; vp.push(P[v * np], P[v * np + 1], P[v * np + 2]); }
+      tv.push(map[v]);
+    }
+  }
+  const W = wasm();
+  return track(new W.Manifold(new W.Mesh({ numProp: 3, vertProperties: new Float32Array(vp), triVerts: new Uint32Array(tv) })));
 }
 
 /**

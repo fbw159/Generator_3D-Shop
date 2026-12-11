@@ -597,7 +597,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
   if (lodData && !agg && p.include.buildings !== false) {
     // Amtliche 3D-Gebäude (LoD2): echte Dachflächen und gemessene Höhen
     const lodList = prepareLod2(lodData, proj);
-    lod = buildLod2(lodList, { scale, layers: Lr, MA, M, minF, S0, bands, baseLevel: baseLevel ? (rings) => baseLevel({ outer: rings }) : null });
+    lod = buildLod2(lodList, { scale, layers: Lr, MA, M, minF, S0, bands, baseLevel: baseLevel ? (rings) => baseLevel({ outer: rings }) : null, uniformLevel });
     B_all = lod.all;
     counts.buildings = lod.stats.buildings;
     counts.estHeights = 0;
