@@ -15,7 +15,7 @@ import { setup, TESTS } from './lib.mjs';
 import { projector, ecefToGeo, geoToEcef } from '../src/core/geodesy.js';
 import { readGeoTiff } from '../src/core/tiff.js';
 import { mergeRoofFaces } from '../src/core/roofs.js';
-import { loadBuildings, _test as LT } from '../src/core/laserdata.js';
+import { loadBuildings, inpaint, coverage, BUILDING_SOURCES, _test as LT } from '../src/core/laserdata.js';
 import { makeSampler } from '../src/core/terrain.js';
 import { parseOverpass } from '../src/core/osm.js';
 import { buildModel } from '../src/core/model.js';
@@ -91,6 +91,23 @@ console.log('3. Dachflächen');
   }
   const f2 = mergeRoofFaces(ring);
   ok(f2.length === 1 && f2[0].length === 2, `Flachdach mit Innenhof: ${f2.length} Fläche, ${f2[0] ? f2[0].length : 0} Ringe (Umriss + Loch)`);
+  // beidseitig gespeichertes Dach (swisstopo: jede Fläche vorn und hinten): addMeshes nimmt jedes Dreieck einmal
+  const ecef = [], idx = [];
+  const add = (p) => { const q = geoToEcef(p[0], p[1], p[2] + 400); ecef.push(...q); return ecef.length / 3 - 1; };
+  for (let t = 0; t < tris.length; t += 9) {
+    const a = add(tris.slice(t, t + 3)), b = add(tris.slice(t + 3, t + 6)), c = add(tris.slice(t + 6, t + 9));
+    idx.push(a, b, c); // Vorderseite
+    const a2 = add(tris.slice(t, t + 3)), b2 = add(tris.slice(t + 3, t + 6)), c2 = add(tris.slice(t + 6, t + 9));
+    idx.push(a2, c2, b2); // Rückseite (umgekehrter Umlauf)
+  }
+  // Boden des Gebäudes (Grundfläche), damit die Bodenhöhe bekannt ist
+  const g0 = add(P(0, 0, 0)), g1 = add(P(10, 0, 0)), g2 = add(P(10, 6, 0));
+  idx.push(g0, g2, g1);
+  const all = new Map(), st = { triangles: 0, roofTriangles: 0 };
+  LT.addMeshes(BUILDING_SOURCES.find((x) => x.id === 'swisstopo'), [{ pos: new Float64Array(ecef), idx: new Uint32Array(idx), fid: null, props: null, node: 'n' }], 0, all, st);
+  const bd = [...all.values()][0];
+  const f3 = mergeRoofFaces(bd.tris);
+  ok(bd.tris.length === tris.length && f3.length === 4, `beidseitiges Walmdach: ${bd.tris.length / 9} Dreiecke (statt 16), ${f3.length} Dachflächen`);
 }
 
 // ---------------------------------------------------------------------------
@@ -167,6 +184,17 @@ const gs = makeSampler(grid);
   ok(near(st(la, lo), gs(la, lo), 1e-9) && st(54.2, 12.3) === 7, 'Stapel: Laserscan zuerst, Lücken aus der zweiten Ebene');
   ok(near(LT.decodePixel('mapbox', 1, 135, 210, 255), 30.6, 1e-6) && Number.isNaN(LT.decodePixel('mapbox', 0, 0, 0, 255)), 'Kodierung Mapbox (basemap.de DGM5)');
   ok(near(LT.decodePixel('gsi', 0, 0x0f, 0xa0, 255), 40, 1e-9) && Number.isNaN(LT.decodePixel('gsi', 128, 0, 0, 255)) && near(LT.decodePixel('gsi', 255, 255, 156, 255), -1, 1e-9), 'Kodierung GSI (Japan)');
+  // Lücken füllen: Loch (Gebäude) wird geschlossen, Rand weiter als die Grenze bleibt leer
+  const nx = 60, ny = 40, d = new Float32Array(nx * ny);
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) d[y * nx + x] = x < 45 ? 10 + 0.1 * x : NaN; // ab Spalte 45: Ausland
+  for (let y = 15; y < 22; y++) for (let x = 10; x < 18; x++) d[y * nx + x] = NaN; // Gebäude ohne Höhe
+  const filled = inpaint(d, nx, ny, 5);
+  const hole = d[18 * nx + 14];
+  ok(near(hole, 11.4, 0.3) && Number.isFinite(d[5 * nx + 49]) && Number.isNaN(d[5 * nx + 50]) && filled === 56 + 5 * ny, `Lücken füllen: Loch ${hole.toFixed(2)} m, Rand nur 5 Zellen weit (${filled} Zellen)`);
+  // einfarbiges Raster (Dienst ohne Daten liefert überall 0 m) zählt als leer
+  const flat0 = { kind: 'grid', epsg: 4326, x0: 8, y1: 48, dx: 0.001, dy: 0.001, nx: 100, ny: 100, data: new Float32Array(10000) };
+  const c0 = coverage(flat0, [47.92, 8.01, 47.99, 8.09], makeSampler(flat0)), c1 = coverage(grid, [54.0725, 12.092, 54.0785, 12.102], gs);
+  ok(c0 === 0 && c1 > 0.99, `einfarbiges Raster gilt als leer (${c0}), echtes Gelände nicht (${c1.toFixed(2)})`);
 }
 
 // ---------------------------------------------------------------------------

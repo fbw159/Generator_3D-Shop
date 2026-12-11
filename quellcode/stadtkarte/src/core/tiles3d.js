@@ -82,6 +82,7 @@ function resolveUrl(base, rel) {
  */
 export async function collectContents(rootUrl, bbox, { fetchJson, maxJson = 400, onJson } = {}) {
   const out = [];
+  const seen = new Set();
   let nJson = 0;
   const queue = [];
   const visit = async (node, baseUrl, parentM, parentRefine) => {
@@ -95,7 +96,7 @@ export async function collectContents(rootUrl, bbox, { fetchJson, maxJson = 400,
       const cb = content.boundingVolume ? boxLatLon(content.boundingVolume, m) : null;
       const u = resolveUrl(baseUrl, uri);
       if (/\.json(\?|$)/i.test(u)) queue.push({ url: u, m, refine });
-      else if (hits(cb, bbox) && !(refine === 'REPLACE' && kids.length)) out.push({ url: u, transform: m });
+      else if (hits(cb, bbox) && !(refine === 'REPLACE' && kids.length) && !seen.has(u)) { seen.add(u); out.push({ url: u, transform: m }); }
     }
     for (const c of kids) await visit(c, baseUrl, m, refine);
   };

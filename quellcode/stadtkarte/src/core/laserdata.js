@@ -68,6 +68,7 @@ export const TERRAIN_SOURCES = [
     area: [47.2, 5.8, 55.1, 15.1],
     url: 'https://sg.geodatenzentrum.de/gdz_basemapde_3d_gelaende/dgm5_rgb_tiles/{z}/{x}/{y}.png',
     encoding: 'mapbox', tileSize: 512, maxZoom: 15,
+    zeroNodata: true, // außerhalb Deutschlands liefert der Dienst Kacheln mit 0 m statt „keine Daten“
     credit: `© GeoBasis-DE / BKG ${YEAR} (Daten verändert), CC BY 4.0`,
     license: 'CC BY 4.0 (basemap.de, BKG und Vermessungsverwaltungen der Länder)',
   },
@@ -284,6 +285,7 @@ export async function loadBuildings(bbox, ctx = {}) {
   for (const b of all.values()) {
     if (++k % 400 === 0) await yieldUi();
     if (b.flat) { buildings.push(b.flat); continue; }
+    b.seen = null;
     const t = b.tris;
     if (!t.length) continue;
     let s = 90, w = 180, n = -90, e = -180;
@@ -381,6 +383,11 @@ function addMeshes(src, meshes, ci, all, stats) {
       const v = up > 0 ? [a, b, c] : [a, c, b];
       const tri = [];
       for (const q of v) tri.push(geo[q * 3], geo[q * 3 + 1], geo[q * 3 + 2]);
+      // beidseitig gespeicherte Flächen (z. B. swisstopo: Vorder- und Rückseite) nur einmal
+      const tk = triKey(tri);
+      if (!B.seen) B.seen = new Set();
+      if (B.seen.has(tk)) continue;
+      B.seen.add(tk);
       if (surf) { for (const x of tri) B.tris.push(x); }
       else B.cand.push({ tri, mean: (ha + hb + hc) / 3, down: up < 0 });
       stats.roofTriangles++;
@@ -396,13 +403,22 @@ function addMeshes(src, meshes, ci, all, stats) {
   }
 }
 
+/** Schlüssel eines Dreiecks unabhängig von Startpunkt und Umlaufsinn (auf 1 cm). */
+function triKey(t) {
+  const k = [];
+  for (let i = 0; i < 9; i += 3) k.push(Math.round(t[i] * 1e7) + ':' + Math.round(t[i + 1] * 1e7) + ':' + Math.round(t[i + 2] * 100));
+  k.sort();
+  return k.join('|');
+}
+
 /** Frankreich: Gebäudegrundrisse mit gemessener Höhe (LoD1, flaches Dach). */
 async function loadWfsLod1(src, box, all, stats, ctx) {
   const say = (t, f) => ctx.onProgress && ctx.onProgress(t, f);
   let start = 0;
   const page = 2000;
+  let n = 0;
   for (let round = 0; round < 40; round++) {
-    say(`${src.country}: Gebäude laden … ${all.size}`, 0.1 + Math.min(0.8, round * 0.08));
+    say(`${src.country}: Gebäude laden … ${n}`, 0.1 + Math.min(0.8, round * 0.08));
     const r = await fetchOk(wfsUrl(src, box, page) + `&STARTINDEX=${start}`, ctx);
     const txt = await r.text();
     stats.bytes += txt.length;
@@ -423,7 +439,7 @@ async function loadWfsLod1(src, box, all, stats, ctx) {
         }).filter((x) => x.length >= 9);
         if (rings.length) faces.push(rings);
       }
-      if (faces.length) all.set(`${src.id}:${f.id || p.cleabs}`, { flat: { id: String(p.cleabs || f.id), base, faces } });
+      if (faces.length) { all.set(`${src.id}:${f.id || p.cleabs}`, { flat: { id: String(p.cleabs || f.id), base, faces } }); n++; }
     }
     if (feats.length < page) break;
     start += page;
@@ -502,7 +518,8 @@ async function loadRgbTiles(src, bbox, cellM, ctx) {
     const ox = (tx - tx0) * TS, oy = (ty - ty0) * TS;
     for (let y = 0; y < img.h && y < TS; y++) for (let x = 0; x < img.w && x < TS; x++) {
       const i = (y * img.w + x) * 4;
-      data[(oy + y) * w + ox + x] = decodePixel(src.encoding, img.data[i], img.data[i + 1], img.data[i + 2], img.data[i + 3]);
+      const R = img.data[i], Gc = img.data[i + 1], B = img.data[i + 2];
+      data[(oy + y) * w + ox + x] = src.zeroNodata && R * 65536 + Gc * 256 + B === 100000 ? NaN : decodePixel(src.encoding, R, Gc, B, img.data[i + 3]);
     }
     done++;
     if (ctx.onProgress) ctx.onProgress(`Gelände (${src.country}) laden … ${Math.round((done / jobs.length) * 100)} %`, 0.2 + 0.1 * (done / jobs.length));
@@ -611,16 +628,77 @@ async function loadWmsBil(src, bbox, cellM, ctx) {
 
 const TERRAIN_LOADERS = { rgbtiles: loadRgbTiles, wcs2: loadWcs2, 'stac-cog': loadStacCog, 'arcgis-image': loadArcgis, 'wms-bil': loadWmsBil };
 
-/** Anteil gültiger Höhen eines Rasters im Ausschnitt (Stichprobe). */
+/**
+ * Anteil gültiger Höhen eines Rasters im Ausschnitt (Stichprobe). Ein Raster mit überall genau
+ * derselben Höhe gilt als leer: so liefern manche Dienste „keine Daten“ (z. B. 0 m außerhalb des Landes).
+ */
 export function coverage(dem, bbox, sampler) {
-  let ok = 0, n = 0;
+  let ok = 0, n = 0, lo = Infinity, hi = -Infinity;
   for (let i = 0; i <= 20; i++) for (let j = 0; j <= 20; j++) {
     const v = sampler(bbox[0] + ((bbox[2] - bbox[0]) * i) / 20, bbox[1] + ((bbox[3] - bbox[1]) * j) / 20);
     n++;
-    if (Number.isFinite(v)) ok++;
+    if (Number.isFinite(v)) { ok++; if (v < lo) lo = v; if (v > hi) hi = v; }
   }
+  if (ok > 20 && hi - lo < 0.01) return 0;
   return ok / n;
 }
+
+/** Rasterweite eines geladenen Höhenmodells in m (ungefähr). */
+function demCellM(dem, lat) {
+  const c = Math.cos(lat * D2R);
+  if (dem.kind === 'tiles') return (156543.03 * c) / 2 ** dem.z;
+  if (dem.kind === 'grid') {
+    if (dem.epsg === 4326 || dem.epsg === 4258 || dem.epsg === 4269) return Math.abs(dem.dx) * 111320 * c;
+    if (dem.epsg === 3857) return Math.abs(dem.dx) * c;
+    return Math.abs(dem.dx);
+  }
+  return 1;
+}
+
+/**
+ * Lücken innerhalb einer Quelle füllen (Gebäude und Wasser im Geländemodell ohne Höhe, einzelne
+ * fehlende Kacheln): von den Rändern her mit dem Mittel der Nachbarn, höchstens maxM weit.
+ * Was weiter weg liegt (Ausland, offenes Meer), bleibt leer und kommt aus der nächsten Quelle.
+ */
+export function inpaint(data, nx, ny, rounds) {
+  const N = nx * ny;
+  const has = new Uint8Array(N), queued = new Uint8Array(N);
+  let missing = 0;
+  for (let q = 0; q < N; q++) { if (Number.isFinite(data[q])) has[q] = 1; else missing++; }
+  if (!missing || missing === N) return 0;
+  let front = [];
+  const near = (q) => {
+    const i = q % nx;
+    return (i > 0 && has[q - 1]) || (i < nx - 1 && has[q + 1]) || (q >= nx && has[q - nx]) || (q < N - nx && has[q + nx]);
+  };
+  for (let q = 0; q < N; q++) if (!has[q] && near(q)) { front.push(q); queued[q] = 1; }
+  let filled = 0;
+  for (let r = 0; r < rounds && front.length; r++) {
+    const vals = new Float64Array(front.length);
+    for (let k = 0; k < front.length; k++) {
+      const q = front[k], i = q % nx;
+      let s = 0, n = 0;
+      if (i > 0 && has[q - 1]) { s += data[q - 1]; n++; }
+      if (i < nx - 1 && has[q + 1]) { s += data[q + 1]; n++; }
+      if (q >= nx && has[q - nx]) { s += data[q - nx]; n++; }
+      if (q < N - nx && has[q + nx]) { s += data[q + nx]; n++; }
+      vals[k] = s / n;
+    }
+    const next = [];
+    for (let k = 0; k < front.length; k++) { data[front[k]] = vals[k]; has[front[k]] = 1; }
+    filled += front.length;
+    for (const q of front) {
+      const i = q % nx;
+      for (const p of [i > 0 ? q - 1 : -1, i < nx - 1 ? q + 1 : -1, q >= nx ? q - nx : -1, q < N - nx ? q + nx : -1]) {
+        if (p >= 0 && !has[p] && !queued[p]) { queued[p] = 1; next.push(p); }
+      }
+    }
+    front = next;
+  }
+  return filled;
+}
+
+const GAP_M = 150; // so weit werden Lücken innerhalb einer Quelle gefüllt
 
 /**
  * Laserscan-Gelände für den Ausschnitt. cellM: Rasterweite des Geländes im Modell (m).
@@ -634,6 +712,10 @@ export async function loadTerrain(bbox, cellM, { makeSampler, fallback, ...ctx }
     try {
       const dem = await TERRAIN_LOADERS[src.kind](src, box, cellM, ctx);
       if (!dem) continue;
+      // erst prüfen, ob die Quelle hier überhaupt Daten hat, dann Lücken (Gebäude, Wasser) füllen
+      if (coverage(dem, bbox, makeSampler(dem)) < 0.02) continue;
+      const nx = dem.kind === 'tiles' ? dem.w : dem.nx, ny = dem.kind === 'tiles' ? dem.h : dem.ny;
+      dem.filled = inpaint(dem.data, nx, ny, Math.min(800, Math.ceil(GAP_M / Math.max(0.2, demCellM(dem, (bbox[0] + bbox[2]) / 2)))));
       const cov = coverage(dem, bbox, makeSampler(dem));
       if (cov < 0.02) continue;
       dem.source = src.id; dem.label = src.label; dem.coverage = cov;
