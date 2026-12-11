@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>3D-Stadtkarte gestalten · __SHOP__</title>
+<meta name="description" content="Ihr Lieblingsort als 3D-Stadtkarte: Ausschnitt wählen, Form, Beschriftung und Farben festlegen, in 3D ansehen und den Auftrag abschicken.">
+<!-- Kundenversion __KVERSION__ des Generators 3D-Shop. Enthält manifold-3d (Apache-2.0), three.js (MIT), Leaflet (BSD-2-Clause),
+     opentype.js (MIT), fflate (MIT) und die Schriften Fira Sans, Archivo Black, Pacifico (SIL OFL 1.1) – Lizenztexte in LIZENZEN.txt.
+     Kartendaten © OpenStreetMap-Mitwirkende (ODbL). Quellcode: github.com/fbw159/Generator_3D-Shop, Ordner quellcode/kunde. -->
+<link rel="icon" href="__ICON__">
+<style>/*__FONTS__*/</style>
+<style>/*LEAFLET_CSS*/</style>
+<style>/*__KUNDE_CSS__*/</style>
+<style>
+#pane-karte, #pane-3d { position: absolute; inset: 0; }
+.karte { position: absolute; inset: 0; background: #dfe6eb; }
+svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
+.schleier { fill: rgba(239, 243, 245, .8); }
+.kante { fill: none; stroke: rgba(22, 32, 42, .4); stroke-width: 1; }
+.mk { width: 32px; height: 32px; display: grid; place-items: center; font-size: 27px; line-height: 1; cursor: grab; text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 1px 4px rgba(0, 0, 0, .45); }
+.leaflet-container { font: 12px/1.4 var(--font); }
+.leaflet-control-attribution { font-size: 11px; }
+#view3d { display: block; width: 100%; height: 100%; touch-action: none; }
+.treffer { list-style: none; margin: 6px 0 4px; padding: 0; }
+.treffer li { padding: 7px 10px; border-radius: 8px; cursor: pointer; line-height: 1.3; }
+.treffer li:hover, .treffer li.on { background: var(--marine-t); }
+.treffer li small { display: block; color: var(--ink-3); font-size: 12.5px; }
+.treffer li.leer { cursor: default; color: var(--ink-2); }
+.treffer li.leer:hover { background: none; }
+#s-ort .slider { margin-top: 12px; }
+.probe { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 17px; line-height: 1.35; padding: 2px 0; }
+.form-ico { width: 34px; height: 30px; }
+</style>
+</head>
+<body>
+<header class="kopf">
+  <a class="marke" href="index.html">__LOGO__<b>__SHOP__</b></a>
+  <nav aria-label="Produkte"><a href="lithophanie.html">Lithophanie</a><a href="stadtkarte.html" aria-current="page">Stadtkarte</a></nav>
+</header>
+
+<main class="werkstatt">
+  <section class="buehne" id="buehne" aria-label="Kartenausschnitt und 3D-Vorschau">
+    <div class="umschalter" role="group" aria-label="Ansicht">
+      <button type="button" data-ansicht="karte" aria-pressed="true">Ausschnitt</button>
+      <button type="button" data-ansicht="3d" aria-pressed="false">3D-Vorschau</button>
+    </div>
+    <div id="pane-karte"></div>
+    <div id="pane-3d" hidden>
+      <canvas id="view3d" aria-label="3D-Vorschau der Stadtkarte"></canvas>
+      <div class="veraltet" id="veraltet" hidden><span>Sie haben etwas geändert.</span><button type="button" class="btn small primary" id="btn-neu">Vorschau aktualisieren</button></div>
+    </div>
+    <p class="buehne-hinweis" id="hinweis"><span class="lang">Karte verschieben und zoomen – was im Rahmen liegt, wird gedruckt.</span><span class="kurz">Karte verschieben und zoomen</span></p>
+  </section>
+
+  <aside class="leiste" aria-label="Gestaltung">
+    <div class="leiste-inhalt">
+      <h1>Ihre 3D-Stadtkarte</h1>
+      <p class="unter">Ein Ort Ihrer Wahl als Relief – Häuser, Straßen und Wasser, mit Rahmen und Beschriftung.</p>
+
+      <section class="step" id="s-ort">
+        <h2><span class="no">1</span>Ort und Ausschnitt</h2>
+        <form class="row" id="suche" role="search" onsubmit="return false">
+          <input class="input" id="q" type="search" placeholder="Stadt, Straße oder Adresse" aria-label="Ort suchen" enterkeyhint="search" autocomplete="off">
+          <button class="btn" id="btn-suche" type="submit">Suchen</button>
+        </form>
+        <ul class="treffer" id="treffer"></ul>
+        <div class="slider"><input type="range" id="gw" min="0" max="1000" step="1" aria-label="Größe des Ausschnitts"><output id="gw-out" for="gw"></output></div>
+        <p class="hint" id="massstab"></p>
+      </section>
+
+      <section class="step" id="s-form">
+        <h2><span class="no">2</span>Form und Größe</h2>
+        <div class="opts" id="formen" style="--n:4">
+          <button type="button" class="opt" data-v="square"><svg class="form-ico" viewBox="0 0 34 30"><rect x="5" y="3" width="24" height="24" rx="2"/></svg>Quadrat</button>
+          <button type="button" class="opt" data-v="rect"><svg class="form-ico" viewBox="0 0 34 30"><rect x="2" y="6" width="30" height="20" rx="2"/></svg>Rechteck</button>
+          <button type="button" class="opt" data-v="circle"><svg class="form-ico" viewBox="0 0 34 30"><circle cx="17" cy="15" r="12.5"/></svg>Kreis</button>
+          <button type="button" class="opt" data-v="hex"><svg class="form-ico" viewBox="0 0 34 30"><path d="M3 15 10 3h14l7 12-7 12H10Z"/></svg>Sechseck</button>
+        </div>
+        <div class="opts" id="groessen" style="--n:3"></div>
+        <div class="opts" id="halt" style="--n:2">
+          <button type="button" class="opt" data-v="wand">Zum Aufhängen<small>Schlüssellöcher hinten</small></button>
+          <button type="button" class="opt" data-v="stehen"><span id="stehen-text">Mit Standfüßen</span><small>zum Hinstellen</small></button>
+        </div>
+      </section>
+
+      <section class="step" id="s-text">
+        <h2><span class="no">3</span>Beschriftung</h2>
+        <label class="field"><span>Oben</span><input class="input" id="t-oben" maxlength="40" autocomplete="off"></label>
+        <div class="field">
+          <label for="t-unten"><span class="sublabel">Unten <small>(optional)</small></span></label>
+          <div class="row"><input class="input" id="t-unten" maxlength="50" autocomplete="off" placeholder="z. B. ein Datum"><button class="btn small" id="btn-koord" type="button" title="Koordinaten der Markierung bzw. der Kartenmitte einsetzen">Koordinaten</button></div>
+        </div>
+        <div class="sublabel">Schrift</div>
+        <div class="opts" id="schriften" style="--n:3"></div>
+      </section>
+
+      <section class="step" id="s-farben">
+        <h2><span class="no">4</span>Farben</h2>
+        <div class="opts row-opts" id="farben" style="--n:2"></div>
+      </section>
+
+      <section class="step" id="s-mark">
+        <h2><span class="no">5</span>Markierung<small>optional</small></h2>
+        <div class="opts" id="markierung" style="--n:4">
+          <button type="button" class="opt" data-v="">Ohne</button>
+          <button type="button" class="opt" data-v="heart">♥ Herz</button>
+          <button type="button" class="opt" data-v="star">★ Stern</button>
+          <button type="button" class="opt" data-v="dot">● Punkt</button>
+        </div>
+        <p class="hint" id="mk-hinweis"></p>
+      </section>
+
+      <section class="step" id="s-wunsch">
+        <h2><span class="no">6</span>Ihre Wünsche<small>optional</small></h2>
+        <label class="field"><span>Was sollen wir noch beachten? <span class="count" id="wunsch-n"></span></span>
+          <textarea class="input" id="wunsch" maxlength="1000" rows="4" placeholder="z. B. „Das Herz bitte genau auf unser Haus“ oder „Schrift lieber in Gold“"></textarea></label>
+      </section>
+      <p class="testbetrieb">Kartendaten © OpenStreetMap-Mitwirkende, dazu wo vorhanden amtliche 3D-Gebäude und Höhendaten der Vermessung. Testbetrieb: Aufträge werden noch nicht übertragen, sondern als Datei gespeichert.</p>
+    </div>
+    <div class="leiste-fuss">
+      <div class="was"><b id="fuss-was"></b><span id="fuss-wo"></span></div>
+      <button class="btn primary big" id="btn-senden" type="button">Auftrag abschicken</button>
+    </div>
+  </aside>
+</main>
+
+<div class="busy" id="busy" hidden role="dialog" aria-modal="true" aria-labelledby="busy-title"><div class="card"><b id="busy-title"></b><div class="bar"><i id="busy-bar"></i></div><span class="text" id="busy-text"></span><button class="btn small" id="busy-cancel" type="button">Abbrechen</button></div></div>
+<div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
+<dialog class="fertig" id="fertig" aria-label="Auftrag abgeschickt"></dialog>
+
+<script id="wasm-b64" type="application/octet-stream">/*WASM_B64*/</script>
+<script id="draco-b64" type="application/octet-stream">/*DRACO_B64*/</script>
+<script id="draco-js" type="text/plain">/*DRACO_JS*/</script>
+<script id="fonts-data" type="application/json">/*FONTS_JSON*/</script>
+<script id="worker-src" type="text/plain">/*WORKER_JS*/</script>
+<script>/*MAIN_JS*/</script>
+</body>
+</html>

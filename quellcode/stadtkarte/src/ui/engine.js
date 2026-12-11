@@ -1,0 +1,424 @@
+// engine.js – gemeinsamer Ablauf der Stadtkarte für die interne Fassung (main.js) und die
+// Kundenversion (quellcode/kunde/stadtkarte.js): Ort suchen, Kartendaten (Overpass) und Höhendaten
+// laden, Laserscan-Daten, Rechenprozess starten, Projektdatei schreiben, Auftragsdatei packen und lesen.
+// Die Oberflächen zeigen nur an. Der Zustand liegt in einem Objekt S (osm, dem, lod2, ldem, worker,
+// built, builtParams …), das die Oberfläche anlegt und hierher übergibt.
+import { planGeometry, bboxCovers, withDefaults, VERSION } from '../core/model.js';
+import { buildQuery, OVERPASS_SERVERS } from '../core/osm.js';
+import { DETAIL_RANK } from '../core/features.js';
+import { fetchDem, chooseZoom, makeSampler } from '../core/terrain.js';
+import { aggregation } from '../core/buildings.js';
+import { candidates, loadBuildings, loadTerrain } from '../core/laserdata.js';
+import { loadDecoder } from '../core/decoders.js';
+
+export const fmtNum = (v, d = 0) => Number(v).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+const noop = () => {};
+
+// ---------------------------------------------------------------------------
+// Suche (Nominatim, ersatzweise Photon) und Koordinaten-Eingabe
+// ---------------------------------------------------------------------------
+/** „54.0887, 12.1405“ → { lat, lon } oder null */
+export function parseCoords(q) {
+  const m = String(q).match(/^\s*(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)\s*$/);
+  if (!m) return null;
+  const lat = parseFloat(m[1].replace(',', '.')), lon = parseFloat(m[2].replace(',', '.'));
+  return Math.abs(lat) <= 85 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+}
+
+export function placeName(a, fallback) {
+  return a.city || a.town || a.village || a.municipality || a.suburb || a.county || fallback || '';
+}
+
+/**
+ * Orte suchen. Ergebnis: Liste { lat, lon, name, place, type }. Wirft einen Fehler, wenn weder
+ * Nominatim noch Photon erreichbar sind (Meldung des ersten Dienstes).
+ */
+export async function searchPlaces(q) {
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&accept-language=de&q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    return j.map((x) => ({ lat: +x.lat, lon: +x.lon, name: x.display_name, place: placeName(x.address || {}, x.name), type: x.type }));
+  } catch (e) {
+    try {
+      const r = await fetch(`https://photon.komoot.io/api/?limit=8&lang=de&q=${encodeURIComponent(q)}`);
+      const j = await r.json();
+      return (j.features || []).map((f) => {
+        const pr = f.properties || {};
+        const name = [pr.name, pr.street && (pr.street + (pr.housenumber ? ' ' + pr.housenumber : '')), pr.postcode, pr.city, pr.country].filter(Boolean).join(', ');
+        return { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], name, place: pr.city || pr.name || '' };
+      });
+    } catch (e2) {
+      throw e;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Datenabruf (Overpass)
+// ---------------------------------------------------------------------------
+export function expandBbox(b, f) {
+  const dl = (b[2] - b[0]) * f, dn = (b[3] - b[1]) * f;
+  return [b[0] - dl, b[1] - dn, b[2] + dl, b[3] + dn];
+}
+
+/** Wartet ms Millisekunden; bricht mit AbortError ab, wenn signal abgebrochen wird. */
+export function sleep(ms, signal) {
+  return new Promise((res, rej) => {
+    const t = setTimeout(res, ms);
+    if (signal) signal.addEventListener('abort', () => { clearTimeout(t); rej(new DOMException('Abgebrochen', 'AbortError')); }, { once: true });
+  });
+}
+
+/** Fehlermeldung aus einer Overpass-Antwort im HTML-Format („runtime error: …“). */
+function overpassError(text) {
+  const plain = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  const m = plain.match(/Error\s*:\s*(.{0,140})/i);
+  return m ? m[1].trim() : 'Antwort ist kein JSON';
+}
+
+/** Sind die geladenen Kartendaten für diesen Ausschnitt (und Maßstab) ausreichend? */
+export function osmFresh(S, plan) {
+  return !!(S.osm && bboxCovers(S.osm.bbox, plan.bbox) && DETAIL_RANK[S.osm.detail || 'full'] >= DETAIL_RANK[plan.detail]);
+}
+
+/**
+ * Kartendaten laden. opts.server: bevorzugter Overpass-Server (URL), opts.busy(text, frac): Fortschritt.
+ * Die öffentlichen Overpass-Server sind oft kurz ausgelastet: alle Server der Reihe nach,
+ * dann nach einer Pause noch zweimal (8 s, 16 s).
+ */
+export async function fetchOsm(bbox, signal, detail = 'full', opts = {}) {
+  const busy = opts.busy || noop;
+  const q = buildQuery(bbox, { detail });
+  const sel = opts.server;
+  const order = [OVERPASS_SERVERS.find((s) => s.url === sel), ...OVERPASS_SERVERS.filter((s) => s.url !== sel)].filter(Boolean);
+  let errors = [];
+  for (let round = 0; round < 3; round++) {
+    if (round > 0) {
+      for (let sec = 8 * round; sec > 0; sec--) {
+        busy(`Die Kartenserver sind gerade ausgelastet – neuer Versuch in ${sec} s …`, 0.02);
+        await sleep(1000, signal);
+      }
+    }
+    errors = [];
+    for (const srv of order) {
+      try {
+        busy(`Kartendaten laden (${srv.name}) …`, 0.02);
+        const r = await fetch(srv.url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal });
+        if (!r.ok) throw new Error(`antwortet mit ${r.status}${r.status === 429 ? ' (zu viele Anfragen)' : r.status === 504 || r.status === 502 ? ' (ausgelastet)' : ''}`);
+        const reader = r.body.getReader();
+        const chunks = [];
+        let got = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          got += value.length;
+          busy(`Kartendaten laden (${srv.name}) … ${fmtNum(got / 1e6, 1)} MB`, Math.min(0.3, 0.02 + got / 6e7));
+        }
+        const buf = new Uint8Array(got);
+        let o = 0;
+        for (const c of chunks) { buf.set(c, o); o += c.length; }
+        const text = new TextDecoder().decode(buf);
+        if (!text.trim().startsWith('{')) throw new Error(overpassError(text));
+        const head = text.slice(0, 2000);
+        const remark = (text.slice(-3000).match(/"remark"\s*:\s*"([^"]+)"/) || [])[1];
+        if (remark && /error|timed out|out of memory/i.test(remark)) throw new Error(remark);
+        const ts = (head.match(/"timestamp_osm_base"\s*:\s*"([^"]+)"/) || [])[1] || '';
+        return { bbox, text, server: srv.url, fetched: new Date().toISOString(), timestamp: ts, bytes: got, detail };
+      } catch (e) {
+        if (e.name === 'AbortError') throw e;
+        errors.push(`${srv.name.replace(/ \(Standard\)$/, '')}: ${e.message}`);
+      }
+    }
+  }
+  throw new Error(`Kartendaten konnten nicht geladen werden (${errors.join('; ')}). Bitte in ein paar Minuten noch einmal versuchen.`);
+}
+
+// ---------------------------------------------------------------------------
+// Laserscan: amtliche 3D-Gebäude und Geländemodelle (laserdata.js)
+// ---------------------------------------------------------------------------
+/** Gibt es bei diesem Maßstab Einzelhäuser (dann passen die amtlichen 3D-Gebäude)? */
+export const singleHouses = (plan) => !aggregation(plan.mpmm);
+/** Rasterweite des Geländes im Modell in Metern (wie model.js: Zelle ≈ Kartenbreite / 260). */
+export const terrainCellM = (plan) => Math.min(2, Math.max(0.5, plan.dims.innerW / 260)) / plan.scale;
+/** Größte Kartenbreite mit Einzelhäusern (1:11.000) für die gewählte Form und Größe. */
+export const maxSingleWidth = (plan) => Math.floor((11 * plan.dims.innerW) / 50) * 50;
+
+function laserCtx(signal, base, busy) {
+  return {
+    signal,
+    loadDecoder,
+    onProgress: (t, f) => busy(t, base + (f || 0) * 0.08),
+    onWarn: (t) => console.warn('Laserscan:', t),
+  };
+}
+
+/** Amtliche 3D-Gebäude laden bzw. aus dem Zwischenspeicher nehmen. Ergebnis: Daten oder null. */
+export async function ensureLod2(S, plan, signal, busy = noop) {
+  if (S.lod2 && bboxCovers(S.lod2.bbox, plan.bbox)) return S.lod2.data;
+  busy('Amtliche 3D-Gebäude suchen …', 0.04);
+  const bbox = expandBbox(plan.bbox, 0.04);
+  const data = await loadBuildings(bbox, laserCtx(signal, 0.04, busy));
+  S.lod2 = { bbox, fetched: new Date().toISOString(), data };
+  return data;
+}
+
+/** Laserscan-Gelände laden (Lücken mit Terrain Tiles gefüllt) bzw. aus dem Zwischenspeicher. */
+export async function ensureLaserDem(S, plan, signal, busy = noop) {
+  const cellM = terrainCellM(plan);
+  if (S.ldem && bboxCovers(S.ldem.bbox, plan.bbox) && S.ldem.cellM <= cellM * 1.05) return S.ldem.dem;
+  busy('Gelände aus dem Laserscan laden …', 0.2);
+  const bbox = expandBbox(plan.bbox, 0.05);
+  const dem = await loadTerrain(bbox, cellM, { ...laserCtx(signal, 0.2, busy), makeSampler, fallback: () => fetchDem(bbox, { signal }) });
+  S.ldem = { bbox, cellM, fetched: new Date().toISOString(), dem };
+  return dem;
+}
+
+/** Höhendaten (Terrain Tiles) laden bzw. aus dem Zwischenspeicher nehmen. */
+export async function ensureDem(S, plan, signal, busy = noop) {
+  const need = expandBbox(plan.bbox, 0.05);
+  if (S.dem && bboxCovers(S.dem.bbox, plan.bbox) && S.dem.z >= chooseZoom(need) - 1) return S.dem;
+  busy('Höhendaten laden …', 0.3);
+  S.dem = await fetchDem(need, { signal, onProgress: (f) => busy(`Höhendaten laden … ${Math.round(f * 100)} %`, 0.3) });
+  return S.dem;
+}
+
+/** Kopie eines Höhenmodells für den Rechenprozess (Zahlenfelder werden übertragen). */
+function demForWorker(dem, transfer) {
+  if (!dem) return null;
+  if (dem.kind === 'stack') return { ...dem, layers: dem.layers.map((l) => demForWorker(l, transfer)) };
+  const data = dem.data.slice();
+  transfer.push(data.buffer);
+  return { ...dem, data };
+}
+
+// ---------------------------------------------------------------------------
+// Rechenprozess (Worker)
+// ---------------------------------------------------------------------------
+let wasmBytes = null, fontsData = null, workerUrl = null;
+
+/** Eingebettete Teile der Seite: Rechenkern (WASM), Schriften, Programm des Rechenprozesses. */
+function loadAssets() {
+  const $ = (s) => document.querySelector(s);
+  if (!wasmBytes) {
+    const b64 = $('#wasm-b64').textContent.trim();
+    const bin = atob(b64);
+    wasmBytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) wasmBytes[i] = bin.charCodeAt(i);
+  }
+  if (!fontsData) {
+    const j = JSON.parse($('#fonts-data').textContent);
+    fontsData = {
+      kern: j.kern,
+      fonts: j.fonts.map((f) => {
+        const bin = atob(f.b64);
+        const u = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+        return { id: f.id, label: f.label, bytes: u };
+      }),
+    };
+  }
+  if (!workerUrl) workerUrl = URL.createObjectURL(new Blob([$('#worker-src').textContent], { type: 'text/javascript' }));
+}
+
+/** Startet einen neuen Rechenprozess (der alte wird beendet). onProgress(text, frac) für die Fortschrittsanzeige. */
+export function newWorker(S, onProgress = noop) {
+  if (S.worker) S.worker.terminate();
+  loadAssets();
+  const w = new Worker(workerUrl);
+  S.worker = w;
+  const pending = new Map();
+  let seq = 0;
+  w.onmessage = (ev) => {
+    const m = ev.data;
+    if (m.type === 'progress') { onProgress(m.step + ' …', 0.32 + m.frac * 0.62); return; }
+    const key = m.id != null ? m.id : m.type === 'ready' ? 'init' : 'build';
+    const pr = pending.get(key);
+    if (!pr) return;
+    pending.delete(key);
+    if (m.type === 'error') pr.reject(new Error(m.message));
+    else pr.resolve(m);
+  };
+  w.onerror = (e) => {
+    for (const pr of pending.values()) pr.reject(new Error(e.message || 'Fehler im Rechenprozess'));
+    pending.clear();
+  };
+  w.call = (msg, transfer = [], key = null) => new Promise((resolve, reject) => {
+    const k = key || ++seq;
+    if (!key) msg.id = k;
+    pending.set(k, { resolve, reject });
+    w.postMessage(msg, transfer);
+  });
+  return w.call({
+    type: 'init',
+    wasm: wasmBytes.slice().buffer,
+    kern: fontsData.kern,
+    fonts: fontsData.fonts.map((f) => ({ id: f.id, label: f.label, data: f.bytes.slice().buffer })),
+  }, [], 'init').then(() => w);
+}
+
+// ---------------------------------------------------------------------------
+// Modell erzeugen: Daten laden (falls nötig) und rechnen
+// ---------------------------------------------------------------------------
+/**
+ * Lädt fehlende Daten und erzeugt das Modell. Hooks: busy(text, frac), toast(text, ms),
+ * onData() nach einem neuen Kartenabruf, server (bevorzugter Overpass-Server).
+ * Ergebnis: Antwort des Rechenprozesses (meshes, plates, meta, report, warnings); außerdem
+ * S.built, S.builtParams und S.laserNote gesetzt.
+ */
+export async function buildMap(S, p, { signal, forceFetch = false, busy = noop, toast = noop, onData = noop, server } = {}) {
+  const plan = planGeometry(p);
+  if (forceFetch || !osmFresh(S, plan)) {
+    if (plan.groundW > 5000) toast(`Der Ausschnitt ist ${fmtNum(plan.groundW / 1000, 1)} km breit – das Laden kann eine Weile dauern.`, 5000);
+    S.osm = await fetchOsm(expandBbox(plan.bbox, 0.15), signal, plan.detail, { server, busy });
+    onData();
+  }
+  const laser = !!(p.laser && p.laser.enabled);
+  let lod2 = null;
+  S.laserNote = null;
+  if (laser && singleHouses(plan) && p.include.buildings !== false && candidates(plan.bbox).buildings.length) {
+    try {
+      lod2 = await ensureLod2(S, plan, signal, busy);
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      S.laserNote = `Die amtlichen 3D-Gebäude waren nicht erreichbar (${e.message})`;
+      toast('Amtliche 3D-Gebäude konnten nicht geladen werden (' + e.message + ') – die Gebäude kommen aus OpenStreetMap.', 8000);
+    }
+  }
+  let dem = null;
+  if (p.terrain && p.terrain.enabled) {
+    try {
+      if (laser && candidates(plan.bbox).terrain.length) {
+        try {
+          dem = await ensureLaserDem(S, plan, signal, busy);
+        } catch (e) {
+          if (e.name === 'AbortError') throw e;
+          toast('Laserscan-Gelände nicht verfügbar (' + e.message + ') – Höhen aus den freien Höhendaten.', 7000);
+        }
+      }
+      if (!dem) dem = await ensureDem(S, plan, signal, busy);
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      toast('Höhendaten konnten nicht geladen werden (' + e.message + ') – die Karte wird flach erzeugt.', 7000);
+    }
+  }
+  busy('Rechenkern starten …', 0.31);
+  const w = await newWorker(S, busy);
+  const transfer = [];
+  const demMsg = demForWorker(dem, transfer);
+  const res = await w.call({ type: 'build', osmText: S.osm.text, params: JSON.parse(JSON.stringify(p)), dem: demMsg, lod2: lod2 || null }, transfer, 'build');
+  S.built = res;
+  S.builtParams = JSON.parse(JSON.stringify(p));
+  return res;
+}
+
+// ---------------------------------------------------------------------------
+// Export
+// ---------------------------------------------------------------------------
+/** Vorschaubilder der Druckplatten für Bambu Studio (je 512 und 128 Pixel). */
+async function thumbs(S, preview) {
+  const out = [];
+  for (let i = 0; i < S.built.plates.length; i++) {
+    const big = await preview.snapshot('plates', 512, 512, i, 'persp');
+    const small = await preview.snapshot('plates', 128, 128, i, 'persp');
+    out.push([big, small]);
+  }
+  return out;
+}
+
+/** Projektdatei für Bambu Studio (Bytes) aus dem zuletzt erzeugten Modell. */
+export async function make3mfBytes(S, preview, busy = noop) {
+  busy('Vorschaubilder für Bambu Studio …', 0.2);
+  const th = await thumbs(S, preview);
+  busy('Projektdatei schreiben …', 0.6);
+  const r = await S.worker.call({ type: 'export3mf', thumbs: th });
+  return r.bytes;
+}
+
+/** STL-Einzelteile als ZIP (Bytes). */
+export async function makeStlZip(S) {
+  const r = await S.worker.call({ type: 'exportStl' });
+  return r.bytes;
+}
+
+export function download(bytes, name, type = 'application/octet-stream') {
+  const blob = bytes instanceof Blob ? bytes : new Blob([bytes], { type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+
+/** Dateiname ohne Umlaute und Sonderzeichen. */
+export function fileSafe(n) {
+  return String(n || '').replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue').replace(/ß/g, 'ss')
+    .normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '');
+}
+
+// ---------------------------------------------------------------------------
+// Auftragsdatei (auftrag.json): Einstellungen, Kartendaten, Höhen- und Laserscan-Daten
+// ---------------------------------------------------------------------------
+export function f32ToB64(f) {
+  const u = new Uint8Array(f.buffer, f.byteOffset, f.byteLength);
+  let s = '';
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+export function b64ToF32(b) {
+  const bin = atob(b);
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return new Float32Array(u.buffer);
+}
+
+// Zahlenfelder als Base64
+const packReplacer = (k, v) => (v instanceof Float32Array ? { __f32: f32ToB64(v) } : v);
+const unpack = (o) => {
+  if (Array.isArray(o)) return o.map(unpack);
+  if (o && typeof o === 'object') {
+    if (typeof o.__f32 === 'string') return b64ToF32(o.__f32);
+    const r = {};
+    for (const [k, v] of Object.entries(o)) r[k] = unpack(v);
+    return r;
+  }
+  return o;
+};
+
+/**
+ * Auftragsdatei als Text. withData: Kartendaten (und Höhen-/Laserscan-Daten) mitspeichern, damit
+ * dieselbe Karte ohne neuen Abruf entsteht. auftrag: Angaben eines Kundenauftrags (Nummer, Wunsch …).
+ */
+export function orderJson(S, p, withData = true, auftrag = null) {
+  const laser = p.laser && p.laser.enabled;
+  const terrainOn = p.terrain && p.terrain.enabled;
+  return JSON.stringify({
+    app: 'Stadtkarten-Generator', version: VERSION, saved: new Date().toISOString(),
+    params: p,
+    osm: S.osm ? { bbox: S.osm.bbox, server: S.osm.server, fetched: S.osm.fetched, timestamp: S.osm.timestamp, bytes: S.osm.bytes, detail: S.osm.detail || 'full', text: withData ? S.osm.text : undefined } : null,
+    dem: S.dem && withData && terrainOn ? { ...S.dem, data: f32ToB64(S.dem.data) } : undefined,
+    // Laserscan: amtliche 3D-Gebäude und Gelände, damit dieselbe Karte ohne neuen Abruf entsteht
+    laser: laser && withData ? { lod2: S.lod2 || undefined, dem: terrainOn && S.ldem ? S.ldem : undefined } : undefined,
+    auftrag: auftrag || undefined,
+  }, packReplacer);
+}
+
+/**
+ * Auftragsdatei (bereits geparst) in den Zustand übernehmen: Einstellungen, Kartendaten, Höhen-
+ * und Laserscan-Daten. Ergebnis: { withOsm, withLaser, auftrag }.
+ */
+export function applyOrder(S, j) {
+  if (!j || !j.params) throw new Error('Keine Auftragsdatei des Stadtkarten-Generators');
+  // Aufträge aus Version 1.x kennen keinen Laserscan: so erzeugen, wie sie damals entstanden sind
+  const old = !j.params.laser;
+  S.params = withDefaults(j.params);
+  if (old) S.params.laser = { ...S.params.laser, enabled: false };
+  if (j.osm && j.osm.text) S.osm = { detail: 'full', ...j.osm };
+  S.dem = j.dem && j.dem.data ? { ...j.dem, data: b64ToF32(j.dem.data) } : null;
+  S.lod2 = j.laser && j.laser.lod2 ? unpack(j.laser.lod2) : null;
+  S.ldem = j.laser && j.laser.dem ? unpack(j.laser.dem) : null;
+  return { withOsm: !!(j.osm && j.osm.text), withLaser: !!S.lod2, auftrag: j.auftrag && typeof j.auftrag === 'object' ? j.auftrag : null };
+}

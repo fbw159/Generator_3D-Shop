@@ -12,6 +12,11 @@ Erscheint statt der 3D-Vorschau der Hinweis „kein WebGL“, ist im Browser mei
 
 Der Lithophanie-Generator ist unverändert aus dem bisherigen Programm übernommen (gleiche Formen, Halterungen und Druckeinstellungen); neu ist nur der Rücksprung zur Startseite.
 
+
+## Kundenaufträge öffnen (Version 1.1)
+
+Aufträge aus der [Kundenversion](https://github.com/fbw159/3D-Shop_Kundenversion) kommen als `Auftrag_<Nummer>.zip`. Oben links **„Auftrag öffnen“** wählen (oder auf der Startseite den Kasten „Kundenauftrag öffnen“) und die ZIP-Datei laden – ein Lithophanie-Auftrag öffnet automatisch die Lithophanie, ein Stadtkarten-Auftrag die Stadtkarte. Ein gelber Kasten oben in der Seitenleiste zeigt Auftragsnummer, Eingang und den Wunsch der Kundin oder des Kunden. Danach alles wie gewohnt ändern, erzeugen und herunterladen; beim Speichern bleiben die Kundenangaben erhalten. Lithophanie-Aufträge enthalten das Foto.
+
 ## So geht's
 
 Links liegen die Einstellungen in fünf aufklappbaren Bereichen – **Foto**, **Form und Größe**, **Halterung und Licht**, **Dicke und Druck**, **Auftrag**. Ein Klick auf die Überschrift klappt einen Bereich auf oder zu; eingeklappt zeigt die Überschrift das Wichtigste (z. B. „Leuchtsockel · 2 Teelichter · Marineblau“). Welche Bereiche offen sind, merkt sich die Seite. Auch „Maße und Gewicht“ unten links in der Vorschau lässt sich auf eine Zeile einklappen.

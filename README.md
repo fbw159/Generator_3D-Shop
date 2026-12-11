@@ -9,7 +9,7 @@ Ein Programm für beide Produkte des 3D-Druckservice Rostock. Auf der Startseite
 
 Beide liefern eine Projektdatei für Bambu Studio (P1S, Filamente und Platten vorbelegt) und STL-Dateien. Alles läuft im Browser; nichts muss installiert werden.
 
-**Version 1.0 · Stand 11.12.2026** (Lithophanie unverändert übernommen, Stadtkarte 2.0 mit Laserscan)
+**Version 1.1 · Stand 11.12.2026** – neu: **„Auftrag öffnen“** für Kundenaufträge und die eigene **[Kundenversion](https://github.com/fbw159/3D-Shop_Kundenversion)** (Lithophanie unverändert, Stadtkarte 2.0 mit Laserscan)
 
 ---
 
@@ -22,6 +22,23 @@ Beide liefern eine Projektdatei für Bambu Studio (P1S, Filamente und Platten vo
 | **Notlösung** | `index.html` direkt öffnen | Lithophanie läuft vollständig; bei der Stadtkarte bleibt die OpenStreetMap-Hintergrundkarte leer (dann zeigt sie die Karte von basemap.de, nur Deutschland). |
 
 Die Lithophanie braucht kein Internet, Fotos bleiben auf dem Rechner. Die Stadtkarte lädt Karten- und Laserscan-Daten live und braucht Internet. Getestet mit Chrome.
+
+---
+
+## Kundenversion und Kundenaufträge (neu in 1.1)
+
+<p><img src="bilder/kundenauftrag.png" width="70%" alt="Kundenauftrag in der Stadtkarte geöffnet: gelber Kasten mit Auftragsnummer und Wunsch"></p>
+
+Für Kundinnen und Kunden gibt es eine eigene, schlichte Fassung: **[3D-Shop_Kundenversion](https://github.com/fbw159/3D-Shop_Kundenversion)** (online unter https://fbw159.github.io/3D-Shop_Kundenversion/, sobald dort GitHub Pages an ist). Sie bietet nur das Nötigste – bei der Stadtkarte Ort, Form und Größe, Beschriftung, Farben und Markierung, bei der Lithophanie Foto, Form, Größe und Halterung – und ein Feld für Wünsche. **„Auftrag abschicken“** lädt im Testbetrieb die Datei `Auftrag_<Nummer>.zip` herunter: druckfertige 3MF, `auftrag.json` mit allen Einstellungen und Daten, `vorschau.png` und `LIESMICH.txt` mit dem Wunsch.
+
+**Auftrag öffnen** – auf der Startseite im Kasten „Kundenauftrag öffnen“ (auch per Ziehen und Ablegen) oder oben links in beiden Werkzeugen:
+
+- nimmt die ZIP aus der Kundenversion, „Alles (.zip)“ beider Werkzeuge und die gespeicherten JSON-Dateien („Auftrag speichern“, „Einstellungen sichern“);
+- erkennt Stadtkarte oder Lithophanie und öffnet den passenden Generator mit allen Einstellungen (Stadtkarten mit Karten- und Laserscan-Daten, also ohne neuen Abruf; Lithophanien mit Foto);
+- zeigt oben in der Seitenleiste einen gelben Kasten mit Auftragsnummer, Eingang und dem **Wunsch** der Kundin oder des Kunden;
+- danach lässt sich alles wie gewohnt ändern; beim Speichern bleiben die Kundenangaben im Auftrag.
+
+Die Kundenversion wird aus demselben Quellcode gebaut (`quellcode/kunde`, siehe unten) – Rechenkern, Vorschau, Datenabruf und Auftragsdatei sind dieselben wie hier.
 
 ---
 
@@ -65,21 +82,27 @@ Generator_3D-Shop/
 ├── Liste_naechste_Version.md   Wünsche für die nächste Version
 ├── bilder/                     Bilder der Anleitungen
 └── quellcode/                  Quellcode (JavaScript) und Tests
-    ├── build.mjs               baut die drei HTML-Dateien
-    ├── start/                  Startseite, Rücksprung-Knopf, Startskript
-    ├── lithophanie/            src/ und tests/
-    └── stadtkarte/             src/ (core: Rechenkern, ui: Oberfläche, worker) und tests/
+    ├── build.mjs               baut die interne Fassung und die Kundenversion
+    ├── start/                  Startseite (mit „Auftrag öffnen“), Kopf-Knöpfe, Startskript
+    ├── gemeinsam/              Auftrag öffnen: ZIP/JSON lesen, Übergabe an den passenden Generator
+    ├── lithophanie/            src/ (core, ui; werkzeug.js gemeinsam mit der Kundenversion) und tests/
+    ├── stadtkarte/             src/ (core: Rechenkern, ui: Oberfläche – engine.js und vorlagen.js gemeinsam mit der Kundenversion, worker) und tests/
+    └── kunde/                  Kundenversion: Oberfläche (Startseite, Stadtkarte mit „Sucher“, Lithophanie), Auftragspaket, Tests, Dateien fürs Repository
 ```
 
-Die drei HTML-Dateien enthalten jeweils alles (Programm, Rechenkern als WebAssembly, Schriften, Dekoder); sie werden aus `quellcode/` gebaut und sind deshalb mit im Repository.
+Die drei HTML-Dateien enthalten jeweils alles (Programm, Rechenkern als WebAssembly, Schriften, Dekoder); sie werden aus `quellcode/` gebaut und sind deshalb mit im Repository. Die Kundenversion landet im Nachbarordner `3D-Shop_Kundenversion/` (eigenes Repository).
 
 ## Bauen und prüfen
 
 ```
 cd quellcode
 npm install                                       # einmalig
-node build.mjs                                    # schreibt index.html, lithophanie.html, stadtkarte.html neu
+node build.mjs                                    # interne Fassung neu (index.html, lithophanie.html, stadtkarte.html)
+                                                  # und die Kundenversion in ../../3D-Shop_Kundenversion, falls vorhanden
+node build.mjs --kunde /tmp/kunde                 # nur die Kundenversion, in einen anderen Ordner
 npm test                                          # Stadtkarten-Varianten, Laserscan-Tests, Lithophanie-Geometrie
+
+node build.mjs /tmp/intern && python3 kunde/tests/kunde_e2e.py /tmp/kunde /tmp/intern   # Kundenversion: gestalten, abschicken, hier öffnen
 
 node stadtkarte/tests/test_laserscan.mjs          # Laserscan: Koordinaten, GeoTIFF, Dächer, echte Kacheln, Modell
 node stadtkarte/tests/build_variants.mjs          # 15 Testkarten ohne Laserscan

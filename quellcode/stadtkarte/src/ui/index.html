@@ -29,6 +29,7 @@
 
 <main>
 <aside id="side">
+  <div id="kunde-box" hidden aria-live="polite"></div>
   <form id="form" autocomplete="off" onsubmit="return false">
 
   <details class="step" open>
@@ -253,7 +254,7 @@
       <div class="row btns">
         <button type="button" id="btn-save">Auftrag speichern</button>
         <button type="button" id="btn-load">Auftrag laden</button>
-        <input type="file" id="file-load" accept=".json,application/json" hidden>
+        <input type="file" id="file-load" accept=".json,.zip,application/json,application/zip" hidden>
       </div>
       <label class="full">Datenquelle (Overpass-Server)<select id="server-select"></select></label>
       <div class="row btns"><button type="button" id="btn-refetch">Daten neu laden</button></div>

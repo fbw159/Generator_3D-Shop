@@ -60,6 +60,11 @@ Eine Internetverbindung ist nötig, weil die Kartendaten bei jedem neuen Ausschn
 
 ---
 
+
+## Kundenaufträge öffnen (Version 1.1)
+
+Aufträge aus der [Kundenversion](https://github.com/fbw159/3D-Shop_Kundenversion) kommen als `Auftrag_<Nummer>.zip`. Oben links **„Auftrag öffnen“** wählen (oder auf der Startseite den Kasten „Kundenauftrag öffnen“) und die ZIP-Datei laden – ein Lithophanie-Auftrag öffnet automatisch die Lithophanie, ein Stadtkarten-Auftrag die Stadtkarte. Ein gelber Kasten oben in der Seitenleiste zeigt Auftragsnummer, Eingang und den Wunsch der Kundin oder des Kunden. Danach alles wie gewohnt ändern, erzeugen und herunterladen; beim Speichern bleiben die Kundenangaben erhalten. Stadtkarten-Aufträge enthalten Karten- und Laserscan-Daten, das Modell entsteht also ohne neuen Abruf.
+
 ## Eine Karte in sieben Schritten
 
 Die Seitenleiste folgt diesen Schritten. Eingeklappt zeigt jeder Schritt rechts seine aktuelle Einstellung.

@@ -9,6 +9,7 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - Gewünscht: Ziehen verschiebt immer Ausschnitt und Markierung zusammen; die Markierung bleibt in der Kartenmitte.
    - Erst wenn man ausdrücklich wählt, dass die Markierung nicht in der Kartenmitte liegen soll (etwa ein Schalter „Markierung frei platzieren“ in Schritt 5), lässt sie sich einzeln ziehen. „Auf Kartenmitte“ schaltet das wieder zurück.
    - Ansatz: In `quellcode/stadtkarte/src/ui/mapview.js` die Markierung nur dann ziehbar machen, wenn sie frei platziert werden darf; sonst verschiebt Ziehen an der Markierung den Ausschnitt. In `quellcode/stadtkarte/src/ui/main.js` den Schalter in Schritt 5 ergänzen; „Auf Suchergebnis“ schaltet ihn ein.
+   - Die Kundenversion löst das schon anders (11.12.2026): Der Rahmen steht fest, die Karte wird darunter verschoben und gezoomt, die Markierung wandert in der Mitte mit, bis man sie selbst zieht (`quellcode/kunde/sucher.js`). Das ließe sich als Ansicht für die interne Fassung übernehmen.
 
 2. **Bäume aus dem Laserscan** (zurückgestellt am 11.12.2026: sah im Experiment seltsam aus)
    - Im Experiment „Campus AUF“ entstanden Bäume aus Oberflächen- minus Geländemodell. Erst wieder aufnehmen, wenn eine Darstellung gefunden ist, die im Druck gut wirkt (z. B. nur große Baumgruppen, eigene Farbe).
@@ -18,6 +19,14 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - Spanien: Kanaren fehlen (andere Projektion, Coverage `Elevacion4083_5`).
    - Japan: PLATEAU bietet 3D-Gebäude für rund 200 Städte als 3D Tiles; je Stadt eine eigene Adresse, bräuchte einen Katalog.
 
+4. **Kundenversion: vom Testbetrieb zum echten Shop** (Stand 11.12.2026)
+   - „Auftrag abschicken“ überträgt den Auftrag (Warenkorb im Shop, E-Mail oder eigener Server) statt ihn herunterzuladen; Preise anzeigen.
+   - Impressum, Datenschutzerklärung (Foto, Kartendienste), AGB und Widerrufsbelehrung (Ausnahme für personalisierte Stücke) verlinken.
+   - Last auf den öffentlichen Kartendiensten (OSM-Kacheln, Nominatim, Overpass) im Blick behalten; bei vielen Besuchen eigenen oder kommerziellen Dienst nutzen.
+   - Größen der Kundenversion: „Groß“ ist bei Quadrat und Kreis 21 cm, weil darüber der Reinigungsturm nicht mehr neben die Karte passt. Größere Karten nur einfarbig/zweifarbig oder intern.
+
 ## Erledigt
+
+- **11.12.2026:** Kundenversion im eigenen Repository [3D-Shop_Kundenversion](https://github.com/fbw159/3D-Shop_Kundenversion) (nur das Nötigste, Wunschfeld, „Auftrag abschicken“ als Download im Testbetrieb) und Knopf **„Auftrag öffnen“** in der internen Fassung (Version 1.1).
 
 - **11.12.2026:** Lithophanie- und Stadtkarten-Generator in einem Programm mit Startseite; Stadtkarte wahlweise mit Laserscan (amtliche 3D-Gebäude und Gelände in DE, CH, NL, FR; Gelände auch ES, CZ, US, JP).

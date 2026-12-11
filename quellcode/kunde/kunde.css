@@ -1,0 +1,167 @@
+/* Kundenversion 3D-Shop – gemeinsame Gestaltung für Startseite, Stadtkarte und Lithophanie.
+   Farben aus dem eigenen Filament: Marineblau (Hauptfarbe), Cyan (Wasser), Teelicht-Gelb (Licht).
+   Schriften: Archivo Black für Überschriften und Ziffern (dieselbe Schrift wie auf dem Kartenrahmen),
+   Fira Sans für den Text. */
+:root {
+  --ink: #16202a;
+  --ink-2: #4b5a67;
+  --ink-3: #75838f;
+  --paper: #eff3f5;
+  --sheet: #ffffff;
+  --line: #d3dbe2;
+  --line-2: #e6ecf0;
+  --marine: #0a2989;
+  --marine-h: #071d64;
+  --marine-t: #eaeefb;
+  --cyan: #0086d6;
+  --glut: #ffb44a;
+  --bad: #b3261e;
+  --ok: #1c7a4b;
+  --font: "Fira Sans", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  --display: "Archivo Black", "Arial Black", "Segoe UI", system-ui, sans-serif;
+  --kopf: 58px;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 400 15px/1.5 var(--font); color: var(--ink); background: var(--paper); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+a { color: var(--marine); }
+:focus-visible { outline: 3px solid rgba(10, 41, 137, .38); outline-offset: 2px; }
+
+/* ------------------------------------------------------------------ Kopf */
+.kopf { position: relative; z-index: 30; height: var(--kopf); display: flex; align-items: center; gap: 18px; padding: 0 22px; background: var(--sheet); border-bottom: 1px solid var(--line); }
+.marke { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; min-width: 0; }
+.marke svg { width: 30px; height: 30px; flex: none; }
+.marke b { font: 600 16.5px/1.1 var(--font); white-space: nowrap; }
+.kopf nav { margin-left: auto; display: flex; gap: 4px; }
+.kopf nav a { display: inline-flex; align-items: center; height: 36px; padding: 0 12px; border-radius: 8px; color: var(--ink-2); font-weight: 500; text-decoration: none; }
+.kopf nav a:hover { background: var(--paper); color: var(--ink); }
+.kopf nav a[aria-current="page"] { color: var(--marine); box-shadow: inset 0 -2.5px 0 var(--marine); border-radius: 0; }
+
+/* ------------------------------------------------------------------ Knöpfe und Felder */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 10px; border: 1.5px solid var(--marine); background: var(--sheet); color: var(--marine); font-weight: 600; font-size: 15px; text-decoration: none; white-space: nowrap; }
+.btn:hover { background: var(--marine-t); }
+.btn.primary { background: var(--marine); color: #fff; }
+.btn.primary:hover { background: var(--marine-h); border-color: var(--marine-h); }
+.btn.big { height: 52px; padding: 0 24px; font-size: 16.5px; }
+.btn.small { height: 36px; padding: 0 12px; font-size: 14px; border-radius: 8px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.link { border: 0; background: none; padding: 0; color: var(--marine); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+
+label.field { display: block; margin: 0 0 12px; }
+label.field > span { display: block; font-weight: 500; font-size: 14px; margin-bottom: 5px; }
+label.field > span small { font-weight: 400; color: var(--ink-3); }
+.input { width: 100%; height: 44px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 9px; background: var(--sheet); }
+textarea.input { height: auto; min-height: 104px; padding: 10px 12px; resize: vertical; line-height: 1.45; }
+.input:focus { outline: none; border-color: var(--marine); box-shadow: 0 0 0 3px rgba(10, 41, 137, .16); }
+.input::placeholder { color: #98a4ae; }
+.row { display: flex; gap: 8px; align-items: center; }
+.row > .input { flex: 1; min-width: 0; }
+.hint { margin: 8px 0 0; color: var(--ink-2); font-size: 13.5px; }
+.count { float: right; color: var(--ink-3); font-size: 12.5px; font-weight: 400; }
+
+/* Auswahl als Kacheln */
+.opts { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
+.opt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 48px; padding: 9px 6px 8px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--sheet); color: var(--ink); font-weight: 500; font-size: 13.5px; line-height: 1.2; text-align: center; }
+.opt:hover { border-color: #a9b7c3; }
+.opt[aria-pressed="true"] { border-color: var(--marine); background: var(--marine-t); color: var(--marine); box-shadow: inset 0 0 0 1px var(--marine); }
+.opt:disabled { opacity: .45; cursor: default; }
+.opt svg { width: 34px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.opt small { display: block; color: var(--ink-3); font-size: 12px; font-weight: 400; }
+.opt[aria-pressed="true"] small { color: var(--marine); }
+.opts.row-opts .opt { flex-direction: row; justify-content: flex-start; text-align: left; padding: 10px 12px; gap: 10px; }
+.sublabel { font-weight: 500; font-size: 14px; margin: 4px 0 6px; }
+
+/* Farbtupfer (Filamentspulen von oben) */
+.spulen { display: inline-flex; }
+.spulen i { width: 20px; height: 20px; border-radius: 50%; background: var(--c); border: 1.5px solid rgba(22, 32, 42, .28); margin-left: -6px; box-shadow: 0 0 0 1.5px var(--sheet); }
+.spulen i:first-child { margin-left: 0; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.swatch { width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid rgba(22, 32, 42, .3); background: var(--c); padding: 0; }
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 2.5px var(--sheet), 0 0 0 4.5px var(--marine); }
+
+/* Schieberegler */
+.slider { display: flex; align-items: center; gap: 12px; }
+.slider input[type=range] { flex: 1; accent-color: var(--marine); height: 28px; }
+.slider output { min-width: 86px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ------------------------------------------------------------------ Werkstatt: Bühne + Leiste */
+.werkstatt { display: grid; grid-template-columns: minmax(0, 1fr) 430px; height: calc(100vh - var(--kopf)); height: calc(100dvh - var(--kopf)); }
+.buehne { position: relative; min-width: 0; overflow: hidden; background: #dfe6eb; }
+.leiste { display: flex; flex-direction: column; min-height: 0; background: var(--sheet); border-left: 1px solid var(--line); }
+.leiste-inhalt { flex: 1; overflow-y: auto; padding: 22px 26px 30px; }
+.leiste h1 { margin: 0 0 4px; font: 400 27px/1.12 var(--display); letter-spacing: -.005em; }
+.leiste .unter { margin: 0 0 20px; color: var(--ink-2); }
+.step { padding: 18px 0 4px; border-top: 1px solid var(--line-2); }
+.step > h2 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 12px; font: 600 17px/1.25 var(--font); }
+.step > h2 .no { font: 400 21px/1 var(--display); color: var(--marine); min-width: 18px; }
+.step > h2 small { margin-left: auto; font: 400 13px var(--font); color: var(--ink-3); }
+.leiste-fuss { display: flex; align-items: center; gap: 14px; padding: 13px 26px; border-top: 1px solid var(--line); background: var(--sheet); }
+.leiste-fuss .was { flex: 1; min-width: 0; font-size: 13.5px; color: var(--ink-2); line-height: 1.35; }
+.leiste-fuss .was b { display: block; color: var(--ink); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Umschalter oben auf der Bühne */
+.umschalter { position: absolute; z-index: 500; top: 14px; left: 50%; transform: translateX(-50%); display: flex; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, .94); box-shadow: 0 2px 10px rgba(22, 32, 42, .16); }
+.umschalter button { height: 36px; padding: 0 16px; border: 0; border-radius: 9px; background: none; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.umschalter button[aria-pressed="true"] { background: var(--marine); color: #fff; }
+.buehne-hinweis { position: absolute; z-index: 500; left: 50%; bottom: 14px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); margin: 0; padding: 7px 13px; border-radius: 9px; background: rgba(22, 32, 42, .78); color: #fff; font-size: 13.5px; text-align: center; pointer-events: none; transition: opacity .6s; }
+.buehne-hinweis.weg { opacity: 0; }
+.buehne-hinweis .kurz { display: none; }
+.veraltet { position: absolute; z-index: 20; top: 62px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 14px; border-radius: 10px; background: #fff6e0; border: 1px solid #e8c46a; color: #3a2a06; font-size: 14px; box-shadow: 0 2px 10px rgba(22, 32, 42, .12); }
+
+/* ------------------------------------------------------------------ Warten, Meldungen, Dialog */
+.busy { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 20px; background: rgba(22, 32, 42, .5); }
+.busy .card { width: min(420px, 100%); padding: 22px 24px 18px; border-radius: 16px; background: var(--sheet); box-shadow: 0 12px 40px rgba(0, 0, 0, .25); }
+.busy b { display: block; font-size: 17px; margin-bottom: 12px; }
+.busy .bar { height: 8px; border-radius: 4px; background: var(--line-2); overflow: hidden; }
+.busy .bar i { display: block; height: 100%; width: 0; background: var(--marine); border-radius: 4px; transition: width .25s; }
+.busy .text { display: block; min-height: 22px; margin: 10px 0 12px; color: var(--ink-2); font-size: 14px; }
+.busy .card .btn { float: right; }
+.toast { position: fixed; z-index: 2100; left: 50%; bottom: 24px; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100% - 28px)); padding: 11px 16px; border-radius: 10px; background: var(--ink); color: #fff; font-size: 14.5px; box-shadow: 0 6px 24px rgba(0, 0, 0, .25); }
+.toast.bad { background: var(--bad); }
+
+dialog.fertig { width: min(620px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 18px; background: var(--sheet); color: var(--ink); box-shadow: 0 20px 60px rgba(0, 0, 0, .3); overflow: auto; }
+dialog.fertig::backdrop { background: rgba(22, 32, 42, .55); }
+.fertig .bild { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #e8edf1; }
+.fertig .inhalt { padding: 20px 26px 24px; }
+.fertig h2 { margin: 0; font: 400 26px/1.15 var(--display); }
+.fertig .nummer { margin: 6px 0 16px; color: var(--ink-2); }
+.fertig .nummer b { color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.fertig dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 16px; font-size: 14px; }
+.fertig dt { color: var(--ink-3); }
+.fertig dd { margin: 0; word-break: break-word; }
+.fertig .test { padding: 10px 12px; border-radius: 10px; background: var(--paper); color: var(--ink-2); font-size: 13.5px; }
+.fertig .knoepfe { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+
+/* ------------------------------------------------------------------ Fuß der Startseite / Hinweise */
+.testbetrieb { color: var(--ink-3); font-size: 12.5px; }
+
+/* ------------------------------------------------------------------ Handy und Tablet */
+@media (max-width: 980px) {
+  .werkstatt { display: block; height: auto; }
+  .buehne { height: 54vh; height: 54svh; min-height: 300px; }
+  .leiste { border-left: 0; }
+  .leiste-inhalt { overflow: visible; padding: 20px 18px 110px; }
+  .leiste-fuss { position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 20px rgba(22, 32, 42, .1); }
+  .leiste-fuss .btn.big { height: 48px; padding: 0 18px; font-size: 16px; }
+  .toast { bottom: 92px; }
+}
+@media (max-width: 600px) {
+  .kopf { padding: 0 12px; gap: 8px; }
+  .marke b { display: none; }
+  .kopf nav a { padding: 0 9px; font-size: 14.5px; }
+  .buehne-hinweis { font-size: 12.5px; bottom: 10px; }
+  .buehne-hinweis .lang { display: none; }
+  .buehne-hinweis .kurz { display: inline; }
+  .umschalter { top: 10px; }
+  .umschalter button { height: 34px; padding: 0 12px; font-size: 14px; }
+  .opts { gap: 6px; }
+  .opt { font-size: 12.5px; padding: 8px 4px 7px; }
+  .leiste h1 { font-size: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

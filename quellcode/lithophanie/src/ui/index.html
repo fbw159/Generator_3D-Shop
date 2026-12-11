@@ -41,6 +41,7 @@
   </header>
 
   <aside class="panel" aria-label="Einstellungen">
+    <div id="kunde-box" hidden aria-live="polite"></div>
     <details class="acc" id="accFoto" open>
       <summary><span class="acc-title">Foto</span><span class="acc-sum" id="sumFoto"></span></summary>
       <div class="acc-body">
@@ -180,8 +181,8 @@
     <div class="toast" id="toast" role="status" hidden></div>
   </main>
 </div>
-<input type="file" id="fileInput" accept="image/*,.json" hidden>
-<input type="file" id="settingsInput" accept=".json,application/json" hidden>
+<input type="file" id="fileInput" accept="image/*,.json,.zip" hidden>
+<input type="file" id="settingsInput" accept=".json,.zip,application/json,application/zip" hidden>
 <script type="application/octet-stream" id="manifold-wasm">/*__WASM__*/</script>
 <script>/*__VENDOR__*/</script>
 <script>/*__APP__*/</script>

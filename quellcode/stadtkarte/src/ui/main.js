@@ -1,62 +1,23 @@
 // main.js – Oberfläche des Stadtkarten-Generators.
 import { zipSync, strToU8 } from 'fflate';
-import { DEFAULTS, withDefaults, planGeometry, bboxCovers, fmtCoord, VERSION } from '../core/model.js';
-import { buildQuery, OVERPASS_SERVERS } from '../core/osm.js';
-import { DETAIL_RANK } from '../core/features.js';
-import { fetchDem, chooseZoom, TERRAIN_CREDIT, makeSampler } from '../core/terrain.js';
-import { aggregation } from '../core/buildings.js';
-import { candidates, probeBuildings, loadBuildings, loadTerrain, BUILDING_SOURCES } from '../core/laserdata.js';
-import { loadDecoder, setDracoSource } from '../core/decoders.js';
+import { DEFAULTS, withDefaults, planGeometry, fmtCoord, VERSION } from '../core/model.js';
+import { OVERPASS_SERVERS } from '../core/osm.js';
+import { candidates, probeBuildings, BUILDING_SOURCES } from '../core/laserdata.js';
+import { setDracoSource } from '../core/decoders.js';
 import { MapView } from './mapview.js';
 import { Preview } from './preview.js';
+import {
+  fmtNum, parseCoords, searchPlaces, osmFresh, singleHouses, maxSingleWidth, buildMap,
+  make3mfBytes, makeStlZip, download, fileSafe, orderJson as packOrder, applyOrder,
+} from './engine.js';
+import { PRESETS, SLOT_ROWS, KINDS } from './vorlagen.js';
+import { readOrderFile, bindOrderButton, pickupHandover, showCustomerBox } from '../../../gemeinsam/auftragsdatei.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmtNum = (v, d = 0) => Number(v).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 
-// ---------------------------------------------------------------------------
-// Farbvorlagen (Bambu PLA Basic/Matte)
-// ---------------------------------------------------------------------------
-const PRESETS = {
-  klassisch: {
-    label: 'Klassisch – Weiß, Blau, Anthrazit, Grün',
-    filaments: [['#FFFFFF', 'Weiß', 'PLA'], ['#0086D6', 'Cyan', 'PLA'], ['#545454', 'Dunkelgrau', 'PLA'], ['#3F8E43', 'Grün', 'PLA']],
-    slots: { base: 1, land: 1, water: 2, roads: 3, rail: 3, green: 4, buildings: 1, marker: 1, markerCap: 3, frame: 1, text: 3, feet: 1 },
-  },
-  matt: {
-    label: 'Matt elegant – Elfenbein, Eisblau, Anthrazit',
-    filaments: [['#F2EEE4', 'Elfenbein matt', 'PLA-Matte'], ['#A3D8E1', 'Eisblau matt', 'PLA-Matte'], ['#3B3B3B', 'Anthrazit matt', 'PLA-Matte']],
-    slots: { base: 1, land: 1, water: 2, roads: 3, rail: 3, green: 1, buildings: 1, marker: 1, markerCap: 3, frame: 1, text: 3, feet: 1 },
-  },
-  nacht: {
-    label: 'Nacht – Schwarz, Blau, Gold',
-    filaments: [['#000000', 'Schwarz', 'PLA'], ['#0A2989', 'Blau', 'PLA'], ['#E4BD68', 'Gold', 'PLA']],
-    slots: { base: 1, land: 1, water: 2, roads: 3, rail: 3, green: 1, buildings: 3, marker: 3, markerCap: 3, frame: 1, text: 3, feet: 1 },
-  },
-  zweifarbig: {
-    label: 'Zweifarbig – Weiß mit blauem Wasser',
-    filaments: [['#FFFFFF', 'Weiß', 'PLA'], ['#0086D6', 'Cyan', 'PLA']],
-    slots: { base: 1, land: 1, water: 2, roads: 1, rail: 1, green: 1, buildings: 1, marker: 2, markerCap: 2, frame: 1, text: 2, feet: 1 },
-  },
-  einfarbig: {
-    label: 'Einfarbig – nur Relief',
-    filaments: [['#F4F4F4', 'Weiß', 'PLA']],
-    slots: { base: 1, land: 1, water: 1, roads: 1, rail: 1, green: 1, buildings: 1, marker: 1, markerCap: 1, frame: 1, text: 1, feet: 1 },
-  },
-  romantik: {
-    label: 'Herz – Weiß, Blau, Rot, Grau',
-    filaments: [['#FFFFFF', 'Weiß', 'PLA'], ['#0086D6', 'Cyan', 'PLA'], ['#C12E1F', 'Rot', 'PLA'], ['#8E9089', 'Grau', 'PLA']],
-    slots: { base: 1, land: 1, water: 2, roads: 4, rail: 4, green: 1, buildings: 1, marker: 1, markerCap: 3, frame: 1, text: 3, feet: 1 },
-  },
-};
-
-const SLOT_ROWS = [
-  ['base', 'Sockel'], ['land', 'Land'], ['water', 'Wasser'], ['roads', 'Straßen'], ['rail', 'Bahn'], ['green', 'Grünflächen'],
-  ['buildings', 'Gebäude'], ['marker', 'Markierung'], ['markerCap', 'Markierung oben'], ['frame', 'Rahmen'], ['text', 'Schrift'], ['feet', 'Standfüße'],
-];
-const KINDS = [['PLA', 'PLA Basic'], ['PLA-Matte', 'PLA Matte'], ['PETG-HF', 'PETG HF']];
-
+// Farbvorlagen, Bauteile und Filamentarten: vorlagen.js (gemeinsam mit der Kundenversion)
 // ---------------------------------------------------------------------------
 // Zustand
 // ---------------------------------------------------------------------------
@@ -71,6 +32,7 @@ const S = {
   built: null,
   busy: false,
   abort: null,
+  auftrag: null, // Angaben eines Kundenauftrags (Nummer, Eingang, Wunsch) – bleiben beim Speichern erhalten
 };
 
 function getPath(o, path) {
@@ -229,7 +191,7 @@ function refreshSelection() {
   const d = plan.dims;
   const mmPerM = plan.scale;
   $('#scale-info').innerHTML = `Maßstab <b>1:${fmtNum(plan.ratio)}</b>, 1 mm auf der Karte sind ${fmtNum(1 / mmPerM, 1)} m.<br>Kartenfläche ${fmtNum(d.innerW, 0)} × ${fmtNum(d.innerH, 0)} mm für ${fmtNum(plan.groundW)} × ${fmtNum(plan.groundH)} m Gelände.`;
-  const covered = S.osm && bboxCovers(S.osm.bbox, plan.bbox) && (DETAIL_RANK[S.osm.detail || 'full'] >= DETAIL_RANK[plan.detail]);
+  const covered = osmFresh(S, plan);
   $('#lod-info').textContent = lodHint(plan, S.params);
   scheduleProbe();
   $('#mapinfo').innerHTML = `<b>${esc(S.params.name || 'Stadtkarte')}</b> · ${esc(shapeName(S.params.shape))} ${fmtNum(d.outerW)} × ${fmtNum(d.outerH)} mm<br>Maßstab 1:${fmtNum(plan.ratio)} · Mitte ${S.params.center.lat.toFixed(5)}, ${S.params.center.lon.toFixed(5)}<br>${covered ? 'Kartendaten für diesen Ausschnitt sind geladen.' : 'Kartendaten werden beim Erzeugen geladen.'}`;
@@ -312,35 +274,19 @@ async function doSearch() {
   const q = $('#q').value.trim();
   if (!q) return;
   const ul = $('#results');
-  const m = q.match(/^\s*(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)\s*$/);
-  if (m) {
-    const lat = parseFloat(m[1].replace(',', '.')), lon = parseFloat(m[2].replace(',', '.'));
-    if (Math.abs(lat) <= 85 && Math.abs(lon) <= 180) {
-      pickResult({ lat, lon, name: `${lat.toFixed(5)}, ${lon.toFixed(5)}`, place: '' });
-      ul.innerHTML = '';
-      return;
-    }
+  const c = parseCoords(q);
+  if (c) {
+    pickResult({ lat: c.lat, lon: c.lon, name: `${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}`, place: '' });
+    ul.innerHTML = '';
+    return;
   }
   ul.innerHTML = '<li>Suche …</li>';
   let items = [];
   try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&accept-language=de&q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const j = await r.json();
-    items = j.map((x) => ({ lat: +x.lat, lon: +x.lon, name: x.display_name, place: placeName(x.address || {}, x.name), type: x.type }));
+    items = await searchPlaces(q);
   } catch (e) {
-    try {
-      const r = await fetch(`https://photon.komoot.io/api/?limit=8&lang=de&q=${encodeURIComponent(q)}`);
-      const j = await r.json();
-      items = (j.features || []).map((f) => {
-        const pr = f.properties || {};
-        const name = [pr.name, pr.street && (pr.street + (pr.housenumber ? ' ' + pr.housenumber : '')), pr.postcode, pr.city, pr.country].filter(Boolean).join(', ');
-        return { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], name, place: pr.city || pr.name || '' };
-      });
-    } catch (e2) {
-      ul.innerHTML = `<li>Suche nicht erreichbar (${esc(e.message)}). Koordinaten eingeben, z. B. „54.0887, 12.1405“.</li>`;
-      return;
-    }
+    ul.innerHTML = `<li>Suche nicht erreichbar (${esc(e.message)}). Koordinaten eingeben, z. B. „54.0887, 12.1405“.</li>`;
+    return;
   }
   if (!items.length) { ul.innerHTML = '<li>Nichts gefunden.</li>'; return; }
   ul.innerHTML = items.map((it, i) => `<li data-i="${i}">${esc(it.name.split(',').slice(0, 2).join(','))}<small>${esc(it.name.split(',').slice(2).join(',').trim())}</small></li>`).join('');
@@ -349,10 +295,6 @@ async function doSearch() {
     li.classList.add('on');
     pickResult(items[+li.dataset.i]);
   }));
-}
-
-function placeName(a, fallback) {
-  return a.city || a.town || a.village || a.municipality || a.suburb || a.county || fallback || '';
 }
 
 function pickResult(it) {
@@ -376,77 +318,8 @@ function pickResult(it) {
 }
 
 // ---------------------------------------------------------------------------
-// Datenabruf (Overpass)
+// Datenstand (Abruf und Laserscan: engine.js)
 // ---------------------------------------------------------------------------
-function expandBbox(b, f) {
-  const dl = (b[2] - b[0]) * f, dn = (b[3] - b[1]) * f;
-  return [b[0] - dl, b[1] - dn, b[2] + dl, b[3] + dn];
-}
-
-/** Wartet ms Millisekunden; bricht mit AbortError ab, wenn signal abgebrochen wird. */
-function sleep(ms, signal) {
-  return new Promise((res, rej) => {
-    const t = setTimeout(res, ms);
-    if (signal) signal.addEventListener('abort', () => { clearTimeout(t); rej(new DOMException('Abgebrochen', 'AbortError')); }, { once: true });
-  });
-}
-
-/** Fehlermeldung aus einer Overpass-Antwort im HTML-Format („runtime error: …“). */
-function overpassError(text) {
-  const plain = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-  const m = plain.match(/Error\s*:\s*(.{0,140})/i);
-  return m ? m[1].trim() : 'Antwort ist kein JSON';
-}
-
-async function fetchOsm(bbox, signal, detail = 'full') {
-  const q = buildQuery(bbox, { detail });
-  const sel = $('#server-select').value;
-  const order = [OVERPASS_SERVERS.find((s) => s.url === sel), ...OVERPASS_SERVERS.filter((s) => s.url !== sel)].filter(Boolean);
-  // Die öffentlichen Overpass-Server sind oft kurz ausgelastet: alle Server der Reihe nach,
-  // dann nach einer Pause noch zweimal (8 s, 16 s)
-  let errors = [];
-  for (let round = 0; round < 3; round++) {
-    if (round > 0) {
-      for (let sec = 8 * round; sec > 0; sec--) {
-        busy(`Die Kartenserver sind gerade ausgelastet – neuer Versuch in ${sec} s …`, 0.02);
-        await sleep(1000, signal);
-      }
-    }
-    errors = [];
-    for (const srv of order) {
-      try {
-        busy(`Kartendaten laden (${srv.name}) …`, 0.02);
-        const r = await fetch(srv.url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal });
-        if (!r.ok) throw new Error(`antwortet mit ${r.status}${r.status === 429 ? ' (zu viele Anfragen)' : r.status === 504 || r.status === 502 ? ' (ausgelastet)' : ''}`);
-        const reader = r.body.getReader();
-        const chunks = [];
-        let got = 0;
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          chunks.push(value);
-          got += value.length;
-          busy(`Kartendaten laden (${srv.name}) … ${fmtNum(got / 1e6, 1)} MB`, Math.min(0.3, 0.02 + got / 6e7));
-        }
-        const buf = new Uint8Array(got);
-        let o = 0;
-        for (const c of chunks) { buf.set(c, o); o += c.length; }
-        const text = new TextDecoder().decode(buf);
-        if (!text.trim().startsWith('{')) throw new Error(overpassError(text));
-        const head = text.slice(0, 2000);
-        const remark = (text.slice(-3000).match(/"remark"\s*:\s*"([^"]+)"/) || [])[1];
-        if (remark && /error|timed out|out of memory/i.test(remark)) throw new Error(remark);
-        const ts = (head.match(/"timestamp_osm_base"\s*:\s*"([^"]+)"/) || [])[1] || '';
-        return { bbox, text, server: srv.url, fetched: new Date().toISOString(), timestamp: ts, bytes: got, detail };
-      } catch (e) {
-        if (e.name === 'AbortError') throw e;
-        errors.push(`${srv.name.replace(/ \(Standard\)$/, '')}: ${e.message}`);
-      }
-    }
-  }
-  throw new Error(`Kartendaten konnten nicht geladen werden (${errors.join('; ')}). Bitte in ein paar Minuten noch einmal versuchen.`);
-}
-
 function dataInfo() {
   const el = $('#data-info');
   if (!S.osm) { el.textContent = 'Noch keine Daten geladen.'; mapView.setDataBox(null); return; }
@@ -461,13 +334,6 @@ function dataInfo() {
 // ---------------------------------------------------------------------------
 // Laserscan: amtliche 3D-Gebäude und Geländemodelle (laserdata.js)
 // ---------------------------------------------------------------------------
-/** Gibt es bei diesem Maßstab Einzelhäuser (dann passen die amtlichen 3D-Gebäude)? */
-const singleHouses = (plan) => !aggregation(plan.mpmm);
-/** Rasterweite des Geländes im Modell in Metern (wie model.js: Zelle ≈ Kartenbreite / 260). */
-const terrainCellM = (plan) => Math.min(2, Math.max(0.5, plan.dims.innerW / 260)) / plan.scale;
-/** Größte Kartenbreite mit Einzelhäusern (1:11.000) für die gewählte Form und Größe. */
-const maxSingleWidth = (plan) => Math.floor((11 * plan.dims.innerW) / 50) * 50;
-
 let probeTimer = null, probeSeq = 0;
 function scheduleProbe() {
   clearTimeout(probeTimer);
@@ -521,173 +387,17 @@ function flatRoofsOnly(srcs) {
   return srcs.length > 0 && srcs.every((s) => (typeof s === 'string' ? BUILDING_SOURCES.find((b) => b.id === s) || {} : s).kind === 'wfs-lod1');
 }
 
-function laserCtx(signal, base) {
-  return {
-    signal,
-    loadDecoder,
-    onProgress: (t, f) => busy(t, base + (f || 0) * 0.08),
-    onWarn: (t) => console.warn('Laserscan:', t),
-  };
-}
-
-/** Amtliche 3D-Gebäude laden bzw. aus dem Zwischenspeicher nehmen. Ergebnis: Daten oder null. */
-async function ensureLod2(plan, signal) {
-  if (S.lod2 && bboxCovers(S.lod2.bbox, plan.bbox)) return S.lod2.data;
-  busy('Amtliche 3D-Gebäude suchen …', 0.04);
-  const bbox = expandBbox(plan.bbox, 0.04);
-  const data = await loadBuildings(bbox, laserCtx(signal, 0.04));
-  S.lod2 = { bbox, fetched: new Date().toISOString(), data };
-  return data;
-}
-
-/** Laserscan-Gelände laden (Lücken mit Terrain Tiles gefüllt) bzw. aus dem Zwischenspeicher. */
-async function ensureLaserDem(plan, signal) {
-  const cellM = terrainCellM(plan);
-  if (S.ldem && bboxCovers(S.ldem.bbox, plan.bbox) && S.ldem.cellM <= cellM * 1.05) return S.ldem.dem;
-  busy('Gelände aus dem Laserscan laden …', 0.2);
-  const bbox = expandBbox(plan.bbox, 0.05);
-  const dem = await loadTerrain(bbox, cellM, { ...laserCtx(signal, 0.2), makeSampler, fallback: () => fetchDem(bbox, { signal }) });
-  S.ldem = { bbox, cellM, fetched: new Date().toISOString(), dem };
-  return dem;
-}
-
-/** Kopie eines Höhenmodells für den Rechenprozess (Zahlenfelder werden übertragen). */
-function demForWorker(dem, transfer) {
-  if (!dem) return null;
-  if (dem.kind === 'stack') return { ...dem, layers: dem.layers.map((l) => demForWorker(l, transfer)) };
-  const data = dem.data.slice();
-  transfer.push(data.buffer);
-  return { ...dem, data };
-}
-
-// Auftragsdatei: Zahlenfelder als Base64
-const packReplacer = (k, v) => (v instanceof Float32Array ? { __f32: f32ToB64(v) } : v);
-const unpack = (o) => {
-  if (Array.isArray(o)) return o.map(unpack);
-  if (o && typeof o === 'object') {
-    if (typeof o.__f32 === 'string') return b64ToF32(o.__f32);
-    const r = {};
-    for (const [k, v] of Object.entries(o)) r[k] = unpack(v);
-    return r;
-  }
-  return o;
-};
-
-// ---------------------------------------------------------------------------
-// Worker
-// ---------------------------------------------------------------------------
-let wasmBytes = null, fontsData = null, workerUrl = null;
-
-function loadAssets() {
-  if (!wasmBytes) {
-    const b64 = $('#wasm-b64').textContent.trim();
-    const bin = atob(b64);
-    wasmBytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) wasmBytes[i] = bin.charCodeAt(i);
-  }
-  if (!fontsData) {
-    const j = JSON.parse($('#fonts-data').textContent);
-    fontsData = {
-      kern: j.kern,
-      fonts: j.fonts.map((f) => {
-        const bin = atob(f.b64);
-        const u = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-        return { id: f.id, label: f.label, bytes: u };
-      }),
-    };
-  }
-  if (!workerUrl) workerUrl = URL.createObjectURL(new Blob([$('#worker-src').textContent], { type: 'text/javascript' }));
-}
-
-function newWorker() {
-  if (S.worker) S.worker.terminate();
-  loadAssets();
-  const w = new Worker(workerUrl);
-  S.worker = w;
-  const pending = new Map();
-  let seq = 0;
-  w.onmessage = (ev) => {
-    const m = ev.data;
-    if (m.type === 'progress') { busy(m.step + ' …', 0.32 + m.frac * 0.62); return; }
-    const key = m.id != null ? m.id : m.type === 'ready' ? 'init' : 'build';
-    const pr = pending.get(key);
-    if (!pr) return;
-    pending.delete(key);
-    if (m.type === 'error') pr.reject(new Error(m.message));
-    else pr.resolve(m);
-  };
-  w.onerror = (e) => {
-    for (const pr of pending.values()) pr.reject(new Error(e.message || 'Fehler im Rechenprozess'));
-    pending.clear();
-  };
-  w.call = (msg, transfer = [], key = null) => new Promise((resolve, reject) => {
-    const k = key || ++seq;
-    if (!key) msg.id = k;
-    pending.set(k, { resolve, reject });
-    w.postMessage(msg, transfer);
-  });
-  return w.call({
-    type: 'init',
-    wasm: wasmBytes.slice().buffer,
-    kern: fontsData.kern,
-    fonts: fontsData.fonts.map((f) => ({ id: f.id, label: f.label, data: f.bytes.slice().buffer })),
-  }, [], 'init').then(() => w);
-}
-
 // ---------------------------------------------------------------------------
 // Modell erzeugen
 // ---------------------------------------------------------------------------
 async function generate(forceFetch = false) {
   if (S.busy) return;
   const p = readForm();
-  const plan = planGeometry(p);
   S.busy = true;
   S.abort = new AbortController();
   $('#btn-build').disabled = true;
   try {
-    const fresh = S.osm && bboxCovers(S.osm.bbox, plan.bbox) && DETAIL_RANK[S.osm.detail || 'full'] >= DETAIL_RANK[plan.detail];
-    if (forceFetch || !fresh) {
-      if (plan.groundW > 5000) toast(`Der Ausschnitt ist ${fmtNum(plan.groundW / 1000, 1)} km breit – das Laden kann eine Weile dauern.`, 5000);
-      S.osm = await fetchOsm(expandBbox(plan.bbox, 0.15), S.abort.signal, plan.detail);
-      dataInfo();
-    }
-    const laser = !!(p.laser && p.laser.enabled);
-    let lod2 = null;
-    S.laserNote = null;
-    if (laser && singleHouses(plan) && p.include.buildings !== false && candidates(plan.bbox).buildings.length) {
-      try {
-        lod2 = await ensureLod2(plan, S.abort.signal);
-      } catch (e) {
-        if (e.name === 'AbortError') throw e;
-        S.laserNote = `Die amtlichen 3D-Gebäude waren nicht erreichbar (${e.message})`;
-        toast('Amtliche 3D-Gebäude konnten nicht geladen werden (' + e.message + ') – die Gebäude kommen aus OpenStreetMap.', 8000);
-      }
-    }
-    let dem = null;
-    if (p.terrain && p.terrain.enabled) {
-      try {
-        if (laser && candidates(plan.bbox).terrain.length) {
-          try {
-            dem = await ensureLaserDem(plan, S.abort.signal);
-          } catch (e) {
-            if (e.name === 'AbortError') throw e;
-            toast('Laserscan-Gelände nicht verfügbar (' + e.message + ') – Höhen aus den freien Höhendaten.', 7000);
-          }
-        }
-        if (!dem) dem = await ensureDem(plan, S.abort.signal);
-      } catch (e) {
-        if (e.name === 'AbortError') throw e;
-        toast('Höhendaten konnten nicht geladen werden (' + e.message + ') – die Karte wird flach erzeugt.', 7000);
-      }
-    }
-    busy('Rechenkern starten …', 0.31);
-    const w = await newWorker();
-    const transfer = [];
-    const demMsg = demForWorker(dem, transfer);
-    const res = await w.call({ type: 'build', osmText: S.osm.text, params: JSON.parse(JSON.stringify(p)), dem: demMsg, lod2: lod2 || null }, transfer, 'build');
-    S.built = res;
-    S.builtParams = JSON.parse(JSON.stringify(p));
+    const res = await buildMap(S, p, { signal: S.abort.signal, forceFetch, busy, toast, onData: dataInfo, server: $('#server-select').value });
     dataInfo();
     preview.setData({ meshes: res.meshes, plates: res.plates, colors: p.filaments.map((f) => f.color) });
     $('#preview-empty').classList.add('hidden');
@@ -707,15 +417,6 @@ async function generate(forceFetch = false) {
     $('#btn-build').disabled = false;
     busy(null);
   }
-}
-
-/** Höhendaten laden bzw. aus dem Zwischenspeicher nehmen. */
-async function ensureDem(plan, signal) {
-  const need = expandBbox(plan.bbox, 0.05);
-  if (S.dem && bboxCovers(S.dem.bbox, plan.bbox) && S.dem.z >= chooseZoom(need) - 1) return S.dem;
-  busy('Höhendaten laden …', 0.3);
-  S.dem = await fetchDem(need, { signal, onProgress: (f) => busy(`Höhendaten laden … ${Math.round(f * 100)} %`, 0.3) });
-  return S.dem;
 }
 
 function renderLegend() {
@@ -806,39 +507,13 @@ function extraInfo(m) {
 // ---------------------------------------------------------------------------
 // Herunterladen
 // ---------------------------------------------------------------------------
-function download(bytes, name, type = 'application/octet-stream') {
-  const blob = bytes instanceof Blob ? bytes : new Blob([bytes], { type });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
-}
-
 function baseName() {
   const n = (S.builtParams && S.builtParams.name) || 'Stadtkarte';
-  const s = n.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue').replace(/ß/g, 'ss')
-    .normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '');
-  return 'Stadtkarte_' + (s || 'Karte');
-}
-
-async function thumbs() {
-  const out = [];
-  for (let i = 0; i < S.built.plates.length; i++) {
-    const big = await preview.snapshot('plates', 512, 512, i, 'persp');
-    const small = await preview.snapshot('plates', 128, 128, i, 'persp');
-    out.push([big, small]);
-  }
-  return out;
+  return 'Stadtkarte_' + (fileSafe(n) || 'Karte');
 }
 
 async function get3mf() {
-  busy('Vorschaubilder für Bambu Studio …', 0.2);
-  const th = await thumbs();
-  busy('Projektdatei schreiben …', 0.6);
-  const r = await S.worker.call({ type: 'export3mf', thumbs: th });
-  return r.bytes;
+  return make3mfBytes(S, preview, busy);
 }
 
 async function dl3mf() {
@@ -848,44 +523,19 @@ async function dl3mf() {
 async function dlStl() {
   try {
     busy('STL-Dateien schreiben …', 0.5);
-    const r = await S.worker.call({ type: 'exportStl' });
-    download(r.bytes, baseName() + '_STL_Einzelteile.zip', 'application/zip');
+    download(await makeStlZip(S), baseName() + '_STL_Einzelteile.zip', 'application/zip');
   } catch (e) { toast(e.message, 6000); } finally { busy(null); }
 }
 
 function orderJson(withData = true) {
-  const p = S.builtParams || S.params;
-  const laser = p.laser && p.laser.enabled;
-  const terrainOn = p.terrain && p.terrain.enabled;
-  return JSON.stringify({
-    app: 'Stadtkarten-Generator', version: VERSION, saved: new Date().toISOString(),
-    params: p,
-    osm: S.osm ? { bbox: S.osm.bbox, server: S.osm.server, fetched: S.osm.fetched, timestamp: S.osm.timestamp, bytes: S.osm.bytes, detail: S.osm.detail || 'full', text: withData ? S.osm.text : undefined } : null,
-    dem: S.dem && withData && terrainOn ? { ...S.dem, data: f32ToB64(S.dem.data) } : undefined,
-    // Laserscan: amtliche 3D-Gebäude und Gelände, damit dieselbe Karte ohne neuen Abruf entsteht
-    laser: laser && withData ? { lod2: S.lod2 || undefined, dem: terrainOn && S.ldem ? S.ldem : undefined } : undefined,
-  }, packReplacer);
-}
-
-function f32ToB64(f) {
-  const u = new Uint8Array(f.buffer, f.byteOffset, f.byteLength);
-  let s = '';
-  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-
-function b64ToF32(b) {
-  const bin = atob(b);
-  const u = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-  return new Float32Array(u.buffer);
+  return packOrder(S, S.builtParams || S.params, withData, S.auftrag);
 }
 
 async function dlAll() {
   try {
     const mf = await get3mf();
     busy('STL-Dateien schreiben …', 0.7);
-    const stl = await S.worker.call({ type: 'exportStl' });
+    const stl = { bytes: await makeStlZip(S) };
     busy('Vorschaubild …', 0.85);
     const png = await preview.snapshot('product', 1400, 1050, null, 'persp', 0xf1f4f6);
     const name = baseName();
@@ -934,21 +584,28 @@ function saveOrder() {
 
 async function loadOrder(file) {
   try {
-    const j = JSON.parse(await file.text());
-    if (!j.params) throw new Error('Keine Auftragsdatei des Stadtkarten-Generators');
-    // Aufträge aus Version 1.x kennen keinen Laserscan: so erzeugen, wie sie damals entstanden sind
-    const old = !j.params.laser;
-    S.params = withDefaults(j.params);
-    if (old) S.params.laser = { ...S.params.laser, enabled: false };
-    if (j.osm && j.osm.text) S.osm = { detail: 'full', ...j.osm };
-    S.dem = j.dem && j.dem.data ? { ...j.dem, data: b64ToF32(j.dem.data) } : null;
-    S.lod2 = j.laser && j.laser.lod2 ? unpack(j.laser.lod2) : null;
-    S.ldem = j.laser && j.laser.dem ? unpack(j.laser.dem) : null;
+    const order = await readOrderFile(file);
+    if (order.produkt !== 'stadtkarte') throw new Error('Das ist ein Lithophanie-Auftrag – bitte oben über „Auftrag öffnen“ laden.');
+    openOrder(order.json);
+  } catch (e) {
+    toast('Laden fehlgeschlagen: ' + e.message, 6000);
+  }
+}
+
+/** Auftrag (geparste Auftragsdatei) übernehmen: Einstellungen, Daten, Kundenangaben. */
+function openOrder(j) {
+  try {
+    const r = applyOrder(S, j);
+    S.auftrag = r.auftrag;
+    showCustomerBox(S.auftrag);
     writeForm();
     const plan = refreshSelection();
     mapView.fitTo(plan);
+    // beim Öffnen direkt nach dem Seitenstart steht die Kartengröße evtl. noch nicht fest
+    mapView.invalidate();
+    setTimeout(() => mapView.fitTo(plan), 80);
     dataInfo();
-    toast('Auftrag geladen' + (j.osm && j.osm.text ? ` (mit Kartendaten${S.lod2 ? ' und Laserscan-Daten' : ''} – kein neuer Abruf nötig).` : '.'));
+    toast((r.auftrag ? `Kundenauftrag ${r.auftrag.nummer || ''} geladen` : 'Auftrag geladen') + (r.withOsm ? ` (mit Kartendaten${r.withLaser ? ' und Laserscan-Daten' : ''} – kein neuer Abruf nötig).` : '.'), r.auftrag ? 6000 : 3500);
   } catch (e) {
     toast('Laden fehlgeschlagen: ' + e.message, 6000);
   }
@@ -1110,6 +767,9 @@ function init() {
   $('#btn-save').addEventListener('click', saveOrder);
   $('#btn-load').addEventListener('click', () => $('#file-load').click());
   $('#file-load').addEventListener('change', (e) => { if (e.target.files[0]) loadOrder(e.target.files[0]); e.target.value = ''; });
+  // Knopf „Auftrag öffnen“ oben links und Übergabe von der Startseite (#auftrag)
+  bindOrderButton('stadtkarte', (json) => { showTab('map'); openOrder(json); }, (t) => toast(t, 7000));
+  pickupHandover('stadtkarte').then((h) => { if (h) openOrder(h.json); }).catch((e) => toast('Übergabe des Auftrags fehlgeschlagen: ' + e.message, 7000));
   for (const b of $$('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
   for (const b of $$('#view-seg button')) b.addEventListener('click', () => {
     for (const x of $$('#view-seg button')) x.classList.toggle('on', x === b);
@@ -1119,7 +779,7 @@ function init() {
   $('#btn-persp').addEventListener('click', () => preview.persp());
   $('#chk-colors').addEventListener('change', (e) => preview.recolor((S.builtParams || S.params).filaments.map((f) => f.color), e.target.checked));
   setStatus('Bereit. Ort suchen, Ausschnitt einstellen, „Modell erzeugen“.');
-  window.__app = { S, generate, planGeometry, preview, mapView, showTab, writeForm, paramsChanged, probeLaser };
+  window.__app = { S, generate, planGeometry, preview, mapView, showTab, writeForm, paramsChanged, probeLaser, openOrder };
 }
 
 document.addEventListener('DOMContentLoaded', init);

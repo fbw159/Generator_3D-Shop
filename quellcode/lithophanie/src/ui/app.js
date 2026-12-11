@@ -2,28 +2,22 @@
 import Module from 'manifold-3d';
 import { DEFAULTS, normalize, buildModel, platesOf, HOLDERS, layout, BED, MAX_H, DENSITY_PLA, lightOptions } from '../core/model.js';
 import { CONTOURS, naturalAspect } from '../core/shapes.js';
-import { rgbaToGray, adjustImage, downscale, calibrationImage, cropRect, MAX_WORK_PX } from '../core/image.js';
-import { write3mf, safeName } from '../core/export3mf.js';
+import { rgbaToGray, adjustImage, downscale, calibrationImage, cropRect } from '../core/image.js';
+import { safeName } from '../core/export3mf.js';
 import { stlBinary } from '../core/stl.js';
 import { ZipWriter } from '../core/zip.js';
 import { Viewer, NoViewer } from './viewer.js';
 import { drawDemo } from './demo.js';
 import { orderReadme } from './readme.js';
+import {
+  VERSION, COLORS, readPhoto, notImageMessage, formatLabel, fittedSize as fitSize, FIT_HMAX,
+  makeGrayCanvas as grayCanvasOf, drawCrop as drawCropOn, bindCropDrag as bindCrop, clamp,
+  makeProject as projectOf, settingsData, photoFromSettings, tick,
+} from './werkzeug.js';
+import { readOrderFile, bindOrderButton, pickupHandover, showCustomerBox } from '../../../gemeinsam/auftragsdatei.js';
 
-const VERSION = '1.0';
 const STORE_KEY = 'lithophanie-generator.v1';
 const UI_KEY = 'lithophanie-generator.ui';      // offene Bereiche, eingeklappte Maße
-
-export const COLORS = [
-  { label: 'Marineblau', file: 'Marineblau', hex: '#0A2989' },
-  { label: 'Schwarz', file: 'Schwarz', hex: '#161616' },
-  { label: 'Weiß', file: 'Weiss', hex: '#FFFFFF' },
-  { label: 'Holzbraun', file: 'Holzbraun', hex: '#9D6B3F' },
-  { label: 'Sand', file: 'Sand', hex: '#E8DBB7' },
-  { label: 'Türkis', file: 'Tuerkis', hex: '#00B1B7' },
-  { label: 'Grau', file: 'Grau', hex: '#8E9089' },
-  { label: 'Rot', file: 'Rot', hex: '#C12E1F' },
-];
 
 const $ = (id) => document.getElementById(id);
 const $q = (sel) => document.querySelector(sel);
@@ -39,6 +33,7 @@ const S = {
   // Als claude.ai-Seite (Artifact) laufen Downloads über die Fähigkeit "downloads" (nur bestimmte Dateitypen)
   inArtifact: !!(window.claude && typeof window.claude.use === 'function'),
   dl: null,
+  auftrag: null,   // Angaben eines Kundenauftrags (Nummer, Eingang, Wunsch) – bleiben beim Speichern erhalten
 };
 const ARTIFACT_TYPES = /\.(zip|json|png|md|txt|html|pdf|csv)$/i;
 
@@ -75,6 +70,8 @@ async function main() {
   S.viewer.setLight(S.light);
   schedule({ image: true, model: true, frame: true });
   busy(null);
+  // Auftrag, den die Startseite übergeben hat (#auftrag)
+  pickupHandover('lithophanie').then((h) => { if (h) openSettings(h.json); }).catch((e) => toast('Übergabe des Auftrags fehlgeschlagen: ' + e.message, 7000));
 }
 
 function fatal(msg) {
@@ -95,17 +92,6 @@ function setGraySource(gray, name, dataURL, photo = null) {
   $('fileInfo').textContent = photo ? `${photo.w} × ${photo.h} Pixel · ${formatLabel(photo.w, photo.h)}` : '';
 }
 
-/** "Querformat 4:3", "Hochformat 2:3", "quadratisch" … */
-function formatLabel(w, h) {
-  const a = w / h;
-  if (Math.abs(a - 1) < 0.015) return 'quadratisch';
-  const r = a > 1 ? a : 1 / a;
-  const known = [[5 / 4, 5, 4], [4 / 3, 4, 3], [3 / 2, 3, 2], [16 / 10, 16, 10], [16 / 9, 16, 9], [2, 2, 1], [21 / 9, 21, 9], [3, 3, 1]];
-  const k = known.find(([v]) => Math.abs(r / v - 1) < 0.015);
-  const ratio = k ? (a > 1 ? `${k[1]}:${k[2]}` : `${k[2]}:${k[1]}`) : (a > 1 ? `${fmt(r, 2)}:1` : `1:${fmt(r, 2)}`);
-  return `${a > 1 ? 'Querformat' : 'Hochformat'} ${ratio}`;
-}
-
 function useDemo(rebuild = true) {
   const c = drawDemo();
   const g = c.getContext('2d').getImageData(0, 0, c.width, c.height);
@@ -121,97 +107,30 @@ function useTestImage() {
   schedule({ image: true, model: true });
 }
 
-const NOT_IMAGE = [
-  [/^(heic|heif)$/, 'Fotos im HEIC-Format (iPhone) kann dieser Browser nicht öffnen. Bitte vorher als JPG speichern – oder am iPhone unter Einstellungen › Kamera › Formate »Maximale Kompatibilität« wählen.'],
-  [/^(tif|tiff)$/, 'TIFF-Dateien kann der Browser nicht öffnen. Bitte als JPG oder PNG speichern.'],
-  [/^(cr2|cr3|nef|nrw|arw|srf|sr2|dng|raf|orf|rw2|pef|srw|raw)$/, 'Das ist eine RAW-Datei der Kamera. Bitte vorher als JPG exportieren.'],
-  [/^(psd|xcf|ai|eps)$/, 'Dateien aus Bildbearbeitungsprogrammen kann der Browser nicht öffnen. Bitte als JPG oder PNG exportieren.'],
-  [/^pdf$/, 'PDF-Dateien sind keine Fotos. Bitte das Bild als JPG oder PNG speichern.'],
-];
-
-/** Bild dekodieren: zuerst mit EXIF-Drehung, sonst ohne, zuletzt über ein img-Element (z. B. SVG). */
-async function decodeImage(file) {
-  for (const opts of [{ imageOrientation: 'from-image' }, undefined]) {
-    try {
-      const bmp = await createImageBitmap(file, opts);
-      if (bmp.width > 0 && bmp.height > 0) return { src: bmp, w: bmp.width, h: bmp.height, done: () => bmp.close() };
-    } catch { /* nächster Weg */ }
-  }
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const w = img.naturalWidth || 1000, h = img.naturalHeight || 1000;
-    return { src: img, w, h, done: () => URL.revokeObjectURL(url) };
-  } catch (e) {
-    URL.revokeObjectURL(url);
-    throw e;
-  }
-}
-
 async function loadImageFile(file) {
   if (!file) return;
   const name = file.name || 'Foto';
   const ext = (name.includes('.') ? name.split('.').pop() : '').toLowerCase();
-  if (ext === 'json' || file.type === 'application/json') { loadSettingsFile(file); return; }
+  if (ext === 'json' || ext === 'zip' || file.type === 'application/json' || file.type === 'application/zip') { loadSettingsFile(file); return; }
   busy('Lese das Foto …');
-  let dec = null;
   try {
-    try { dec = await decodeImage(file); } catch (e) {
-      const known = NOT_IMAGE.find(([re]) => re.test(ext) || (ext === '' && re.test((file.type || '').split('/').pop())));
-      throw new Error(known ? known[1] : `»${name}« lässt sich nicht als Bild öffnen. Geeignet sind JPG, PNG, WebP, GIF, BMP und AVIF.`);
-    }
-    const k = Math.min(1, MAX_WORK_PX / Math.max(dec.w, dec.h));
-    const w = Math.max(1, Math.round(dec.w * k)), h = Math.max(1, Math.round(dec.h * k));
-    const c = document.createElement('canvas');
-    c.width = w; c.height = h;
-    const g = c.getContext('2d');
-    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);          // Transparenz wird weiß (= dünn)
-    g.imageSmoothingEnabled = true;
-    g.imageSmoothingQuality = 'high';
-    g.drawImage(dec.src, 0, 0, w, h);
-    const data = g.getImageData(0, 0, w, h);
-    setGraySource(rgbaToGray(data.data, w, h), name, c.toDataURL('image/jpeg', 0.9), { w: dec.w, h: dec.h });
+    const ph = await readPhoto(file);
+    setGraySource(ph.gray, name, ph.dataURL, { w: ph.w, h: ph.h });
     S.p.image = { ...S.p.image, zoom: 1, panX: 0, panY: 0, rotate: 0, mirror: false };
     fitToImage(true);
     syncUI();
     schedule({ image: true, model: true, frame: true });
   } catch (e) {
     console.warn(e);
-    toast(e.message && !/^(The source image|Failed|Load failed|EncodingError)/i.test(e.message) ? e.message : `»${name}« lässt sich nicht als Bild öffnen. Geeignet sind JPG, PNG, WebP, GIF, BMP und AVIF.`, 9000);
+    toast(e.message && !/^(The source image|Failed|Load failed|EncodingError)/i.test(e.message) ? e.message : notImageMessage(name), 9000);
   } finally {
-    if (dec) dec.done();
     busy(null);
   }
 }
 
-const FIT_HMAX = 230, FIT_HMIN = 30, LAMP_HMAX = 160;
-
-/**
- * Maße, bei denen die Bildfläche das Seitenverhältnis des Fotos hat. Die Breite bleibt – außer das
- * Foto würde dafür höher als 230 mm: Dann wird die Lithophanie schmaler statt das Foto zu beschneiden.
- * Herz: feste Form (Höhe aus der Breite). Lampe: höchstens 160 mm hoch, der Rest wird beschnitten.
- */
+/** Maße, bei denen die Bildfläche das Seitenverhältnis des Fotos hat (werkzeug.js). */
 function fittedSize(p) {
-  const rot = (p.image.rotate || 0) % 2 === 1;
-  const ia = rot ? S.gray0.h / S.gray0.w : S.gray0.w / S.gray0.h;    // Breite / Höhe des Fotos
-  const fw = p.frameW;
-  let width = p.width, height;
-  if (p.shape === 'flach' && naturalAspect(p.contour)) {
-    height = width / naturalAspect(p.contour);
-  } else if (p.shape === 'flach' || p.shape === 'bogen') {
-    height = (width - 2 * fw) / ia + 2 * fw;
-    if (height > FIT_HMAX) {
-      width = Math.max(30, Math.round((FIT_HMAX - 2 * fw) * ia + 2 * fw));
-      height = (width - 2 * fw) / ia + 2 * fw;
-    }
-  } else {
-    const R = p.diameter / 2 - p.frameT;
-    const per = 2 * Math.PI * R / p.repeats;
-    height = Math.min(LAMP_HMAX, per / ia + 2 * fw);
-  }
-  return { width, height: Math.max(FIT_HMIN, Math.min(FIT_HMAX, Math.round(height))) };
+  return fitSize(p, S.gray0);
 }
 
 /** Maße ans Foto anpassen; tell: Hinweis zeigen, wenn dafür die Breite geändert wurde. */
@@ -263,101 +182,17 @@ async function run() {
 }
 
 function makeGrayCanvas() {
-  const g = S.gray;
-  const c = S.grayCanvas || (S.grayCanvas = document.createElement('canvas'));
-  c.width = g.w; c.height = g.h;
-  const ctx = c.getContext('2d');
-  const id = ctx.createImageData(g.w, g.h);
-  for (let i = 0, o = 0; i < g.data.length; i++, o += 4) {
-    const v = Math.round(g.data[i] * 255);
-    id.data[o] = id.data[o + 1] = id.data[o + 2] = v; id.data[o + 3] = 255;
-  }
-  ctx.putImageData(id, 0, 0);
+  grayCanvasOf(S);
 }
 
 // Ausschnitt-Vorschau: Foto (bearbeitet), außerhalb des Ausschnitts abgedunkelt, Rahmen getönt
 function drawCrop() {
-  const cv = $('cropCanvas');
-  if (!S.gray || !S.grayCanvas || !S.model) return;
-  const dpr = window.devicePixelRatio || 1;
-  const cw = cv.clientWidth, ch = cv.clientHeight;
-  if (!cw || !ch) return;                       // Bereich „Foto“ eingeklappt
-  cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
-  const g = cv.getContext('2d');
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.fillStyle = '#1d2230'; g.fillRect(0, 0, cw, ch);
-  const img = S.gray;
-  const k = Math.min(cw / img.w, ch / img.h) * 0.96;
-  const ox = (cw - img.w * k) / 2, oy = (ch - img.h * k) / 2;
-  g.imageSmoothingQuality = 'high';
-  g.drawImage(S.grayCanvas, ox, oy, img.w * k, img.h * k);
-  const L = S.model.layout;
-  const cr = cropRect(img, L.aspect, S.p.image.zoom, S.p.image.panX, S.p.image.panY);
-  S.cropGeom = { k, ox, oy, cr };
-  // Maske: außerhalb des Ausschnitts dunkel, Rahmen/außerhalb der Form halbdunkel
-  const mw = 220, mh = Math.max(20, Math.round(220 * ch / cw));
-  const mask = document.createElement('canvas');
-  mask.width = mw; mask.height = mh;
-  const mg = mask.getContext('2d');
-  const md = mg.createImageData(mw, mh);
-  const [ix0, ix1, iz0, iz1] = L.imageRect;
-  const flat = L.kind === 'flach';
-  for (let y = 0; y < mh; y++) {
-    for (let x = 0; x < mw; x++) {
-      const px = ((x + 0.5) / mw * cw - ox) / k, py = ((y + 0.5) / mh * ch - oy) / k;   // Bildpixel
-      const fu = (px - cr.x0) / cr.cw, fv = 1 - (py - cr.y0) / cr.ch;
-      let a = 0;
-      if (fu < 0 || fu > 1 || fv < 0 || fv > 1) a = 170;
-      else if (flat) {
-        const u = ix0 + fu * (ix1 - ix0), v = iz0 + fv * (iz1 - iz0);
-        const s = L.shape.sdf(u, v);
-        if (s >= 0) a = 150; else if (L.shape.isFrame(u, v, s)) a = 90;
-      }
-      const o = (y * mw + x) * 4;
-      md.data[o] = 12; md.data[o + 1] = 16; md.data[o + 2] = 28; md.data[o + 3] = a;
-    }
-  }
-  mg.putImageData(md, 0, 0);
-  g.imageSmoothingEnabled = true;
-  g.drawImage(mask, 0, 0, cw, ch);
-  g.strokeStyle = 'rgba(255,214,150,0.95)';
-  g.lineWidth = 1.5;
-  g.strokeRect(ox + cr.x0 * k, oy + cr.y0 * k, cr.cw * k, cr.ch * k);
+  drawCropOn($('cropCanvas'), S);
 }
 
 function bindCropDrag() {
-  const cv = $('cropCanvas');
-  let drag = null;
-  cv.addEventListener('pointerdown', (e) => {
-    if (!S.cropGeom) return;
-    drag = { x: e.clientX, y: e.clientY, panX: S.p.image.panX, panY: S.p.image.panY };
-    cv.setPointerCapture(e.pointerId);
-  });
-  cv.addEventListener('pointermove', (e) => {
-    if (!drag || !S.cropGeom) return;
-    const { k, cr } = S.cropGeom;
-    const img = S.gray;
-    const sx = Math.abs(img.w - cr.cw) / 2, sy = Math.abs(img.h - cr.ch) / 2;
-    const dx = (e.clientX - drag.x) / k, dy = (e.clientY - drag.y) / k;
-    const im = S.p.image;
-    im.panX = sx > 0.5 ? clamp(drag.panX + dx / sx, -1, 1) : 0;
-    im.panY = sy > 0.5 ? clamp(drag.panY + dy / sy, -1, 1) : 0;
-    schedule({ model: true });
-  });
-  const end = () => { drag = null; };
-  cv.addEventListener('pointerup', end);
-  cv.addEventListener('pointercancel', end);
-  cv.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    const im = S.p.image;
-    im.zoom = clamp(im.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08), 0.5, 4);
-    $('zoom').value = im.zoom;
-    outputOf($('zoom'));
-    schedule({ model: true });
-  }, { passive: false });
+  bindCrop($('cropCanvas'), S, () => schedule({ model: true }), (z) => { $('zoom').value = z; outputOf($('zoom')); });
 }
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ------------------------------------------------------------------ Kennzahlen
 function updateFacts() {
@@ -554,6 +389,7 @@ function bindUI() {
     $('btnFolder').addEventListener('click', () => guarded(exportFolder));
   }
   $('btnSaveSettings').addEventListener('click', () => guarded(saveSettings));
+  bindOrderButton('lithophanie', (json) => openSettings(json), (t) => toast(t, 7000));
   $('btnLoadSettings').addEventListener('click', () => $('settingsInput').click());
   $('settingsInput').addEventListener('change', (e) => { loadSettingsFile(e.target.files[0]); e.target.value = ''; });
 
@@ -735,7 +571,7 @@ function loadStored() {
 }
 
 async function saveSettings() {
-  const data = { app: 'Lithophanie-Generator', version: VERSION, saved: new Date().toISOString(), params: S.p, imageName: S.srcName, image: S.srcDataURL };
+  const data = settingsData(S.p, S.srcName, S.srcDataURL, S.auftrag);
   if (await deliver(`${safeName(S.p.name)}_Einstellungen.json`, new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }))) {
     toast('Einstellungen gespeichert.');
   }
@@ -744,26 +580,27 @@ async function saveSettings() {
 async function loadSettingsFile(file) {
   if (!file) return;
   try {
-    let d;
-    try { d = JSON.parse(await file.text()); } catch { throw new Error('keine gültige Einstellungsdatei'); }
+    let order;
+    try { order = await readOrderFile(file); } catch (e) { throw new Error(/JSON|ZIP|Auftrag/.test(e.message) ? 'keine gültige Einstellungsdatei' : e.message); }
+    if (order.produkt !== 'lithophanie') throw new Error('das ist ein Stadtkarten-Auftrag – bitte oben über „Auftrag öffnen“ laden');
+    await openSettings(order.json);
+  } catch (e) {
+    toast('Die Datei ließ sich nicht laden: ' + e.message);
+  }
+}
+
+/** Einstellungen (geparste Datei) übernehmen: Maße, Foto, Kundenangaben. */
+async function openSettings(d) {
+  try {
     if (!d || typeof d !== 'object' || !d.params || typeof d.params !== 'object') throw new Error('keine Einstellungen gefunden');
-    let photo = null;
-    if (typeof d.image === 'string' && /^data:image\/(png|jpe?g|webp|gif|bmp|avif);base64,/i.test(d.image)) {
-      const img = new Image();
-      img.src = d.image;
-      await img.decode();
-      const c = document.createElement('canvas');
-      c.width = img.naturalWidth; c.height = img.naturalHeight;
-      const g = c.getContext('2d');
-      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
-      g.drawImage(img, 0, 0);
-      photo = { gray: rgbaToGray(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height), w: c.width, h: c.height };
-    }
+    const photo = await photoFromSettings(d);
     S.p = normalize(d.params);
     if (photo) setGraySource(photo.gray, typeof d.imageName === 'string' && d.imageName ? d.imageName : 'Foto', d.image, photo);
+    S.auftrag = d.auftrag && typeof d.auftrag === 'object' ? d.auftrag : null;
+    showCustomerBox(S.auftrag);
     syncUI();
     schedule({ image: true, model: true, frame: true });
-    toast(photo ? 'Einstellungen und Foto geladen.' : 'Einstellungen geladen (ohne Foto).');
+    toast(S.auftrag ? `Kundenauftrag ${S.auftrag.nummer || ''} geladen${photo ? ' (mit Foto).' : ' (ohne Foto).'}` : photo ? 'Einstellungen und Foto geladen.' : 'Einstellungen geladen (ohne Foto).', S.auftrag ? 6000 : 4200);
   } catch (e) {
     toast('Die Datei ließ sich nicht laden: ' + e.message);
   }
@@ -783,26 +620,8 @@ function fullModel() {
   return buildModel(S.p, S.gray, S.MF, { res: S.p.res, maxCells: 500000, holderCache: S.holderCache });
 }
 
-function filamentsOf(model, plates) {
-  const f = [{ color: model.p.lithoColor, label: 'Weiss', kind: 'PLA' }];
-  if (plates.length > 1) f.push({ color: model.p.holderColor, label: model.p.holderColorName, kind: 'PLA' });
-  return f;
-}
-
 async function makeProject(model) {
-  const plates = platesOf(model);
-  busy('Zeichne Vorschaubilder der Druckplatten …');
-  await tick();
-  let thumbs = null;
-  try { thumbs = await S.viewer.plateThumbnails(plates); } catch (e) { console.warn('Vorschaubilder', e); }
-  busy('Schreibe die Projektdatei …');
-  await tick();
-  const { bytes } = await write3mf({
-    title: model.p.name, plates, filaments: filamentsOf(model, plates), thumbs,
-    process: { enable_prime_tower: '0' },
-    description: 'Lithophanie – erzeugt mit dem Lithophanie-Generator, 3D-Druckservice Rostock',
-  });
-  return bytes;
+  return projectOf(model, S.viewer, busy);
 }
 
 async function makeStls(model) {
@@ -854,7 +673,7 @@ async function buildPackage() {
   const png = await S.viewer.snapshot(1600, 1200);
   if (was.view !== 'assembled') S.viewer.setView(was.view);
   if (!was.light.on) S.viewer.setLight(effectiveLight());
-  const settings = { app: 'Lithophanie-Generator', version: VERSION, saved: new Date().toISOString(), params: S.p, imageName: S.srcName, image: S.srcDataURL };
+  const settings = settingsData(S.p, S.srcName, S.srcDataURL, S.auftrag);
   const files = [
     { name: `${slug}.3mf`, bytes: proj, what: 'Projektdatei für Bambu Studio – damit drucken' },
     ...stls.map(s => ({ name: `stl/${s.name}`, bytes: s.bytes, what: 'Einzelteil als STL (Ausweichweg)' })),
@@ -925,8 +744,6 @@ function download(blob, name) {
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 }
-
-const tick = () => new Promise((r) => setTimeout(r, 30));
 
 function busy(text) {
   const b = $('busy');

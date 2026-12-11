@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lithophanie gestalten · __SHOP__</title>
+<meta name="description" content="Ihr Foto als Leuchtbild: Foto laden, Form, Größe und Halterung wählen, im Licht ansehen und den Auftrag abschicken.">
+<!-- Kundenversion __KVERSION__ des Generators 3D-Shop. Enthält three.js (MIT), Manifold (Apache-2.0), earcut (ISC), fflate (MIT)
+     und die Schriften Fira Sans, Archivo Black (SIL OFL 1.1) – Lizenztexte in LIZENZEN.txt.
+     Quellcode: github.com/fbw159/Generator_3D-Shop, Ordner quellcode/kunde. -->
+<link rel="icon" href="__ICON__">
+<style>/*__FONTS__*/</style>
+<style>/*__KUNDE_CSS__*/</style>
+<style>
+.buehne.dunkel { background: #0b0f18; }
+#view3d { position: absolute; inset: 0; touch-action: none; }
+#view3d canvas { display: block; width: 100%; height: 100%; }
+.buehne-knoepfe { position: absolute; z-index: 5; top: 14px; right: 14px; display: flex; gap: 8px; }
+.buehne-knoepfe button { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .3); background: rgba(22, 32, 42, .55); color: #fff; font-weight: 600; backdrop-filter: blur(4px); }
+.buehne-knoepfe button:hover { background: rgba(22, 32, 42, .75); }
+.licht .birne { width: 12px; height: 12px; border-radius: 50%; background: #5b6470; box-shadow: none; }
+.licht[aria-pressed="true"] .birne { background: var(--glut); box-shadow: 0 0 10px 3px rgba(255, 180, 74, .75); }
+.buehne-hinweis.hell { background: rgba(255, 255, 255, .14); }
+.foto-laden { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; border: 1.5px dashed #9fb0c0; border-radius: 12px; background: var(--paper); color: var(--ink); text-align: left; }
+.foto-laden:hover { border-color: var(--marine); background: var(--marine-t); }
+.foto-laden svg { width: 34px; height: 34px; flex: none; fill: none; stroke: var(--marine); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.foto-laden b { display: block; font-size: 15.5px; }
+.foto-laden small { display: block; color: var(--ink-2); font-size: 13px; }
+.crop { position: relative; margin-top: 12px; height: 210px; border-radius: 12px; overflow: hidden; background: #1d2230; }
+.crop canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.crop .marke-bsp { position: absolute; left: 10px; top: 10px; padding: 3px 8px; border-radius: 6px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 12.5px; }
+.foto-werkzeug { margin-top: 10px; }
+.foto-werkzeug .slider { flex: 1; }
+.foto-werkzeug .slider span { font-weight: 500; font-size: 14px; }
+.opt .umriss { width: 30px; height: 30px; }
+.drop { position: fixed; inset: 0; z-index: 1900; display: grid; place-items: center; background: rgba(10, 41, 137, .55); color: #fff; font: 400 28px var(--display); pointer-events: none; }
+.halter-farbe { margin-top: 6px; }
+.halter-farbe .sublabel b { font-weight: 600; }
+</style>
+</head>
+<body>
+<header class="kopf">
+  <a class="marke" href="index.html">__LOGO__<b>__SHOP__</b></a>
+  <nav aria-label="Produkte"><a href="lithophanie.html" aria-current="page">Lithophanie</a><a href="stadtkarte.html">Stadtkarte</a></nav>
+</header>
+
+<main class="werkstatt">
+  <section class="buehne dunkel" id="buehne" aria-label="3D-Vorschau der Lithophanie">
+    <div id="view3d"></div>
+    <div class="buehne-knoepfe">
+      <button type="button" class="licht" id="licht" aria-pressed="true"><span class="birne" aria-hidden="true"></span><span id="licht-text">Licht an</span></button>
+      <button type="button" id="vorn">Von vorn</button>
+    </div>
+    <p class="buehne-hinweis hell" id="hinweis"><span class="lang">Ziehen zum Drehen. So leuchtet Ihre Lithophanie mit Licht von hinten.</span><span class="kurz">Ziehen zum Drehen</span></p>
+  </section>
+
+  <aside class="leiste" aria-label="Gestaltung">
+    <div class="leiste-inhalt">
+      <h1>Ihre Lithophanie</h1>
+      <p class="unter">Ein Foto als Leuchtbild: Wo das Bild hell ist, wird es dünn und lässt viel Licht durch – so erscheint Ihr Motiv.</p>
+
+      <section class="step" id="s-foto">
+        <h2><span class="no">1</span>Foto</h2>
+        <button type="button" class="foto-laden" id="btn-foto">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="9" cy="10.5" r="1.8"/><path d="m4.5 18 5-5 3 3 2.5-2.5 4.5 4.5"/></svg>
+          <span><b id="foto-titel">Foto auswählen</b><small>oder hierher ziehen – JPG, PNG oder WebP</small></span>
+        </button>
+        <div class="crop"><canvas id="crop" aria-label="Bildausschnitt: ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen"></canvas><span class="marke-bsp" id="bsp">Beispielmotiv</span></div>
+        <div class="row foto-werkzeug">
+          <div class="slider"><span>Zoom</span><input type="range" id="zoom" min="0.5" max="4" step="0.01" aria-label="Zoom"></div>
+          <button type="button" class="btn small" id="btn-drehen">Drehen</button>
+        </div>
+        <p class="hint" id="foto-info">Den Ausschnitt im Bild verschieben. Hell wird dünn, dunkel wird dick.</p>
+      </section>
+
+      <section class="step" id="s-form">
+        <h2><span class="no">2</span>Form</h2>
+        <div class="opts" id="formen" style="--n:3">
+          <button type="button" class="opt" data-v="flach"><svg viewBox="0 0 40 32" aria-hidden="true"><rect x="9" y="4" width="22" height="20" rx="1.5"/><path d="M6 28h28"/></svg>Flach</button>
+          <button type="button" class="opt" data-v="bogen"><svg viewBox="0 0 40 32" aria-hidden="true"><path d="M6 10 Q20 0 34 10 V24 Q20 14 6 24Z"/><path d="M6 28h28"/></svg>Gebogen</button>
+          <button type="button" class="opt" data-v="zylinder"><svg viewBox="0 0 40 32" aria-hidden="true"><ellipse cx="20" cy="6" rx="10" ry="3"/><path d="M10 6v18M30 6v18"/><path d="M10 24a10 3 0 0 0 20 0"/></svg>Lampe</button>
+        </div>
+        <div class="opts" id="umrisse" style="--n:6">
+          <button type="button" class="opt" data-v="rechteck" title="Rechteck" aria-label="Rechteck"><svg class="umriss" viewBox="0 0 32 32"><rect x="5" y="7" width="22" height="18"/></svg></button>
+          <button type="button" class="opt" data-v="abgerundet" title="Runde Ecken" aria-label="Rechteck mit runden Ecken"><svg class="umriss" viewBox="0 0 32 32"><rect x="5" y="7" width="22" height="18" rx="5"/></svg></button>
+          <button type="button" class="opt" data-v="rundbogen" title="Rundbogen" aria-label="Rundbogen"><svg class="umriss" viewBox="0 0 32 32"><path d="M7 27V14a9 9 0 0 1 18 0v13z"/></svg></button>
+          <button type="button" class="opt" data-v="oval" title="Oval" aria-label="Oval"><svg class="umriss" viewBox="0 0 32 32"><path d="M7.6 22A12 8.5 0 1 1 24.4 22z"/></svg></button>
+          <button type="button" class="opt" data-v="kreis" title="Kreis" aria-label="Kreis"><svg class="umriss" viewBox="0 0 32 32"><path d="M9.5 26.5A11 11 0 1 1 22.5 26.5z"/></svg></button>
+          <button type="button" class="opt" data-v="herz" title="Herz" aria-label="Herz"><svg class="umriss" viewBox="0 0 32 32"><path d="M12 27h8l6.6-9.4C29.5 13.4 27.6 7 22 7c-3 0-5 2-6 4-1-2-3-4-6-4-5.6 0-7.5 6.4-4.6 10.6z"/></svg></button>
+        </div>
+      </section>
+
+      <section class="step" id="s-groesse">
+        <h2><span class="no">3</span>Größe</h2>
+        <div class="opts" id="groessen" style="--n:3"></div>
+        <p class="hint" id="groesse-info"></p>
+      </section>
+
+      <section class="step" id="s-halter">
+        <h2><span class="no">4</span>Halterung</h2>
+        <div class="opts row-opts" id="halter" style="--n:1"></div>
+        <div class="halter-farbe" id="halter-farbe">
+          <div class="sublabel">Farbe der Halterung: <b id="farbe-name"></b></div>
+          <div class="swatches" id="farben"></div>
+        </div>
+      </section>
+
+      <section class="step" id="s-wunsch">
+        <h2><span class="no">5</span>Ihre Wünsche<small>optional</small></h2>
+        <label class="field"><span>Was sollen wir noch beachten? <span class="count" id="wunsch-n"></span></span>
+          <textarea class="input" id="wunsch" maxlength="1000" rows="4" placeholder="z. B. „Bitte etwas heller“ oder „Ein Geschenk – bitte ohne Rechnung im Paket“"></textarea></label>
+      </section>
+      <p class="testbetrieb">Ihr Foto wird nur hier in Ihrem Browser verarbeitet. Testbetrieb: Aufträge werden noch nicht übertragen, sondern als Datei gespeichert.</p>
+    </div>
+    <div class="leiste-fuss">
+      <div class="was"><b id="fuss-was"></b><span id="fuss-wo"></span></div>
+      <button class="btn primary big" id="btn-senden" type="button">Auftrag abschicken</button>
+    </div>
+  </aside>
+</main>
+
+<div class="drop" id="drop" hidden>Foto loslassen</div>
+<div class="busy" id="busy" hidden role="dialog" aria-modal="true" aria-labelledby="busy-title"><div class="card"><b id="busy-title"></b><div class="bar"><i id="busy-bar"></i></div><span class="text" id="busy-text"></span><button class="btn small" id="busy-cancel" type="button">Abbrechen</button></div></div>
+<div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
+<dialog class="fertig" id="fertig" aria-label="Auftrag abgeschickt"></dialog>
+<input type="file" id="datei" accept="image/*" hidden>
+<script type="application/octet-stream" id="manifold-wasm">/*__WASM__*/</script>
+<script>/*__VENDOR__*/</script>
+<script>/*__APP__*/</script>
+</body>
+</html>
