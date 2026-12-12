@@ -27,6 +27,13 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 
 ## Erledigt
 
+- **12.12.2026:** Version 1.1.1 (Prüfung beider Generatoren und der Kundenversion):
+  - Stadtkarte: Nach „Abbrechen“ während der Berechnung blieben die Downloads aktiv und brachen mit „Cannot read properties of null“ ab. Jetzt sind sie gesperrt; bricht man während des Kartenabrufs ab, bleibt das vorige Modell nutzbar.
+  - Stadtkarte: „Auftrag öffnen“ nach einem erzeugten Modell ließ das alte Modell samt Downloads stehen, und „Auftrag speichern“ sicherte dessen Einstellungen mit den Kundenangaben des neuen Auftrags. Jetzt wird das alte Modell verworfen; „Auftrag speichern“ sichert immer die aktuellen Einstellungen, „Alles (.zip)“ die des erzeugten Modells.
+  - Kundenversion: Abschicken prüft, ob das Modell noch im Rechenprozess liegt (sonst wird neu gerechnet); die Zusammenfassung der Lithophanie wird nachgezogen, wenn das Modell beim Wechsel in die 3D-Ansicht noch nicht fertig war; Hinweis zum Foto stimmt jetzt auch für abgeschickte Aufträge.
+  - Texte: Startseite „sechs Umrisse“ (statt fünf), Hinweis auf „Generator starten.bat“ in der Stadtkarte, doppelt maskierte Zeichen im Prüfbericht.
+  - Neuer Browser-Test `stadtkarte/tests/e2e_modell_auftrag.py` für diese Fälle.
+
 - **11.12.2026:** Kundenversion 1.1: vor dem Abschicken eine 3D-Ansicht des fertigen Modells (drehen, zoomen, nicht herunterladbar), „Auftrag abschicken“ erst dort; Anzahl der Teelichter bei der Lithophanie wählbar.
 
 - **11.12.2026:** Kundenversion im eigenen Repository [3D-Shop_Kundenversion](https://github.com/fbw159/3D-Shop_Kundenversion) (nur das Nötigste, Wunschfeld, „Auftrag abschicken“ als Download im Testbetrieb) und Knopf **„Auftrag öffnen“** in der internen Fassung (Version 1.1).

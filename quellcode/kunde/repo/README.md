@@ -4,7 +4,7 @@ Die Seiten, auf denen Kundinnen und Kunden des 3D-Druckservice Rostock ihr Stüc
 
 **Online:** https://fbw159.github.io/3D-Shop_Kundenversion/ – sobald GitHub Pages eingeschaltet ist (Settings → Pages → Branch `main`, Ordner `/ (root)`).
 
-**Version 1.1 · Stand 11.12.2026 · Testbetrieb** (Aufträge werden noch nicht übertragen, sondern heruntergeladen) – neu: 3D-Ansicht vor dem Abschicken, Anzahl der Teelichter wählbar
+**Version 1.1.1 · Stand 12.12.2026 · Testbetrieb** (Aufträge werden noch nicht übertragen, sondern heruntergeladen) – seit 1.1: 3D-Ansicht vor dem Abschicken, Anzahl der Teelichter wählbar
 
 <p><img src="bilder/startseite.png" width="49%" alt="Startseite der Kundenversion"> <img src="bilder/stadtkarte.png" width="49%" alt="Stadtkarte gestalten: die Karte unter dem Rahmen verschieben, Beschriftung und Farben sieht man sofort"></p>
 <p><img src="bilder/stadtkarte_3d.png" width="49%" alt="3D-Ansicht der Stadtkarte mit Zusammenfassung, Wunschfeld und „Auftrag abschicken“"> <img src="bilder/lithophanie_3d.png" width="49%" alt="3D-Ansicht der Lithophanie im Licht: Herz auf dem Leuchtsockel mit drei Teelichtern"></p>
@@ -75,6 +75,7 @@ Ohne Programmieren geht es auch: Claude im Projekt sagen, was geändert werden s
 
 ## Versionen
 
+- **1.1.1** (12.12.2026): Abschicken rechnet neu, falls das Modell nach einem Abbruch nicht mehr im Speicher ist; Zusammenfassung der Lithophanie in der 3D-Ansicht immer aktuell; Hinweis zum Foto angepasst (es wird mit dem Auftrag übertragen).
 - **1.1** (11.12.2026): Vor dem Abschicken kommt die 3D-Ansicht des fertigen Modells (drehen, zoomen, nicht herunterladbar); „Auftrag abschicken“ gibt es erst dort. Bei der Lithophanie lässt sich die Anzahl der Teelichter wählen. Auf dem Handy passt die Stadtkarte in der 3D-Ansicht ganz ins Bild.
 - **1.0** (11.12.2026): erste Fassung.
 

@@ -7,7 +7,7 @@ import { setDracoSource } from '../core/decoders.js';
 import { MapView } from './mapview.js';
 import { Preview } from './preview.js';
 import {
-  fmtNum, parseCoords, searchPlaces, osmFresh, singleHouses, maxSingleWidth, buildMap,
+  fmtNum, parseCoords, searchPlaces, osmFresh, singleHouses, maxSingleWidth, buildMap, modelReady, dropBuilt,
   make3mfBytes, makeStlZip, download, fileSafe, orderJson as packOrder, applyOrder,
 } from './engine.js';
 import { PRESETS, SLOT_ROWS, KINDS } from './vorlagen.js';
@@ -30,6 +30,7 @@ const S = {
   search: null,
   worker: null,
   built: null,
+  builtWorker: null, // Rechenprozess, der das letzte Modell hält (nur dann lässt es sich exportieren)
   busy: false,
   abort: null,
   auftrag: null, // Angaben eines Kundenauftrags (Nummer, Eingang, Wunsch) – bleiben beim Speichern erhalten
@@ -403,20 +404,42 @@ async function generate(forceFetch = false) {
     $('#preview-empty').classList.add('hidden');
     renderLegend();
     renderReport(res);
-    for (const b of $$('#downloads button')) b.disabled = false;
+    syncDownloads();
     showTab('preview');
     const n = res.report.issues.length, wn = res.warnings.length;
     setStatus(`Modell fertig in ${fmtNum(res.meta.ms / 1000, 1)} s · ${n ? n + ' Fehler' : 'Prüfung ohne Fehler'}${wn ? ' · ' + wn + (wn === 1 ? ' Hinweis' : ' Hinweise') : ''}`);
     if (n) toast('Die Prüfung meldet Fehler – siehe Prüfbericht.', 6000);
     else if (wn) toast(`Hinweis: ${res.warnings[0]}${wn > 1 ? ` (${wn - 1} weitere im Prüfbericht)` : ''}`, 9000);
   } catch (e) {
-    if (e.name === 'AbortError') setStatus('Abgebrochen.');
+    if (e.name === 'AbortError') setStatus(abortText());
     else { console.error(e); toast(e.message || String(e), 8000); setStatus('Fehler: ' + (e.message || e)); }
   } finally {
     S.busy = false;
     $('#btn-build').disabled = false;
+    syncDownloads();
     busy(null);
   }
+}
+
+/** Downloads nur anbieten, wenn das Modell noch im Speicher des Rechenprozesses ist. */
+function syncDownloads() {
+  const ok = modelReady(S);
+  for (const b of $$('#downloads button')) b.disabled = !ok;
+}
+
+function abortText() {
+  return modelReady(S) ? 'Abgebrochen – das vorige Modell bleibt.' : 'Abgebrochen. „Modell erzeugen“ rechnet die Karte neu.';
+}
+
+/** Modell, Vorschau, Prüfbericht und Downloads verwerfen (z. B. nach dem Öffnen eines anderen Auftrags). */
+function dropModel() {
+  if (S.worker) { S.worker.terminate(); S.worker = null; }
+  dropBuilt(S);
+  preview.setData(null);
+  $('#preview-empty').classList.remove('hidden');
+  $('#legend').innerHTML = '';
+  $('#report').innerHTML = '<p class="hint">Noch kein Modell erzeugt.</p>';
+  syncDownloads();
 }
 
 function renderLegend() {
@@ -491,7 +514,7 @@ function extraInfo(m) {
   if (m.lod2) {
     out.push(`${m.lod2.label || 'Amtliche 3D-Gebäude'}: ${fmtNum(c.lod2 || 0)} Gebäude mit ${flatRoofsOnly(m.lod2.sources || []) ? 'gemessenen Höhen (flache Dächer)' : 'echten Dachformen und gemessenen Höhen'}.${c.buildingsOsm ? ` ${fmtNum(c.buildingsOsm)} Gebäude, die dort fehlen (z. B. Neubauten), kommen aus OpenStreetMap${c.estHeights ? `, ${fmtNum(c.estHeights)} davon mit angenommener Höhe` : ''}.` : ''}`);
   } else if (S.builtParams && S.builtParams.laser && S.builtParams.laser.enabled && m.lod && !m.lod.blocks) {
-    out.push(`Laserscan: ${S.laserNote ? esc(S.laserNote) : 'Für diesen Ausschnitt gibt es keine amtlichen 3D-Gebäude'} – die Gebäude kommen aus OpenStreetMap.`);
+    out.push(`Laserscan: ${S.laserNote || 'Für diesen Ausschnitt gibt es keine amtlichen 3D-Gebäude'} – die Gebäude kommen aus OpenStreetMap.`);
   }
   if (m.lod2 && m.lod2.facesMerged) out.push(`Sehr genaue Dächer: die ${fmtNum((m.lod2.faces || 0) - m.lod2.facesMerged)} größten Dachflächen mit genauer Neigung, ${fmtNum(m.lod2.facesMerged)} kleine (Gauben, Kamine, Dachfenster …) flach in 0,4-mm-Stufen zusammengefasst – im Druck kaum ein Unterschied.`);
   if (m.terrain && m.demLabel) out.push(`Gelände aus dem Laserscan: ${m.demLabel}.`);
@@ -527,8 +550,9 @@ async function dlStl() {
   } catch (e) { toast(e.message, 6000); } finally { busy(null); }
 }
 
-function orderJson(withData = true) {
-  return packOrder(S, S.builtParams || S.params, withData, S.auftrag);
+/** Auftragsdatei: p = Einstellungen (beim Speichern die aktuellen, im ZIP die des erzeugten Modells). */
+function orderJson(p, withData = true) {
+  return packOrder(S, p, withData, S.auftrag);
 }
 
 async function dlAll() {
@@ -545,7 +569,7 @@ async function dlAll() {
       [`${name}_STL_Einzelteile.zip`]: [stl.bytes, { level: 0 }],
       'vorschau.png': [png, { level: 0 }],
       'pruefbericht.json': strToU8(JSON.stringify(rep, null, 1)),
-      'auftrag.json': strToU8(orderJson(true)),
+      'auftrag.json': strToU8(orderJson(S.builtParams, true)),
       'LIESMICH.txt': strToU8(readme()),
     };
     busy('ZIP packen …', 0.95);
@@ -567,7 +591,7 @@ function readme() {
     '  *_STL_Einzelteile.zip  Jedes Teil als STL (Farbe im Dateinamen) + einfarbige Komplettdatei',
     '  vorschau.png           Ansicht des fertigen Produkts',
     '  pruefbericht.json      Netzprüfung, Filamentwechsel, Richtwerte',
-    '  auftrag.json           Alle Einstellungen und die Kartendaten – im Generator mit „Auftrag laden“ wieder öffnen',
+    '  auftrag.json           Alle Einstellungen und die Kartendaten – im Generator oben links mit „Auftrag öffnen“ wieder laden',
     '',
     'Kartendaten © OpenStreetMap-Mitwirkende, Lizenz ODbL (openstreetmap.org/copyright).',
     ...(m.credits || []),
@@ -577,9 +601,9 @@ function readme() {
 }
 
 function saveOrder() {
-  readForm();
-  const name = baseName().replace('Stadtkarte_', 'Auftrag_');
-  download(new Blob([orderJson(true)], { type: 'application/json' }), name + '.json', 'application/json');
+  const p = readForm();
+  const name = 'Auftrag_' + (fileSafe(p.name) || 'Karte');
+  download(new Blob([orderJson(p, true)], { type: 'application/json' }), name + '.json', 'application/json');
 }
 
 async function loadOrder(file) {
@@ -596,6 +620,9 @@ async function loadOrder(file) {
 function openOrder(j) {
   try {
     const r = applyOrder(S, j);
+    // Vorschau, Prüfbericht und Downloads gehörten zum bisherigen Modell, nicht zu diesem Auftrag
+    dropModel();
+    setStatus('Auftrag geladen – „Modell erzeugen“ rechnet die Karte.');
     S.auftrag = r.auftrag;
     showCustomerBox(S.auftrag);
     writeForm();
@@ -752,14 +779,16 @@ function init() {
     writeForm(); paramsChanged();
   });
   $('#btn-build').addEventListener('click', () => generate(false));
-  $('#btn-refetch').addEventListener('click', () => { S.osm = null; S.lod2 = null; S.ldem = null; S.dem = null; dataInfo(); generate(true); });
+  $('#btn-refetch').addEventListener('click', () => { if (S.busy) return; S.osm = null; S.lod2 = null; S.ldem = null; S.dem = null; dataInfo(); generate(true); });
   $('#busy-cancel').addEventListener('click', () => {
     if (S.abort) S.abort.abort();
-    if (S.worker) { S.worker.terminate(); S.worker = null; }
+    // Nur die laufende Berechnung beenden; beim Abbruch während des Datenabrufs bleibt das vorige Modell
+    if (S.worker && S.worker !== S.builtWorker) { S.worker.terminate(); S.worker = null; }
     S.busy = false;
     $('#btn-build').disabled = false;
+    syncDownloads();
     busy(null);
-    setStatus('Abgebrochen.');
+    setStatus(abortText());
   });
   $('#dl-3mf').addEventListener('click', dl3mf);
   $('#dl-stl').addEventListener('click', dlStl);

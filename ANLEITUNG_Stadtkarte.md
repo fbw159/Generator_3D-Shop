@@ -63,7 +63,7 @@ Eine Internetverbindung ist nötig, weil die Kartendaten bei jedem neuen Ausschn
 
 ## Kundenaufträge öffnen (Version 1.1)
 
-Aufträge aus der [Kundenversion](https://github.com/fbw159/3D-Shop_Kundenversion) kommen als `Auftrag_<Nummer>.zip`. Oben links **„Auftrag öffnen“** wählen (oder auf der Startseite den Kasten „Kundenauftrag öffnen“) und die ZIP-Datei laden – ein Lithophanie-Auftrag öffnet automatisch die Lithophanie, ein Stadtkarten-Auftrag die Stadtkarte. Ein gelber Kasten oben in der Seitenleiste zeigt Auftragsnummer, Eingang und den Wunsch der Kundin oder des Kunden. Danach alles wie gewohnt ändern, erzeugen und herunterladen; beim Speichern bleiben die Kundenangaben erhalten. Stadtkarten-Aufträge enthalten Karten- und Laserscan-Daten, das Modell entsteht also ohne neuen Abruf.
+Aufträge aus der [Kundenversion](https://github.com/fbw159/3D-Shop_Kundenversion) kommen als `Auftrag_<Nummer>.zip`. Oben links **„Auftrag öffnen“** wählen (oder auf der Startseite den Kasten „Kundenauftrag öffnen“) und die ZIP-Datei laden – ein Lithophanie-Auftrag öffnet automatisch die Lithophanie, ein Stadtkarten-Auftrag die Stadtkarte. Ein gelber Kasten oben in der Seitenleiste zeigt Auftragsnummer, Eingang und den Wunsch der Kundin oder des Kunden. Danach alles wie gewohnt ändern, erzeugen und herunterladen; beim Speichern bleiben die Kundenangaben erhalten. Stadtkarten-Aufträge enthalten Karten- und Laserscan-Daten, das Modell entsteht also ohne neuen Abruf. Ein vorher erzeugtes Modell wird beim Öffnen verworfen (Vorschau leer, Downloads gesperrt), damit nichts vom alten Auftrag in den neuen gerät – „Modell erzeugen“ rechnet die Karte des Auftrags.
 
 ## Eine Karte in sieben Schritten
 
@@ -80,8 +80,9 @@ Die Seitenleiste folgt diesen Schritten. Eingeklappt zeigt jeder Schritt rechts 
 Unter *Weitere Einstellungen* liegen Höhen und Schichten, die Rückseite und *Auftrag und Daten*. Dann:
 
 - **Modell erzeugen:** Daten laden (Sekunden bis etwa eine Minute bei großen Ausschnitten), Modell rechnen. Danach 3D-Vorschau (*Produkt* oder *Druckplatten*) und Prüfbericht.
-- **Herunterladen:** *Bambu-Projekt (.3mf)* zum Drucken; *Alles (.zip)* für die Auftragsablage (Projekt, STL-Teile, Vorschaubild, Prüfbericht, Auftragsdatei, LIESMICH mit Quellenangaben).
-- **Auftrag speichern:** sichert alle Einstellungen samt Karten-, Höhen- und Laserscan-Daten. Mit *Auftrag laden* lässt sich die Karte später exakt wieder erzeugen oder ändern, ohne neuen Datenabruf.
+- **Herunterladen:** *Bambu-Projekt (.3mf)* zum Drucken; *Alles (.zip)* für die Auftragsablage (Projekt, STL-Teile, Vorschaubild, Prüfbericht, Auftragsdatei, LIESMICH mit Quellenangaben). Die Auftragsdatei im ZIP gehört immer zum erzeugten Modell.
+- **Auftrag speichern:** sichert die aktuellen Einstellungen samt Karten-, Höhen- und Laserscan-Daten (auch wenn danach noch nicht neu erzeugt wurde). Mit *Auftrag laden* lässt sich die Karte später exakt wieder erzeugen oder ändern, ohne neuen Datenabruf.
+- **Abbrechen:** Während die Kartendaten laden, bleibt das vorige Modell erhalten und lässt sich weiter herunterladen. Während der Berechnung beendet „Abbrechen“ den Rechenprozess samt vorigem Modell; die Downloads sind dann gesperrt, bis neu erzeugt ist.
 
 **Empfohlene Ausschnitte:** 0,5 bis 3 km Kartenbreite für Karten mit Einzelhäusern und Dächern (mit Laserscan bis etwa 2,3 km). Bis etwa 10 km geht es auch, dann mit Häuserblöcken statt Einzelhäusern. Alles unter 0,5 mm lässt der Generator bewusst weg, weil es nicht druckbar ist.
 

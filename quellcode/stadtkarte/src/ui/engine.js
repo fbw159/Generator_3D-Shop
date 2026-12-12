@@ -2,7 +2,7 @@
 // Kundenversion (quellcode/kunde/stadtkarte.js): Ort suchen, Kartendaten (Overpass) und Höhendaten
 // laden, Laserscan-Daten, Rechenprozess starten, Projektdatei schreiben, Auftragsdatei packen und lesen.
 // Die Oberflächen zeigen nur an. Der Zustand liegt in einem Objekt S (osm, dem, lod2, ldem, worker,
-// built, builtParams …), das die Oberfläche anlegt und hierher übergibt.
+// built, builtParams, builtWorker …), das die Oberfläche anlegt und hierher übergibt.
 import { planGeometry, bboxCovers, withDefaults, VERSION } from '../core/model.js';
 import { buildQuery, OVERPASS_SERVERS } from '../core/osm.js';
 import { DETAIL_RANK } from '../core/features.js';
@@ -222,7 +222,11 @@ function loadAssets() {
   if (!workerUrl) workerUrl = URL.createObjectURL(new Blob([$('#worker-src').textContent], { type: 'text/javascript' }));
 }
 
-/** Startet einen neuen Rechenprozess (der alte wird beendet). onProgress(text, frac) für die Fortschrittsanzeige. */
+/**
+ * Startet einen neuen Rechenprozess (der alte wird beendet). onProgress(text, frac) für die Fortschrittsanzeige.
+ * Wird ein Rechenprozess beendet (terminate), enden seine offenen Aufrufe mit einem AbortError – sonst
+ * bliebe z. B. ein abgebrochenes „Modell erzeugen“ für immer stehen.
+ */
 export function newWorker(S, onProgress = noop) {
   if (S.worker) S.worker.terminate();
   loadAssets();
@@ -230,6 +234,12 @@ export function newWorker(S, onProgress = noop) {
   S.worker = w;
   const pending = new Map();
   let seq = 0;
+  const stop = w.terminate.bind(w);
+  w.terminate = () => {
+    stop();
+    for (const pr of pending.values()) pr.reject(new DOMException('Abgebrochen', 'AbortError'));
+    pending.clear();
+  };
   w.onmessage = (ev) => {
     const m = ev.data;
     if (m.type === 'progress') { onProgress(m.step + ' …', 0.32 + m.frac * 0.62); return; }
@@ -265,7 +275,7 @@ export function newWorker(S, onProgress = noop) {
  * Lädt fehlende Daten und erzeugt das Modell. Hooks: busy(text, frac), toast(text, ms),
  * onData() nach einem neuen Kartenabruf, server (bevorzugter Overpass-Server).
  * Ergebnis: Antwort des Rechenprozesses (meshes, plates, meta, report, warnings); außerdem
- * S.built, S.builtParams und S.laserNote gesetzt.
+ * S.built, S.builtParams, S.builtWorker und S.laserNote gesetzt.
  */
 export async function buildMap(S, p, { signal, forceFetch = false, busy = noop, toast = noop, onData = noop, server } = {}) {
   const plan = planGeometry(p);
@@ -304,13 +314,34 @@ export async function buildMap(S, p, { signal, forceFetch = false, busy = noop, 
     }
   }
   busy('Rechenkern starten …', 0.31);
+  // Der bisherige Rechenprozess hält das letzte Modell und wird jetzt beendet: Ab hier gibt es kein
+  // exportierbares Modell mehr, bis die neue Berechnung fertig ist (auch nicht nach Abbruch oder Fehler).
+  dropBuilt(S);
   const w = await newWorker(S, busy);
   const transfer = [];
   const demMsg = demForWorker(dem, transfer);
   const res = await w.call({ type: 'build', osmText: S.osm.text, params: JSON.parse(JSON.stringify(p)), dem: demMsg, lod2: lod2 || null }, transfer, 'build');
   S.built = res;
   S.builtParams = JSON.parse(JSON.stringify(p));
+  S.builtWorker = w;
   return res;
+}
+
+/** Gibt es ein Modell, das sich exportieren lässt (Rechenprozess mit diesem Modell läuft noch)? */
+export function modelReady(S) {
+  return !!(S.built && S.worker && S.worker === S.builtWorker);
+}
+
+/** Letztes Modell verwerfen (z. B. weil ein anderer Auftrag geöffnet wurde). */
+export function dropBuilt(S) {
+  S.built = null;
+  S.builtParams = null;
+  S.builtWorker = null;
+}
+
+function liveWorker(S) {
+  if (!modelReady(S)) throw new Error('Das Modell ist nicht mehr im Speicher – bitte „Modell erzeugen“ drücken.');
+  return S.worker;
 }
 
 // ---------------------------------------------------------------------------
@@ -329,16 +360,17 @@ async function thumbs(S, preview) {
 
 /** Projektdatei für Bambu Studio (Bytes) aus dem zuletzt erzeugten Modell. */
 export async function make3mfBytes(S, preview, busy = noop) {
+  const w = liveWorker(S);
   busy('Vorschaubilder für Bambu Studio …', 0.2);
   const th = await thumbs(S, preview);
   busy('Projektdatei schreiben …', 0.6);
-  const r = await S.worker.call({ type: 'export3mf', thumbs: th });
+  const r = await w.call({ type: 'export3mf', thumbs: th });
   return r.bytes;
 }
 
 /** STL-Einzelteile als ZIP (Bytes). */
 export async function makeStlZip(S) {
-  const r = await S.worker.call({ type: 'exportStl' });
+  const r = await liveWorker(S).call({ type: 'exportStl' });
   return r.bytes;
 }
 

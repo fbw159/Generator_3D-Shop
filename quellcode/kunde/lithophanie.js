@@ -1,5 +1,5 @@
-// lithophanie.js – Kundenversion der Lithophanie: Foto, Form, Größe, Halterung und Wunsch. Alles andere
-// (Dicken, Rahmen, Helligkeit, Teelicht-Anzahl …) bleibt auf den Standardwerten und kann im internen
+// lithophanie.js – Kundenversion der Lithophanie: Foto, Form, Größe, Halterung (mit Anzahl der LED-Teelichter)
+// und Wunsch. Alles andere (Dicken, Rahmen, Helligkeit …) bleibt auf den Standardwerten und kann im internen
 // Generator nach dem Öffnen des Auftrags geändert werden. Rechenkern, Vorschau und Projektdatei kommen
 // aus der internen Fassung (lithophanie/src).
 import Module from 'manifold-3d';
@@ -136,6 +136,8 @@ async function run() {
       S.viewer.setLight(S.viewer.light, { skipTexture: true });
       drawCrop($('#crop'), S, { bg: '#1d2230' });
       render();
+      // Steht die 3D-Ansicht schon offen (Modell war beim Umschalten noch nicht fertig), Zusammenfassung nachziehen
+      if (S.phase === 'ansehen') renderSummary($('#zusammenfassung'), summary(S.p, S.model));
       store();
     }
   } catch (e) {

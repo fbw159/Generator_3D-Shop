@@ -7,7 +7,7 @@ import { setDracoSource } from '../stadtkarte/src/core/decoders.js';
 import { aggregation } from '../stadtkarte/src/core/buildings.js';
 import { Preview } from '../stadtkarte/src/ui/preview.js';
 import { PRESETS } from '../stadtkarte/src/ui/vorlagen.js';
-import { parseCoords, searchPlaces, buildMap, make3mfBytes, orderJson } from '../stadtkarte/src/ui/engine.js';
+import { parseCoords, searchPlaces, buildMap, make3mfBytes, orderJson, modelReady } from '../stadtkarte/src/ui/engine.js';
 import { Sucher, GW_MIN, GW_MAX, FONT_FAMILY } from './sucher.js';
 import {
   $, $$, esc, fmtNum, busy, bindBusy, toast, orderNumber, orderInfo, packOrder, download, showDone, fileSafe, bindWishCounter,
@@ -38,14 +38,15 @@ const S = {
   size: 'M',
   look: 'klassisch',
   osm: null, dem: null, lod2: null, ldem: null,
-  worker: null, built: null, builtParams: null, builtKey: null,
+  worker: null, built: null, builtParams: null, builtWorker: null, builtKey: null,
   busy: false, abort: null, search: null, autoTitle: null, autoName: null,
   phase: 'gestalten', // 'gestalten' (Karte, Schritte 1–5) oder 'ansehen' (3D-Modell, Wunsch, Auftrag abschicken)
 };
 
 let sucher, preview;
 const keyOf = (p) => JSON.stringify(p);
-const stale = () => !S.built || S.builtKey !== keyOf(S.params);
+// Veraltet: kein Modell, andere Einstellungen oder der Rechenprozess mit dem Modell läuft nicht mehr
+const stale = () => !modelReady(S) || S.builtKey !== keyOf(S.params);
 
 // ------------------------------------------------------------------ Parameter
 function applySize() {
@@ -298,7 +299,8 @@ async function build() {
 
 function cancel() {
   if (S.abort) S.abort.abort();
-  if (S.worker) { S.worker.terminate(); S.worker = null; S.built = null; }
+  // nur die laufende Berechnung beenden (beim Abbruch während des Datenabrufs bleibt das vorige Modell)
+  if (S.worker && S.worker !== S.builtWorker) { S.worker.terminate(); S.worker = null; }
   S.busy = false;
   busy(null);
 }

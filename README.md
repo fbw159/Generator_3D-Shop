@@ -9,7 +9,7 @@ Ein Programm für beide Produkte des 3D-Druckservice Rostock. Auf der Startseite
 
 Beide liefern eine Projektdatei für Bambu Studio (P1S, Filamente und Platten vorbelegt) und STL-Dateien. Alles läuft im Browser; nichts muss installiert werden.
 
-**Version 1.1 · Stand 11.12.2026** – neu: **„Auftrag öffnen“** für Kundenaufträge und die eigene **[Kundenversion](https://github.com/fbw159/3D-Shop_Kundenversion)** (Lithophanie unverändert, Stadtkarte 2.0 mit Laserscan)
+**Version 1.1.1 · Stand 12.12.2026** – Korrekturen bei „Abbrechen“, „Auftrag öffnen“ und „Auftrag speichern“ der Stadtkarte (Einzelheiten in [Liste_naechste_Version.md](Liste_naechste_Version.md)). Seit 1.1: **„Auftrag öffnen“** für Kundenaufträge und die eigene **[Kundenversion](https://github.com/fbw159/3D-Shop_Kundenversion)** (Lithophanie unverändert, Stadtkarte 2.0 mit Laserscan)
 
 ---
 
@@ -108,6 +108,7 @@ node stadtkarte/tests/test_laserscan.mjs          # Laserscan: Koordinaten, GeoT
 node stadtkarte/tests/build_variants.mjs          # 15 Testkarten ohne Laserscan
 node build.mjs /tmp/site && python3 stadtkarte/tests/e2e_laserscan.py /tmp/site   # Browser-Test mit Laserscan
 python3 stadtkarte/tests/e2e.py /tmp/site         # Browser-Test wie bisher (Laserscan-Dienste nicht erreichbar)
+python3 stadtkarte/tests/e2e_modell_auftrag.py /tmp/site   # Abbrechen, Auftrag öffnen/speichern, Downloads
 node stadtkarte/tests/browser/build_ldt.mjs       # Testbündel, um echte Dienste im Browser zu prüfen
 node lithophanie/tests/test_geometry.mjs 0.3      # Lithophanie: alle Formen und Halterungen
 ```

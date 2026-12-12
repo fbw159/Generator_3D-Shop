@@ -716,7 +716,7 @@ async function exportZipAll() {
  */
 async function deliver(name, blob) {
   if (!S.inArtifact) { download(blob, name); return true; }
-  if (!S.dl) { toast('Speichern ist in dieser Ansicht nicht möglich. Öffne die Datei Lithophanie_Generator.html auf dem Rechner.'); return false; }
+  if (!S.dl) { toast('Speichern ist in dieser Ansicht nicht möglich. Öffne den Generator auf dem Rechner (Generator starten.bat).'); return false; }
   let fname = name, data = blob;
   if (!ARTIFACT_TYPES.test(name)) {
     const z = new ZipWriter();
