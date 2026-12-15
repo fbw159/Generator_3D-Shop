@@ -5,18 +5,22 @@
 // nach dem Öffnen des Auftrags geändert werden. Rechenweg, Datenabruf und Auftragsdatei kommen aus der
 // internen Fassung (stadtkarte/src/ui/engine.js).
 import { withDefaults, planGeometry, fmtCoord, DEFAULTS } from '../stadtkarte/src/core/model.js';
+import { BLOCK_MPMM } from '../stadtkarte/src/core/buildings.js';
 import { setDracoSource } from '../stadtkarte/src/core/decoders.js';
 import { Preview } from '../stadtkarte/src/ui/preview.js';
 import { PRESETS, STANDARD } from '../stadtkarte/src/ui/vorlagen.js';
 import { produkt } from '../gemeinsam/produkte.js';
-import { parseCoords, searchPlaces, buildMap, make3mfBytes, orderJson, modelReady } from '../stadtkarte/src/ui/engine.js';
+import { parseCoords, searchPlaces, buildMap, make3mfBytes, orderJson, modelReady, dropBuilt } from '../stadtkarte/src/ui/engine.js';
 import { Sucher, GW_MIN, maxGroundWidth, FONT_FAMILY } from './sucher.js';
 import {
   $, $$, esc, fmtNum, busy, bindBusy, toast, orderNumber, orderInfo, packOrder, download, showDone, fileSafe, bindWishCounter,
-  renderSummary, zoomCamera,
+  renderSummary, zoomCamera, isMemoryError, runStart, runEnd, runCrashed, watchRuns,
 } from './auftrag.js';
 
 const STORE = 'kunde.stadtkarte.v1';
+const RUN = 'kunde.stadtkarte.laeuft';   // Vermerk „Berechnung läuft“ (auftrag.js, runStart)
+// Reicht der Arbeitsspeicher nicht (vor allem auf Handys bei großen Ausschnitten)
+const MEM_TIPP = 'Bitte wählen Sie einen kleineren Ausschnitt oder öffnen Sie die Seite an einem PC.';
 const SIZES = [['S', 'Klein'], ['M', 'Mittel'], ['L', 'Groß']];
 // Breite in mm. „Groß“ je Form so, dass neben der Karte noch der Reinigungsturm auf die Druckplatte
 // des P1S passt (256 mm; bei Quadrat und Kreis ab 212 mm nicht mehr)
@@ -35,6 +39,7 @@ const S = {
   osm: null, dem: null, lod2: null, ldem: null,
   worker: null, built: null, builtParams: null, builtWorker: null, builtKey: null,
   busy: false, abort: null, search: null, autoTitle: null, autoName: null,
+  wide: false, // „Größeren Ausschnitt erlauben“ (Häuser dann als Blöcke)
   phase: 'gestalten', // 'gestalten' (Karte, Schritte 1–5) oder 'ansehen' (3D-Modell, Wunsch, Auftrag abschicken)
 };
 
@@ -76,17 +81,42 @@ function sizeLabel(shape, w) {
 }
 
 const fmtKm = (m) => (m >= 1000 ? `${fmtNum(m / 1000, m % 1000 ? 1 : 0)} km` : `${fmtNum(m)} m`);
-// Größter Ausschnitt je nach Form und Größe: Maßstab höchstens 1:10.000 (sucher.js, MAX_RATIO)
-const gwMax = (p = S.params) => maxGroundWidth(planGeometry(p).dims.innerW);
+const innerOf = (p) => planGeometry(p).dims.innerW;
+// Größter Ausschnitt je nach Form und Größe: Maßstab höchstens 1:10.000, mit „Größeren Ausschnitt
+// erlauben“ bis etwa 1:27.500 und höchstens 5 km (sucher.js, MAX_RATIO und WIDE_RATIO)
+const gwMax = (p = S.params, wide = S.wide) => maxGroundWidth(innerOf(p), wide);
+// Ab etwa dieser Breite fasst der Generator die Häuser zu Blöcken zusammen (1:11.000, buildings.js)
+const blocksFrom = (p = S.params) => Math.round((BLOCK_MPMM * innerOf(p)) / 100) * 100;
 const gwToSlider = (gw) => Math.round((1000 * Math.log(gw / GW_MIN)) / Math.log(gwMax() / GW_MIN));
 const sliderToGw = (v) => Math.min(gwMax(), Math.round((GW_MIN * (gwMax() / GW_MIN) ** (v / 1000)) / 10) * 10);
 
-/** Ausschnitt auf den größten für Form und Größe begrenzen; notify: Hinweis zeigen. */
-function clampWidth(notify) {
+/**
+ * Ausschnitt auf den größten für Form und Größe begrenzen; notify: Hinweis zeigen, why: 'groesse'
+ * (andere Form oder Größe) oder 'gross' („Größeren Ausschnitt erlauben“ abgewählt).
+ */
+function clampWidth(notify, why = 'groesse') {
   const p = S.params, max = gwMax();
   if (p.groundWidth <= max) return;
   p.groundWidth = max;
-  if (notify) toast(`Bei dieser Größe zeigt die Karte höchstens ${fmtKm(max)} – der Ausschnitt wurde entsprechend verkleinert.`, 6000);
+  if (!notify) return;
+  toast(why === 'gross'
+    ? `Ohne größeren Ausschnitt zeigt die Karte höchstens ${fmtKm(max)} – der Ausschnitt wurde entsprechend verkleinert.`
+    : `Bei dieser Größe zeigt die Karte höchstens ${fmtKm(max)} – der Ausschnitt wurde entsprechend verkleinert.`, 6000);
+}
+
+/** Text unter dem Regler: Maßstab, Grenze und was bei großen Ausschnitten aus den Häusern wird. */
+function scaleText(p, plan) {
+  const m = `Maßstab 1:${fmtNum(plan.ratio)}`;
+  const normal = gwMax(p, false);
+  if (!S.wide) {
+    return p.groundWidth >= normal
+      ? `${m}. Bei dieser Größe bis ${fmtKm(normal)} breit mit einzelnen Häusern – noch größer mit „Größeren Ausschnitt erlauben“.`
+      : `${m}. Bei dieser Größe bis ${fmtKm(normal)} breit – kleinere Ausschnitte zeigen mehr Einzelheiten.`;
+  }
+  // mit Haken: was aus den Häusern wird, erklärt der Hinweis darunter (#gross-hinweis)
+  if (plan.mpmm > BLOCK_MPMM) return `${m} – Häuser als Blöcke.`;
+  if (p.groundWidth > normal) return `${m} – einzelne Häuser, aber schon sehr klein; manche fallen weg.`;
+  return `${m}. Kleinere Ausschnitte zeigen mehr Einzelheiten.`;
 }
 
 // ------------------------------------------------------------------ Anzeige
@@ -108,8 +138,12 @@ function render() {
   // Ausschnitt
   $('#gw').value = gwToSlider(p.groundWidth);
   $('#gw-out').textContent = `${fmtKm(p.groundWidth)} breit`;
-  const max = gwMax(p);
-  $('#massstab').textContent = `Maßstab 1:${fmtNum(plan.ratio)}. Bei dieser Größe bis ${fmtKm(max)} breit – ${p.groundWidth >= max ? 'größer würden die Häuser für den Druck zu klein.' : 'kleinere Ausschnitte zeigen mehr Einzelheiten.'}`;
+  $('#massstab').textContent = scaleText(p, plan);
+  $('#gross').checked = S.wide;
+  $('#gross-bis').textContent = `bis ${fmtKm(gwMax(p, true))}`;
+  $('#gross-hinweis').textContent = S.wide
+    ? `Ab etwa ${fmtKm(blocksFrom(p))} fasst die Karte die Häuser zu Blöcken zusammen – keine einzelnen Häuser und Dachformen mehr, kleine Straßen fallen teilweise weg. Das Laden dauert länger.`
+    : '';
   // Fußzeile
   $('#fuss-was').textContent = `${SHAPES[p.shape]}, ${sizeLabel(p.shape, p.width)}`;
   $('#fuss-wo').textContent = `${p.name || 'Ihr Ort'}, Ausschnitt ${fmtKm(p.groundWidth)}`;
@@ -121,7 +155,7 @@ function changed() {
   render();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    try { localStorage.setItem(STORE, JSON.stringify({ params: S.params, size: S.size })); } catch (e) { /* ohne Speicher */ }
+    try { localStorage.setItem(STORE, JSON.stringify({ params: S.params, size: S.size, wide: S.wide })); } catch (e) { /* ohne Speicher */ }
   }, 400);
 }
 
@@ -276,6 +310,7 @@ async function build() {
   S.abort = new AbortController();
   const title = 'Ihr 3D-Modell wird berechnet';
   busy(title, 'Kartendaten werden geladen …', 0.02, cancel);
+  runStart(RUN, running());
   try {
     const res = await buildMap(S, p, {
       signal: S.abort.signal,
@@ -289,15 +324,26 @@ async function build() {
   } catch (e) {
     if (e.name !== 'AbortError') {
       console.error(e);
-      toast(/Kartendaten konnten nicht geladen werden/.test(e.message)
-        ? 'Die Kartendaten sind gerade nicht erreichbar. Bitte versuchen Sie es in ein paar Minuten noch einmal.'
-        : `Die Vorschau ließ sich nicht berechnen (${e.message}).`, 9000, true);
+      if (/Kartendaten konnten nicht geladen werden/.test(e.message)) {
+        toast('Die Kartendaten sind gerade nicht erreichbar. Bitte versuchen Sie es in ein paar Minuten noch einmal.', 9000, true);
+      } else if (isMemoryError(e)) {
+        freeWorker();
+        toast(`Für diesen Ausschnitt reicht der Arbeitsspeicher dieses Geräts nicht. ${MEM_TIPP}`, 15000, true);
+      } else {
+        toast(`Die Vorschau ließ sich nicht berechnen (${e.message}).`, 9000, true);
+      }
     }
     return false;
   } finally {
+    runEnd(RUN);
     S.busy = false;
     busy(null);
   }
+}
+
+/** Angaben zur laufenden Berechnung für den Vermerk „läuft“ (Meldung nach einem Absturz). */
+function running() {
+  return { gw: S.params.groundWidth, size: S.size, shape: S.params.shape };
 }
 
 function cancel() {
@@ -309,6 +355,15 @@ function cancel() {
 }
 
 // ------------------------------------------------------------------ Auftrag abschicken
+/** Größer als ohne „Größeren Ausschnitt erlauben“ möglich (dann bewusst gewählt)? */
+const widerThanNormal = (p) => p.groundWidth > maxGroundWidth(innerOf(p), false);
+
+/** Nach einem Speicherfehler: Rechenprozess beenden (gibt seinen Speicher frei); das Modell ist weg. */
+function freeWorker() {
+  if (S.worker) { S.worker.terminate(); S.worker = null; }
+  dropBuilt(S);
+}
+
 function summary(p) {
   const plan = planGeometry(p);
   const stand = p.mount.feet ? (p.shape === 'circle' ? 'mit Ständer zum Hinstellen' : 'mit Standfüßen zum Hinstellen') : 'zum Aufhängen (Schlüssellöcher)';
@@ -318,7 +373,7 @@ function summary(p) {
   return [
     ['Produkt', '3D-Stadtkarte'],
     ['Ort', `${p.name || 'ohne Namen'} (${p.center.lat.toFixed(5)}, ${p.center.lon.toFixed(5)})`],
-    ['Ausschnitt', `${fmtKm(p.groundWidth)} breit, Maßstab 1:${fmtNum(plan.ratio)}`],
+    ['Ausschnitt', `${fmtKm(p.groundWidth)} breit, Maßstab 1:${fmtNum(plan.ratio)}${widerThanNormal(p) ? ` – größerer Ausschnitt gewählt${plan.mpmm > BLOCK_MPMM ? ', Häuser als Blöcke' : ''}` : ''}`],
     ['Form und Größe', `${SHAPES[p.shape]}, ${sizeLabel(p.shape, p.width)}`],
     ['Halterung', stand],
     ['Beschriftung', text ? `${text} (${font})` : 'ohne'],
@@ -333,6 +388,7 @@ async function submit() {
   if (S.phase !== 'ansehen' || stale()) { await toView(); return; }
   S.busy = true;
   const title = 'Auftrag wird abgeschickt';
+  runStart(RUN, running());
   try {
     busy(title, 'Druckdatei wird erstellt …', 0.1, null);
     const mf = await make3mfBytes(S, preview, (t, f) => busy(title, t, f));
@@ -341,6 +397,7 @@ async function submit() {
     const p = S.builtParams;
     const nummer = orderNumber(produkt('stadtkarte').kuerzel);
     const info = orderInfo(nummer, '3D-Stadtkarte', $('#wunsch').value, summary(p));
+    if (widerThanNormal(p)) info.grosserAusschnitt = true;   // bewusst über die normale Grenze hinaus
     busy(title, 'Auftragspaket packen …', 0.92);
     const json = orderJson(S, p, true, info);
     const credits = ['Kartendaten © OpenStreetMap-Mitwirkende, verfügbar unter der Open Database License (ODbL), openstreetmap.org/copyright', ...((S.built.meta && S.built.meta.credits) || [])];
@@ -350,8 +407,16 @@ async function submit() {
     showDone(info, png, pkg.name, toDesign);
   } catch (e) {
     console.error(e);
-    toast(`Der Auftrag ließ sich nicht abschicken (${e.message || e}).`, 9000, true);
+    if (isMemoryError(e)) {
+      // Druckdatei ging nicht mehr in den Speicher: zurück zum Gestalten, dort einen kleineren Ausschnitt wählen
+      freeWorker();
+      toDesign();
+      toast(`Für diesen Ausschnitt reicht der Arbeitsspeicher dieses Geräts nicht. ${MEM_TIPP}`, 15000, true);
+    } else {
+      toast(`Der Auftrag ließ sich nicht abschicken (${e.message || e}).`, 9000, true);
+    }
   } finally {
+    runEnd(RUN);
     S.busy = false;
     busy(null);
   }
@@ -379,6 +444,7 @@ function restore() {
     if (s && s.params) {
       S.params = withDefaults(s.params);
       if (SIZES.some((x) => x[0] === s.size)) S.size = s.size;
+      S.wide = !!s.wide;
     }
   } catch (e) { /* Standardwerte */ }
   const p = S.params;
@@ -397,7 +463,7 @@ function restore() {
 
 function init() {
   restore();
-  sucher = new Sucher($('#pane-karte'), { onChange: onSection, onMarker });
+  sucher = new Sucher($('#pane-karte'), { onChange: onSection, onMarker, maxWidth: (p) => gwMax(p) });
   preview = new Preview($('#view3d'));
   setDracoSource({
     get js() { return $('#draco-js').textContent; },
@@ -416,6 +482,11 @@ function init() {
     $('#gw-out').textContent = `${fmtKm(S.params.groundWidth)} breit`;
   });
   $('#gw').addEventListener('change', () => { checkMarker(); changed(); });
+  $('#gross').addEventListener('change', (e) => {
+    S.wide = e.target.checked;
+    if (!S.wide) clampWidth(true, 'gross');
+    checkMarker(); changed();
+  });
   $('#formen').addEventListener('click', (e) => {
     const b = e.target.closest('.opt'); if (!b) return;
     S.params.shape = b.dataset.v; applySize(); clampWidth(true); checkMarker(); changed();
@@ -458,6 +529,12 @@ function init() {
   $('#view3d').addEventListener('pointerdown', () => $('#hinweis').classList.add('weg'));
   bindWishCounter($('#wunsch'), $('#wunsch-n'));
   showPhase();
+  // Wurde die Seite beim letzten Mal mitten in der Berechnung beendet (meist: Arbeitsspeicher voll)?
+  watchRuns(RUN, () => (S.busy ? running() : null));
+  const crash = runCrashed(RUN);
+  if (crash) {
+    toast(`Die letzte Berechnung${crash.gw ? ` (Ausschnitt ${fmtKm(crash.gw)})` : ''} ist nicht fertig geworden – vermutlich hat der Arbeitsspeicher dieses Geräts nicht gereicht. ${MEM_TIPP}`, 20000, true);
+  }
   window.__kunde = { S, build, submit, toView, toDesign, stale, sucher: () => sucher, preview: () => preview, pick };
 }
 

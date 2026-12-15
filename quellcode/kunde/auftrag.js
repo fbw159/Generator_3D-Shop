@@ -10,7 +10,7 @@
 import { zipSync, strToU8 } from 'fflate';
 
 export const SHOP = '3D-Druckservice Rostock';
-export const KUNDEN_VERSION = '2.2';
+export const KUNDEN_VERSION = '2.3';
 
 export const $ = (s) => document.querySelector(s);
 export const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -43,6 +43,60 @@ export function toast(text, ms = 4500, bad = false) {
   el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+}
+
+// ------------------------------------------------------------------ Arbeitsspeicher
+// Handys geben einem Browser-Tab oft nur 1–2 GB Arbeitsspeicher. Reicht das für eine Berechnung nicht,
+// gibt es zwei Wege:
+//  - Die Berechnung bricht mit einem Speicherfehler ab (der Rechenkern bekommt keinen Speicher mehr).
+//    isMemoryError erkennt das, die Seite zeigt eine verständliche Meldung statt des technischen Textes.
+//  - Der Browser beendet die ganze Seite (iPhone: Safari lädt sie neu; Android: Absturzseite von Chrome).
+//    Dann kann die Seite nichts mehr anzeigen. Deshalb vermerkt runStart vor der Berechnung „läuft“ im
+//    Browser-Speicher, runEnd löscht den Vermerk danach – und beim normalen Verlassen der Seite
+//    (pagehide, siehe watchRuns). Steht er beim nächsten Laden noch da (runCrashed), wurde die Seite
+//    mitten in der Berechnung beendet.
+const MEMORY_RE = /out of memory|\boom\b|bad_alloc|cannot enlarge memory|maximum memory|allocation failed|cannot allocate|out of bounds memory|memory access out of bounds|invalid array length|invalid string length|fehler im rechenprozess/i;
+
+/**
+ * Ist e (wahrscheinlich) ein Speicherfehler? Fehler des WebAssembly-Rechenkerns (RuntimeError, z. B.
+ * „memory access out of bounds“, wenn er keinen Speicher mehr bekommt) und nackte Zahlen (C++-Ausnahme,
+ * meist std::bad_alloc) zählen dazu – für die Kundschaft ist die Empfehlung dieselbe.
+ */
+export function isMemoryError(e) {
+  if (!e || e.name === 'AbortError') return false;
+  const msg = String(e.message != null ? e.message : e).trim();
+  return e.name === 'RuntimeError' || MEMORY_RE.test(msg) || /^\d+$/.test(msg);
+}
+
+/** Vermerk „Berechnung läuft“ setzen (what: Angaben für die Meldung, z. B. Ausschnitt). */
+export function runStart(key, what = {}) {
+  try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), ...what })); } catch (e) { /* ohne Browser-Speicher */ }
+}
+
+export function runEnd(key) {
+  try { localStorage.removeItem(key); } catch (e) { /* ohne Browser-Speicher */ }
+}
+
+/**
+ * Wurde die Seite mitten in einer Berechnung beendet? Liefert die Angaben des Vermerks (und löscht
+ * ihn) oder null. Vermerke älter als maxAgeH Stunden zählen nicht mehr.
+ */
+export function runCrashed(key, maxAgeH = 12) {
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { v = null; }
+  runEnd(key);
+  if (!v || !v.t || Date.now() - v.t > maxAgeH * 3600e3 || Date.now() < v.t) return null;
+  return v;
+}
+
+/**
+ * Normales Verlassen der Seite (anderer Link, Tab schließen, neu laden) löscht den Vermerk; kommt die
+ * Seite aus dem Zurück-Speicher des Browsers zurück und rechnet noch, wird er wieder gesetzt.
+ * running(): Angaben der laufenden Berechnung oder null.
+ */
+export function watchRuns(key, running) {
+  window.addEventListener('pagehide', () => runEnd(key));
+  window.addEventListener('pageshow', (e) => { const r = e.persisted && running(); if (r) runStart(key, r); });
 }
 
 // ------------------------------------------------------------------ Auftrag

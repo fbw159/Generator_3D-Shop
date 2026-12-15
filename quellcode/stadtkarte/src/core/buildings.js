@@ -522,9 +522,12 @@ function bboxOf(pts) {
   return [x0, y0, x1, y1];
 }
 
+/** Ab diesem Maßstab (Meter je Millimeter, also 1:11.000) werden Häuser zu Blöcken zusammengefasst. */
+export const BLOCK_MPMM = 11;
+
 /** Maßstabsabhängige Zusammenfassung zu Blöcken (null = keine). mpmm = Meter je Millimeter. */
 export function aggregation(mpmm) {
-  if (mpmm <= 11) return null;
+  if (mpmm <= BLOCK_MPMM) return null;
   return {
     enlarge: Math.min(0.18, Math.max(0, (mpmm - 10) * 0.012)),
     close: Math.min(0.7, Math.max(0.15, (mpmm - 10) * 0.035)),

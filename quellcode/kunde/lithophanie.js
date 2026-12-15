@@ -13,11 +13,13 @@ import {
 } from '../lithophanie/src/ui/werkzeug.js';
 import {
   $, $$, esc, fmtNum, busy, bindBusy, toast, orderNumber, orderInfo, packOrder, download, showDone, bindWishCounter,
-  renderSummary, zoomCamera,
+  renderSummary, zoomCamera, isMemoryError, runStart, runEnd, runCrashed, watchRuns,
 } from './auftrag.js';
 import { produkt } from '../gemeinsam/produkte.js';
 
 const STORE = 'kunde.lithophanie.v1';
+const RUN = 'kunde.lithophanie.laeuft';   // Vermerk „Berechnung läuft“ (auftrag.js, runStart)
+const MEM_TIPP = 'Bitte wählen Sie eine kleinere Größe oder öffnen Sie die Seite an einem PC.';
 const SIZES = {
   flach: [['S', 'Klein', 100], ['M', 'Mittel', 130], ['L', 'Groß', 170]],      // Breite
   bogen: [['S', 'Klein', 120], ['M', 'Mittel', 160], ['L', 'Groß', 200]],      // Breite abgewickelt
@@ -125,6 +127,7 @@ function effectiveLight() {
 async function run() {
   if (!pending) return;
   const k = pending; pending = null; running = true;
+  runStart(RUN, { size: S.size });
   try {
     if (k.image) {
       S.gray = adjustImage(S.gray0, S.p.image);
@@ -143,8 +146,10 @@ async function run() {
     }
   } catch (e) {
     console.error(e);
-    toast('Die Vorschau ließ sich nicht berechnen: ' + e.message, 8000, true);
+    if (isMemoryError(e)) toast(`Für diese Größe reicht der Arbeitsspeicher dieses Geräts nicht. ${MEM_TIPP}`, 15000, true);
+    else toast('Die Vorschau ließ sich nicht berechnen: ' + e.message, 8000, true);
   }
+  runEnd(RUN);
   running = false;
   if (pending) requestAnimationFrame(run);
 }
@@ -317,6 +322,7 @@ async function submit() {
   if (S.phase !== 'ansehen' || !S.srcPhoto) { await toView(); return; }
   S.busy = true;
   const title = 'Auftrag wird abgeschickt';
+  runStart(RUN, { size: S.size });
   try {
     busy(title, 'Lithophanie in Druckauflösung berechnen …', 0.15, null);
     await tick();
@@ -342,8 +348,10 @@ async function submit() {
     showDone(info, png, pkg.name, toDesign);
   } catch (e) {
     console.error(e);
-    toast(`Der Auftrag ließ sich nicht abschicken (${e.message || e}).`, 9000, true);
+    if (isMemoryError(e)) toast(`Für diese Größe reicht der Arbeitsspeicher dieses Geräts nicht. ${MEM_TIPP}`, 15000, true);
+    else toast(`Der Auftrag ließ sich nicht abschicken (${e.message || e}).`, 9000, true);
   } finally {
+    runEnd(RUN);
     S.busy = false;
     busy(null);
   }
@@ -454,6 +462,9 @@ async function main() {
   schedule({ image: true, model: true, frame: true });
   busy(null);
   showPhase();
+  // Wurde die Seite beim letzten Mal mitten in der Berechnung beendet (meist: Arbeitsspeicher voll)?
+  watchRuns(RUN, () => (running || S.busy ? { size: S.size } : null));
+  if (runCrashed(RUN)) toast(`Die letzte Berechnung ist nicht fertig geworden – vermutlich hat der Arbeitsspeicher dieses Geräts nicht gereicht. ${MEM_TIPP}`, 20000, true);
   window.__kunde = { S, submit, toView, toDesign, loadPhoto, setLight };
 }
 

@@ -67,6 +67,7 @@ self.onmessage = async (ev) => {
       post({ type: 'file', id: msg.id, bytes, names: Object.keys(files) }, [bytes.buffer]);
     }
   } catch (e) {
-    post({ type: 'error', id: msg.id, message: (e && e.message) || String(e), stack: e && e.stack });
+    // name mitgeben: RuntimeError heißt meist, dass der Rechenkern keinen Speicher mehr bekam
+    post({ type: 'error', id: msg.id, name: (e && e.name) || null, message: (e && e.message) || String(e), stack: e && e.stack });
   }
 };

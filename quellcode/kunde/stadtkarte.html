@@ -66,6 +66,8 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
         <ul class="treffer" id="treffer"></ul>
         <div class="slider"><input type="range" id="gw" min="0" max="1000" step="1" aria-label="Größe des Ausschnitts"><output id="gw-out" for="gw"></output></div>
         <p class="hint" id="massstab"></p>
+        <label class="haken" for="gross"><input type="checkbox" id="gross"><span>Größeren Ausschnitt erlauben <small id="gross-bis"></small></span></label>
+        <p class="hint" id="gross-hinweis"></p>
       </section>
 
       <section class="step" id="s-form">

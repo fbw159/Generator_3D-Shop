@@ -12,7 +12,7 @@
 # Aufruf (im Ordner quellcode):
 #   node build.mjs /tmp/intern && node build.mjs --kunde /tmp/kunde
 #   python3 kunde/tests/kunde_e2e.py /tmp/kunde /tmp/intern [bilder-ordner]
-import functools, http.server, io, json, os, re, shutil, socketserver, sys, tempfile, threading, time, zipfile
+import functools, http.server, io, json, os, re, shutil, signal, socketserver, subprocess, sys, tempfile, threading, time, zipfile
 import numpy as np
 from PIL import Image
 from playwright.sync_api import sync_playwright
@@ -278,6 +278,86 @@ def handy(br, route, base, foto, errors):
         c.close()
 
 
+def kill_renderers(user_dir):
+    """Renderer-Prozesse dieses Browserprofils hart beenden – wie wenn das System die Seite wegen vollem
+    Arbeitsspeicher schließt: Die Seite bekommt kein pagehide mehr."""
+    out = subprocess.run(['ps', '-eo', 'pid=,args='], capture_output=True, text=True).stdout
+    n = 0
+    for line in out.splitlines():
+        pid, _, args = line.strip().partition(' ')
+        if '--type=renderer' in args and f'--user-data-dir={user_dir}' in args:
+            try:
+                os.kill(int(pid), signal.SIGKILL)
+                n += 1
+            except ProcessLookupError:
+                pass
+    return n
+
+
+def speicher(pw, route, base):
+    """Arbeitsspeicher reicht nicht: (1) Seite wird mitten in der Berechnung beendet, (2) der Rechenkern
+    bekommt keinen Speicher mehr (WebAssembly-Speicher auf 600 Seiten = 37,5 MB begrenzt)."""
+    TOAST = "document.querySelector('#toast').hidden ? '' : document.querySelector('#toast').textContent"
+    MARK = "localStorage.getItem('kunde.stadtkarte.laeuft')"
+
+    def open_page(ctx):
+        pg = ctx.new_page()
+        pg.goto(f'{base}/kunde/stadtkarte.html')
+        pg.wait_for_function('window.__kunde !== undefined', timeout=30000)
+        pg.wait_for_timeout(600)
+        return pg
+
+    prof = tempfile.mkdtemp(prefix='kunde_absturz_')
+    ctx = pw.chromium.launch_persistent_context(prof, executable_path='/usr/bin/google-chrome', headless=True, viewport={'width': 1280, 'height': 800})
+    ctx.route('**/*', route)
+    pg = open_page(ctx)
+    pg.click('#btn-weiter')
+    pg.wait_for_timeout(300)
+    mark = pg.evaluate(MARK)
+    n = kill_renderers(prof)
+    time.sleep(0.5)
+    check(mark is not None and n > 0, f'Absturz nachgestellt: Vermerk „Berechnung läuft“ gesetzt, Seite hart beendet ({n} Prozesse)')
+    pg2 = open_page(ctx)
+    t = pg2.evaluate(TOAST)
+    check('nicht fertig geworden' in t and 'Arbeitsspeicher' in t and 'PC' in t and pg2.evaluate(MARK) is None, f'Nach dem Absturz: Hinweis auf Arbeitsspeicher und PC („{t[:80]}…“)')
+    pg2.screenshot(path=f'{OUT}/k20_absturz_hinweis.png')
+    pg2.reload()
+    pg2.wait_for_function('window.__kunde !== undefined', timeout=30000)
+    pg2.wait_for_timeout(500)
+    check(pg2.evaluate(TOAST) == '', 'Hinweis nur einmal')
+    pg2.click('#btn-weiter')
+    pg2.wait_for_function("window.__kunde.S.phase === 'ansehen' && !window.__kunde.S.busy", timeout=120000)
+    m1 = pg2.evaluate(MARK)
+    pg2.reload()
+    pg2.wait_for_function('window.__kunde !== undefined', timeout=30000)
+    pg2.wait_for_timeout(500)
+    t1 = pg2.evaluate(TOAST)
+    pg2.click('#btn-weiter')
+    pg2.wait_for_timeout(300)
+    m2 = pg2.evaluate(MARK)
+    pg2.goto(f'{base}/kunde/index.html')
+    pg2.wait_for_timeout(300)
+    pg2.goto(f'{base}/kunde/stadtkarte.html')
+    pg2.wait_for_function('window.__kunde !== undefined', timeout=30000)
+    pg2.wait_for_timeout(500)
+    t2 = pg2.evaluate(TOAST)
+    check(m1 is None and t1 == '' and m2 is not None and t2 == '', f'Kein Hinweis nach fertiger Berechnung oder wenn man die Seite mitten in der Berechnung verlässt ({m1}, „{t1}“, „{t2}“)')
+    ctx.close()
+
+    br = pw.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=['--js-flags=--wasm-max-mem-pages=600'])
+    c = br.new_context(viewport={'width': 1280, 'height': 800})
+    c.route('**/*', route)
+    pg = open_page(c)
+    pg.click('#btn-weiter')
+    pg.wait_for_function('!window.__kunde.S.busy', timeout=120000)
+    pg.wait_for_timeout(300)
+    t = pg.evaluate(TOAST)
+    st = pg.evaluate("({ phase: window.__kunde.S.phase, worker: !!window.__kunde.S.worker, mark: localStorage.getItem('kunde.stadtkarte.laeuft') })")
+    check('Arbeitsspeicher' in t and 'PC' in t and 'ließ sich nicht' not in t and st['phase'] == 'gestalten' and not st['worker'] and st['mark'] is None,
+          f'Speicherfehler im Rechenkern: verständliche Meldung statt Technik, Rechenprozess beendet ({t[:70]}…, {st})')
+    br.close()
+
+
 def main():
     root = tempfile.mkdtemp(prefix='kunde_e2e_')
     shutil.copytree(KUNDE, os.path.join(root, 'kunde'))
@@ -337,20 +417,34 @@ def main():
         page.click('#treffer li[data-i="0"]')
         p = page.evaluate('window.__kunde.S.params')
         check(p['text']['top'] == 'ROSTOCK' and p['name'] == 'Rostock', f"Suche übernimmt Ort und Titel ({p['name']}, {p['text']['top']})")
-        # Größter Ausschnitt je nach Größe (Maßstab höchstens 1:10.000): Quadrat mittel 1,5 km, groß 1,8 km,
-        # klein 1,2 km – Regler ganz rechts und Wechsel auf „Klein“ verkleinern den Ausschnitt
+        # Größter Ausschnitt je nach Größe (Maßstab höchstens 1:10.000): Quadrat groß 1,8 km, klein 1,2 km;
+        # mit „Größeren Ausschnitt erlauben“ bis etwa 1:27.500 (groß 5 km, klein 3,3 km), Häuser dann als Blöcke
+        regler_max = "() => { const r = document.querySelector('#gw'); r.value = 1000; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); }"
         page.click('#formen .opt[data-v="square"]')
         page.click('#groessen .opt[data-v="L"]')
-        page.evaluate("() => { const r = document.querySelector('#gw'); r.value = 1000; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); }")
+        page.evaluate(regler_max)
         page.wait_for_timeout(300)
         gw_l = page.evaluate('window.__kunde.S.params.groundWidth')
         txt = page.inner_text('#massstab')
-        check(gw_l == 1800 and 'bis 1,8 km' in txt and '1:9.890' in txt, f'Groß: Regler ganz rechts = 1,8 km ({gw_l} m, „{txt}“)')
+        check(gw_l == 1800 and 'bis 1,8 km' in txt and '1:9.890' in txt and 'Größeren Ausschnitt erlauben' in txt, f'Groß: Regler ganz rechts = 1,8 km, Text nennt den Haken ({gw_l} m, „{txt}“)')
+        check(not page.is_checked('#gross') and 'bis 5 km' in page.inner_text('label.haken') and page.inner_text('#gross-hinweis') == '', f"Haken „Größeren Ausschnitt erlauben“ aus, „{page.inner_text('label.haken')}“")
+        page.click('label.haken')
+        page.wait_for_timeout(300)
+        page.evaluate(regler_max)
+        page.wait_for_timeout(400)
+        st = page.evaluate("({ gw: window.__kunde.S.params.groundWidth, max: window.__kunde.sucher().gwMax, sec: window.__kunde.sucher().sectionWidth() })")
+        hw = page.inner_text('#gross-hinweis')
+        check(st['gw'] == 5000 and st['max'] == 5000 and abs(st['sec'] - 5000) < 2 and 'Blöcke' in page.inner_text('#massstab'), f'Mit Haken: Regler ganz rechts = 5 km, Karte zeigt 5 km, Häuser als Blöcke ({st})')
+        check('Ab etwa 2 km' in hw and 'Blöcken' in hw and 'Dachformen' in hw, f'Hinweis unter dem Haken („{hw[:70]}…“)')
         page.click('#groessen .opt[data-v="S"]')
         page.wait_for_timeout(300)
         gw_s = page.evaluate('window.__kunde.S.params.groundWidth')
+        check(gw_s == 3300 and 'höchstens 3,3 km' in page.inner_text('#toast') and 'bis 3,3 km' in page.inner_text('label.haken'), f'Mit Haken auf „Klein“: auf 3,3 km verkleinert, mit Hinweis ({gw_s} m)')
+        page.click('label.haken')
+        page.wait_for_timeout(300)
+        gw_s = page.evaluate('window.__kunde.S.params.groundWidth')
         sec = page.evaluate('window.__kunde.sucher().gw')
-        check(gw_s == 1200 and abs(sec - 1200) < 1 and 'höchstens 1,2 km' in page.inner_text('#toast'), f'Klein: Ausschnitt auf 1,2 km verkleinert, mit Hinweis ({gw_s} m, Karte {sec:.0f} m)')
+        check(gw_s == 1200 and abs(sec - 1200) < 1 and 'Ohne größeren Ausschnitt' in page.inner_text('#toast') and 'höchstens 1,2 km' in page.inner_text('#toast'), f'Haken ab: auf 1,2 km verkleinert, mit Hinweis, Karte folgt ({gw_s} m, Karte {sec:.0f} m)')
         page.evaluate("document.querySelector('#toast').hidden = true")   # Hinweis nicht in den späteren Bildern
         page.mouse.move(700, 450)
         page.mouse.wheel(0, 1200)   # weit herauszoomen: die Karte bleibt beim größten Ausschnitt
@@ -616,9 +710,46 @@ def main():
         page.wait_for_timeout(1200)
         check('Kundenauftrag' in page.inner_text('#toast'), f"„Einstellungen laden“ nimmt die ZIP ({page.inner_text('#toast')})")
 
+        # ---------------------------------------------------------------- 5. Größerer Ausschnitt im Auftrag
+        gp = ctx.new_page()
+        gp.on('pageerror', lambda e: errors.append(str(e)))
+        gp.goto(f'{base}/kunde/stadtkarte.html')
+        gp.wait_for_function('window.__kunde !== undefined', timeout=30000)
+        gp.wait_for_timeout(600)
+        gp.click('#formen .opt[data-v="square"]')
+        gp.click('#groessen .opt[data-v="L"]')
+        if not gp.is_checked('#gross'):
+            gp.click('label.haken')
+        gp.evaluate("() => { const k = window.__kunde, s = k.sucher(); s.setSection(k.S.params.center, 3000); s._moved(true); }")
+        gp.wait_for_timeout(300)
+        check(gp.evaluate('window.__kunde.S.params.groundWidth') == 3000 and 'Blöcke' in gp.inner_text('#massstab'), f"3 km mit Haken eingestellt ({gp.inner_text('#massstab')})")
+        gp.click('#btn-weiter')
+        gp.wait_for_function("window.__kunde.S.phase === 'ansehen' && !window.__kunde.S.busy", timeout=240000)
+        gp.wait_for_timeout(500)
+        zs = gp.inner_text('#zusammenfassung')
+        check('größerer Ausschnitt gewählt, Häuser als Blöcke' in zs, 'Zusammenfassung nennt den größeren Ausschnitt')
+        with gp.expect_download(timeout=240000) as d2:
+            gp.click('#btn-weiter')
+        zp = os.path.join(OUT, 'gross_' + d2.value.suggested_filename)
+        d2.value.save_as(zp)
+        z2 = zipfile.ZipFile(zp)
+        j2 = json.loads(z2.read('auftrag.json'))
+        r2 = z2.read('LIESMICH.txt').decode('utf-8')
+        check(j2['auftrag'].get('grosserAusschnitt') is True and j2['params']['groundWidth'] == 3000 and 'größerer Ausschnitt gewählt' in r2, 'auftrag.json und LIESMICH.txt: größerer Ausschnitt bewusst gewählt')
+        gp.wait_for_selector('#fertig[open]', timeout=30000)
+        gp.click('#fertig-ok')
+        gp.wait_for_timeout(300)
+        gp.click('label.haken')
+        gp.wait_for_timeout(300)
+        check(gp.evaluate('window.__kunde.S.params.groundWidth') == 1800 and not gp.is_checked('#gross'), 'Haken ab: zurück auf 1,8 km')
+        gp.close()
+
         # ---------------------------------------------------------------- 6. Handy (Touch)
         handy(br, route, base, foto, errors)
         br.close()
+
+        # ---------------------------------------------------------------- 7. Arbeitsspeicher reicht nicht
+        speicher(pw, route, base)
     httpd.shutdown()
     if BILDER:
         os.makedirs(BILDER, exist_ok=True)

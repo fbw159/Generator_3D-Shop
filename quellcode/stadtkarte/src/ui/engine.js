@@ -247,8 +247,11 @@ export function newWorker(S, onProgress = noop) {
     const pr = pending.get(key);
     if (!pr) return;
     pending.delete(key);
-    if (m.type === 'error') pr.reject(new Error(m.message));
-    else pr.resolve(m);
+    if (m.type === 'error') {
+      const err = new Error(m.message);
+      if (m.name && m.name !== 'AbortError') err.name = m.name;
+      pr.reject(err);
+    } else pr.resolve(m);
   };
   w.onerror = (e) => {
     for (const pr of pending.values()) pr.reject(new Error(e.message || 'Fehler im Rechenprozess'));

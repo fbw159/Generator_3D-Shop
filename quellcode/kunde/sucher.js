@@ -8,13 +8,22 @@ import { shapeDims, shapePoints, CRADLE_FRONT } from '../stadtkarte/src/core/sha
 const NS = 'http://www.w3.org/2000/svg';
 const EARTH = 40075016.686;                 // Erdumfang (Web-Mercator), m
 export const GW_MIN = 150;                  // kleinste Kartenbreite in Metern
-// Größter Ausschnitt (seit 15.12.2026): Maßstab höchstens 1:10.000. Bei kleineren Maßstäben werden
-// die Häuser für den Druck zu klein (schmaler als die 0,4-mm-Düse, Dächer nur noch eine Linie breit),
-// ab 1:11.000 rechnet der Generator Häuserblöcke ohne Dächer und ohne amtliche 3D-Gebäude.
+// Größter Ausschnitt (seit 15.12.2026): Maßstab höchstens 1:10.000 – so bleiben es einzelne Häuser
+// mit Dachformen. Bei kleineren Maßstäben fallen immer mehr Häuser unter die druckbare Breite, ab
+// 1:11.000 fasst der Generator sie zu Blöcken zusammen (ohne Dächer und ohne amtliche 3D-Gebäude).
 // Je nach Größe der Karte: klein 1,2 km, mittel 1,5 km, groß 1,8–2,0 km (Tests siehe Liste_naechste_Version.md).
 export const MAX_RATIO = 10000;
-/** Größte Kartenbreite (m) für eine Karte mit innerW mm Innenbreite, auf 100 m abgerundet. */
-export function maxGroundWidth(innerW) {
+// Mit „Größeren Ausschnitt erlauben“: bis etwa 1:27.500, höchstens 5 km – Häuser als Blöcke, ab
+// 1:22.000 Nebenstraßen nur noch als Fugen; erst ab 1:40.000 zeigte die Karte nur noch Siedlungsflächen.
+// Klein 3,3 km, mittel 4,1 km, groß 5 km.
+export const WIDE_RATIO = 27500;
+export const WIDE_MAX = 5000;
+/**
+ * Größte Kartenbreite (m) für eine Karte mit innerW mm Innenbreite, auf 100 m abgerundet;
+ * wide: Kundin / Kunde hat „Größeren Ausschnitt erlauben“ gewählt.
+ */
+export function maxGroundWidth(innerW, wide = false) {
+  if (wide) return Math.min(WIDE_MAX, Math.floor((WIDE_RATIO * innerW) / 1000 / 100) * 100);
   return Math.max(500, Math.floor((MAX_RATIO * innerW) / 1000 / 100) * 100);
 }
 const CAP_RATIO = { 'fira-xb': 0.695, 'fira-b': 0.693, archivo: 0.688, pacifico: 0.84 };
@@ -35,12 +44,14 @@ const el = (name, attrs = {}, parent = null) => {
 export class Sucher {
   /**
    * box: Element der Bühne. onChange(center, groundWidth, done): Ausschnitt verschoben/gezoomt
-   * (done = Bewegung beendet). onMarker(latlng, done): Markierung gezogen.
+   * (done = Bewegung beendet). onMarker(latlng, done): Markierung gezogen. maxWidth(p): größter
+   * Ausschnitt in Metern für die Parameter p (ohne Angabe: maxGroundWidth der Innenbreite).
    */
-  constructor(box, { onChange, onMarker }) {
+  constructor(box, { onChange, onMarker, maxWidth = null }) {
     this.box = box;
     this.onChange = onChange;
     this.onMarker = onMarker;
+    this.maxWidth = maxWidth;
     this.p = null;
     this.look = null;
     this.gw = 1500;
@@ -172,17 +183,18 @@ export class Sucher {
   setParams(p, look) {
     const c = this.p && this.center ? this.center : { lat: p.center.lat, lon: p.center.lon };
     const fw = p.frame.mode === 'none' ? 0 : p.frame.width;
-    // p ist das Parameter-Objekt der Seite, das dort verändert wird – Form und Größe deshalb als Wert
-    // merken (ein Vergleich mit this.p sähe nie eine Änderung)
-    const key = `${p.shape}|${p.width}|${p.height}|${fw}`;
+    // größter Ausschnitt hängt an Form und Größe (Maßstab höchstens 1:MAX_RATIO) und daran, ob ein
+    // größerer Ausschnitt erlaubt ist (maxWidth der Seite)
+    this.gwMax = this.maxWidth ? this.maxWidth(p) : maxGroundWidth(shapeDims(p.shape, p.width, p.height, fw).innerW);
+    // p ist das Parameter-Objekt der Seite, das dort verändert wird – Form, Größe und Grenze deshalb als
+    // Wert merken (ein Vergleich mit this.p sähe nie eine Änderung)
+    const key = `${p.shape}|${p.width}|${p.height}|${fw}|${this.gwMax}`;
     const shapeChanged = this._key !== key;
     this._key = key;
     this.p = p;
     this.look = look;
-    // größter Ausschnitt hängt an Form und Größe (Maßstab höchstens 1:MAX_RATIO)
-    this.gwMax = maxGroundWidth(shapeDims(p.shape, p.width, p.height, fw).innerW);
-    // neue Form oder Größe: Ausschnitt in Metern beibehalten, so wie ihn die Seite führt (dort schon
-    // auf den größten Ausschnitt begrenzt)
+    // neue Form, Größe oder Grenze: Ausschnitt in Metern beibehalten, so wie ihn die Seite führt (dort
+    // schon auf den größten Ausschnitt begrenzt); setSection setzt auch die Zoomgrenzen neu
     if (shapeChanged) this.setSection(c, p.groundWidth || this.gw);
     else if (!this._hidden()) this.draw();
     this.setMarker(p.marker, look);
