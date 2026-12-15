@@ -1,5 +1,5 @@
 // Anleitung je Auftrag (README.md im Auftragsordner)
-import { HOLDERS, SHAPES, LITHO_SETTINGS, platesOf } from '../core/model.js';
+import { HOLDERS, SHAPES, SLOWDOWN, lithoPrint, platesOf } from '../core/model.js';
 import { CONTOURS } from '../core/shapes.js';
 
 const f1 = (v) => (Math.round(v * 10) / 10).toLocaleString('de-DE');
@@ -32,12 +32,16 @@ export function orderReadme(model, files, date = new Date()) {
   for (const f of files) lines.push(`- \`${f.name}\` – ${f.what}`);
   lines.push('');
   lines.push('## Drucken', '');
-  lines.push('1. Projektdatei in Bambu Studio öffnen (Datei → Projekt öffnen). Drucker P1S 0,4 mm, Prozess 0,20 mm Standard, Textured PEI Plate.');
-  lines.push(`2. **Platte 1 – Lithophanie** in **weißem PLA** (Jade White). Für dieses Objekt sind hinterlegt: Schichthöhe ${LITHO_SETTINGS.layer_height.replace('.', ',')} mm, ` +
-    `Füllung ${LITHO_SETTINGS.sparse_infill_density.replace('%', ' %')} (Rectilinear), Wandgenerator Arachne, Naht hinten, Rand (Brim) ${LITHO_SETTINGS.brim_width} mm außen. ` +
-    'Gedruckt wird stehend – so wird die Bildauflösung von der Schichthöhe bestimmt, nicht von der Düse.');
-  platesOf(model).slice(1).forEach((pl, k) => lines.push(`${k + 3}. **Platte ${k + 2} – ${pl.name}** in ${p.holderColorName} mit den Standardwerten (0,20 mm, keine Stützen).`));
+  const pr = info.print || lithoPrint(p, s);
+  const inner = p.fill === 'fuellung' ? '2 Wände und 100 % Füllung (Rectilinear)' : `nur Wände (${pr.walls} Wandlinien je Seite)`;
+  const slow = pr.slowdown ? `, ab ${SLOWDOWN.startH / 10} cm Höhe langsamer (ab ${SLOWDOWN.endH / 10} cm höchstens ${SLOWDOWN.endV} mm/s und ${SLOWDOWN.endA.toLocaleString('de-DE')} mm/s²)` : '';
+  lines.push('Alle Druckeinstellungen stehen in der Projektdatei – in Bambu Studio muss nichts angepasst werden.', '');
+  lines.push('1. Projektdatei in Bambu Studio öffnen: **Datei → Projekt öffnen** (nicht „Importieren“, sonst fehlen die Einstellungen). Hinterlegt sind Drucker P1S 0,4 mm, Prozess „0.12mm High Quality“ und die Textured PEI Plate.');
+  lines.push(`2. **Platte 1 – Lithophanie** in **weißem PLA** (Jade White), stehend: 0,12 mm Schichten, ${inner}, Wandgenerator Arachne, Naht hinten, ${pr.brim} mm Rand (Brim)${slow}. ` +
+    'Stehend bestimmt die Schichthöhe die Bildauflösung, nicht die Düse.');
+  platesOf(model).slice(1).forEach((pl, k) => lines.push(`${k + 3}. **Platte ${k + 2} – ${pl.name}** in ${p.holderColorName}: 0,20 mm Schichten im Standard-Tempo, keine Stützen.`));
   lines.push('');
+  lines.push('Bei langen Drucken den oberen Glasdeckel abnehmen (oder die Tür öffnen): Staut sich die Wärme im Gehäuse, kann PLA die Düse verstopfen.', '');
   lines.push('Rand nach dem Druck vorsichtig abziehen. Im Durchlicht prüfen: Ränder ohne Lichtspalt, keine Streifen.', '');
   if (p.holder !== 'keine') {
     lines.push('## Zusammenbau', '');

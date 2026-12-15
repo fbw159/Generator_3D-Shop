@@ -1,6 +1,6 @@
 // Lithophanie-Generator – Oberfläche
 import Module from 'manifold-3d';
-import { DEFAULTS, normalize, buildModel, platesOf, HOLDERS, layout, BED, MAX_H, DENSITY_PLA, lightOptions } from '../core/model.js';
+import { DEFAULTS, normalize, buildModel, platesOf, HOLDERS, layout, BED, MAX_H, DENSITY_PLA, lightOptions, SLOWDOWN } from '../core/model.js';
 import { CONTOURS, naturalAspect } from '../core/shapes.js';
 import { rgbaToGray, adjustImage, downscale, calibrationImage, cropRect } from '../core/image.js';
 import { safeName } from '../core/export3mf.js';
@@ -205,6 +205,13 @@ function updateFacts() {
   else dims = `${fmt(s[0])} × ${fmt(s[2])} mm`;
   rows.push(['Lithophanie', dims, `ca. ${fmt(i.grams, 0)} g`]);
   rows.push(['Bildfläche', `${fmt(i.imageMM[0])} × ${fmt(i.imageMM[1])} mm` + (p.shape === 'zylinder' && p.repeats > 1 ? ` (${p.repeats}× ringsum)` : ''), '']);
+  if (i.print) {
+    // Druckeinstellungen der Lithophanie, wie sie in der Projektdatei stehen
+    const pr = i.print;
+    const druck = [p.fill === 'fuellung' ? '2 Wände + Füllung' : `nur Wände (${pr.walls} je Seite)`, `Rand ${pr.brim} mm`,
+      pr.slowdown ? `ab ${SLOWDOWN.startH / 10} cm langsamer` : ''].filter(Boolean).join(' · ');
+    rows.push(['Druck', druck, '']);
+  }
   for (const h of i.holders) {
     const hs = h.size;
     const nm = h.name.replace(/_/g, ' ').replace('Standfuss', 'Standfuß').replace('Bogenfuss', 'Bogenfuß').replace(' mit Teelicht', '');
@@ -447,7 +454,7 @@ function syncSummaries() {
     parts.push((COLORS.find((c) => c.hex.toUpperCase() === p.holderColor.toUpperCase()) || {}).label || '');
   } else if (p.eyelet) parts.push('mit Öse');
   $('sumHalter').textContent = parts.filter(Boolean).join(' · ');
-  $('sumFein').textContent = `${fmt(p.tMin, 1)}–${fmt(p.tMax, 1)} mm · Rahmen ${fmt(p.frameW, 1)} mm`;
+  $('sumFein').textContent = `${fmt(p.tMin, 1)}–${fmt(p.tMax, 1)} mm · Rahmen ${fmt(p.frameW, 1)} mm` + (p.fill === 'fuellung' ? ' · Füllung' : '');
   $('sumAuftrag').textContent = p.name || '';
 }
 

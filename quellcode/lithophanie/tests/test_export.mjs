@@ -1,4 +1,5 @@
-// Export-Test: Projektdatei und STL für mehrere Formen schreiben (danach mit verify3mf.py prüfen)
+// Export-Test: Projektdatei und STL für mehrere Formen schreiben (danach mit verify3mf.py prüfen;
+// Druckeinstellungen: test_druck.mjs)
 import fs from 'fs';
 import path from 'path';
 import Module from 'manifold-3d';
@@ -27,6 +28,8 @@ const cases = [
   { name: 'Test Leuchtsockel 2', shape: 'flach', contour: 'rechteck', holder: 'leuchtsockel', width: 120, height: 90, lights: 2 },
   { name: 'Test Bogen 2 Teelichter', shape: 'bogen', holder: 'bogenfuss_licht', width: 150, height: 100, angle: 120, lights: 2 },
   { name: 'Test Lampe 3 Teelichter', shape: 'zylinder', holder: 'lampensockel', diameter: 150, height: 120, topRing: true, lights: 3, podest: 20 },
+  { name: 'Test Hochformat Leuchtsockel', shape: 'flach', contour: 'rechteck', holder: 'leuchtsockel', width: 170, height: 226 },
+  { name: 'Test Fuellung', shape: 'flach', contour: 'abgerundet', holder: 'standfuss', width: 100, height: 75, fill: 'fuellung' },
 ];
 
 for (const c of cases) {

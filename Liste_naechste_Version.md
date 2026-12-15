@@ -34,6 +34,13 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 
 ## Erledigt
 
+- **15.12.2026:** Version 2.1 (interne Fassung) und Kundenversion 2.1 – Druckeinstellungen der Lithophanie für den P1S in der Projektdatei, damit in Bambu Studio nichts mehr anzupassen ist:
+  - Prozess „0.12mm High Quality @BBL X1C“ (Bambus Qualitätsprofil: Außenwand 60, Innenwand 150, Füllung 180 mm/s, Beschleunigung 4.000/2.000 mm/s²) statt „0.20mm Standard“.
+  - Lithophanie: nur Wände (Arachne, Zahl der Wandlinien aus der Rahmendicke), 100 % Füllung als Lückenfüller, Naht hinten, Rand 5 mm bzw. 8 mm bei flachen Bildern über 150 mm und beim Herz ohne Halterung; flach und gebogen ab 10 cm Höhe langsamer (ab 20 cm höchstens 45 mm/s und 1.000 mm/s², Bambu „Slow down by height“).
+  - Halterung und Kopfring: 0,20 mm und das Tempo von „0.20mm Standard“ als Objekt-Einstellungen.
+  - Intern wählbar: „Innenaufbau“ (nur Wände / 2 Wände + Füllung) für den Vergleich beim Probedruck; Zeile „Druck“ unter „Maße und Gewicht“; Anleitung im Auftragsordner und `LIESMICH.txt` der Kundenaufträge sagen, wie die Datei geöffnet wird.
+  - Prüfung: `verify3mf.py` prüft jetzt jede Objekt-Einstellung gegen `bambu_optionen.json` (aus dem Quellcode von Bambu Studio), neue Tests `lithophanie/tests/test_druck.mjs` und `pruefe_projekte.py`.
+
 - **15.12.2026:** Version 2.0 (interne Fassung) und Kundenversion 2.0:
   - Ein Design für beide Fassungen (`quellcode/gemeinsam/design.css`, intern zusätzlich `intern.css`): gleiche Kopfzeile mit Zeichen, Navigation und – intern – „Auftrag öffnen“; links die Bühne, rechts die Schritte, unten in der Leiste Hauptknopf und Downloads; Archivo Black und Fira Sans; Marineblau.
   - Kundenversion ohne Farbauswahl: Stadtkarte immer Weiß, Blau, Schwarz, Grün (Hinweis in der Leiste und in der Zusammenfassung); Lithophanie nur Farbe der Halterung. Neuer Standard auch intern (Vorlage „Standard“, bisheriger Standard als „Klassisch“ weiter wählbar).

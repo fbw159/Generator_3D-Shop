@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Bedienung im echten Chrome: aufklappbare Bereiche (mit Kurzinfo, Zustand bleibt nach dem Neuladen),
-Auswahl der Teelicht-Anzahl für Leuchtsockel, Bogenfuß und Lampe, einklappbare Maße.
+Auswahl der Teelicht-Anzahl für Leuchtsockel, Bogenfuß und Lampe, einklappbare Maße,
+Druckeinstellungen (Zeile „Druck“, Innenaufbau, hohe flache Bilder).
 
 Aufruf:  python3 tests/browser_test_bedienung.py dist/Lithophanie_Generator.html
 """
@@ -133,6 +134,32 @@ with sync_playwright() as p:
     pg.click('#factsToggle')
     pg.wait_for_timeout(300)
     check('Bildfläche' in pg.inner_text('#facts'), 'wieder ausgeklappt')
+
+    # 7) Druck: Zeile „Druck“ unter den Maßen, Innenaufbau wählbar (bleibt nach dem Neuladen),
+    #    hohe flache Bilder: breiterer Rand und langsamer mit der Höhe
+    act(pg, lambda: pg.click('#shapeSeg button[data-v=flach]'))
+    act(pg, lambda: pg.click('#contourTiles button[data-v=rechteck]'))
+    number(pg, 'width', 120)
+    number(pg, 'height', 90)
+    pg.evaluate("() => { document.getElementById('accFein').open = true; }")
+    druck = [l for l in pg.inner_text('#facts').splitlines() if l.startswith('Druck')]
+    check(bool(druck) and 'nur Wände' in druck[0] and 'Rand 5 mm' in druck[0], f'Zeile Druck: {druck}')
+    act(pg, lambda: pg.select_option('#fillSelect', 'fuellung'))
+    druck = [l for l in pg.inner_text('#facts').splitlines() if l.startswith('Druck')]
+    kopf = pg.evaluate("() => document.getElementById('sumFein').textContent")
+    walls = pg.evaluate("() => window.__litho.model.info.print.settings.wall_loops")
+    check(bool(druck) and '2 Wände + Füllung' in druck[0] and kopf.endswith('Füllung') and walls == '2',
+          f'Füllung gewählt: {druck}, Kopf {kopf!r}, wall_loops {walls}')
+    pg.reload()
+    pg.wait_for_function('() => window.__litho && window.__litho.model', timeout=90000)
+    settle(pg)
+    check(pg.input_value('#fillSelect') == 'fuellung', 'Innenaufbau bleibt nach dem Neuladen')
+    act(pg, lambda: pg.select_option('#fillSelect', 'waende'))
+    number(pg, 'height', 200)
+    pr = pg.evaluate("() => { const p = window.__litho.model.info.print; return { tall: p.tall, slow: p.slowdown, brim: p.brim, walls: p.settings.wall_loops }; }")
+    facts = pg.inner_text('#facts')
+    check(pr['tall'] and pr['slow'] and pr['brim'] == 8 and pr['walls'] == '5' and 'langsamer' in facts and 'Hohe flache Lithophanie' in facts,
+          f'hoch und flach (120 × 200 mm): {pr}')
     b.close()
 
 print('\nKonsole:', len(logs), 'Fehler', logs[:5])

@@ -7,13 +7,28 @@
 //   3D/_rels/3dmodel.model.rels, 3D/Objects/object_N.model (Netze), Metadata/model_settings.config
 //   (Teil -> Filament, Platten, Objekt-Einstellungen), Metadata/project_settings.config
 //   (nur System-Presets), Metadata/slice_info.config, Metadata/plate_N.png.
+//
+// So lädt Bambu Studio die Einstellungen (geprüft im Quellcode, src/libslic3r und src/slic3r/GUI):
+// - Nur wenn „Application“ mit „BambuStudio-“ beginnt, liest es mehr als die Geometrie (bbs_3mf.cpp).
+// - project_settings.config nennt die System-Presets (Drucker, Prozess, Filamente). Jeder Wert, der
+//   nicht in different_settings_to_system steht, wird beim Öffnen auf den Wert des System-Presets
+//   gesetzt (Preset.cpp, update_non_diff_values_to_base_config) – deshalb genügt eine kurze Datei.
+//   Reihenfolge der Liste: Prozess, je Filament, Drucker.
+// - Objekt-Einstellungen in model_settings.config gelten nur für ihr Objekt; erlaubt sind die Schlüssel
+//   aus PrintObjectConfig und PrintRegionConfig (PrintObject.cpp, apply_to_print_region_config).
+// - APP_VERSION: 2.2.0.85 ist die erste öffentliche Fassung mit allen genutzten Einstellungen
+//   („Slow down by height“). Neuere Bambu Studio öffnen die Datei ohne Rückfrage; ältere zeigen einen
+//   Hinweis, dass die Datei aus einer neueren Fassung stammt.
 
 import { ZipWriter } from './zip.js';
 
-export const APP_VERSION = '02.00.03.54';
+export const APP_VERSION = '02.02.00.85';
 export const PRINTER = 'Bambu Lab P1S 0.4 nozzle';
 export const PRINTER_MODEL = 'Bambu Lab P1S';
-export const PROCESS = '0.20mm Standard @BBL X1C';
+// Bambus Qualitätsprofil für P1S und X1C mit 0,4-mm-Düse: 0,12 mm, Außenwand 60 mm/s, Innenwand 150 mm/s,
+// Füllung 180 mm/s, Beschleunigung 4.000 mm/s² (Außenwand 2.000). Die Halterung setzt per Objekt
+// 0,20 mm und das Standard-Tempo (model.js, HOLDER_SETTINGS).
+export const PROCESS = '0.12mm High Quality @BBL X1C';
 export const BED = 256.0;
 const PLATE_STRIDE = BED * 1.2;
 const TOWER_POS = [200.0, 215.0];

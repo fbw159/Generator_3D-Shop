@@ -159,7 +159,10 @@
           <label><span>Überhänge</span><select data-p="overhang" data-num><option value="45">bis 45°</option><option value="60">bis 60°</option><option value="0">nicht begrenzen</option></select></label>
           <label><span>Druckauflösung</span><select data-p="res" data-num><option value="0.15">0,15 mm (fein)</option><option value="0.2">0,20 mm</option><option value="0.25">0,25 mm</option><option value="0.3">0,30 mm (klein)</option></select></label>
         </div>
-        <p class="hint">Gedruckt wird stehend mit 0,12-mm-Schichten und 100 % Füllung – das steht schon in der Projektdatei.</p>
+        <div class="field">
+          <label><span>Innenaufbau</span><select data-p="fill" id="fillSelect"><option value="waende">Nur Wände (empfohlen)</option><option value="fuellung">2 Wände + 100 % Füllung</option></select></label>
+        </div>
+        <p class="hint" id="printHint">Gedruckt wird stehend mit 0,12-mm-Schichten (Bambu-Prozess „0.12mm High Quality“). Wände, Rand und langsameres Drucken hoher Bilder stehen schon in der Projektdatei – in Bambu Studio muss nichts angepasst werden.</p>
       </div>
     </details>
 

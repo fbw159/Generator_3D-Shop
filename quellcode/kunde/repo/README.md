@@ -4,7 +4,7 @@ Die Seiten, auf denen Kundinnen und Kunden des 3D-Druckservice Rostock ihr Stüc
 
 **Online:** https://fbw159.github.io/3D-Shop_Kundenversion/ (GitHub Pages, Branch `main`, Ordner `/ (root)`). Später wird diese Fassung in die Shop-Website eingebunden.
 
-**Version 2.0 · Stand 15.12.2026 · Testbetrieb** (Aufträge werden noch nicht übertragen, sondern heruntergeladen) – Stadtkarte ohne Farbauswahl, Handy-Bedienung geprüft (Touch: Karte ziehen und mit zwei Fingern zoomen, 3D-Modell drehen, Bildausschnitt ziehen), gleiches Design wie die interne Fassung
+**Version 2.1 · Stand 15.12.2026 · Testbetrieb** (Aufträge werden noch nicht übertragen, sondern heruntergeladen) – Lithophanie-Projektdatei mit allen Druckeinstellungen für den P1S, Stadtkarte ohne Farbauswahl, Handy-Bedienung geprüft (Touch: Karte ziehen und mit zwei Fingern zoomen, 3D-Modell drehen, Bildausschnitt ziehen), gleiches Design wie die interne Fassung
 
 <p><img src="bilder/startseite.png" width="49%" alt="Startseite der Kundenversion"> <img src="bilder/stadtkarte.png" width="49%" alt="Stadtkarte gestalten: die Karte unter dem Rahmen verschieben, die Beschriftung sieht man sofort"></p>
 <p><img src="bilder/stadtkarte_3d.png" width="49%" alt="3D-Ansicht der Stadtkarte mit Zusammenfassung, Wunschfeld und „Auftrag abschicken“"> <img src="bilder/lithophanie_3d.png" width="49%" alt="3D-Ansicht der Lithophanie im Licht: Herz auf dem Leuchtsockel mit drei Teelichtern"></p>
@@ -40,7 +40,7 @@ Noch wird nichts übertragen. Der Browser lädt stattdessen **`Auftrag_<Nummer>.
 
 | Datei | Inhalt |
 |---|---|
-| `<Nummer>_….3mf` | druckfertiges Projekt für Bambu Studio (P1S, Filamente und Platten vorbelegt) |
+| `<Nummer>_….3mf` | druckfertiges Projekt für Bambu Studio (P1S, Filamente und Platten vorbelegt; bei der Lithophanie auch alle Druckeinstellungen – in Bambu Studio nichts anpassen) |
 | `auftrag.json` | alle Einstellungen und Daten (Stadtkarte mit Karten- und Laserscan-Daten, Lithophanie mit Foto) und die Kundenangaben |
 | `vorschau.png` | Ansicht des Produkts |
 | `LIESMICH.txt` | Zusammenfassung mit dem Wunsch der Kundin oder des Kunden und den Quellenangaben |
@@ -86,6 +86,7 @@ Ohne Programmieren geht es auch: Claude im Projekt sagen, was geändert werden s
 
 ## Versionen
 
+- **2.1** (15.12.2026): Die Projektdatei der Lithophanie enthält alle Druckeinstellungen für den P1S – Bambus Prozess „0.12mm High Quality“, nur Wände (Arachne), Naht hinten, Rand (bei hohen flachen Bildern breiter), langsamer mit der Höhe; die Halterung druckt mit 0,20 mm im Standard-Tempo. `LIESMICH.txt` sagt, wie man sie öffnet. Die Bedienung bleibt gleich.
 - **2.0** (15.12.2026): Stadtkarte ohne Farbauswahl (immer Weiß, Blau, Schwarz, Grün, Hinweis in der Leiste und in der Zusammenfassung); Lithophanie unverändert mit Farbwahl der Halterung. Handy: größere Tippflächen, 16-px-Felder (kein Hineinzoomen auf dem iPhone), Fußzeile kürzer, Querformat mit Bühne links und Schritten rechts; automatischer Test mit echten Touch-Gesten. Kopfzeile und Startseite aus der gemeinsamen Generator-Liste.
 - **1.1.1** (12.12.2026): Abschicken rechnet neu, falls das Modell nach einem Abbruch nicht mehr im Speicher ist; Zusammenfassung der Lithophanie in der 3D-Ansicht immer aktuell; Hinweis zum Foto angepasst (es wird mit dem Auftrag übertragen).
 - **1.1** (11.12.2026): Vor dem Abschicken kommt die 3D-Ansicht des fertigen Modells (drehen, zoomen, nicht herunterladbar); „Auftrag abschicken“ gibt es erst dort. Bei der Lithophanie lässt sich die Anzahl der Teelichter wählen. Auf dem Handy passt die Stadtkarte in der 3D-Ansicht ganz ins Bild.

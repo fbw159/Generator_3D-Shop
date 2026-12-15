@@ -1,0 +1,1610 @@
+{
+ "quelle": "Bambu Studio v02.08.02.61: src/libslic3r/PrintConfig.hpp und PrintConfig.cpp",
+ "pro_objekt": {
+  "adaptive_layer_height": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "alternate_extra_wall": {
+   "type": "Bool",
+   "class": "PrintRegionConfig"
+  },
+  "apply_scarf_seam_on_circles": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "bottom_color_penetration_layers": {
+   "type": "Int",
+   "class": "PrintRegionConfig"
+  },
+  "bottom_shell_layers": {
+   "type": "Int",
+   "class": "PrintRegionConfig"
+  },
+  "bottom_shell_thickness": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "bottom_surface_density": {
+   "type": "Percent",
+   "class": "PrintRegionConfig"
+  },
+  "bottom_surface_pattern": {
+   "type": "Enum",
+   "class": "PrintRegionConfig",
+   "enum": [
+    "concentric",
+    "zig-zag",
+    "grid",
+    "line",
+    "cubic",
+    "triangles",
+    "tri-hexagon",
+    "gyroid",
+    "honeycomb",
+    "adaptivecubic",
+    "monotonic",
+    "monotonicline",
+    "alignedrectilinear",
+    "3dhoneycomb",
+    "hilbertcurve",
+    "archimedeanchords",
+    "octagramspiral",
+    "supportcubic",
+    "lightning",
+    "crosshatch",
+    "zigzag",
+    "crosszag",
+    "lockedzag",
+    "2dlattice"
+   ]
+  },
+  "bridge_angle": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "bridge_flow": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "bridge_no_support": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "bridge_speed": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "brim_object_gap": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "brim_type": {
+   "type": "Enum",
+   "class": "PrintObjectConfig",
+   "enum": [
+    "no_brim",
+    "outer_only",
+    "inner_only",
+    "outer_and_inner",
+    "auto_brim",
+    "brim_ears"
+   ]
+  },
+  "brim_width": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "circle_compensation_manual_offset": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "counterbore_hole_bridging": {
+   "type": "Enum",
+   "class": "PrintRegionConfig",
+   "enum": [
+    "none",
+    "partiallybridge",
+    "sacrificiallayer"
+   ]
+  },
+  "detect_floating_vertical_shell": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "detect_narrow_internal_solid_infill": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "detect_overhang_wall": {
+   "type": "Bool",
+   "class": "PrintRegionConfig"
+  },
+  "detect_thin_wall": {
+   "type": "Bool",
+   "class": "PrintRegionConfig"
+  },
+  "elefant_foot_compensation": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "embedding_wall_into_infill": {
+   "type": "Bool",
+   "class": "PrintRegionConfig"
+  },
+  "enable_circle_compensation": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "enable_height_slowdown": {
+   "type": "Bools",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "enable_overhang_speed": {
+   "type": "Bools",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "enable_support": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "enable_support_ironing": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "enforce_support_layers": {
+   "type": "Int",
+   "class": "PrintObjectConfig"
+  },
+  "ensure_vertical_shell_thickness": {
+   "type": "Enum",
+   "class": "PrintRegionConfig",
+   "enum": [
+    "disabled",
+    "partial",
+    "enabled"
+   ]
+  },
+  "fill_multiline": {
+   "type": "Int",
+   "class": "PrintRegionConfig"
+  },
+  "filter_out_gap_fill": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "flush_into_infill": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "flush_into_objects": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "flush_into_support": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "fuzzy_skin": {
+   "type": "Enum",
+   "class": "PrintRegionConfig",
+   "enum": [
+    "none",
+    "external",
+    "all",
+    "allwalls",
+    "disabled_fuzzy"
+   ]
+  },
+  "fuzzy_skin_first_layer": {
+   "type": "Bool",
+   "class": "PrintRegionConfig"
+  },
+  "fuzzy_skin_mode": {
+   "type": "Enum",
+   "class": "PrintRegionConfig",
+   "enum": [
+    "displacement",
+    "extrusion",
+    "combined"
+   ]
+  },
+  "fuzzy_skin_noise_type": {
+   "type": "Enum",
+   "class": "PrintRegionConfig",
+   "enum": [
+    "classic",
+    "perlin",
+    "billow",
+    "ridgedmulti",
+    "voronoi"
+   ]
+  },
+  "fuzzy_skin_octaves": {
+   "type": "Int",
+   "class": "PrintRegionConfig"
+  },
+  "fuzzy_skin_persistence": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "fuzzy_skin_point_distance": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "fuzzy_skin_scale": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "fuzzy_skin_thickness": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "gap_infill_speed": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "independent_support_layer_height": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "infill_combination": {
+   "type": "Bool",
+   "class": "PrintRegionConfig"
+  },
+  "infill_direction": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "infill_instead_top_bottom_surfaces": {
+   "type": "Bool",
+   "class": "PrintRegionConfig"
+  },
+  "infill_lock_depth": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "infill_rotate_step": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "infill_shift_step": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "infill_wall_overlap": {
+   "type": "Percent",
+   "class": "PrintRegionConfig"
+  },
+  "initial_layer_flow_ratio": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "inner_wall_line_width": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "inner_wall_speed": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "interface_shells": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "interlocking_beam": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "interlocking_beam_layer_count": {
+   "type": "Int",
+   "class": "PrintObjectConfig"
+  },
+  "interlocking_beam_width": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "interlocking_boundary_avoidance": {
+   "type": "Int",
+   "class": "PrintObjectConfig"
+  },
+  "interlocking_depth": {
+   "type": "Int",
+   "class": "PrintObjectConfig"
+  },
+  "interlocking_orientation": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "internal_bridge_support_thickness": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "internal_solid_infill_line_width": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "internal_solid_infill_pattern": {
+   "type": "Enum",
+   "class": "PrintRegionConfig",
+   "enum": [
+    "concentric",
+    "zig-zag",
+    "grid",
+    "line",
+    "cubic",
+    "triangles",
+    "tri-hexagon",
+    "gyroid",
+    "honeycomb",
+    "adaptivecubic",
+    "monotonic",
+    "monotonicline",
+    "alignedrectilinear",
+    "3dhoneycomb",
+    "hilbertcurve",
+    "archimedeanchords",
+    "octagramspiral",
+    "supportcubic",
+    "lightning",
+    "crosshatch",
+    "zigzag",
+    "crosszag",
+    "lockedzag",
+    "2dlattice"
+   ]
+  },
+  "internal_solid_infill_speed": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "ironing_direction": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "ironing_flow": {
+   "type": "Percent",
+   "class": "PrintRegionConfig"
+  },
+  "ironing_inset": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "ironing_pattern": {
+   "type": "Enum",
+   "class": "PrintRegionConfig",
+   "enum": [
+    "concentric",
+    "zig-zag",
+    "grid",
+    "line",
+    "cubic",
+    "triangles",
+    "tri-hexagon",
+    "gyroid",
+    "honeycomb",
+    "adaptivecubic",
+    "monotonic",
+    "monotonicline",
+    "alignedrectilinear",
+    "3dhoneycomb",
+    "hilbertcurve",
+    "archimedeanchords",
+    "octagramspiral",
+    "supportcubic",
+    "lightning",
+    "crosshatch",
+    "zigzag",
+    "crosszag",
+    "lockedzag",
+    "2dlattice"
+   ]
+  },
+  "ironing_spacing": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "ironing_speed": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "ironing_type": {
+   "type": "Enum",
+   "class": "PrintRegionConfig",
+   "enum": [
+    "no ironing",
+    "top",
+    "topmost",
+    "solid"
+   ]
+  },
+  "layer_height": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "line_width": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "locked_skeleton_infill_pattern": {
+   "type": "Enum",
+   "class": "PrintRegionConfig",
+   "enum": [
+    "concentric",
+    "zig-zag",
+    "grid",
+    "line",
+    "cubic",
+    "triangles",
+    "tri-hexagon",
+    "gyroid",
+    "honeycomb",
+    "adaptivecubic",
+    "monotonic",
+    "monotonicline",
+    "alignedrectilinear",
+    "3dhoneycomb",
+    "hilbertcurve",
+    "archimedeanchords",
+    "octagramspiral",
+    "supportcubic",
+    "lightning",
+    "crosshatch",
+    "zigzag",
+    "crosszag",
+    "lockedzag",
+    "2dlattice"
+   ]
+  },
+  "locked_skin_infill_pattern": {
+   "type": "Enum",
+   "class": "PrintRegionConfig",
+   "enum": [
+    "concentric",
+    "zig-zag",
+    "grid",
+    "line",
+    "cubic",
+    "triangles",
+    "tri-hexagon",
+    "gyroid",
+    "honeycomb",
+    "adaptivecubic",
+    "monotonic",
+    "monotonicline",
+    "alignedrectilinear",
+    "3dhoneycomb",
+    "hilbertcurve",
+    "archimedeanchords",
+    "octagramspiral",
+    "supportcubic",
+    "lightning",
+    "crosshatch",
+    "zigzag",
+    "crosszag",
+    "lockedzag",
+    "2dlattice"
+   ]
+  },
+  "max_bridge_length": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "min_bead_width": {
+   "type": "Percent",
+   "class": "PrintObjectConfig"
+  },
+  "min_feature_size": {
+   "type": "Percent",
+   "class": "PrintObjectConfig"
+  },
+  "minimum_sparse_infill_area": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "mmu_segmented_region_interlocking_depth": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "mmu_segmented_region_max_width": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "monotonic_travel_into_wall": {
+   "type": "Percent",
+   "class": "PrintRegionConfig"
+  },
+  "only_one_wall_first_layer": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "outer_wall_line_width": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "outer_wall_speed": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "overhang_1_4_speed": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "overhang_2_4_speed": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "overhang_3_4_speed": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "overhang_4_4_speed": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "overhang_totally_speed": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "override_filament_scarf_seam_setting": {
+   "type": "Bool",
+   "class": "PrintRegionConfig"
+  },
+  "precise_outer_wall": {
+   "type": "Bool",
+   "class": "PrintRegionConfig"
+  },
+  "precise_z_height": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "print_flow_ratio": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "raft_contact_distance": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "raft_expansion": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "raft_first_layer_density": {
+   "type": "Percent",
+   "class": "PrintObjectConfig"
+  },
+  "raft_first_layer_expansion": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "raft_layers": {
+   "type": "Int",
+   "class": "PrintObjectConfig"
+  },
+  "role_base_wipe_speed": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "scarf_angle_threshold": {
+   "type": "Int",
+   "class": "PrintObjectConfig"
+  },
+  "seam_gap": {
+   "type": "Percent",
+   "class": "PrintObjectConfig"
+  },
+  "seam_placement_away_from_overhangs": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "seam_position": {
+   "type": "Enum",
+   "class": "PrintObjectConfig",
+   "enum": [
+    "nearest",
+    "aligned",
+    "back",
+    "random"
+   ]
+  },
+  "seam_slope_conditional": {
+   "type": "Bool",
+   "class": "PrintRegionConfig"
+  },
+  "seam_slope_entire_loop": {
+   "type": "Bool",
+   "class": "PrintRegionConfig"
+  },
+  "seam_slope_gap": {
+   "type": "FloatOrPercent",
+   "class": "PrintRegionConfig"
+  },
+  "seam_slope_inner_walls": {
+   "type": "Bool",
+   "class": "PrintRegionConfig"
+  },
+  "seam_slope_min_length": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "seam_slope_start_height": {
+   "type": "FloatOrPercent",
+   "class": "PrintRegionConfig"
+  },
+  "seam_slope_steps": {
+   "type": "Int",
+   "class": "PrintRegionConfig"
+  },
+  "seam_slope_type": {
+   "type": "Enum",
+   "class": "PrintRegionConfig",
+   "enum": [
+    "none",
+    "external",
+    "all"
+   ]
+  },
+  "skeleton_infill_density": {
+   "type": "Percent",
+   "class": "PrintRegionConfig"
+  },
+  "skeleton_infill_line_width": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "skin_infill_density": {
+   "type": "Percent",
+   "class": "PrintRegionConfig"
+  },
+  "skin_infill_depth": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "skin_infill_line_width": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "slice_closing_radius": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "slicing_mode": {
+   "type": "Enum",
+   "class": "PrintObjectConfig",
+   "enum": [
+    "regular",
+    "even_odd",
+    "close_holes"
+   ]
+  },
+  "slowdown_end_acc": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "slowdown_end_height": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "slowdown_end_speed": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "slowdown_start_acc": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "slowdown_start_height": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "slowdown_start_speed": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "small_perimeter_speed": {
+   "type": "FloatsOrPercents",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "small_perimeter_threshold": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "smooth_coefficient": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "smooth_speed_discontinuity_area": {
+   "type": "Bool",
+   "class": "PrintRegionConfig"
+  },
+  "solid_infill_filament": {
+   "type": "Int",
+   "class": "PrintRegionConfig"
+  },
+  "sparse_infill_anchor": {
+   "type": "FloatOrPercent",
+   "class": "PrintRegionConfig"
+  },
+  "sparse_infill_anchor_max": {
+   "type": "FloatOrPercent",
+   "class": "PrintRegionConfig"
+  },
+  "sparse_infill_density": {
+   "type": "Percent",
+   "class": "PrintRegionConfig"
+  },
+  "sparse_infill_filament": {
+   "type": "Int",
+   "class": "PrintRegionConfig"
+  },
+  "sparse_infill_lattice_angle_1": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "sparse_infill_lattice_angle_2": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "sparse_infill_line_width": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "sparse_infill_pattern": {
+   "type": "Enum",
+   "class": "PrintRegionConfig",
+   "enum": [
+    "concentric",
+    "zig-zag",
+    "grid",
+    "line",
+    "cubic",
+    "triangles",
+    "tri-hexagon",
+    "gyroid",
+    "honeycomb",
+    "adaptivecubic",
+    "monotonic",
+    "monotonicline",
+    "alignedrectilinear",
+    "3dhoneycomb",
+    "hilbertcurve",
+    "archimedeanchords",
+    "octagramspiral",
+    "supportcubic",
+    "lightning",
+    "crosshatch",
+    "zigzag",
+    "crosszag",
+    "lockedzag",
+    "2dlattice"
+   ]
+  },
+  "sparse_infill_speed": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "support_angle": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "support_base_pattern": {
+   "type": "Enum",
+   "class": "PrintObjectConfig",
+   "enum": [
+    "rectilinear",
+    "rectilinear-grid",
+    "honeycomb",
+    "lightning",
+    "default",
+    "hollow"
+   ]
+  },
+  "support_base_pattern_spacing": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "support_bottom_interface_spacing": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "support_bottom_z_distance": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "support_critical_regions_only": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "support_expansion": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "support_filament": {
+   "type": "Int",
+   "class": "PrintObjectConfig"
+  },
+  "support_interface_bottom_layers": {
+   "type": "Int",
+   "class": "PrintObjectConfig"
+  },
+  "support_interface_filament": {
+   "type": "Int",
+   "class": "PrintObjectConfig"
+  },
+  "support_interface_loop_pattern": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "support_interface_not_for_body": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "support_interface_pattern": {
+   "type": "Enum",
+   "class": "PrintObjectConfig",
+   "enum": [
+    "auto",
+    "rectilinear",
+    "concentric",
+    "rectilinear_interlaced",
+    "grid"
+   ]
+  },
+  "support_interface_spacing": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "support_interface_speed": {
+   "type": "Floats",
+   "class": "PrintObjectConfig",
+   "vector": true,
+   "variant": true
+  },
+  "support_interface_top_layers": {
+   "type": "Int",
+   "class": "PrintObjectConfig"
+  },
+  "support_ironing_direction": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "support_ironing_flow": {
+   "type": "Percent",
+   "class": "PrintObjectConfig"
+  },
+  "support_ironing_inset": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "support_ironing_pattern": {
+   "type": "Enum",
+   "class": "PrintObjectConfig",
+   "enum": [
+    "concentric",
+    "zig-zag",
+    "grid",
+    "line",
+    "cubic",
+    "triangles",
+    "tri-hexagon",
+    "gyroid",
+    "honeycomb",
+    "adaptivecubic",
+    "monotonic",
+    "monotonicline",
+    "alignedrectilinear",
+    "3dhoneycomb",
+    "hilbertcurve",
+    "archimedeanchords",
+    "octagramspiral",
+    "supportcubic",
+    "lightning",
+    "crosshatch",
+    "zigzag",
+    "crosszag",
+    "lockedzag",
+    "2dlattice"
+   ]
+  },
+  "support_ironing_spacing": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "support_ironing_speed": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "support_line_width": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "support_object_first_layer_gap": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "support_object_xy_distance": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "support_on_build_plate_only": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "support_remove_small_overhang": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "support_speed": {
+   "type": "Floats",
+   "class": "PrintObjectConfig",
+   "vector": true,
+   "variant": true
+  },
+  "support_style": {
+   "type": "Enum",
+   "class": "PrintObjectConfig",
+   "enum": [
+    "default",
+    "grid",
+    "snug",
+    "tree_slim",
+    "tree_strong",
+    "tree_hybrid",
+    "tree_organic"
+   ]
+  },
+  "support_threshold_angle": {
+   "type": "Int",
+   "class": "PrintObjectConfig"
+  },
+  "support_top_z_distance": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "support_type": {
+   "type": "Enum",
+   "class": "PrintObjectConfig",
+   "enum": [
+    "normal(auto)",
+    "tree(auto)",
+    "normal(manual)",
+    "tree(manual)"
+   ]
+  },
+  "symmetric_infill_y_axis": {
+   "type": "Bool",
+   "class": "PrintRegionConfig"
+  },
+  "thick_bridges": {
+   "type": "Bool",
+   "class": "PrintObjectConfig"
+  },
+  "top_area_threshold": {
+   "type": "Percent",
+   "class": "PrintObjectConfig"
+  },
+  "top_color_penetration_layers": {
+   "type": "Int",
+   "class": "PrintRegionConfig"
+  },
+  "top_one_wall_type": {
+   "type": "Enum",
+   "class": "PrintObjectConfig",
+   "enum": [
+    "not apply",
+    "all top",
+    "topmost"
+   ]
+  },
+  "top_shell_layers": {
+   "type": "Int",
+   "class": "PrintRegionConfig"
+  },
+  "top_shell_thickness": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "top_solid_infill_flow_ratio": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "top_surface_density": {
+   "type": "Percent",
+   "class": "PrintRegionConfig"
+  },
+  "top_surface_line_width": {
+   "type": "Float",
+   "class": "PrintRegionConfig"
+  },
+  "top_surface_pattern": {
+   "type": "Enum",
+   "class": "PrintRegionConfig",
+   "enum": [
+    "concentric",
+    "zig-zag",
+    "grid",
+    "line",
+    "cubic",
+    "triangles",
+    "tri-hexagon",
+    "gyroid",
+    "honeycomb",
+    "adaptivecubic",
+    "monotonic",
+    "monotonicline",
+    "alignedrectilinear",
+    "3dhoneycomb",
+    "hilbertcurve",
+    "archimedeanchords",
+    "octagramspiral",
+    "supportcubic",
+    "lightning",
+    "crosshatch",
+    "zigzag",
+    "crosszag",
+    "lockedzag",
+    "2dlattice"
+   ]
+  },
+  "top_surface_speed": {
+   "type": "Floats",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "tree_support_branch_angle": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "tree_support_branch_diameter": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "tree_support_branch_diameter_angle": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "tree_support_branch_distance": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "tree_support_wall_count": {
+   "type": "Int",
+   "class": "PrintObjectConfig"
+  },
+  "vertical_shell_speed": {
+   "type": "FloatsOrPercents",
+   "class": "PrintRegionConfig",
+   "vector": true,
+   "variant": true
+  },
+  "wall_distribution_count": {
+   "type": "Int",
+   "class": "PrintObjectConfig"
+  },
+  "wall_filament": {
+   "type": "Int",
+   "class": "PrintRegionConfig"
+  },
+  "wall_generator": {
+   "type": "Enum",
+   "class": "PrintObjectConfig",
+   "enum": [
+    "classic",
+    "arachne"
+   ]
+  },
+  "wall_loops": {
+   "type": "Int",
+   "class": "PrintRegionConfig"
+  },
+  "wall_sequence": {
+   "type": "Enum",
+   "class": "PrintRegionConfig",
+   "enum": [
+    "inner wall/outer wall",
+    "outer wall/inner wall",
+    "inner-outer-inner wall"
+   ]
+  },
+  "wall_transition_angle": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "wall_transition_filter_deviation": {
+   "type": "Percent",
+   "class": "PrintObjectConfig"
+  },
+  "wall_transition_length": {
+   "type": "Percent",
+   "class": "PrintObjectConfig"
+  },
+  "wipe_speed": {
+   "type": "Percent",
+   "class": "PrintObjectConfig"
+  },
+  "xy_contour_compensation": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  },
+  "xy_hole_compensation": {
+   "type": "Float",
+   "class": "PrintObjectConfig"
+  }
+ },
+ "nur_projekt": [
+  "absolute_correction",
+  "accel_to_decel_enable",
+  "accel_to_decel_factor",
+  "activate_air_filtration",
+  "additional_cooling_fan_speed",
+  "additional_fan_full_speed_layer",
+  "ams_filament_load_time_ams",
+  "ams_filament_load_time_ams_lite",
+  "ams_filament_load_time_n3f_s",
+  "ams_filament_unload_time_ams",
+  "ams_filament_unload_time_ams_lite",
+  "ams_filament_unload_time_n3f_s",
+  "area_fill",
+  "auxiliary_fan",
+  "avoid_crossing_wall_includes_support",
+  "bbl_bed_temperature_gcode",
+  "bed_custom_model",
+  "bed_custom_texture",
+  "bed_exclude_area",
+  "bed_heat_soak_area",
+  "bed_temperature_formula",
+  "before_layer_change_gcode",
+  "best_object_pos",
+  "bottle_cost",
+  "bottle_volume",
+  "bottle_weight",
+  "chamber_temperatures",
+  "change_filament_gcode",
+  "circle_compensation_speed",
+  "close_additional_fan_first_x_layers",
+  "close_fan_the_first_x_layers",
+  "complete_print_exhaust_fan_speed",
+  "cool_plate_temp",
+  "cool_plate_temp_initial_layer",
+  "cooling_filter_enabled",
+  "cooling_perimeter_transition_distance",
+  "cooling_slowdown_logic",
+  "counter_coef_1",
+  "counter_coef_2",
+  "counter_coef_3",
+  "counter_limit_max",
+  "counter_limit_min",
+  "curr_bed_type",
+  "default_acceleration",
+  "default_ams_type",
+  "default_filament_colour",
+  "default_jerk",
+  "deretraction_speed",
+  "diameter_limit",
+  "display_height",
+  "display_mirror_x",
+  "display_mirror_y",
+  "display_orientation",
+  "display_pixels_x",
+  "display_pixels_y",
+  "display_width",
+  "draft_shield",
+  "during_print_exhaust_fan_speed",
+  "elefant_foot_min_width",
+  "enable_arc_fitting",
+  "enable_filament_dynamic_map",
+  "enable_long_retraction_when_cut",
+  "enable_mixed_color_sublayer",
+  "enable_order_independent_overlap_carving",
+  "enable_overhang_bridge_fan",
+  "enable_pre_heating",
+  "enable_pressure_advance",
+  "enable_prime_tower",
+  "enable_tower_interface_features",
+  "enable_wrapping_detection",
+  "eng_plate_temp",
+  "eng_plate_temp_initial_layer",
+  "exclude_object",
+  "exposure_time",
+  "extruder_ams_count",
+  "extruder_clearance_dist_to_rod",
+  "extruder_clearance_height_to_lid",
+  "extruder_clearance_height_to_rod",
+  "extruder_clearance_max_radius",
+  "extruder_colour",
+  "extruder_max_nozzle_count",
+  "extruder_nozzle_stats",
+  "extruder_offset",
+  "extruder_printable_area",
+  "extruder_printable_height",
+  "extruder_type",
+  "faded_layers",
+  "fan_cooling_layer_time",
+  "fan_direction",
+  "fan_max_speed",
+  "fan_min_speed",
+  "farthest_point_timelapse",
+  "fast_tilt_time",
+  "filament_adaptive_volumetric_speed",
+  "filament_adhesiveness_category",
+  "filament_bridge_speed",
+  "filament_change_length",
+  "filament_change_length_nc",
+  "filament_colour",
+  "filament_colour_new",
+  "filament_cooling_before_tower",
+  "filament_cost",
+  "filament_density",
+  "filament_dev_ams_drying_ams_limitations",
+  "filament_dev_ams_drying_heat_distortion_temperature",
+  "filament_dev_ams_drying_temperature",
+  "filament_dev_ams_drying_time",
+  "filament_dev_chamber_drying_bed_temperature",
+  "filament_dev_chamber_drying_time",
+  "filament_dev_drying_cooling_temperature",
+  "filament_dev_drying_softening_temperature",
+  "filament_diameter",
+  "filament_enable_overhang_speed",
+  "filament_end_gcode",
+  "filament_extruder_compatibility",
+  "filament_extruder_id",
+  "filament_extruder_variant",
+  "filament_flow_ratio",
+  "filament_flush_temp",
+  "filament_flush_temp_fast",
+  "filament_flush_volumetric_speed",
+  "filament_ids",
+  "filament_is_mixed",
+  "filament_is_support",
+  "filament_map",
+  "filament_map_2",
+  "filament_map_mode",
+  "filament_max_volumetric_speed",
+  "filament_max_volumetric_speed_nc",
+  "filament_metal_stickiness",
+  "filament_minimal_purge_on_wipe_tower",
+  "filament_mixed_components",
+  "filament_mixed_gradient",
+  "filament_mixed_gradient_curve",
+  "filament_mixed_gradient_per_part",
+  "filament_mixed_gradient_range",
+  "filament_mixed_sublayer_ratios",
+  "filament_notes",
+  "filament_nozzle_map",
+  "filament_overhang_1_4_speed",
+  "filament_overhang_2_4_speed",
+  "filament_overhang_3_4_speed",
+  "filament_overhang_4_4_speed",
+  "filament_overhang_totally_speed",
+  "filament_pre_cooling_temperature",
+  "filament_pre_cooling_temperature_nc",
+  "filament_preheat_temperature_delta",
+  "filament_prime_volume",
+  "filament_prime_volume_nc",
+  "filament_printable",
+  "filament_ramming_travel_time",
+  "filament_ramming_travel_time_nc",
+  "filament_ramming_volumetric_speed",
+  "filament_ramming_volumetric_speed_nc",
+  "filament_retract_length_nc",
+  "filament_scarf_gap",
+  "filament_scarf_height",
+  "filament_scarf_length",
+  "filament_scarf_seam_type",
+  "filament_self_index",
+  "filament_shrink",
+  "filament_soluble",
+  "filament_start_gcode",
+  "filament_tower_interface_pre_extrusion_dist",
+  "filament_tower_interface_pre_extrusion_length",
+  "filament_tower_interface_print_temp",
+  "filament_tower_interface_purge_volume",
+  "filament_tower_ironing_area",
+  "filament_type",
+  "filament_velocity_adaptation_factor",
+  "filament_vendor",
+  "filament_volume_map",
+  "filename_format",
+  "first_layer_print_sequence",
+  "first_x_layer_fan_speed",
+  "first_x_layer_part_fan_speed",
+  "flush_multiplier",
+  "flush_multiplier_fast",
+  "flush_volumes_matrix",
+  "flush_volumes_vector",
+  "full_fan_speed_layer",
+  "gamma_correction",
+  "gcode_add_line_number",
+  "gcode_flavor",
+  "grab_length",
+  "group_algo_with_time",
+  "has_filament_switcher",
+  "has_prime_tower",
+  "has_scarf_joint_seam",
+  "head_wrap_detect_zone",
+  "hole_coef_1",
+  "hole_coef_2",
+  "hole_coef_3",
+  "hole_limit_max",
+  "hole_limit_min",
+  "hollowing_closing_distance",
+  "hollowing_enable",
+  "hollowing_min_thickness",
+  "hollowing_quality",
+  "hot_plate_temp",
+  "hot_plate_temp_initial_layer",
+  "hotend_cooling_rate",
+  "hotend_heating_rate",
+  "impact_strength_z",
+  "infill_jerk",
+  "initial_exposure_time",
+  "initial_layer_acceleration",
+  "initial_layer_height",
+  "initial_layer_infill_speed",
+  "initial_layer_jerk",
+  "initial_layer_line_width",
+  "initial_layer_print_height",
+  "initial_layer_speed",
+  "initial_layer_travel_acceleration",
+  "inner_wall_acceleration",
+  "inner_wall_jerk",
+  "ironing_fan_speed",
+  "is_infill_first",
+  "layer_change_gcode",
+  "long_retractions_when_cut",
+  "long_retractions_when_ec",
+  "machine_bed_mass_Y",
+  "machine_end_gcode",
+  "machine_hotend_change_time",
+  "machine_load_filament_time",
+  "machine_max_acceleration_e",
+  "machine_max_acceleration_extruding",
+  "machine_max_acceleration_retracting",
+  "machine_max_acceleration_travel",
+  "machine_max_acceleration_x",
+  "machine_max_acceleration_y",
+  "machine_max_acceleration_z",
+  "machine_max_force_Y",
+  "machine_max_jerk_e",
+  "machine_max_jerk_x",
+  "machine_max_jerk_y",
+  "machine_max_jerk_z",
+  "machine_max_printed_mass",
+  "machine_max_speed_e",
+  "machine_max_speed_x",
+  "machine_max_speed_y",
+  "machine_max_speed_z",
+  "machine_min_extruding_rate",
+  "machine_min_travel_rate",
+  "machine_pause_gcode",
+  "machine_prepare_compensation_time",
+  "machine_start_gcode",
+  "machine_switch_extruder_time",
+  "machine_unload_filament_time",
+  "master_extruder_id",
+  "material_correction",
+  "material_correction_x",
+  "material_correction_y",
+  "material_correction_z",
+  "material_density",
+  "material_print_speed",
+  "max_exposure_time",
+  "max_initial_exposure_time",
+  "max_layer_height",
+  "max_travel_detour_distance",
+  "max_volumetric_extrusion_rate_slope_negative",
+  "max_volumetric_extrusion_rate_slope_positive",
+  "min_exposure_time",
+  "min_initial_exposure_time",
+  "min_layer_height",
+  "no_slow_down_for_cooling_on_outwalls",
+  "nozzle_diameter",
+  "nozzle_flush_dataset",
+  "nozzle_height",
+  "nozzle_temperature",
+  "nozzle_temperature_initial_layer",
+  "nozzle_temperature_range_high",
+  "nozzle_temperature_range_low",
+  "nozzle_type",
+  "nozzle_volume",
+  "nozzle_volume_type",
+  "ooze_prevention",
+  "other_layers_print_sequence",
+  "other_layers_print_sequence_nums",
+  "outer_wall_acceleration",
+  "outer_wall_jerk",
+  "overhang_fan_speed",
+  "overhang_fan_threshold",
+  "overhang_threshold_participating_cooling",
+  "override_process_overhang_speed",
+  "pad_around_object",
+  "pad_around_object_everywhere",
+  "pad_brim_size",
+  "pad_edge_radius",
+  "pad_enable",
+  "pad_max_merge_distance",
+  "pad_object_connector_penetration",
+  "pad_object_connector_stride",
+  "pad_object_connector_width",
+  "pad_object_gap",
+  "pad_wall_height",
+  "pad_wall_slope",
+  "pad_wall_thickness",
+  "physical_extruder_map",
+  "post_process",
+  "pre_start_fan_time",
+  "pressure_advance",
+  "prime_tower_brim_width",
+  "prime_tower_enable_framework",
+  "prime_tower_extra_rib_length",
+  "prime_tower_fillet_wall",
+  "prime_tower_flat_ironing",
+  "prime_tower_infill_gap",
+  "prime_tower_lift_height",
+  "prime_tower_lift_speed",
+  "prime_tower_max_speed",
+  "prime_tower_rib_wall",
+  "prime_tower_rib_width",
+  "prime_tower_skip_points",
+  "prime_tower_width",
+  "prime_volume_mode",
+  "print_extruder_id",
+  "print_extruder_variant",
+  "print_in_clockwise",
+  "print_sequence",
+  "printable_area",
+  "printable_height",
+  "printer_extruder_id",
+  "printer_extruder_variant",
+  "printer_model",
+  "printer_notes",
+  "printer_structure",
+  "printer_technology",
+  "printing_by_object_gcode",
+  "process_notes",
+  "reduce_crossing_wall",
+  "reduce_fan_stop_start_freq",
+  "reduce_infill_retraction_mode",
+  "relative_correction",
+  "relative_correction_x",
+  "relative_correction_y",
+  "relative_correction_z",
+  "required_nozzle_HRC",
+  "resolution",
+  "retract_before_wipe",
+  "retract_length_toolchange",
+  "retract_lift_above",
+  "retract_lift_below",
+  "retract_restart_extra",
+  "retract_restart_extra_toolchange",
+  "retract_when_changing_layer",
+  "retraction_distances_when_cut",
+  "retraction_distances_when_ec",
+  "retraction_length",
+  "retraction_minimum_travel",
+  "retraction_speed",
+  "scan_first_layer",
+  "silent_mode",
+  "single_extruder_multi_material",
+  "skirt_distance",
+  "skirt_height",
+  "skirt_loops",
+  "skirt_per_object",
+  "slow_down_for_layer_cooling",
+  "slow_down_layer_time",
+  "slow_down_min_speed",
+  "slow_tilt_time",
+  "spaghetti_detector",
+  "sparse_infill_acceleration",
+  "spiral_mode",
+  "spiral_mode_max_xy_smoothing",
+  "spiral_mode_smooth",
+  "standby_temperature_delta",
+  "start_end_points",
+  "supertack_plate_temp",
+  "supertack_plate_temp_initial_layer",
+  "support_air_filtration",
+  "support_base_diameter",
+  "support_base_height",
+  "support_base_safety_distance",
+  "support_buildplate_only",
+  "support_chamber_temp_control",
+  "support_cooling_filter",
+  "support_critical_angle",
+  "support_fast_purge_mode",
+  "support_head_front_diameter",
+  "support_head_penetration",
+  "support_head_width",
+  "support_max_bridge_length",
+  "support_max_bridges_on_pillar",
+  "support_max_pillar_link_distance",
+  "support_object_elevation",
+  "support_object_skip_flush",
+  "support_pillar_connection_mode",
+  "support_pillar_diameter",
+  "support_pillar_widening_factor",
+  "support_points_density_relative",
+  "support_points_minimal_distance",
+  "support_small_pillar_diameter_percent",
+  "supports_enable",
+  "temperature_vitrification",
+  "template_custom_gcode",
+  "textured_plate_temp",
+  "textured_plate_temp_initial_layer",
+  "thumbnail_size",
+  "time_lapse_gcode",
+  "timelapse_type",
+  "top_surface_acceleration",
+  "top_surface_jerk",
+  "top_z_overrides_xy_distance",
+  "travel_acceleration",
+  "travel_jerk",
+  "travel_short_distance_acceleration",
+  "travel_speed",
+  "travel_speed_z",
+  "use_firmware_retraction",
+  "use_relative_e_distances",
+  "volumetric_speed_coefficients",
+  "wipe",
+  "wipe_distance",
+  "wipe_tower_bridging",
+  "wipe_tower_no_sparse_layers",
+  "wipe_tower_per_color_wipe",
+  "wipe_tower_rotation_angle",
+  "wipe_tower_x",
+  "wipe_tower_y",
+  "wrapping_detection_gcode",
+  "wrapping_detection_layers",
+  "wrapping_exclude_area",
+  "z_direction_outwall_speed_continuous",
+  "z_hop",
+  "z_hop_types",
+  "z_offset"
+ ]
+}

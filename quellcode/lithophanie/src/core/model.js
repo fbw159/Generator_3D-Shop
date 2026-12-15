@@ -49,22 +49,85 @@ export const DEFAULTS = {
   lightD: 41,          // Mulde für LED-Teelichter bis Ø 40 mm
   lights: 0,           // Anzahl Teelichter (0 = automatisch)
   overhang: 60,        // Überhang des Reliefs beim stehenden Druck höchstens 60° (0 = aus)
+  fill: 'waende',      // Innenaufbau der Lithophanie: 'waende' (nur Wände) oder 'fuellung' (2 Wände + 100 % Füllung)
   lithoColor: '#FFFFFF', lithoColorName: 'Weiss',
   holderColor: '#0A2989', holderColorName: 'Marineblau',
   image: { zoom: 1, panX: 0, panY: 0, rotate: 0, mirror: false, auto: true, brightness: 0, contrast: 0, gamma: 1, smooth: 0, sharpen: 0, invert: false },
 };
 
-/** Objekt-Einstellungen der Lithophanie in der Projektdatei (überschreiben den Prozess nur für dieses Objekt). */
-// Schlüssel und Werte geprüft gegen PrintConfig.cpp von Bambu Studio (alle objektbezogen erlaubt);
-// "zig-zag" ist dort der interne Name für das Füllmuster "Rectilinear".
-export const LITHO_SETTINGS = {
-  layer_height: '0.12',
-  sparse_infill_density: '100%',
-  sparse_infill_pattern: 'zig-zag',
-  wall_generator: 'arachne',
-  seam_position: 'back',
-  brim_type: 'outer_only',
-  brim_width: '5',
+// ---------------------------------------------------------------- Druckeinstellungen
+// Die Projektdatei nutzt Bambus Prozess „0.12mm High Quality @BBL X1C“ (für den P1S freigegeben:
+// Außenwand 60, Innenwand 150, Füllung 180 mm/s, Beschleunigung 4.000 mm/s², Außenwand 2.000 mm/s²;
+// siehe export3mf.js). Was hier steht, sind Objekt-Einstellungen (Metadata/model_settings.config):
+// Sie gelten nur für das jeweilige Objekt. Schlüssel, Werte und Düsenvarianten sind gegen
+// PrintConfig.hpp/.cpp von Bambu Studio geprüft (alle pro Objekt erlaubt, vorhanden ab 2.2.0) –
+// Prüfprogramm: stadtkarte/tests/pylib/lib/verify3mf.py mit bambu_optionen.json.
+// Werte je Düsenvariante (P1S: „Direct Drive Standard“ und „Direct Drive High Flow“) stehen doppelt,
+// z. B. "45,45" – mit nur einem Wert bliebe bei der High-Flow-Düse der Wert des Prozesses.
+// "zig-zag" ist Bambus interner Name für das Füllmuster „Rectilinear“.
+
+/** Innenaufbau der Lithophanie: nur Wände (Arachne füllt jede Dicke mit Wandlinien) oder 2 Wände + Füllung. */
+export const FILL_MODES = { waende: 'Nur Wände (empfohlen)', fuellung: '2 Wände + 100 % Füllung' };
+
+/** Langsamer mit der Höhe (Bambu „Slow down by height“): bis startH unverändert, bis endH linear auf
+ *  höchstens endV mm/s und endA mm/s², darüber so. Für flache und gebogene Lithophanien, nicht für die
+ *  Lampe (der geschlossene Zylinder schwingt nicht). Während eine Schicht in Höhe z gedruckt wird, ist das
+ *  Teil genau z hoch – deshalb hängt die Gefahr des Schwingens nur von z ab, nicht von der Gesamthöhe. */
+export const SLOWDOWN = { startH: 100, endH: 200, startV: 180, endV: 45, startA: 4000, endA: 1000 };
+
+const WALL_W = 0.42;             // Linienbreite der Außenwand im Prozess (innen 0,45 mm)
+const BRIM = 5, BRIM_WIDE = 8;   // Rand (Brim) in mm; breiter für hohe flache Bilder und das Herz ohne Halterung
+const TALL = 150;                // ab dieser Höhe gilt eine flache Lithophanie als hoch
+const both = (v) => `${v},${v}`; // gleicher Wert für beide Düsenvarianten
+
+/**
+ * Druckeinstellungen der Lithophanie: { settings (Objekt-Einstellungen für die Projektdatei), walls,
+ * brim, slowdown (true, wenn langsamer mit der Höhe), tall }. size = [Breite, Tiefe, Höhe] in Drucklage.
+ */
+export function lithoPrint(p, size) {
+  const flat = p.shape === 'flach';
+  const tall = flat && size[2] > TALL;
+  const narrow = flat && p.contour === 'herz' && p.holder === 'keine';
+  // Rand: 5 mm, hohe flache Bilder und das Herz ohne Halterung 8 mm – immer so, dass er auf die Platte passt
+  const foot = Math.max(size[0], size[1]);
+  const brim = Math.max(BRIM, Math.min(tall || narrow ? BRIM_WIDE : BRIM, Math.floor((BED - 4 - foot) / 2)));
+  // Nur Wände: so viele Linien, dass die dickste Stelle (Rahmen, mindestens so dick wie „dunkel“) voll wird
+  const walls = p.fill === 'fuellung' ? 2 : Math.min(12, Math.max(3, Math.ceil(p.frameT / (2 * WALL_W) - 1e-9)));
+  const slowdown = p.shape !== 'zylinder' && size[2] > SLOWDOWN.startH;
+  const settings = {
+    layer_height: '0.12',
+    wall_loops: String(walls),
+    sparse_infill_density: '100%',
+    sparse_infill_pattern: 'zig-zag',
+    wall_generator: 'arachne',
+    seam_position: 'back',
+    brim_type: 'outer_only',
+    brim_width: String(brim),
+  };
+  if (slowdown) {
+    Object.assign(settings, {
+      enable_height_slowdown: both(1),
+      slowdown_start_height: both(SLOWDOWN.startH),
+      slowdown_start_speed: both(SLOWDOWN.startV),
+      slowdown_start_acc: both(SLOWDOWN.startA),
+      slowdown_end_height: both(SLOWDOWN.endH),
+      slowdown_end_speed: both(SLOWDOWN.endV),
+      slowdown_end_acc: both(SLOWDOWN.endA),
+    });
+  }
+  return { settings, walls, brim, slowdown, tall };
+}
+
+/** Halterung und Kopfring: 0,20 mm Schichten und das Tempo von „0.20mm Standard @BBL X1C“
+ *  (je Düsenvariante wie dort) – sie drucken damit wie bisher, nur mit der Beschleunigung des Prozesses. */
+export const HOLDER_SETTINGS = {
+  layer_height: '0.2',
+  outer_wall_speed: '200,350',
+  inner_wall_speed: '300,400',
+  sparse_infill_speed: '270,370',
+  internal_solid_infill_speed: '250,350',
+  top_surface_speed: '200,300',
+  gap_infill_speed: '250,250',
 };
 
 const HOLDER_OK = (shape, holder) => !!(HOLDERS[shape] && HOLDERS[shape][holder]);
@@ -99,6 +162,7 @@ export function normalize(p0) {
   p.holderColor = hex(p.holderColor, DEFAULTS.holderColor); p.lithoColor = hex(p.lithoColor, DEFAULTS.lithoColor);
   p.holderColorName = txt(p.holderColorName, DEFAULTS.holderColorName); p.lithoColorName = txt(p.lithoColorName, DEFAULTS.lithoColorName);
   p.eyelet = !!p.eyelet; p.topRing = !!p.topRing; p.seamBar = !!p.seamBar;
+  p.fill = FILL_MODES[p.fill] ? p.fill : DEFAULTS.fill;
   const im = p.image;
   const inum = (k, lo, hi) => { let v = toNum(im[k]); if (!isFinite(v)) v = DEFAULTS.image[k]; im[k] = Math.min(hi, Math.max(lo, v)); };
   inum('zoom', 0.5, 4); inum('panX', -1, 1); inum('panY', -1, 1);
@@ -432,19 +496,21 @@ export function buildModel(p0, gray, MF, opts = {}) {
   // ---- Kennzahlen & Warnungen ----
   const vol = volume(litho);
   const size = [lb[3] - lb[0], lb[4] - lb[1], lb[5] - lb[2]];
-  // Lithophanie mit 5 mm Rand (Brim) ringsum, Halterungen ohne Rand
-  if (size[0] > BED - 10 || size[1] > BED - 10) warnings.push(`Die Lithophanie ist mit ${fmt(Math.max(size[0], size[1]))} mm zu breit für die Druckplatte (256 mm, davon 5 mm Rand je Seite).`);
+  const print = lithoPrint(p, size);
+  // Lithophanie mit Rand (Brim) ringsum, Halterungen ohne Rand
+  if (size[0] > BED - 2 * print.brim || size[1] > BED - 2 * print.brim) warnings.push(`Die Lithophanie ist mit ${fmt(Math.max(size[0], size[1]))} mm zu breit für die Druckplatte (256 mm, davon ${print.brim} mm Rand je Seite).`);
   if (size[2] > MAX_H) warnings.push(`Die Lithophanie ist ${fmt(size[2])} mm hoch – der P1S druckt höchstens 250 mm.`);
   for (const h of holderParts) {
     const s = h.info.size;
     if (s[0] > BED - 4 || s[1] > BED - 4) warnings.push(`${h.name.replace(/_/g, ' ').replace('Standfuss', 'Standfuß').replace('Bogenfuss', 'Bogenfuß')} ist mit ${fmt(Math.max(s[0], s[1]))} mm zu groß für die Druckplatte (256 mm).`);
   }
   const ratio = size[2] / Math.max(1e-6, Math.min(size[0], size[1]));
-  if (L.kind === 'flach' && size[2] > 150) warnings.push('Hohe flache Lithophanien können beim stehenden Druck schwingen: langsamer drucken oder Rand (Brim) verbreitern.');
-  if (L.kind === 'flach' && p.contour === 'herz' && p.holder === 'keine') warnings.push('Das Herz steht beim Druck auf einer schmalen Kante – Rand (Brim) ist in der Projektdatei eingestellt.');
+  if (print.tall) warnings.push(`Hohe flache Lithophanie: Damit sie beim stehenden Druck nicht schwingt, hat die Projektdatei ${print.brim} mm Rand (Brim) und druckt ab ${SLOWDOWN.startH / 10} cm Höhe langsamer (ab ${SLOWDOWN.endH / 10} cm höchstens ${SLOWDOWN.endV} mm/s) – der Druck dauert dadurch länger.`);
+  if (L.kind === 'flach' && p.contour === 'herz' && p.holder === 'keine') warnings.push(`Das Herz steht beim Druck auf einer schmalen Kante – in der Projektdatei sind ${print.brim} mm Rand (Brim) eingestellt.`);
 
   const info = {
     kind: L.kind, res, size, volume: vol, grams: vol / 1000 * DENSITY_PLA, tris: litho.idx.length / 3,
+    print,
     slotDepth: L.slotDepth, imageRect: L.imageRect, domain: L.domain, R: L.geo ? L.geo.R : null,
     outerDiameter: L.kind === 'zylinder' ? 2 * (L.geo.R + p.frameT) : null,
     chord: L.kind === 'bogen' ? 2 * (L.geo.R + p.frameT) * Math.sin(Math.min(Math.PI / 2, L.geo.alpha / 2)) : null,
@@ -471,13 +537,14 @@ function fmt(v) { return (Math.round(v * 10) / 10).toLocaleString('de-DE'); }
 export function platesOf(model) {
   const lit = model.parts.find(q => q.key === 'litho');
   const hold = model.parts.filter(q => q.key !== 'litho');
-  const plates = [{ name: 'Lithophanie (stehend)', objects: [{ name: model.p.name || 'Lithophanie', parts: [{ name: 'Lithophanie', mesh: lit.mesh, filament: 1 }], settings: LITHO_SETTINGS }] }];
+  const settings = (model.info.print || lithoPrint(model.p, model.info.size)).settings;
+  const plates = [{ name: 'Lithophanie (stehend)', objects: [{ name: model.p.name || 'Lithophanie', parts: [{ name: 'Lithophanie', mesh: lit.mesh, filament: 1 }], settings }] }];
   const GAP = 8, FREE = BED - 4;
   let cur = null, used = 0;
   for (const h of hold) {
     const b = bbox(h.mesh.pos);
     const w = b[3] - b[0];
-    const obj = { name: h.name, parts: [{ name: h.name, mesh: h.mesh, filament: 2 }], settings: {} };
+    const obj = { name: h.name, parts: [{ name: h.name, mesh: h.mesh, filament: 2 }], settings: { ...HOLDER_SETTINGS } };
     if (cur && used + GAP + w <= FREE) { cur.objects.push(obj); used += GAP + w; }
     else { cur = { name: 'Halterung', objects: [obj] }; plates.push(cur); used = w; }
   }

@@ -7,9 +7,9 @@ Das Programm des 3D-Druckservice Rostock für uns: alle Einstellungen, Druckdate
 - **[Lithophanie](ANLEITUNG_Lithophanie.md)** – aus einem Foto eine Lithophanie (flach, gebogen oder als Lampe) samt passender Halterung.
 - **[Stadtkarte](ANLEITUNG_Stadtkarte.md)** – 3D-Stadtkarte eines frei wählbaren Ortes mit Rahmen, Beschriftung und Markierung, **wahlweise mit Laserscan**: amtliche 3D-Gebäude mit echten Dachformen und genaues Gelände, wo es diese Daten gibt (Deutschland, Schweiz, Niederlande, Frankreich; Gelände auch Spanien, Tschechien, USA, Japan). Standardfarben: **Weiß, Blau, Schwarz, Grün**.
 
-Beide liefern eine Projektdatei für Bambu Studio (P1S, Filamente und Platten vorbelegt) und STL-Dateien. Alles läuft im Browser; nichts muss installiert werden.
+Beide liefern eine Projektdatei für Bambu Studio (P1S, Filamente und Platten vorbelegt, bei der Lithophanie auch alle Druckeinstellungen) und STL-Dateien. Alles läuft im Browser; nichts muss installiert werden.
 
-**Version 2.0 · Stand 15.12.2026** – gleiches Design wie die Kundenversion (Kopfzeile mit beiden Generatoren und „Auftrag öffnen“, links die Bühne, rechts die Schritte), Standardfarben der Stadtkarte Weiß, Blau, Schwarz und Grün, Aufträge auch per Ziehen und Ablegen, eine zentrale Liste der Generatoren für weitere Generatoren (siehe unten). Einzelheiten in [Liste_naechste_Version.md](Liste_naechste_Version.md).
+**Version 2.1 · Stand 15.12.2026** – die Lithophanie-Projektdatei enthält jetzt alle Druckeinstellungen für den P1S (Bambus Prozess „0.12mm High Quality“, nur Wände, Rand, langsamer mit der Höhe; Halterung 0,20 mm im Standard-Tempo) – in Bambu Studio muss nichts mehr angepasst werden. Seit 2.0: gleiches Design wie die Kundenversion (Kopfzeile mit beiden Generatoren und „Auftrag öffnen“, links die Bühne, rechts die Schritte), Standardfarben der Stadtkarte Weiß, Blau, Schwarz und Grün, Aufträge auch per Ziehen und Ablegen, eine zentrale Liste der Generatoren für weitere Generatoren (siehe unten). Einzelheiten in [Liste_naechste_Version.md](Liste_naechste_Version.md).
 
 **Die drei GitHub-Projekte des 3D-Druckservice:**
 
@@ -119,7 +119,7 @@ cd quellcode
 npm install                                       # einmalig
 node build.mjs ..                                 # interne Fassung (index.html, lithophanie.html, stadtkarte.html) hierher
 node build.mjs --kunde ../../3D-Shop_Kundenversion   # Kundenversion in ihr Repository (Ordnername anpassen)
-npm test                                          # Stadtkarten-Varianten, Laserscan-Tests, Lithophanie-Geometrie
+npm test                                          # Stadtkarten-Varianten, Laserscan-Tests, Lithophanie-Geometrie und -Druckeinstellungen
 
 node build.mjs /tmp/intern && node build.mjs --kunde /tmp/kunde
 python3 kunde/tests/kunde_e2e.py /tmp/kunde /tmp/intern   # Kundenversion am Rechner und auf dem Handy (Touch), abschicken, hier öffnen
@@ -131,6 +131,11 @@ python3 stadtkarte/tests/e2e.py /tmp/intern       # Browser-Test ohne erreichbar
 python3 stadtkarte/tests/e2e_modell_auftrag.py /tmp/intern   # Abbrechen, Auftrag öffnen/speichern, Downloads
 node stadtkarte/tests/browser/build_ldt.mjs       # Testbündel, um echte Dienste im Browser zu prüfen
 node lithophanie/tests/test_geometry.mjs 0.3      # Lithophanie: alle Formen und Halterungen
+node lithophanie/tests/test_druck.mjs             # Lithophanie: Druckeinstellungen (Wände, Rand, langsamer mit der Höhe, Halterung)
+node lithophanie/tests/test_export.mjs /tmp/litho 0.4 \
+  && python3 lithophanie/tests/pruefe_projekte.py /tmp/litho <BambuStudio>/resources/profiles/BBL
+                                                  # Projektdateien wie Bambu Studio prüfen, wirksame Werte je Objekt
+python3 -m lib.bambu_optionen v02.08.02.61        # (in stadtkarte/tests/pylib) Liste der Objekt-Einstellungen aus dem Bambu-Studio-Quellcode erneuern
 ```
 
 Die Browser-Tests brauchen Playwright und Chrome und bilden das Netz nach (keine echten Abrufe). Die Laserscan-Tests arbeiten mit echten, mitgelieferten basemap.de-Kacheln vom Campus Südstadt Rostock.

@@ -3,7 +3,7 @@
 // Generator nach dem Öffnen des Auftrags geändert werden. Rechenkern, Vorschau und Projektdatei kommen
 // aus der internen Fassung (lithophanie/src).
 import Module from 'manifold-3d';
-import { DEFAULTS, normalize, buildModel, HOLDERS, lightOptions } from '../lithophanie/src/core/model.js';
+import { DEFAULTS, normalize, buildModel, HOLDERS, lightOptions, SLOWDOWN } from '../lithophanie/src/core/model.js';
 import { CONTOURS } from '../lithophanie/src/core/shapes.js';
 import { rgbaToGray, adjustImage, downscale } from '../lithophanie/src/core/image.js';
 import { Viewer, NoViewer } from '../lithophanie/src/ui/viewer.js';
@@ -299,6 +299,19 @@ function toDesign() {
   setTimeout(() => drawCrop($('#crop'), S, { bg: '#1d2230' }), 30);
 }
 
+/** Zeilen „Drucken“ für LIESMICH.txt: wie man die Projektdatei öffnet und was darin eingestellt ist. */
+function druckZeilen(model) {
+  const pr = model.info.print;
+  const out = [
+    'Projektdatei in Bambu Studio mit Datei > Projekt öffnen laden (nicht importieren) -',
+    'alle Druckeinstellungen sind hinterlegt, nichts anpassen.',
+    `Platte 1: Lithophanie stehend in weißem PLA, Prozess „0.12mm High Quality“, nur Wände (${pr.walls} je Seite), ${pr.brim} mm Rand` + (pr.slowdown ? `, ab ${SLOWDOWN.startH / 10} cm Höhe langsamer.` : '.'),
+  ];
+  if (model.parts.length > 1) out.push('Halterung auf eigener Platte in der gewählten Farbe, 0,20 mm im Standard-Tempo.');
+  out.push('Bei langen Drucken den oberen Glasdeckel abnehmen (Wärmestau im Gehäuse).');
+  return out;
+}
+
 async function submit() {
   if (S.busy) return;
   if (S.phase !== 'ansehen' || !S.srcPhoto) { await toView(); return; }
@@ -319,7 +332,11 @@ async function submit() {
     if (!was) setLight(false);
     const info = orderInfo(nummer, 'Lithophanie', $('#wunsch').value, summary(p, model));
     const json = JSON.stringify(settingsData(p, S.srcName, S.srcDataURL, info), null, 1);
-    const pkg = packOrder(info, { mf, mfName: `${nummer}_Lithophanie.3mf`, json, png });
+    const pkg = packOrder(info, {
+      mf, mfName: `${nummer}_Lithophanie.3mf`, json, png,
+      mfWhat: 'druckfertiges Projekt für Bambu Studio (P1S, Filamente, Platten und alle Druckeinstellungen vorbelegt)',
+      drucken: druckZeilen(model),
+    });
     download(pkg.bytes, pkg.name);
     busy(null);
     showDone(info, png, pkg.name, toDesign);

@@ -10,7 +10,7 @@
 import { zipSync, strToU8 } from 'fflate';
 
 export const SHOP = '3D-Druckservice Rostock';
-export const KUNDEN_VERSION = '2.0';
+export const KUNDEN_VERSION = '2.1';
 
 export const $ = (s) => document.querySelector(s);
 export const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -74,7 +74,7 @@ export function fileSafe(n) {
     .normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
 }
 
-function readme(info, files, credits) {
+function readme(info, files, credits, drucken) {
   const L = [];
   const when = new Date(info.eingang).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   L.push(`Auftrag ${info.nummer} – ${info.produkt}`);
@@ -91,6 +91,11 @@ function readme(info, files, credits) {
   const w = Math.max(...files.map((f) => f[0].length)) + 2;
   for (const [n, what] of files) L.push(`  ${n.padEnd(w)}${what}`);
   L.push('');
+  if (drucken && drucken.length) {
+    L.push('Drucken:');
+    for (const d of drucken) L.push('  ' + d);
+    L.push('');
+  }
   L.push('Bearbeiten: Im Generator 3D-Shop (interne Fassung) oben links „Auftrag öffnen“ wählen und diese');
   L.push('ZIP-Datei oder auftrag.json laden. Der passende Generator öffnet sich mit allen Einstellungen,');
   L.push('der Wunsch steht oben in der Seitenleiste.');
@@ -103,12 +108,13 @@ function readme(info, files, credits) {
 }
 
 /**
- * Auftragspaket packen. parts: { mf (Bytes der 3MF), mfName, json (Text), png (Bytes), credits }.
+ * Auftragspaket packen. parts: { mf (Bytes der 3MF), mfName, mfWhat (Beschreibung der 3MF, sonst Standard),
+ * json (Text), png (Bytes), credits, drucken (Zeilen zum Drucken für LIESMICH.txt) }.
  * Ergebnis: { bytes, name }.
  */
 export function packOrder(info, parts) {
   const files = [
-    [parts.mfName, 'druckfertiges Projekt für Bambu Studio (P1S, Filamente und Platten vorbelegt)'],
+    [parts.mfName, parts.mfWhat || 'druckfertiges Projekt für Bambu Studio (P1S, Filamente und Platten vorbelegt)'],
     ['auftrag.json', 'alle Einstellungen und Daten – im Generator 3D-Shop mit „Auftrag öffnen“ laden'],
   ];
   if (parts.png) files.push(['vorschau.png', 'Ansicht des Produkts (gerendert)']);
@@ -116,7 +122,7 @@ export function packOrder(info, parts) {
   const z = {
     [parts.mfName]: [parts.mf, { level: 0 }],
     'auftrag.json': strToU8(parts.json),
-    'LIESMICH.txt': strToU8(readme(info, files, parts.credits)),
+    'LIESMICH.txt': strToU8(readme(info, files, parts.credits, parts.drucken)),
   };
   if (parts.png) z['vorschau.png'] = [parts.png, { level: 0 }];
   return { bytes: zipSync(z, { level: 6 }), name: `Auftrag_${info.nummer}.zip` };

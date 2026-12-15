@@ -4,6 +4,9 @@ verify3mf.py – liest ein erzeugtes Bambu-Studio-Projekt wieder ein und prüft 
 nach denselben Regeln, die der Importer von Bambu Studio anwendet
 (src/libslic3r/Format/bbs_3mf.cpp, PresetBundle.cpp, PrintConfig.cpp).
 
+Objekt-Einstellungen (Metadata/model_settings.config) werden gegen bambu_optionen.json geprüft
+(erlaubt pro Objekt? gültiger Wert? je Düsenvariante ein Wert?) – erzeugt mit lib.bambu_optionen.
+
 Aufruf:  python -m lib.verify3mf datei.3mf [Pfad zu resources/profiles/BBL]
 """
 from __future__ import annotations
@@ -23,6 +26,92 @@ NS = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02",
 P_PATH = "{%s}path" % NS["p"]
 BED = 256.0
 STRIDE = BED * 1.2
+# Objekt-Metadaten, die keine Einstellungen sind (bbs_3mf.cpp: "name", "module", Filament "extruder")
+OBJ_META = {"name", "module", "extruder"}
+# Düsenvarianten des P1S in den Prozess-Presets: „Direct Drive Standard“, „Direct Drive High Flow“
+VARIANTS = 2
+
+
+def _options():
+    """Einstellungen pro Objekt aus bambu_optionen.json (erzeugt mit lib.bambu_optionen), sonst None."""
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bambu_optionen.json")
+    if not os.path.isfile(p):
+        return None
+    with open(p, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _scalar_type(t):
+    if t == "FloatsOrPercents":
+        return "FloatOrPercent"
+    return t[:-1] if t.endswith("s") else t
+
+
+def _valid_value(t, x, entry):
+    try:
+        if t == "Int":
+            int(x)
+        elif t == "Float":
+            float(x)
+        elif t in ("Percent", "FloatOrPercent"):
+            float(x[:-1] if x.endswith("%") else x)
+        elif t == "Bool":
+            return x in ("0", "1")
+        elif t == "Enum":
+            return x in entry.get("enum", [])
+        return True
+    except ValueError:
+        return False
+
+
+def check_object_option(key, value, opts, where):
+    """Prüft eine Objekt-Einstellung wie Bambu Studio (PrintObject.cpp, apply_to_print_region_config).
+    Rückgabe: (Fehler, Hinweise) als Listen."""
+    errs, warns = [], []
+    entry = opts["pro_objekt"].get(key)
+    if entry is None:
+        if key in opts["nur_projekt"]:
+            errs.append(f"{where}: '{key}' gilt nur fürs ganze Projekt – als Objekt-Einstellung wirkungslos")
+        else:
+            errs.append(f"{where}: Bambu Studio kennt '{key}' nicht")
+        return errs, warns
+    vals = value.split(",") if entry.get("vector") else [value]
+    if entry.get("variant") and len(vals) != VARIANTS:
+        warns.append(f"{where}: '{key}' hat {len(vals)} Wert(e) statt {VARIANTS} (je Düsenvariante) – "
+                     "mit der High-Flow-Düse bliebe sonst der Wert des Prozesses")
+    t = _scalar_type(entry["type"]) if entry.get("vector") else entry["type"]
+    if not all(_valid_value(t, x.strip(), entry) for x in vals):
+        errs.append(f"{where}: '{key}' = '{value}' ist kein gültiger Wert ({entry['type']})")
+    return errs, warns
+
+
+def effective_settings(path, profile_dir, keys):
+    """Wirksame Werte je Objekt, wie Bambu Studio sie beim Öffnen als Projekt bildet:
+    System-Prozess (print_settings_id) + die in different_settings_to_system[0] genannten
+    Projektwerte + Objekt-Einstellungen. Rückgabe: [(Objektname, {Schlüssel: (Wert, Herkunft)})]."""
+    prof = _profiles(profile_dir)
+    z = zipfile.ZipFile(path)
+    proj = json.loads(z.read("Metadata/project_settings.config"))
+    base = prof["flat"]("process", proj["print_settings_id"])
+    origin = {k: "Prozess" for k in base}
+    for k in [k for k in proj["different_settings_to_system"][0].split(";") if k]:
+        base[k] = proj[k]
+        origin[k] = "Projekt"
+    rows = []
+    cfg = ET.fromstring(z.read("Metadata/model_settings.config"))
+    for o in cfg.findall("object"):
+        kv = {m.get("key"): m.get("value") for m in o.findall("metadata") if m.get("key") is not None}
+        eff = {}
+        for k in keys:
+            if k in kv:
+                eff[k] = (kv[k], "Objekt")
+            elif k in base:
+                v = base[k]
+                eff[k] = (",".join(v) if isinstance(v, list) else v, origin[k])
+            else:
+                eff[k] = (None, "Grundwert")
+        rows.append((kv.get("name", o.get("id")), eff))
+    return proj["print_settings_id"], rows
 
 
 def _plate_origin(index, count):
@@ -268,6 +357,8 @@ def verify(path, profile_dir=None, verbose=True):
     cfg = ET.fromstring(z.read("Metadata/model_settings.config"))
     cfg_objs = {}
     used_fil = set()
+    opts = _options()
+    obj_settings = {}
     for o in cfg.findall("object"):
         oid = int(o.get("id"))
         if oid not in objects:
@@ -275,6 +366,14 @@ def verify(path, profile_dir=None, verbose=True):
             continue
         if oid in cfg_objs:
             errs.append(f"model_settings: Objekt {oid} doppelt")
+        okv = {m.get("key"): m.get("value") for m in o.findall("metadata") if m.get("key") is not None}
+        sets = {k: v for k, v in okv.items() if k not in OBJ_META}
+        obj_settings[okv.get("name", str(oid))] = sets
+        if opts is not None:
+            for k, v in sets.items():
+                e2, w2 = check_object_option(k, v, opts, f"Objekt {oid} ({okv.get('name', '')})")
+                errs += e2
+                warns += w2
         parts = {}
         for p in o.findall("part"):
             pid = int(p.get("id"))
@@ -347,6 +446,8 @@ def verify(path, profile_dir=None, verbose=True):
         if nm.endswith(".png"):
             if z.read(nm)[:8] != b"\x89PNG\r\n\x1a\n":
                 errs.append(f"{nm} ist kein PNG")
+    if opts is not None:
+        info["objekt_einstellungen_geprueft"] = sum(len(s) for s in obj_settings.values())
     info["objects"] = len(objects)
     info["parts"] = len(meshes)
     info["triangles"] = int(sum(len(f) for _, f in meshes.values()))

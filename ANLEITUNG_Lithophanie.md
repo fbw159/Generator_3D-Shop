@@ -10,7 +10,7 @@ Startseite des Generator 3D-Shop öffnen (online: https://fbw159.github.io/Gener
 
 Erscheint statt der 3D-Vorschau der Hinweis „kein WebGL“, ist im Browser meist die Hardwarebeschleunigung ausgeschaltet. Foto, Ausschnitt, Maße und alle Dateien für den Druck funktionieren trotzdem.
 
-Formen, Halterungen und Druckeinstellungen sind dieselben wie im früheren Lithophanie-Generator. Seit Version 2.0 (15.12.2026) hat die Seite dasselbe Design wie die Kundenversion: links die Vorschau, rechts die Leiste mit den Schritten, unten in der Leiste die Knöpfe zum Speichern.
+Formen und Halterungen sind dieselben wie im früheren Lithophanie-Generator. Seit Version 2.0 (15.12.2026) hat die Seite dasselbe Design wie die Kundenversion: links die Vorschau, rechts die Leiste mit den Schritten, unten in der Leiste die Knöpfe zum Speichern. Seit Version 2.1 enthält die Projektdatei alle Druckeinstellungen für den P1S (siehe „Druckeinstellungen“) – in Bambu Studio muss nichts mehr angepasst werden.
 
 
 ## Kundenaufträge öffnen
@@ -66,17 +66,25 @@ Alle Halterungen werden ohne Stützen gedruckt (Öffnungen oben, Fasen ≤ 45°)
 
 ## Druckeinstellungen (stehen schon in der Projektdatei)
 
+In Bambu Studio muss nichts angepasst werden: Projektdatei mit **Datei → Projekt öffnen** laden (nicht „Importieren“ – dann fehlen die Einstellungen), slicen, drucken.
+
 | | Platte 1: Lithophanie | Platte 2: Halterung |
 |---|---|---|
 | Filament | weißes PLA (Jade White) | PLA in der gewählten Farbe |
 | Lage | stehend | wie konstruiert (Kopfring umgedreht) |
-| Schichthöhe | 0,12 mm | 0,20 mm (Standard) |
-| Füllung | 100 %, Rectilinear | Standard (15 %) |
-| Sonstiges | Wandgenerator Arachne, Naht hinten, Rand (Brim) 5 mm | keine Stützen |
+| Schichthöhe | 0,12 mm | 0,20 mm |
+| Innenaufbau | nur Wände (Arachne): so viele Linien, dass alles Wand ist – beim 4-mm-Rahmen 5 je Seite; 100 % Füllung (Rectilinear) füllt Reste | Standard (2 Wände, 15 % Füllung) |
+| Tempo | Außenwand 60, Innenwand 150, Füllung 180 mm/s | Standard-Tempo (Außenwand 200, Innenwand 300 mm/s) |
+| Mit der Höhe | flach und gebogen: ab 10 cm langsamer, ab 20 cm höchstens 45 mm/s und 1.000 mm/s² (Bambu „Slow down by height“); die Lampe nicht | – |
+| Sonstiges | Naht hinten; Rand (Brim) 5 mm, bei flachen Bildern über 150 mm und beim Herz ohne Halterung 8 mm | keine Stützen |
 
-Grundlage: Drucker „Bambu Lab P1S 0.4 nozzle“, Prozess „0.20mm Standard @BBL X1C“, Textured PEI Plate; die Lithophanie-Werte sind als Objekt-Einstellungen hinterlegt. Der Reinigungsturm ist aus (jede Platte nur eine Farbe).
+Grundlage: Drucker „Bambu Lab P1S 0.4 nozzle“, Prozess „0.12mm High Quality @BBL X1C“ (Bambus Qualitätsprofil für P1S und X1C: Beschleunigung 4.000 mm/s², Außenwand 2.000 mm/s²), Textured PEI Plate. Alles andere sind Objekt-Einstellungen, die nur für ihr Teil gelten. Der Reinigungsturm ist aus (jede Platte nur eine Farbe). Die Projektdatei braucht Bambu Studio ab 2.2 – ältere Fassungen kennen „Slow down by height“ noch nicht.
 
-Warum stehend: Dann bestimmt die Schichthöhe die Bildauflösung, nicht die 0,4-mm-Düse. Warum 100 %: Jeder Hohlraum zeichnet sich im Durchlicht als Muster ab.
+- **Warum stehend:** Dann bestimmt die Schichthöhe die Bildauflösung, nicht die 0,4-mm-Düse.
+- **Warum nur Wände:** Ein Füllmuster kann sich im Durchlicht abzeichnen; Wandlinien folgen dem Umriss. Für einen Vergleich lässt sich unter „Dicke und Druck → Innenaufbau“ auf „2 Wände + 100 % Füllung“ umstellen (nur in der internen Fassung).
+- **Warum langsamer mit der Höhe:** Eine hohe, dünne Platte schwingt umso leichter, je höher sie schon ist – und während der Drucker in Höhe z arbeitet, ist sie genau z hoch. Deshalb drucken auch hohe Bilder unten im vollen Tempo.
+- **Beim Drucken:** Bei langen Drucken den oberen Glasdeckel abnehmen oder die Tür öffnen – staut sich die Wärme im Gehäuse, kann PLA die Düse verstopfen.
+- **Wo im Programm:** `quellcode/lithophanie/src/core/model.js` (`lithoPrint`, `HOLDER_SETTINGS`, `SLOWDOWN`) und `export3mf.js` (Prozess, Version). Die Werte stehen auch in der README jedes Auftragsordners und unter „Maße und Gewicht“ (Zeile „Druck“).
 
 **Überhänge:** Beim stehenden Druck würde der Rahmen oben bis zu 3 mm frei überstehen, ebenso dunkle Bildkanten über hellen Flächen. Der Generator begrenzt diese Stellen auf 60° (je 0,12-mm-Schicht höchstens 0,21 mm Versatz – gut die Hälfte einer Bahnbreite); umstellbar auf 45° oder aus. Dunkle Kanten werden dabei unten ein bis zwei Millimeter weich.
 
@@ -91,8 +99,8 @@ Warum stehend: Dann bestimmt die Schichthöhe die Bildauflösung, nicht die 0,4-
 - **Geometrie:** 33 Kombinationen aus Form, Umriss und Halterung (auch Sonderfälle wie ohne Rahmen, Bogen über 200°, kleine Lampe mit Podest), jeweils bei 0,15 / 0,2 / 0,25 / 0,3 / 0,35 / 0,4 mm Raster: geschlossene, richtig orientierte Netze ohne entartete Dreiecke, als Körper von Manifold akzeptiert.
 - **Passung:** Lithophanie in der Halterung und Kopfring auf dem Zylinder als Zusammenbau gerechnet: Durchdringung 0, Seitenspalt 0,225 mm wie vorgesehen.
 - **Überhänge:** Relief höchstens 60°, Umrisse höchstens 45°. Einzige Ausnahme: die Spitze der Tropfen-Öse, eine Rasterzelle breit.
-- **Projektdateien:** mit eurem Prüfprogramm `Modelle/_generator/lib/verify3mf.py` gegen die System-Presets aus dem Bambu-Studio-Quellcode geprüft, zusätzlich mit lib3mf eingelesen – auch die direkt im Browser erzeugten Dateien. Die Objekt-Einstellungen sind gegen `PrintConfig.cpp` von Bambu Studio abgeglichen.
-- **Testschnitt** mit PrusaSlicer 2.7.2 und eurem P1S-Prüfprofil (0,12 mm, 100 %, Rand 5 mm). Alle Teile schneiden fehlerfrei. Richtwerte:
+- **Projektdateien:** mit dem Prüfprogramm `quellcode/stadtkarte/tests/pylib/lib/verify3mf.py` gegen die System-Presets aus dem Bambu-Studio-Quellcode geprüft, zusätzlich mit lib3mf eingelesen – auch die direkt im Browser erzeugten Dateien. Seit 2.1 prüft es auch jede Objekt-Einstellung wie Bambu Studio: pro Objekt erlaubt, gültiger Wert, je Düsenvariante ein Wert (`bambu_optionen.json`, gelesen aus `PrintConfig.hpp/.cpp` von Bambu Studio 2.8.2; alle genutzten Einstellungen gibt es ab 2.2.0.85). `lithophanie/tests/pruefe_projekte.py` zeigt dazu die wirksamen Werte je Objekt, `lithophanie/tests/test_druck.mjs` prüft Wände, Rand und Verlangsamung für alle Formen.
+- **Testschnitt** mit PrusaSlicer 2.7.2 und eurem P1S-Prüfprofil (0,12 mm, 100 %, Rand 5 mm), noch mit den Einstellungen vor 2.1. Alle Teile schneiden fehlerfrei. Richtwerte (mit den neuen Einstellungen dauern Lithophanien länger – die echten Zeiten zeigt Bambu Studio beim Slicen):
 
 | Teil | Zeit | Material |
 |---|---|---|
@@ -126,7 +134,7 @@ Warum stehend: Dann bestimmt die Schichthöhe die Bildauflösung, nicht die 0,4-
 
 ## Was nicht geprüft wurde
 
-- Öffnen und Slicen in Bambu Studio selbst, und ein echter Druck: Helligkeitsverlauf, Haftung beim stehenden Druck, Passungen, Wirkung des Teelichts.
+- Öffnen und Slicen in Bambu Studio selbst, und ein echter Druck: Helligkeitsverlauf, Haftung beim stehenden Druck, Passungen, Wirkung des Teelichts. Ob „nur Wände“ im Durchlicht besser aussieht als „2 Wände + Füllung“, zeigt erst der Vergleich zweier Testbilder.
 - Die Durchlicht-Vorschau ist eine Simulation mit Richtwerten (Lichtdurchgang nach Beer-Lambert). Wie hell es wirklich wird, hängt von Filament, Teelicht und Dicke ab – deshalb der Probedruck.
 - Der Generator unter Windows (getestet mit Chrome unter Linux).
 - Das Herunterladen aus der claude.ai-Seite – getestet nur mit einer nachgebildeten Schnittstelle.
