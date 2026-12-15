@@ -1,11 +1,11 @@
 {
   "name": "generator-3d-shop",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Generator 3D-Shop: Lithophanien und 3D-Stadtkarten (OpenStreetMap oder Laserscan/amtliche 3D-Gebäude) für den Bambu Lab P1S – Browser-Programm, interne Fassung und Kundenversion",
   "scripts": {
     "build": "node build.mjs",
     "build:kunde": "node build.mjs --kunde",
-    "test": "node stadtkarte/tests/build_variants.mjs && node stadtkarte/tests/test_laserscan.mjs && node lithophanie/tests/test_geometry.mjs 0.3 && node lithophanie/tests/test_druck.mjs"
+    "test": "node stadtkarte/tests/build_variants.mjs && node stadtkarte/tests/test_laserscan.mjs && node stadtkarte/tests/test_daecher.mjs && node lithophanie/tests/test_geometry.mjs 0.3 && node lithophanie/tests/test_druck.mjs"
   },
   "license": "UNLICENSED",
   "dependencies": {

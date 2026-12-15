@@ -4,7 +4,7 @@ Die Seiten, auf denen Kundinnen und Kunden des 3D-Druckservice Rostock ihr Stüc
 
 **Online:** https://fbw159.github.io/3D-Shop_Kundenversion/ (GitHub Pages, Branch `main`, Ordner `/ (root)`). Später wird diese Fassung in die Shop-Website eingebunden.
 
-**Version 2.1 · Stand 15.12.2026 · Testbetrieb** (Aufträge werden noch nicht übertragen, sondern heruntergeladen) – Lithophanie-Projektdatei mit allen Druckeinstellungen für den P1S, Stadtkarte ohne Farbauswahl, Handy-Bedienung geprüft (Touch: Karte ziehen und mit zwei Fingern zoomen, 3D-Modell drehen, Bildausschnitt ziehen), gleiches Design wie die interne Fassung
+**Version 2.2 · Stand 15.12.2026 · Testbetrieb** (Aufträge werden noch nicht übertragen, sondern heruntergeladen) – Stadtkarte mit genauen Dächern und größtem Ausschnitt je nach Größe, Lithophanie-Projektdatei mit allen Druckeinstellungen für den P1S, Stadtkarte ohne Farbauswahl, Handy-Bedienung geprüft (Touch: Karte ziehen und mit zwei Fingern zoomen, 3D-Modell drehen, Bildausschnitt ziehen), gleiches Design wie die interne Fassung
 
 <p><img src="bilder/startseite.png" width="49%" alt="Startseite der Kundenversion"> <img src="bilder/stadtkarte.png" width="49%" alt="Stadtkarte gestalten: die Karte unter dem Rahmen verschieben, die Beschriftung sieht man sofort"></p>
 <p><img src="bilder/stadtkarte_3d.png" width="49%" alt="3D-Ansicht der Stadtkarte mit Zusammenfassung, Wunschfeld und „Auftrag abschicken“"> <img src="bilder/lithophanie_3d.png" width="49%" alt="3D-Ansicht der Lithophanie im Licht: Herz auf dem Leuchtsockel mit drei Teelichtern"></p>
@@ -86,6 +86,7 @@ Ohne Programmieren geht es auch: Claude im Projekt sagen, was geändert werden s
 
 ## Versionen
 
+- **2.2** (15.12.2026): Stadtkarte: Ausschnitt höchstens so groß, dass der Maßstab 1:10.000 nicht überschreitet (bisher bis 8 km) – Klein 1,2 km, Mittel 1,5 km, Groß 1,8 km (Rechteck 2,0 km, Sechseck je 0,1 km weniger). Darüber würden viele Häuser für den Druck zu schmal. Wer auf eine kleinere Größe wechselt, bekommt den Ausschnitt mit Hinweis verkleinert; die Karte unter dem Rahmen zeigt nach einem Wechsel von Form oder Größe jetzt genau den eingestellten Ausschnitt. Amtliche 3D-Gebäude mit allen Dachneigungen (keine Fehler mehr an Eckhäusern), schnellere Berechnung.
 - **2.1** (15.12.2026): Die Projektdatei der Lithophanie enthält alle Druckeinstellungen für den P1S – Bambus Prozess „0.12mm High Quality“, nur Wände (Arachne), Naht hinten, Rand (bei hohen flachen Bildern breiter), langsamer mit der Höhe; die Halterung druckt mit 0,20 mm im Standard-Tempo. `LIESMICH.txt` sagt, wie man sie öffnet. Die Bedienung bleibt gleich.
 - **2.0** (15.12.2026): Stadtkarte ohne Farbauswahl (immer Weiß, Blau, Schwarz, Grün, Hinweis in der Leiste und in der Zusammenfassung); Lithophanie unverändert mit Farbwahl der Halterung. Handy: größere Tippflächen, 16-px-Felder (kein Hineinzoomen auf dem iPhone), Fußzeile kürzer, Querformat mit Bühne links und Schritten rechts; automatischer Test mit echten Touch-Gesten. Kopfzeile und Startseite aus der gemeinsamen Generator-Liste.
 - **1.1.1** (12.12.2026): Abschicken rechnet neu, falls das Modell nach einem Abbruch nicht mehr im Speicher ist; Zusammenfassung der Lithophanie in der 3D-Ansicht immer aktuell; Hinweis zum Foto angepasst (es wird mit dem Auftrag übertragen).

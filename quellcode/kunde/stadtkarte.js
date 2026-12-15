@@ -6,12 +6,11 @@
 // internen Fassung (stadtkarte/src/ui/engine.js).
 import { withDefaults, planGeometry, fmtCoord, DEFAULTS } from '../stadtkarte/src/core/model.js';
 import { setDracoSource } from '../stadtkarte/src/core/decoders.js';
-import { aggregation } from '../stadtkarte/src/core/buildings.js';
 import { Preview } from '../stadtkarte/src/ui/preview.js';
 import { PRESETS, STANDARD } from '../stadtkarte/src/ui/vorlagen.js';
 import { produkt } from '../gemeinsam/produkte.js';
 import { parseCoords, searchPlaces, buildMap, make3mfBytes, orderJson, modelReady } from '../stadtkarte/src/ui/engine.js';
-import { Sucher, GW_MIN, GW_MAX, FONT_FAMILY } from './sucher.js';
+import { Sucher, GW_MIN, maxGroundWidth, FONT_FAMILY } from './sucher.js';
 import {
   $, $$, esc, fmtNum, busy, bindBusy, toast, orderNumber, orderInfo, packOrder, download, showDone, fileSafe, bindWishCounter,
   renderSummary, zoomCamera,
@@ -77,8 +76,18 @@ function sizeLabel(shape, w) {
 }
 
 const fmtKm = (m) => (m >= 1000 ? `${fmtNum(m / 1000, m % 1000 ? 1 : 0)} km` : `${fmtNum(m)} m`);
-const gwToSlider = (gw) => Math.round((1000 * Math.log(gw / GW_MIN)) / Math.log(GW_MAX / GW_MIN));
-const sliderToGw = (v) => Math.round((GW_MIN * (GW_MAX / GW_MIN) ** (v / 1000)) / 10) * 10;
+// Größter Ausschnitt je nach Form und Größe: Maßstab höchstens 1:10.000 (sucher.js, MAX_RATIO)
+const gwMax = (p = S.params) => maxGroundWidth(planGeometry(p).dims.innerW);
+const gwToSlider = (gw) => Math.round((1000 * Math.log(gw / GW_MIN)) / Math.log(gwMax() / GW_MIN));
+const sliderToGw = (v) => Math.min(gwMax(), Math.round((GW_MIN * (gwMax() / GW_MIN) ** (v / 1000)) / 10) * 10);
+
+/** Ausschnitt auf den größten für Form und Größe begrenzen; notify: Hinweis zeigen. */
+function clampWidth(notify) {
+  const p = S.params, max = gwMax();
+  if (p.groundWidth <= max) return;
+  p.groundWidth = max;
+  if (notify) toast(`Bei dieser Größe zeigt die Karte höchstens ${fmtKm(max)} – der Ausschnitt wurde entsprechend verkleinert.`, 6000);
+}
 
 // ------------------------------------------------------------------ Anzeige
 function render() {
@@ -99,8 +108,8 @@ function render() {
   // Ausschnitt
   $('#gw').value = gwToSlider(p.groundWidth);
   $('#gw-out').textContent = `${fmtKm(p.groundWidth)} breit`;
-  const blocks = aggregation(plan.mpmm);
-  $('#massstab').textContent = `Maßstab 1:${fmtNum(plan.ratio)}. ${blocks ? 'Bei so großen Ausschnitten werden Häuser zu Blöcken zusammengefasst.' : 'Kleinere Ausschnitte zeigen mehr Einzelheiten.'}`;
+  const max = gwMax(p);
+  $('#massstab').textContent = `Maßstab 1:${fmtNum(plan.ratio)}. Bei dieser Größe bis ${fmtKm(max)} breit – ${p.groundWidth >= max ? 'größer würden die Häuser für den Druck zu klein.' : 'kleinere Ausschnitte zeigen mehr Einzelheiten.'}`;
   // Fußzeile
   $('#fuss-was').textContent = `${SHAPES[p.shape]}, ${sizeLabel(p.shape, p.width)}`;
   $('#fuss-wo').textContent = `${p.name || 'Ihr Ort'}, Ausschnitt ${fmtKm(p.groundWidth)}`;
@@ -173,7 +182,7 @@ function onSection(center, gw, done) {
   const p = S.params;
   if (!S.moved) { S.moved = true; $('#hinweis').classList.add('weg'); }
   p.center = center;
-  p.groundWidth = Math.max(GW_MIN, Math.min(GW_MAX, Math.round(gw / 10) * 10));
+  p.groundWidth = Math.max(GW_MIN, Math.min(gwMax(), Math.round(gw / 10) * 10));
   if (p.marker.enabled && p.marker.lat == null) sucher.setMarker(p.marker, looks());
   $('#gw').value = gwToSlider(p.groundWidth);
   $('#gw-out').textContent = `${fmtKm(p.groundWidth)} breit`;
@@ -382,6 +391,7 @@ function restore() {
   if (!FONTS.some((f) => f[0] === p.text.font)) p.text.font = 'fira-xb';
   if (!SHAPES[p.shape]) p.shape = 'square';
   applySize();
+  clampWidth(false);
   applyColors();
 }
 
@@ -408,11 +418,11 @@ function init() {
   $('#gw').addEventListener('change', () => { checkMarker(); changed(); });
   $('#formen').addEventListener('click', (e) => {
     const b = e.target.closest('.opt'); if (!b) return;
-    S.params.shape = b.dataset.v; applySize(); checkMarker(); changed();
+    S.params.shape = b.dataset.v; applySize(); clampWidth(true); checkMarker(); changed();
   });
   $('#groessen').addEventListener('click', (e) => {
     const b = e.target.closest('.opt'); if (!b) return;
-    S.size = b.dataset.v; applySize(); changed();
+    S.size = b.dataset.v; applySize(); clampWidth(true); checkMarker(); changed();
   });
   $('#halt').addEventListener('click', (e) => {
     const b = e.target.closest('.opt'); if (!b) return;

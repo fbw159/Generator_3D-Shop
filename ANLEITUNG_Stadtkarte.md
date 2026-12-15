@@ -44,7 +44,8 @@ Am Rand eines Landes werden die Quellen kombiniert (z. B. Basel: Gelände aus De
 ### Gut zu wissen
 
 - **Maßstab:** Amtliche 3D-Gebäude gibt es bis etwa 1:11.000 (rund 2,3 km Kartenbreite bei 200 mm). Darüber fasst der Generator Häuser zu Blöcken zusammen und nimmt dafür wie bisher die OpenStreetMap-Gebäude; das Laserscan-Gelände wird trotzdem genutzt.
-- **Sehr genaue Dächer** (Schweiz mit Gauben, Kaminen und Dachfenstern, Niederlande): Bei mehr als 1.500 Dachflächen bekommen die größten eine genaue Neigung, die kleinen werden flach in 0,4-mm-Stufen zusammengefasst. Im Druck (0,2-mm-Schichten) sieht man das kaum; der Prüfbericht nennt die Zahlen. Ein 560-m-Ausschnitt der Zürcher Altstadt (62.000 Dachflächen) rechnet etwa 25 Sekunden.
+- **Dächer (seit 2.2):** Jede Dachfläche behält ihre gemessene Neigung, auch bei Tausenden Flächen. Bis 2.1 bekamen nur die 1.500 größten eine genaue Neigung, alle übrigen wurden flach gedrückt – in dichten Altbauvierteln schon bei 1 km Kartenbreite die Mehrheit; an Eckhäusern stand dann oft der Giebel des Nachbarflügels als Dreieck heraus. Nur Dachteile, die schmaler als 0,5 mm sind und ganz in einem größeren Dach liegen (Kamine, Dachfenster, kleine Gauben – vor allem in den Schweizer und niederländischen Daten), gehen in diesem Dach auf; drucken ließen sie sich ohnehin nicht. Der Prüfbericht nennt die Zahl.
+- **Rechenzeit:** 1 km Altstadt (Rostock Steintor-Vorstadt, 4.700 Dachflächen) etwa 10 s, 1,8 km (20.000 Dachflächen) etwa 36 s. Sehr genaue Daten wie in der Schweiz brauchen länger (künstliche Altstadt mit 59.000 Dachflächen: etwa 56 s).
 - **Datenmenge:** Deutschland und Schweiz laden wenige MB. Die niederländischen Kacheln sind groß (je etwa 2,5 MB, bei 700 m Ausschnitt 20–40 MB).
 - **Auftrag speichern** enthält auch die Laserscan-Daten: Ein gespeicherter Auftrag lässt sich ohne neuen Abruf genau so wieder erzeugen. Aufträge aus Version 1.x laden ohne Laserscan, also genau wie damals.
 - **Quellenangabe:** Die amtlichen Daten sind frei nutzbar, auch für verkaufte Ware, verlangen aber einen Quellenvermerk. Der Generator prägt ihn zusätzlich zur OpenStreetMap-Angabe in die Rückseite, z. B. „Gebäude und Gelände: © GeoBasis-DE / BKG 2026 (Daten verändert), CC BY 4.0“, und nennt ihn im Prüfbericht und in `LIESMICH.txt`. Bitte auch ins Angebot und auf den Beileger übernehmen.
@@ -167,18 +168,19 @@ Die genauen Werte zeigt Bambu Studio nach dem Slicen.
 
 ---
 
-## Was geprüft wurde (Version 2.0)
+## Was geprüft wurde (Version 2.0, Dächer 2.2)
 
 - **Echte Laserscan-Daten** im Browser (Chrome, von einer github.io-Seite aus, also mit denselben Zugriffsregeln wie die Online-Fassung): 3D-Gebäude aus Deutschland (Campus Südstadt Rostock: 427 Gebäude), der Schweiz (Zürich: 270 Gebäude, Draco-komprimiert), den Niederlanden (Amsterdam: 228 Gebäude, meshopt-komprimiert) und Frankreich (Paris-Montmartre: 475 Gebäude); Gelände aus Deutschland, der Schweiz, den Niederlanden, Frankreich, Spanien, Tschechien, den USA und Japan sowie an der Grenze Deutschland/Schweiz (Basel). Höhen plausibel (z. B. Zürich 406–439 m, Madrid 619–658 m, Amsterdam −0,2–2,6 m).
 - **Modell mit echten Daten:** Campus Südstadt Rostock mit amtlichen Gebäuden und DGM: 387 amtliche Gebäude, 56 aus OSM ergänzt, Prüfbericht ohne Fehler, Netze geschlossen; wie im Experiment vom 11.12.2026. Zürich (10.000 Dachflächen) und Amsterdam in der Oberfläche erzeugt: Prüfbericht ohne Fehler.
+- **Dächer (2.2):** echte LoD2-Daten aus Rostock (Steintor-Vorstadt 1 km, Mitte 2 km, Kundenauftrag SK-261214-9CNN), Berlin-Prenzlauer Berg, Leipzig-Süd, München-Haidhausen, Hamburg-Eimsbüttel, Warnemünde und Quedlinburg (je 1 km): Höhenbild der erzeugten Dächer gegen die amtlichen Dachflächen – Dachfläche mit mehr als 0,25 mm Abweichung 0,02–0,05 % (2 km: 0,3 %; bis 2.1: 2,3–18 %), Prüfbericht überall ohne Fehler.
 - **Unverändert ohne Laserscan:** Die 15 Testvarianten aus Version 1.1 ergeben Byte für Byte dieselben STL-Dateien wie vorher (157 Dateien).
-- **Automatische Tests:** `test_laserscan.mjs` (Koordinaten gegen pyproj, GeoTIFF-Leser gegen tifffile, Dachflächen, ganzer Ablauf mit echten basemap.de-Kacheln, Gelände, Modell), Browser-Test mit Laserscan (`e2e_laserscan.py`: Startseite, Lithophanie und zurück, Laserscan-Anzeige, Erzeugen, ZIP mit Laserscan-Daten, Auftrag ohne neuen Abruf laden, Laserscan aus) und der bisherige Browser-Test (`e2e.py`, Laserscan-Dienste nicht erreichbar → wie bisher).
+- **Automatische Tests:** `test_laserscan.mjs` (Koordinaten gegen pyproj, GeoTIFF-Leser gegen tifffile, Dachflächen, ganzer Ablauf mit echten basemap.de-Kacheln, Gelände, Modell), `test_daecher.mjs` (seit 2.2: künstliche Häuserblöcke mit 256 Eckhäusern und 2.900 Dachflächen, Dachhöhe an 13.000 Punkten gegen die Ebenen geprüft – der Dach-Code bis 2.1 lag an 3.900 Punkten daneben, in 232 der 256 Eckhäuser), Browser-Test mit Laserscan (`e2e_laserscan.py`: Startseite, Lithophanie und zurück, Laserscan-Anzeige, Erzeugen, ZIP mit Laserscan-Daten, Auftrag ohne neuen Abruf laden, Laserscan aus) und der bisherige Browser-Test (`e2e.py`, Laserscan-Dienste nicht erreichbar → wie bisher).
 
 ## Was nicht geprüft wurde
 
 - Öffnen und Slicen in **Bambu Studio** selbst, ein **echter Druck** (Dächer und Geländestufen aus dem Laserscan im Druck, Passungen).
 - Das Startskript `Generator starten.bat` unter **Windows**.
-- Sehr große Ausschnitte mit genauen Dächern in Schweiz und Niederlanden direkt im Browser (geprüft mit vervielfachten Zürich-Daten in Node: 62.000 Dachflächen in etwa 25 s).
+- Sehr große Ausschnitte mit genauen Dächern in Schweiz und Niederlanden direkt im Browser (geprüft in Node mit künstlichen Daten: 59.000 Dachflächen in etwa 56 s, gut 2 GB Speicher – auf dem Handy zu viel).
 - Weitere Länder: Für England und Norwegen gibt es Geländemodelle, deren Dienste aber keinen Abruf aus dem Browser erlauben; Polen, Belgien und Dänemark ebenso bzw. nur mit Anmeldung.
 
 ---

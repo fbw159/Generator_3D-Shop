@@ -18,7 +18,7 @@ import { buildBuildings, aggregation, csPerimeter, COL_GAP } from './buildings.j
 import { terrainLevels, TERRAIN_BACK, TERRAIN_CREDIT } from './terrain.js';
 import { buildLod2, prepareLod2 } from './lod2.js';
 
-export const VERSION = '2.0';
+export const VERSION = '2.2';
 
 export const DEFAULTS = {
   name: 'Rostock',
@@ -607,6 +607,10 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     // Gebäude, die im LoD2 fehlen (Neubauten, Sonderbauten): Grundriss und Höhe aus OSM (oder aus dem Laserscan)
     if (F && F.buildings.length) {
       const cover = G.offset2(lod.all, 0.3, 'Miter');
+      // Jedes OSM-Gebäude nur mit den LoD2-Grundrissen in seiner Nähe vergleichen: Der Schnitt mit allen
+      // Grundrissen der Karte kostete je Gebäude rund 20 ms – bei 2 km Kartenbreite (5.000 OSM-Gebäude)
+      // fast zwei Minuten.
+      const near = ringIndex(cover.toPolygons(), 4);
       const fill = [];
       fillInfo = [];
       let laser = 0;
@@ -614,7 +618,9 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
         // nur der Teil auf der Karte zählt (Gebäude am Kartenrand)
         const cs = G.inter2(G.poly2([...b.outer.map((r) => orient(r, true)), ...b.inner.map((r) => orient(r, false))], 'NonZero'), MA);
         const a = cs.area();
-        if (a < 0.05 || G.inter2(cs, cover).area() > 0.3 * a) continue;
+        if (a < 0.05) continue;
+        const local = near(G.bounds2(cs));
+        if (local.length && G.inter2(cs, G.poly2(local, 'Positive')).area() > 0.3 * a) continue;
         const hl = extra.lod2Fill ? extra.lod2Fill(b.outer[0]) : null;
         let h = b.h, src = b.src;
         if (hl && hl.n >= 4) {
@@ -1035,6 +1041,44 @@ function mergeRanges(rg) {
     else out.push([r[0], r[1]]);
   }
   return out;
+}
+
+/**
+ * Ringe einer Fläche (toPolygons: Umrisse gegen, Löcher im Uhrzeigersinn) nach Lage in ein Raster
+ * (Zellen von cell mm) einordnen. Rückgabe: near(bbox) -> Ringe, deren Umrisskasten bbox berührt.
+ * Mit der Füllregel „Positive“ ergeben diese Ringe innerhalb von bbox genau die Fläche: Ein Loch,
+ * das hineinreicht, ist dabei, sein Umriss auch; ein Loch ohne Umriss füllt nichts.
+ */
+function ringIndex(rings, cell) {
+  const boxes = rings.map((r) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of r) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    return [x0, y0, x1, y1];
+  });
+  const grid = new Map();
+  const key = (i, j) => i * 73856093 ^ j * 19349663;
+  boxes.forEach((b, k) => {
+    for (let i = Math.floor(b[0] / cell); i <= Math.floor(b[2] / cell); i++) {
+      for (let j = Math.floor(b[1] / cell); j <= Math.floor(b[3] / cell); j++) {
+        const kk = key(i, j);
+        let l = grid.get(kk); if (!l) grid.set(kk, (l = [])); l.push(k);
+      }
+    }
+  });
+  return (q) => {
+    const seen = new Set(), out = [];
+    for (let i = Math.floor(q[0] / cell); i <= Math.floor(q[2] / cell); i++) {
+      for (let j = Math.floor(q[1] / cell); j <= Math.floor(q[3] / cell); j++) {
+        for (const k of grid.get(key(i, j)) || []) {
+          if (seen.has(k)) continue;
+          seen.add(k);
+          const b = boxes[k];
+          if (b[2] >= q[0] && b[0] <= q[2] && b[3] >= q[1] && b[1] <= q[3]) out.push(rings[k]);
+        }
+      }
+    }
+    return out;
+  };
 }
 
 /** Punkt in Polygon (gerade/ungerade Regel). */

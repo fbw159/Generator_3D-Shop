@@ -67,7 +67,12 @@ export function makeReport(result) {
         if (part.slot < 1 || part.slot > fils.length) issues.push(`${o.name}/${part.name}: Filament ${part.slot} existiert nicht`);
       }
       if (o.parts.length > 1) {
-        const u = G.union3(o.parts.map((q) => q.mesh));
+        // Teile nacheinander vereinigen (kleinste zuerst), nicht in einem Zug: Die Sammelvereinigung
+        // fasst Teile, deren Hüllquader sich nur berühren (Sockel, Land, Rahmen …), ungeprüft zusammen
+        // und verlor dabei in einer echten Karte (Rostock, 15.12.2026) 0,8 mm³ – das meldete der
+        // Prüfbericht fälschlich als Überschneidung. Nacheinander stimmt das Volumen (und ist schneller).
+        const u = o.parts.map((q) => q.mesh).filter((m) => !m.isEmpty()).sort((a, b) => a.numTri() - b.numTri())
+          .reduce((acc, m) => (acc ? G.track(acc.add(m)) : m), null) || G.empty3();
         const uv = G.vol3(u);
         o.union = u;
         orep.volume_cm3 = Math.round(uv / 10) / 100;

@@ -337,6 +337,28 @@ def main():
         page.click('#treffer li[data-i="0"]')
         p = page.evaluate('window.__kunde.S.params')
         check(p['text']['top'] == 'ROSTOCK' and p['name'] == 'Rostock', f"Suche übernimmt Ort und Titel ({p['name']}, {p['text']['top']})")
+        # Größter Ausschnitt je nach Größe (Maßstab höchstens 1:10.000): Quadrat mittel 1,5 km, groß 1,8 km,
+        # klein 1,2 km – Regler ganz rechts und Wechsel auf „Klein“ verkleinern den Ausschnitt
+        page.click('#formen .opt[data-v="square"]')
+        page.click('#groessen .opt[data-v="L"]')
+        page.evaluate("() => { const r = document.querySelector('#gw'); r.value = 1000; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); }")
+        page.wait_for_timeout(300)
+        gw_l = page.evaluate('window.__kunde.S.params.groundWidth')
+        txt = page.inner_text('#massstab')
+        check(gw_l == 1800 and 'bis 1,8 km' in txt and '1:9.890' in txt, f'Groß: Regler ganz rechts = 1,8 km ({gw_l} m, „{txt}“)')
+        page.click('#groessen .opt[data-v="S"]')
+        page.wait_for_timeout(300)
+        gw_s = page.evaluate('window.__kunde.S.params.groundWidth')
+        sec = page.evaluate('window.__kunde.sucher().gw')
+        check(gw_s == 1200 and abs(sec - 1200) < 1 and 'höchstens 1,2 km' in page.inner_text('#toast'), f'Klein: Ausschnitt auf 1,2 km verkleinert, mit Hinweis ({gw_s} m, Karte {sec:.0f} m)')
+        page.evaluate("document.querySelector('#toast').hidden = true")   # Hinweis nicht in den späteren Bildern
+        page.mouse.move(700, 450)
+        page.mouse.wheel(0, 1200)   # weit herauszoomen: die Karte bleibt beim größten Ausschnitt
+        page.wait_for_timeout(900)
+        gw_z = page.evaluate('window.__kunde.S.params.groundWidth')
+        check(gw_z <= 1200, f'Herauszoomen geht nicht über 1,2 km ({gw_z} m)')
+        page.click('#groessen .opt[data-v="M"]')
+        page.wait_for_timeout(200)
         page.click('#formen .opt[data-v="circle"]')
         page.click('#groessen .opt[data-v="L"]')
         page.click('#halt .opt[data-v="stehen"]')

@@ -1,11 +1,19 @@
 // lod2.js – Gebäude aus amtlichen 3D-Gebäudemodellen (LoD2) als genaue Körper.
 //
 // LoD2 beschreibt jedes Gebäude mit seinen echten Dachflächen (eben, mit gemessenen Trauf- und
-// Firsthöhen). Statt Höhe und Dachform zu schätzen, wird jede Dachfläche zu einem Prisma, das
-// oben von der Ebene der Dachfläche abgeschnitten wird. Die Vereinigung aller Prismen ergibt das
-// Gebäude mit glatten Dachflächen, Graten, Kehlen und Anbauten unterschiedlicher Höhe.
+// Firsthöhen). Statt Höhe und Dachform zu schätzen, bekommt jede Dachfläche ihre genaue Ebene:
+// Der Grundriss der Fläche wird hochgezogen und oben von ihrer Ebene abgeschnitten. Zusammen
+// ergeben sich Gebäude mit glatten Dachflächen, Graten, Kehlen und Anbauten unterschiedlicher Höhe.
 // (Erprobt im Experiment „Campus AUF Rostock“, Dezember 2026; Bäume aus dem Laserscan sind
 // vorerst nicht dabei.)
+//
+// Seit 2.2 (15.12.2026) behalten alle sichtbaren Dachflächen ihre Ebene. Vorher bekamen nur die
+// 1.500 größten Flächen eine genaue Ebene, die übrigen wurden flach auf ihrer mittleren Höhe
+// zusammengefasst – in dichten Altbauvierteln war das schon bei 1 km Kartenbreite die Mehrheit.
+// Besonders an Eckhäusern (viele kleine Flächen) lagen Teile des Daches dann zu tief, und die
+// Giebelwand des Nachbarflügels stand als Dreieck heraus. Nur Dachteile, die schmaler als die
+// kleinste druckbare Breite sind und ganz in einem größeren Dach liegen (Kamine, Dachfenster,
+// kleine Gauben), gehen in diesem Dach auf – drucken ließen sie sich ohnehin nicht.
 //
 // Eingabe (aus laserdata.js, gleich für alle Quellen):
 //   { source, label, credit, buildings: [{ id, base, faces: [[ring, loch, …], …] }] }
@@ -14,7 +22,11 @@
 import * as G from './geo.js';
 
 const EPS = 0.015; // mm: Dachflächen minimal überlappen lassen, damit keine Ritzen entstehen
-const EXACT_MAX = 1500; // höchstens so viele Dachflächen mit genauer Ebene (Rechenzeit, siehe buildLod2)
+// Fast ebene Flächen (Höhenunterschied im Modell unter FLAT_TOL mm) werden waagerecht auf ihrer
+// mittleren Höhe gebaut – das weicht höchstens FLAT_TOL/2 ab, weniger als eine Druckschicht.
+const FLAT_TOL = 0.15;
+const GROUP_TOL = 0.02; // mm: Spielraum beim Zusammenfassen von Flächen zu einem Körper (buildLod2)
+const IN_TOL = 0.02; // mm: Spielraum für „liegt ganz im Umriss“ (encloses)
 
 function signedArea(r) {
   let a = 0;
@@ -88,18 +100,20 @@ export function prepareLod2(data, proj) {
  *   bands: [{ t, cs }], baseLevel(ringsMM) -> Geländestufe in Schichten (0 ohne Gelände) }.
  * Ergebnis: { all: CrossSection (Grundrisse), mesh: Manifold (Schichteinheiten), ranges, zTop (mm), stats }
  *
- * Jede Dachfläche wird ein Prisma, oben von ihrer Ebene abgeschnitten; die Vereinigung aller Prismen
- * ergibt die Gebäude. Sehr genaue Modelle (swisstopo mit Gauben, Kaminen und Dachfenstern, 3D BAG)
- * haben Zehntausende Flächen – jedes Prisma kostet bei der Vereinigung etwa 2–4 ms, das dauerte
- * Minuten. Dann bekommen nur die EXACT_MAX größten Flächen eine genaue Ebene; die übrigen kleinen
- * Flächen eines Gebäudes werden flach auf ihrer mittleren Höhe in 1-mm-Stufen zusammengefasst
- * (je Gebäude und Stufe ein Prisma). Im Druck (0,2-mm-Schichten) fällt das kaum auf.
+ * Jede Dachfläche behält ihre Ebene. Statt jede Fläche einzeln als Prisma zu bauen und alle Prismen
+ * zu vereinigen (etwa 1–3 ms je Prisma – bei Zehntausenden Flächen zu langsam), werden die Flächen
+ * eines Gebäudes zu Gruppen zusammengefasst, deren Dach die untere Hülle ihrer Ebenen ist
+ * (Satteldach, Walmdach, Mansarddach, flaches Dach mit Rand …). Für eine solche Gruppe ergibt EIN
+ * hochgezogener Grundriss, nacheinander von allen ihren Ebenen abgeschnitten, genau dieselbe Form
+ * wie die vereinigten Prismen – Schnitte mit Ebenen sind viel billiger als Vereinigungen. Kehlen,
+ * Anbauten anderer Höhe und Türme werden eigene Gruppen; vereinigt wird nur noch je Gebäude und
+ * zum Schluss alle Gebäude.
  */
 export function buildLod2(list, ctx) {
   const W = G.wasm();
   const { scale, layers: Lr, MA, M, minF, S0, bands } = ctx;
   const vz = scale * Lr.bldScale; // mm Modellhöhe je m
-  const stats = { buildings: 0, faces: 0, facesSkipped: 0, facesMerged: 0, fillers: 0, roofTypes: {}, maxTopM: 0, scaledDown: 0, raisedSmall: 0, maxPlaneRes: 0, outside: 0 };
+  const stats = { buildings: 0, faces: 0, facesSkipped: 0, facesLow: 0, flatFaces: 0, groups: 0, smallParts: 0, roofTypes: {}, maxTopM: 0, scaledDown: 0, raisedSmall: 0, maxPlaneRes: 0, outside: 0 };
   const box = G.bounds2(MA);
   const items = [];
   const foot = [];
@@ -121,50 +135,83 @@ export function buildLod2(list, ctx) {
       const outer = f.rings[0];
       const area = outer.length >= 3 ? Math.abs(signedArea(outer)) : 0;
       if (area < 0.004) { stats.facesSkipped++; continue; }
-      const pl = fitPlane(f.pts3.map(([x, y, z]) => [x, y, zb + z * k]));
+      let pl = fitPlane(f.pts3.map(([x, y, z]) => [x, y, zb + z * k]));
       if (!pl) { stats.facesSkipped++; continue; }
       // senkrechte oder fast senkrechte „Dachflächen“ (Projektion ohne Fläche) überspringen
       if (Math.hypot(pl.a, pl.b) > 25) { stats.facesSkipped++; continue; }
       stats.maxPlaneRes = Math.max(stats.maxPlaneRes, pl.res);
+      let zf = -Infinity, zn = Infinity, zs = 0;
+      for (const q of outer) { const z = pl.a * q[0] + pl.b * q[1] + pl.c; zf = Math.max(zf, z); zn = Math.min(zn, z); zs += z; }
+      const zm = zs / outer.length;
       const rings = [orient(outer, true), ...f.rings.slice(1).map((r) => orient(r, false))];
       for (const r of rings) foot.push(r);
-      let zf = -Infinity, zs = 0;
-      for (const q of outer) { const z = pl.a * q[0] + pl.b * q[1] + pl.c; zf = Math.max(zf, z); zs += z; }
+      // „Dächer“ fast am Boden (Tiefgaragen, Terrassen; oberste Ecke weniger als eine Schicht über dem
+      // Gelände) druckt der Slicer ohnehin nicht: kein Körper, der Grundriss zählt aber weiter als bebaut
+      // (keine Straße darüber, kein OSM-Gebäude an derselben Stelle) – wie bisher
+      if (zf - (zb - lift) < G.LAYER) { stats.facesLow++; continue; }
+      // fast eben: waagerecht auf mittlerer Höhe (druckt gleich, fasst sich leichter zusammen)
+      const flat = zf - zn < FLAT_TOL;
+      if (flat) { pl = { a: 0, b: 0, c: zm, res: pl.res }; zf = zm; zn = zm; stats.flatFaces++; }
       zMax = Math.max(zMax, zf);
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const q of outer) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; }
-      items.push({ rings, pl, zf, zm: zs / outer.length, area, bi: stats.buildings, bb: [x0, y0, x1, y1] });
+      items.push({ rings, pl, zf, zm, rise: zf - zn, flat, area, bi: stats.buildings, bb: [x0, y0, x1, y1] });
       stats.faces++;
     }
   }
   if (!items.length) return { all: G.empty2(), mesh: G.empty3(), ranges: [], zTop: S0, stats };
-  // genaue Flächen: alle, bei sehr vielen nur die größten
-  let exact = items, rest = [];
-  if (items.length > EXACT_MAX) {
-    const order = items.slice().sort((a, b) => b.area - a.area);
-    exact = order.slice(0, EXACT_MAX);
-    rest = order.slice(EXACT_MAX);
+
+  // ---- Gruppen je Gebäude ----
+  // Dachteile schmaler als die kleinste druckbare Breite (minF), die ganz im Umriss eines größeren
+  // Dachteils desselben Gebäudes liegen (Kamine, Dachfenster, kleine Gauben): ihr Grundriss kommt
+  // zum größeren Teil und bekommt dessen Dachfläche. Als eigene Körper wären es nur Nadeln, die der
+  // Drucker nicht abbilden kann – und bei sehr genauen Daten (Schweiz, Niederlande) der größte Teil
+  // der Rechenzeit.
+  const tiny = minF || 0.5;
+  const byB = new Map();
+  for (const it of items) { let l = byB.get(it.bi); if (!l) byB.set(it.bi, (l = [])); l.push(it); }
+  const perB = [];
+  for (const l of byB.values()) {
+    const big = [], small = [];
+    for (const g of roofGroups(l)) (Math.max(g.bb[2] - g.bb[0], g.bb[3] - g.bb[1]) < tiny ? small : big).push(g);
+    for (const g of small) {
+      const host = big.find((h) => encloses(h, g));
+      if (!host) { big.push(g); continue; }
+      for (const it of g.items) (host.fill || (host.fill = [])).push(it.rings[0]);
+      stats.smallParts += g.items.length;
+    }
+    perB.push(big);
   }
-  const prisms = [];
-  for (const it of exact) {
-    const cs0 = G.poly2(it.rings, 'NonZero');
-    if (cs0.isEmpty()) continue;
-    it.cs = G.offset2(cs0, EPS, 'Miter');
-    const zTopU = (it.zf + 1.0) / G.ZU;
-    const pr = G.track(G.track(it.cs.extrude(zTopU - zLow)).translate([0, 0, zLow]));
-    // behalten: z ≤ a·x + b·y + c (in Schichteinheiten)
-    const A = it.pl.a / G.ZU, B = it.pl.b / G.ZU, C = it.pl.c / G.ZU;
-    const L = Math.hypot(A, B, 1);
-    prisms.push(G.track(pr.trimByPlane([A / L, B / L, -1 / L], -C / L)));
+  // ---- Körper: je Gruppe Grundriss hochziehen, mit allen Ebenen der Gruppe abschneiden; je Gebäude
+  // gleich vereinigen ----
+  // Manifold rechnet Vereinigungen sonst erst ganz am Ende in einem einzigen großen Baum – das ist bei
+  // vielen Gruppen deutlich langsamer (künstliche Altstadt mit 29.000 Dachflächen: 52 statt 36 s).
+  // Zwischenstände gleich wieder freigeben (Speicher: bei 2 km Kartenbreite sonst über 2 GB – zu viel
+  // fürs Handy).
+  const solids = [];
+  for (const gs of perB) {
+    const l = [];
+    for (const g of gs) {
+      const m = groupSolid(g, zLow);
+      if (!m) continue;
+      stats.groups++;
+      l.push(m);
+    }
+    if (l.length === 1) solids.push(l[0]);
+    else if (l.length > 1) {
+      const u = G.track(W.Manifold.union(l));
+      u.numTri(); // jetzt rechnen (siehe oben)
+      G.free(...l);
+      solids.push(u);
+    }
   }
-  // kleine Flächen: flache Säulen (je Gebäude), mit den Prismen vereinigt
-  if (rest.length) for (const p of restColumns(rest, exact, ctx, stats, zLow)) prisms.push(p);
   // Grundrisse: vereinigt, auf die Karte beschnitten, nicht druckbare Reste entfernt
   let all = G.inter2(G.offset2(G.poly2(foot, 'NonZero'), EPS, 'Miter'), MA);
   if (M && !M.isEmpty()) all = G.diff2(all, M);
   all = G.clean2(G.opened(all, minF, 12, 'Miter'), 0.3);
-  // Körper: Vereinigung aller Prismen, unten je Geländestufe auf das Land gestellt
-  const u = G.track(W.Manifold.union(prisms));
+  // Körper: Vereinigung aller Gebäude, unten je Geländestufe auf das Land gestellt
+  const u = G.track(W.Manifold.union(solids));
+  G.free(...solids);
   const zTopAll = (zMax + 1.2) / G.ZU;
   const clips = [], ranges = [];
   for (const bd of bands) {
@@ -177,56 +224,98 @@ export function buildLod2(list, ctx) {
   const clip = G.compose3(clips);
   // Netz entschlacken: Punkte, die weniger als 2 µm von einer Kante abweichen, fallen weg. Sonst
   // entstehen beim Runden auf 0,01 µm im Export Dreiecke ohne Fläche.
-  const mesh = smooth3(G.clean3(G.inter3(u, clip), 0.05));
+  const cut = G.inter3(u, clip);
+  const cleaned = G.clean3(cut, 0.05);
+  const mesh = smooth3(cleaned);
+  G.freeExcept([mesh], u, clip, ...clips, cut, cleaned);
   return { all, mesh, ranges, zTop: Math.round(zMax * 100) / 100, stats };
 }
 
 /**
- * Kleine Dachflächen (Gauben, Kamine, Dachfenster …), wenn es zu viele für genaue Ebenen sind: je
- * Gebäude flach auf ihrer mittleren Höhe in 0,4-mm-Stufen. Von oben nach unten bekommt jede Stelle
- * die höchste Stufe; was genaue Flächen oder höhere Gebäude schon abdecken, bleibt frei. Die Säulen
- * überlappen ihre Nachbarn wie die Prismen nur um EPS (Berührflächen machen die Vereinigung unsauber).
+ * Flächen eines Gebäudes zu Gruppen zusammenfassen, deren Dach die untere Hülle ihrer Ebenen ist.
+ * Bedingung je Paar (i, j): Ebene i liegt an allen Ecken von Fläche j nicht unter Ebene j und
+ * umgekehrt. Da der Abstand zweier Ebenen linear ist, gilt das dann auf der ganzen Fläche – das
+ * Abschneiden mit Ebene i nimmt Fläche j also nichts weg (bis auf GROUP_TOL). Große Flächen zuerst.
+ * Ergebnis: [{ items, bi, area, rise, flat, bb }]
  */
-function restColumns(rest, exact, ctx, stats, zLow) {
-  const { S0, MA, M } = ctx;
-  const STEP = 2 * G.LAYER;
-  const ex = exact.filter((it) => it.cs).map((it) => ({ cs: it.cs, bb: it.bb }));
-  const byB = new Map();
-  for (const it of rest) { let a = byB.get(it.bi); if (!a) byB.set(it.bi, (a = [])); a.push(it); }
-  // höhere Gebäude zuerst: wo sich Gebäude überlappen, gilt das höhere
-  const groups = [...byB.values()].map((l) => ({ l, top: Math.max(...l.map((it) => it.zm)) })).sort((x, y) => y.top - x.top).map((g) => g.l);
-  const placed = []; // schon vergebene Grundrisse anderer Gebäude { bb, cs }
-  const out = [];
-  const hit = (a, b) => !(a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]);
-  for (const list of groups) {
-    let bb = [Infinity, Infinity, -Infinity, -Infinity];
-    const bins = new Map();
-    for (const it of list) {
-      const b = it.bb;
-      bb = [Math.min(bb[0], b[0]), Math.min(bb[1], b[1]), Math.max(bb[2], b[2]), Math.max(bb[3], b[3])];
-      const L = Math.max(Math.round(S0 / STEP) + 1, Math.round(it.zm / STEP));
-      let a = bins.get(L); if (!a) bins.set(L, (a = [])); for (const r of it.rings) a.push(r);
+export function roofGroups(list) {
+  const zAt = (pl, q) => pl.a * q[0] + pl.b * q[1] + pl.c;
+  const over = (pl, it) => {
+    for (const r of it.rings) for (const q of r) if (zAt(pl, q) < zAt(it.pl, q) - GROUP_TOL) return false;
+    return true;
+  };
+  const groups = [];
+  for (const it of list.slice().sort((x, y) => y.area - x.area)) {
+    let g = null;
+    for (const gr of groups) {
+      // flache Flächen nur zu Gruppen gleicher Höhe (sonst schneidet die tiefere die höhere ab)
+      if (gr.items.every((h) => over(it.pl, h) && over(h.pl, it))) { g = gr; break; }
     }
-    const bbx = [bb[0] - 0.1, bb[1] - 0.1, bb[2] + 0.1, bb[3] + 0.1];
-    let covered = G.union2(ex.filter((e) => hit(e.bb, bbx)).concat(placed.filter((e) => hit(e.bb, bbx))).map((e) => e.cs));
-    const mine = [];
-    // nur auf der Karte und nicht unter der Markierung
-    let local = G.inter2(MA, G.rect2(bbx[2] - bbx[0], bbx[3] - bbx[1], (bbx[0] + bbx[2]) / 2, (bbx[1] + bbx[3]) / 2));
-    if (M && !M.isEmpty()) local = G.diff2(local, M);
-    for (const L of [...bins.keys()].sort((x, y) => y - x)) {
-      const U = G.poly2(bins.get(L), 'NonZero');
-      const D = G.clean2(G.inter2(G.diff2(U, covered), local), 0.02);
-      covered = G.union2([covered, U]);
-      if (D.isEmpty()) continue;
-      mine.push(D);
-      const zTopU = (L * STEP) / G.ZU;
-      out.push(G.track(G.track(G.offset2(D, EPS, 'Miter').extrude(zTopU - zLow)).translate([0, 0, zLow])));
-      stats.fillers++;
-    }
-    if (mine.length) placed.push({ bb: bbx, cs: G.union2(mine) });
+    if (!g) groups.push((g = { items: [], bi: it.bi, area: 0, rise: 0, flat: true, bb: [Infinity, Infinity, -Infinity, -Infinity] }));
+    g.items.push(it);
+    g.area += it.area;
+    g.rise = Math.max(g.rise, it.rise);
+    g.flat = g.flat && it.flat;
+    g.bb = [Math.min(g.bb[0], it.bb[0]), Math.min(g.bb[1], it.bb[1]), Math.max(g.bb[2], it.bb[2]), Math.max(g.bb[3], it.bb[3])];
   }
-  stats.facesMerged = rest.length;
-  return out;
+  return groups;
+}
+
+/** Körper einer Gruppe: Grundriss (um EPS vergrößert) hochziehen und mit jeder Ebene abschneiden. */
+function groupSolid(g, zLow) {
+  const rings = [];
+  let zTop = -Infinity;
+  for (const it of g.items) { for (const r of it.rings) rings.push(r); zTop = Math.max(zTop, it.zf); }
+  for (const r of g.fill || []) rings.push(r); // kleine Dachteile darin (buildLod2)
+  const cs0 = G.poly2(rings, 'NonZero');
+  if (cs0.isEmpty()) { G.free(cs0); return null; }
+  const cs = G.offset2(cs0, EPS, 'Miter');
+  if (cs !== cs0) G.free(cs0);
+  // gleiche Ebenen nur einmal
+  const planes = new Map();
+  for (const it of g.items) planes.set(`${it.pl.a.toFixed(5)},${it.pl.b.toFixed(5)},${it.pl.c.toFixed(4)}`, it.pl);
+  const up = (h) => { const e = G.track(cs.extrude(h - zLow)); const t = G.track(e.translate([0, 0, zLow])); G.free(e, cs); return t; };
+  if (planes.size === 1 && g.flat) {
+    // flaches Dach: einfach bis zur Dachhöhe hochziehen
+    return up(g.items[0].pl.c / G.ZU);
+  }
+  let m = up((zTop + 1.0) / G.ZU);
+  for (const pl of planes.values()) {
+    // behalten: z ≤ a·x + b·y + c (in Schichteinheiten)
+    const A = pl.a / G.ZU, B = pl.b / G.ZU, C = pl.c / G.ZU;
+    const L = Math.hypot(A, B, 1);
+    const t = G.track(m.trimByPlane([A / L, B / L, -1 / L], -C / L));
+    G.free(m);
+    m = t;
+  }
+  return m;
+}
+
+/** Liegt Gruppe g ganz im Umriss (äußere Ringe der Flächen) von Gruppe h? */
+function encloses(h, g) {
+  const b = g.bb, hb = h.bb;
+  if (b[0] < hb[0] - IN_TOL || b[1] < hb[1] - IN_TOL || b[2] > hb[2] + IN_TOL || b[3] > hb[3] + IN_TOL) return false;
+  for (const it of g.items) for (const p of it.rings[0]) {
+    if (!h.items.some((o) => inRing(p, o.rings[0]) || nearRing(p, o.rings[0], IN_TOL))) return false;
+  }
+  return true;
+}
+
+function inRing(p, r) {
+  let inside = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < ((r[j][0] - r[i][0]) * (p[1] - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) inside = !inside;
+  }
+  return inside;
+}
+
+function nearRing(p, r, tol) {
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const a = r[j], vx = r[i][0] - a[0], vy = r[i][1] - a[1], L = vx * vx + vy * vy;
+    const t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / L)) : 0;
+    if (Math.hypot(p[0] - a[0] - t * vx, p[1] - a[1] - t * vy) <= tol) return true;
+  }
+  return false;
 }
 
 function smooth3(m, tol = 0.002) {
