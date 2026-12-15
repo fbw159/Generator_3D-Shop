@@ -4,7 +4,7 @@ Die Seiten, auf denen Kundinnen und Kunden des 3D-Druckservice Rostock ihr Stüc
 
 **Online:** https://fbw159.github.io/3D-Shop_Kundenversion/ (GitHub Pages, Branch `main`, Ordner `/ (root)`). Später wird diese Fassung in die Shop-Website eingebunden.
 
-**Version 2.4 · Stand 15.12.2026 · Testbetrieb** (Aufträge werden noch nicht übertragen, sondern heruntergeladen) – Stadtkarte immer mit Gelände (Höhenrelief), mit genauen Dächern, größtem Ausschnitt je nach Größe und auf Wunsch größerem Ausschnitt bis 5 km, Hinweise bei zu wenig Arbeitsspeicher, Lithophanie-Projektdatei mit allen Druckeinstellungen für den P1S, Stadtkarte ohne Farbauswahl, Handy-Bedienung geprüft (Touch: Karte ziehen und mit zwei Fingern zoomen, 3D-Modell drehen, Bildausschnitt ziehen), gleiches Design wie die interne Fassung
+**Version 2.5 · Stand 15.12.2026 · Testbetrieb** (Aufträge werden noch nicht übertragen, sondern heruntergeladen) – Projektdateien beider Produkte mit allen Druckeinstellungen, Stadtkarte immer mit Gelände (Höhenrelief), mit genauen Dächern, größtem Ausschnitt je nach Größe und auf Wunsch größerem Ausschnitt bis 5 km, Hinweise bei zu wenig Arbeitsspeicher, Lithophanie-Projektdatei mit allen Druckeinstellungen für den P1S, Stadtkarte ohne Farbauswahl, Handy-Bedienung geprüft (Touch: Karte ziehen und mit zwei Fingern zoomen, 3D-Modell drehen, Bildausschnitt ziehen), gleiches Design wie die interne Fassung
 
 <p><img src="bilder/startseite.png" width="49%" alt="Startseite der Kundenversion"> <img src="bilder/stadtkarte.png" width="49%" alt="Stadtkarte gestalten: die Karte unter dem Rahmen verschieben, die Beschriftung sieht man sofort"></p>
 <p><img src="bilder/stadtkarte_3d.png" width="49%" alt="3D-Ansicht der Stadtkarte mit Zusammenfassung, Wunschfeld und „Auftrag abschicken“"> <img src="bilder/lithophanie_3d.png" width="49%" alt="3D-Ansicht der Lithophanie im Licht: Herz auf dem Leuchtsockel mit drei Teelichtern"></p>
@@ -42,10 +42,10 @@ Noch wird nichts übertragen. Der Browser lädt stattdessen **`Auftrag_<Nummer>.
 
 | Datei | Inhalt |
 |---|---|
-| `<Nummer>_….3mf` | druckfertiges Projekt für Bambu Studio (P1S, Filamente und Platten vorbelegt; bei der Lithophanie auch alle Druckeinstellungen – in Bambu Studio nichts anpassen) |
+| `<Nummer>_….3mf` | druckfertiges Projekt für Bambu Studio (P1S, Filamente, Platten und alle Druckeinstellungen vorbelegt – in Bambu Studio nichts anpassen; Stadtkarte: Prozess „0.20mm Standard“, für alle Teile 0,20 mm und Wandgenerator Arachne) |
 | `auftrag.json` | alle Einstellungen und Daten (Stadtkarte mit Karten- und Laserscan-Daten, Lithophanie mit Foto) und die Kundenangaben |
 | `vorschau.png` | Ansicht des Produkts |
-| `LIESMICH.txt` | Zusammenfassung mit dem Wunsch der Kundin oder des Kunden und den Quellenangaben |
+| `LIESMICH.txt` | Zusammenfassung mit dem Wunsch der Kundin oder des Kunden, Abschnitt „Drucken“ (Einstellungen, Filamente, Reinigungsturm) und den Quellenangaben |
 
 Auftragsnummern: `SK-JJMMTT-XXXX` für Stadtkarten, `LI-JJMMTT-XXXX` für Lithophanien.
 
@@ -88,6 +88,7 @@ Ohne Programmieren geht es auch: Claude im Projekt sagen, was geändert werden s
 
 ## Versionen
 
+- **2.5** (15.12.2026): Die Projektdatei der Stadtkarte enthält die Druckeinstellungen (wie bei der Lithophanie): Prozess „0.20mm Standard“, für alle Teile 0,20 mm Schichthöhe und Wandgenerator Arachne. `LIESMICH.txt` hat bei beiden Produkten einen Abschnitt „Drucken“; bei der Stadtkarte steht dort auch, ob der Reinigungsturm an ist – mit Gelände passt er bei 21 cm (Quadrat, Kreis) nicht neben die Karte. Bedienung unverändert. Ab jetzt tragen Kundenversion und interne Fassung dieselbe Versionsnummer.
 - **2.4** (15.12.2026): Stadtkarte immer mit Gelände (Höhenrelief) – wie oben beschrieben, ohne zusätzliche Auswahl. `auftrag.json` enthält die Höhendaten, `LIESMICH.txt` ihre Quelle; im internen Generator entsteht die Karte ohne neuen Abruf. Mit den vier festen Farben braucht eine Karte mit Gelände deutlich mehr Farbwechsel (mit echten Daten 58–98 statt 10) und damit mehr Druckzeit und Spülmaterial.
 - **2.3** (15.12.2026): Stadtkarte: Haken „Größeren Ausschnitt erlauben“ – dann bis etwa 1:27.500, höchstens 5 km (Klein 3,3 km, Mittel 4,1 km, Groß 5 km); die Häuser werden dabei zu Blöcken zusammengefasst, der Hinweis unter dem Haken sagt das. Über die normale Grenze hinaus steht es in der Zusammenfassung und im Auftrag. Reicht der Arbeitsspeicher des Geräts nicht (Speicherfehler oder vom Browser beendete Seite), empfiehlt die Seite einen kleineren Ausschnitt bzw. eine kleinere Größe oder einen PC – bei Stadtkarte und Lithophanie.
 - **2.2** (15.12.2026): Stadtkarte: Ausschnitt höchstens so groß, dass der Maßstab 1:10.000 nicht überschreitet (bisher bis 8 km) – Klein 1,2 km, Mittel 1,5 km, Groß 1,8 km (Rechteck 2,0 km, Sechseck je 0,1 km weniger). Darüber würden viele Häuser für den Druck zu schmal. Wer auf eine kleinere Größe wechselt, bekommt den Ausschnitt mit Hinweis verkleinert; die Karte unter dem Rahmen zeigt nach einem Wechsel von Form oder Größe jetzt genau den eingestellten Ausschnitt. Amtliche 3D-Gebäude mit allen Dachneigungen (keine Fehler mehr an Eckhäusern), schnellere Berechnung.

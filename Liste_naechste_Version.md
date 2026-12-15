@@ -34,6 +34,12 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 
 ## Erledigt
 
+- **15.12.2026:** Version 2.5 (interne Fassung und Kundenversion, wieder gleiche Nummer) – Druckeinstellungen der Stadtkarte in der Projektdatei, interne Fassung auf dem Stand der Kundenversion:
+  - Projektdatei der Stadtkarte wie bei der Lithophanie: Prozess „0.20mm Standard @BBL X1C“ und für jedes Objekt (Karte, Rahmen, Standfüße, Ständer) 0,20 mm Schichthöhe und Wandgenerator Arachne als Objekt-Einstellungen (`quellcode/stadtkarte/src/core/druck.js`). Gegen `bambu_optionen.json` geprüft (verify3mf.py, pruefe_projekte.py mit den Bambu-Profilen).
+  - `LIESMICH.txt` der Kundenaufträge und von „Alles (.zip)“: Abschnitt „Drucken“ (Projekt öffnen statt importieren, Einstellungen, Filamente, Farbwechsel und Reinigungsturm je Platte). Passt der Turm nicht neben die Karte (Gelände, 21 cm), steht das dort und im Prüfbericht („Reinigungsturm aus“ statt bisher „kein Reinigungsturm nötig“).
+  - Gelände ist jetzt auch intern Standard (Schalter in Schritt 6 bleibt); ein gespeicherter Stand von vorher bekommt es einmal eingeschaltet. Testvarianten ohne Höhendaten bleiben flach.
+  - Regel ab jetzt: Interne Fassung und Kundenversion tragen dieselbe Versionsnummer; jede Änderung der Kundenversion kommt auch in die interne Fassung.
+
 - **15.12.2026:** Kundenversion 2.4 – Stadtkarte immer mit Gelände (Höhenrelief):
   - Gelände ist fest an, mit den Standardwerten des Generators (2-fach überhöht, 0,4-mm-Stufen, höchstens 6 mm, Seen und Meer eben); Höhen wo vorhanden aus dem Laserscan (z. B. DGM5 von basemap.de), sonst Terrain Tiles. Keine neue Auswahl für Kund:innen; Hinweise zu Höhendaten und Filamentwechseln sehen sie nicht. Ohne erreichbare Höhendaten bleibt die Karte flach.
   - `auftrag.json` enthält die Höhendaten, `LIESMICH.txt` ihre Quelle; im internen Generator entsteht die Karte ohne neuen Abruf.

@@ -6,6 +6,7 @@
 // internen Fassung (stadtkarte/src/ui/engine.js).
 import { withDefaults, planGeometry, fmtCoord, DEFAULTS } from '../stadtkarte/src/core/model.js';
 import { BLOCK_MPMM } from '../stadtkarte/src/core/buildings.js';
+import { printLines } from '../stadtkarte/src/core/druck.js';
 import { setDracoSource } from '../stadtkarte/src/core/decoders.js';
 import { Preview } from '../stadtkarte/src/ui/preview.js';
 import { PRESETS, STANDARD } from '../stadtkarte/src/ui/vorlagen.js';
@@ -401,7 +402,11 @@ async function submit() {
     busy(title, 'Auftragspaket packen …', 0.92);
     const json = orderJson(S, p, true, info);
     const credits = ['Kartendaten © OpenStreetMap-Mitwirkende, verfügbar unter der Open Database License (ODbL), openstreetmap.org/copyright', ...((S.built.meta && S.built.meta.credits) || [])];
-    const pkg = packOrder(info, { mf, mfName: `${nummer}_Stadtkarte_${fileSafe(p.name) || 'Karte'}.3mf`, json, png, credits });
+    const pkg = packOrder(info, {
+      mf, mfName: `${nummer}_Stadtkarte_${fileSafe(p.name) || 'Karte'}.3mf`, json, png, credits,
+      mfWhat: 'druckfertiges Projekt für Bambu Studio (P1S, Filamente, Platten und Druckeinstellungen vorbelegt)',
+      drucken: printLines(S.built.report, p),
+    });
     download(pkg.bytes, pkg.name);
     busy(null);
     showDone(info, png, pkg.name, toDesign);
@@ -453,8 +458,9 @@ function restore() {
   p.frame = { ...DEFAULTS.frame, mode: 'integrated' };
   p.mount = { ...DEFAULTS.mount, keyholes: true, feet: !!p.mount.feet };
   p.laser = { enabled: true };
-  // Gelände (Höhenrelief) immer an, mit den Standardwerten des Generators (seit 2.4, Wunsch 15.12.2026):
-  // Höhen wo vorhanden aus dem Laserscan, sonst Terrain Tiles; ohne Höhendaten bleibt die Karte flach.
+  // Gelände (Höhenrelief) immer an, mit den Standardwerten des Generators (seit 2.4, Wunsch 15.12.2026;
+  // seit 2.5 auch intern Standard): Höhen wo vorhanden aus dem Laserscan, sonst Terrain Tiles; ohne
+  // Höhendaten bleibt die Karte flach. Auch ein früher gespeicherter Stand ohne Gelände bekommt es.
   p.terrain = { ...DEFAULTS.terrain, enabled: true };
   if (!['heart', 'star', 'dot'].includes(p.marker.kind)) p.marker.kind = 'heart';
   if (!FONTS.some((f) => f[0] === p.text.font)) p.text.font = 'fira-xb';

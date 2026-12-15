@@ -108,6 +108,14 @@ def main():
         z = zipfile.ZipFile(d.value.path())
         aj = json.loads(z.read([n for n in z.namelist() if n.endswith('auftrag.json')][0]))
         check(aj['params']['text']['top'] != 'GEAENDERT', 'Alles (.zip): Einstellungen des erzeugten Modells (Text „%s“)' % aj['params']['text']['top'])
+        lies = z.read('LIESMICH.txt').decode('utf-8')
+        mz = zipfile.ZipFile(io.BytesIO(z.read([n for n in z.namelist() if n.endswith('.3mf')][0])))
+        cfg = mz.read('Metadata/model_settings.config').decode('utf-8')
+        n_obj = cfg.count('<object id=')
+        check('Drucken:' in lies and 'Arachne' in lies and 'Reinigungsturm' in lies and 'Projekt öffnen' in lies,
+              'Alles (.zip): LIESMICH.txt mit Abschnitt „Drucken“ (Arachne, Reinigungsturm)')
+        check(n_obj > 0 and cfg.count('key="wall_generator" value="arachne"') == n_obj and cfg.count('key="layer_height" value="0.2"') == n_obj,
+              f'Projektdatei: Arachne und 0,20 mm für alle {n_obj} Objekte')
         page.wait_for_function("document.querySelector('#busy').classList.contains('hidden')", timeout=30000)
 
         print('4. „Auftrag öffnen“ nach einem erzeugten Modell')

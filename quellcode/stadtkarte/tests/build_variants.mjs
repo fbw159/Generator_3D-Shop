@@ -39,7 +39,8 @@ for (const [name, params] of Object.entries(VARIANTS)) {
   if (filter && !name.includes(filter)) continue;
   const t0 = Date.now();
   const { _dem, ...pp } = params;
-  const full = { name: name.split('_')[1], ...pp };
+  // Gelände ist seit 2.5 Standard; Varianten ohne Höhendaten bleiben wie bisher flach
+  const full = { name: name.split('_')[1], ...(_dem ? {} : { terrain: { enabled: false } }), ...pp };
   const res = buildModel(osm, full, () => {}, _dem ? { dem: synthDem(planGeometry(full).bbox) } : {});
   const rep = makeReport(res);
   const stl = makeStlFiles(res);

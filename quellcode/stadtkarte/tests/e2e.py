@@ -105,6 +105,10 @@ def main():
         page.click('#results li[data-i="0"]')
         # Einstellungen
         page.evaluate("document.querySelectorAll('details').forEach(d=>d.open=true)")
+        # Seit 2.5 ist Gelände Standard (wie in der Kundenversion) – die folgenden Schritte prüfen erst die flache Karte
+        assert page.evaluate("window.__app.S.params.terrain.enabled") is True and page.is_checked('[data-p="terrain.enabled"]'), 'Gelände nicht standardmäßig an'
+        page.click('label.switch:has([data-p="terrain.enabled"])')
+        assert page.evaluate("window.__app.S.params.terrain.enabled") is False
         page.fill('[data-p="text.bottom"]', '')
         page.click('#btn-coords')
         page.click('label.chip:has([data-p="mount.feet"])')

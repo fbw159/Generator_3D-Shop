@@ -4,6 +4,7 @@ import * as G from './geo.js';
 import { meshCheck, flushMatrix, fixDegenerates, DENSITY, SWAP_SECONDS, START_SECONDS } from './checks.js';
 import { writeSTL } from './stl.js';
 import { writeProject } from './b3mf.js';
+import { PRINT_SETTINGS } from './druck.js';
 
 export function safeName(s) {
   const gross = s.toUpperCase() === s;
@@ -46,7 +47,7 @@ export function makeReport(result) {
   const issues = [];
   const plates = [];
   for (const [pi, pl] of result.plates.entries()) {
-    const pr = { index: pi + 1, name: pl.name, objects: [], primeTower: pl.primeTower, tower: pl.tower, towerPos: pl.towerPos, swaps: pl.swaps.swaps, maxColorsInLayer: pl.swaps.maxColorsInLayer };
+    const pr = { index: pi + 1, name: pl.name, objects: [], primeTower: pl.primeTower, towerBlocked: !!pl.towerBlocked, tower: pl.tower, towerPos: pl.towerPos, swaps: pl.swaps.swaps, maxColorsInLayer: pl.swaps.maxColorsInLayer };
     const volByFil = {};
     let height = 0;
     for (const o of pl.objects) {
@@ -164,7 +165,7 @@ export function make3mf(result, thumbs = null) {
     name: pl.name,
     tower: pl.towerPos ? [pl.towerPos[0], pl.towerPos[1]] : null,
     objects: pl.objects.map((o) => ({
-      name: o.name, x: o.x, y: o.y,
+      name: o.name, x: o.x, y: o.y, settings: PRINT_SETTINGS,
       parts: o.parts.map((q) => ({ name: q.name, slot: q.slot, positions: q.arrays.positions, indices: q.arrays.indices })),
     })),
   }));

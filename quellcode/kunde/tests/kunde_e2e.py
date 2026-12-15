@@ -602,6 +602,14 @@ def main():
         readme = z.read('LIESMICH.txt').decode('utf-8')
         check('Wunsch der Kundin' in readme and 'Gold' in readme and 'OpenStreetMap' in readme, 'LIESMICH.txt mit Wunsch und Quellen')
         check('Höhendaten' in readme or 'EU-DEM' in readme, 'LIESMICH.txt nennt die Quelle der Höhendaten')
+        cfg = mz.read('Metadata/model_settings.config').decode('utf-8')
+        n_obj = cfg.count('<object id=')
+        check(n_obj > 0 and cfg.count('key="wall_generator" value="arachne"') == n_obj and cfg.count('key="layer_height" value="0.2"') == n_obj,
+              f'Projektdatei: Arachne und 0,20 mm für alle {n_obj} Objekte (Karte und Ständer)')
+        dr = readme.split('Drucken:')[1].split('Bearbeiten:')[0] if 'Drucken:' in readme else ''
+        check('Projekt öffnen' in dr and 'Arachne' in dr and 'Reinigungsturm' in dr and '1 Weiß' in dr,
+              'LIESMICH.txt: Abschnitt „Drucken“ (öffnen, Arachne, Filamente, Reinigungsturm)')
+        print('  Drucken:', ' | '.join(x.strip() for x in dr.strip().splitlines()[2:]))
         check(len(downloads) == 1, f'Genau ein Download: das Auftragspaket ({downloads})')
         page.click('#fertig-ok')
         page.wait_for_timeout(400)

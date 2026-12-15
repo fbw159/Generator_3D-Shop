@@ -6,7 +6,7 @@
 
 Ort suchen, Ausschnitt festlegen, Form, Größe, Rahmen, Beschriftung und Farben einstellen. Der Generator lädt die Kartendaten und baut daraus eine druckfertige 3D-Stadtkarte mit Gebäuden, Straßen, Wasser und Grünflächen. Heraus kommt eine Projektdatei für Bambu Studio (P1S, Filamente und Platten vorbelegt), dazu STL-Einzelteile, Vorschaubild und Prüfbericht.
 
-**Stadtkarte 2.0 mit Laserscan · Generator 3D-Shop 2.0 · Stand 15.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
+**Stadtkarte mit Laserscan · Generator 3D-Shop 2.5 · Stand 15.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
 
 ---
 
@@ -129,18 +129,25 @@ So liegen die Farbwechsel fast nur in den 4 bis 6 Schichten direkt über dem Soc
 
 **Dächer ohne Laserscan:** Sattel- oder Walmdach aus der OpenStreetMap-Dachform; ohne Angabe bei Wohnhäusern, Villen, Doppel- und Reihenhäusern bis 600 m² angenommen. Mit Laserscan kommen die Dächer aus dem amtlichen Modell.
 
-**Gelände:** Mit *Gelände als Höhenrelief* druckt der Generator das Gelände in Stufen von 0,2, 0,4 oder 0,6 mm wie Höhenlinien. Die Überhöhung (Standard 2-fach) wird automatisch verringert, wenn das Relief sonst höher als *Höchstens* (Standard 6 mm) würde. Seen, Meer und flache Flüsse liegen eben. Mit mehreren Farben wechselt auf jeder Stufe die Farbe; eine Karte mit vier Farben kommt so auf 50 bis 90 Filamentwechsel (der Generator weist darauf hin). Mit *Zweifarbig* sind es um die 10, mit *Einfarbig* keine.
+**Gelände:** Mit *Gelände als Höhenrelief* (seit 2.5 standardmäßig an, wie in der Kundenversion; in Schritt 6 abschaltbar) druckt der Generator das Gelände in Stufen von 0,2, 0,4 oder 0,6 mm wie Höhenlinien. Die Überhöhung (Standard 2-fach) wird automatisch verringert, wenn das Relief sonst höher als *Höchstens* (Standard 6 mm) würde. Seen, Meer und flache Flüsse liegen eben. Mit mehreren Farben wechselt auf jeder Stufe die Farbe; eine Karte mit vier Farben kommt so auf 50 bis 90 Filamentwechsel (der Generator weist darauf hin). Mit *Zweifarbig* sind es um die 10, mit *Einfarbig* keine.
 
 ---
 
 ## Drucken
 
-1. Bambu Studio öffnen, **Datei → Projekt öffnen**, die `.3mf` wählen.
-2. **Projekt-Filamente** prüfen oder mit dem AMS abgleichen. Hinterlegt sind P1S 0,4 mm, Prozess „0.20mm Standard“, Textured PEI Plate, Bambu PLA Basic (oder PLA Matte/PETG HF, je nach Auswahl).
+1. Bambu Studio öffnen, **Datei → Projekt öffnen** (nicht „Importieren“ – dann fehlen die Einstellungen), die `.3mf` wählen.
+2. **Projekt-Filamente** prüfen oder mit dem AMS abgleichen. Hinterlegt sind P1S 0,4 mm, Textured PEI Plate, Bambu PLA Basic (oder PLA Matte/PETG HF, je nach Auswahl) und die Druckeinstellungen (unten) – nichts anpassen.
 3. Platte slicen und in der **Vorschau** Farbwechsel, Reinigungsturm und Zeit kontrollieren.
 4. Drucken und im Sendedialog die AMS-Slots zuordnen.
 
-**Größe:** Bei mehreren Farben je Schicht braucht der Reinigungsturm Platz; bis etwa 210 mm Kantenlänge passt das neben die Karte. Größere Karten einfarbig drucken: höchstens etwa 236 mm.
+**Druckeinstellungen (stehen seit 2.5 in der Projektdatei, wie bei der Lithophanie):** Prozess „0.20mm Standard @BBL X1C“ (Bambus Standardprofil für den P1S: 2 Wände, 5 Deckschichten, 15 % Füllung, Außenwand 200 mm/s). Für jedes Teil – Karte, Rahmen, Standfüße, Ständer – zusätzlich als Objekt-Einstellung:
+
+- **0,20 mm Schichthöhe:** Alle Höhen und Farbgrenzen liegen im 0,2-mm-Raster. Feinere Schichten bringen in diesem Raster nichts, kosten aber mehr Farbwechsel. Fest am Objekt, damit das Raster auch stimmt, wenn jemand in Bambu Studio einen anderen Prozess wählt.
+- **Wandgenerator Arachne:** Bambus Standard „Classic“ (Erkennung dünner Wände aus) kann schmale Teile von 0,5–0,8 mm – kleine Häuser, enge Straßen, Buchstaben – nur als Schleife anlegen, die breiter ist als das Teil; Arachne druckt sie als eine Linie passender Breite.
+
+`LIESMICH.txt` von Kundenaufträgen und von „Alles (.zip)“ hat einen Abschnitt „Drucken“ mit diesen Angaben, den Filamenten und dem Reinigungsturm je Platte. Im Programm: `quellcode/stadtkarte/src/core/druck.js`.
+
+**Größe und Reinigungsturm:** Bei mehreren Farben je Schicht braucht der Reinigungsturm Platz neben der Karte. Flach (bis zu drei Farben je Schicht, Turm 35 × 23 mm) passt das bis etwa 210 mm Kantenlänge. **Mit Gelände** liegen bis zu vier Farben in einer Schicht, der Turm wächst auf 42,5 × 27,5 mm: Bei 21 cm (Quadrat, Kreis) passt er nicht mehr, die Projektdatei schaltet ihn dann aus, und Prüfbericht und `LIESMICH.txt` sagen das. Ob die Farbwechsel ohne Turm sauber werden, zeigt erst ein Probedruck – sonst kleiner oder zweifarbig drucken. Größere Karten einfarbig drucken: höchstens etwa 236 mm.
 
 **Richtwerte** (Schätzung des Generators):
 

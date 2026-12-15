@@ -2,6 +2,7 @@
 import { zipSync, strToU8 } from 'fflate';
 import { DEFAULTS, withDefaults, planGeometry, fmtCoord, VERSION } from '../core/model.js';
 import { OVERPASS_SERVERS } from '../core/osm.js';
+import { printLines, PRINT_PROCESS_LABEL } from '../core/druck.js';
 import { candidates, probeBuildings, BUILDING_SOURCES } from '../core/laserdata.js';
 import { setDracoSource } from '../core/decoders.js';
 import { MapView } from './mapview.js';
@@ -476,7 +477,9 @@ function renderReport(res) {
       const f = p.filaments[q.filament - 1] || {};
       return `<tr><td>${esc(o.name)}</td><td>${esc(q.name)}</td><td><i class="dot" style="background:${esc(f.color || '#ccc')}"></i>${q.filament} ${esc(f.label || '')}</td><td class="n">${fmtNum(q.volume_cm3, 2)} cm³</td><td class="n">${fmtNum(q.triangles)}</td><td class="n">${q.bodies}</td><td>${q.openEdges || q.dupEdges || q.invertedBodies ? '✗' : '✓'}</td></tr>`;
     })).join('');
-    const tower = pl.primeTower && pl.tower ? `Reinigungsturm ${fmtNum(pl.tower.width, 1)} × ${fmtNum(pl.tower.depth, 1)} mm bis ${fmtNum(pl.tower.height, 1)} mm Höhe, ~${fmtNum(pl.tower.g, 1)} g` : 'kein Reinigungsturm nötig';
+    const tower = pl.primeTower && pl.tower ? `Reinigungsturm ${fmtNum(pl.tower.width, 1)} × ${fmtNum(pl.tower.depth, 1)} mm bis ${fmtNum(pl.tower.height, 1)} mm Höhe, ~${fmtNum(pl.tower.g, 1)} g`
+      : pl.towerBlocked ? `<b>Reinigungsturm aus</b> – er bräuchte ${fmtNum(pl.tower.width, 1)} × ${fmtNum(pl.tower.depth, 1)} mm und passt nicht neben die Karte; beim Druck auf die Farbwechsel achten (oder kleiner bzw. zweifarbig drucken)`
+        : 'kein Reinigungsturm nötig';
     return `<h3>Platte ${pl.index}: ${esc(pl.name)}</h3>
       <div class="sum">
         <div class="kpi"><span>Größe</span><b>${pl.objects.map((o) => o.size.slice(0, 2).map((v) => fmtNum(v)).join(' × ')).join(' + ')}</b> mm, Höhe ${fmtNum(pl.height, 1)} mm</div>
@@ -502,7 +505,7 @@ function renderReport(res) {
     ${plates}
     <h3>So geht es weiter</h3>
     <ol>
-      <li>„Bambu-Projekt (.3mf)“ herunterladen und in Bambu Studio mit <b>Datei → Projekt öffnen</b> laden.</li>
+      <li>„Bambu-Projekt (.3mf)“ herunterladen und in Bambu Studio mit <b>Datei → Projekt öffnen</b> laden (nicht importieren). Die Druckeinstellungen sind hinterlegt: Prozess „${esc(PRINT_PROCESS_LABEL)}“, für alle Teile 0,20 mm und Wandgenerator Arachne – nichts anpassen.</li>
       <li>Unter <b>Projekt-Filamente</b> die Farben prüfen bzw. mit dem AMS abgleichen.</li>
       <li>Platte slicen, in der Vorschau Farbwechsel und Zeit kontrollieren, drucken.</li>
     </ol>
@@ -588,11 +591,14 @@ function readme() {
     `Mitte: ${p.center.lat.toFixed(6)}, ${p.center.lon.toFixed(6)} · Drehung ${p.rotation}° · Breite ${p.groundWidth} m · Maßstab 1:${m.ratio}`,
     '',
     'Inhalt:',
-    '  *.3mf                  Projekt für Bambu Studio (P1S, Filamente und Platten vorbelegt)',
+    '  *.3mf                  Projekt für Bambu Studio (P1S, Filamente, Platten und Druckeinstellungen vorbelegt)',
     '  *_STL_Einzelteile.zip  Jedes Teil als STL (Farbe im Dateinamen) + einfarbige Komplettdatei',
     '  vorschau.png           Ansicht des fertigen Produkts',
     '  pruefbericht.json      Netzprüfung, Filamentwechsel, Richtwerte',
     '  auftrag.json           Alle Einstellungen und die Kartendaten – im Generator oben links mit „Auftrag öffnen“ wieder laden',
+    '',
+    'Drucken:',
+    ...printLines(S.built.report, p).map((l) => '  ' + l),
     '',
     'Kartendaten © OpenStreetMap-Mitwirkende, Lizenz ODbL (openstreetmap.org/copyright).',
     ...(m.credits || []),
@@ -678,6 +684,10 @@ function init() {
   try {
     const saved = JSON.parse(localStorage.getItem('stadtkarte.params') || 'null');
     if (saved) S.params = withDefaults(saved);
+    // Seit 2.5 ist Gelände Standard wie in der Kundenversion: ein gespeicherter Stand von vorher bekommt es
+    // einmal eingeschaltet, danach gilt die eigene Wahl.
+    if (saved && !localStorage.getItem('stadtkarte.gelaende-standard')) S.params.terrain.enabled = true;
+    localStorage.setItem('stadtkarte.gelaende-standard', '2.5');
   } catch (e) { /* Standardwerte */ }
   const fonts = JSON.parse($('#fonts-data').textContent).fonts;
   // Überschriften in derselben Schrift wie die Rahmenbeschriftung (Fira Sans Bold)

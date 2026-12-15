@@ -18,7 +18,7 @@ import { buildBuildings, aggregation, csPerimeter, COL_GAP } from './buildings.j
 import { terrainLevels, TERRAIN_BACK, TERRAIN_CREDIT } from './terrain.js';
 import { buildLod2, prepareLod2 } from './lod2.js';
 
-export const VERSION = '2.3';
+export const VERSION = '2.5';
 
 export const DEFAULTS = {
   name: 'Rostock',
@@ -43,7 +43,8 @@ export const DEFAULTS = {
     water: true, sea: 'auto', streams: true, ditches: false, green: true, piers: true,
   },
   roofs: 'auto', // Dachformen: auto (OSM-Angaben, sonst Annahme für Wohnhäuser) | osm | off
-  terrain: { enabled: false, exaggeration: 2.0, step: 0.4, maxRelief: 6 },
+  // Gelände standardmäßig an (seit 2.5, wie die Kundenversion seit 2.4; intern abschaltbar)
+  terrain: { enabled: true, exaggeration: 2.0, step: 0.4, maxRelief: 6 },
   roadFactor: 1.0,
   minFeature: 0.5,
   slots: { base: 1, land: 1, water: 2, roads: 3, rail: 3, green: 4, buildings: 1, marker: 1, markerCap: 3, frame: 1, text: 3, feet: 1 },
