@@ -18,7 +18,7 @@ import { buildBuildings, aggregation, csPerimeter, COL_GAP } from './buildings.j
 import { terrainLevels, TERRAIN_BACK, TERRAIN_CREDIT } from './terrain.js';
 import { buildLod2, prepareLod2 } from './lod2.js';
 
-export const VERSION = '2.6';
+export const VERSION = '2.7';
 
 export const DEFAULTS = {
   name: 'Rostock',
@@ -38,8 +38,10 @@ export const DEFAULTS = {
     base: 2.4, water: 0.4, land: 0.8, road: 0.4, roadMode: 'raised', rail: 0.4, green: 0.4,
     bldScale: 2.0, bldMin: 0.6, bldMax: 14, defaultHeight: 10, textRaise: 0.6, capT: 0.6,
   },
+  // Fuß- und Radwege standardmäßig an (seit 2.7, wie in der Kundenversion), aber nur bis 1:8.000
+  // (features.js, FOOTWAY_MPMM) – bei größeren Ausschnitten entfallen sie von selbst
   include: {
-    buildings: true, roads: true, footways: false, service: true, rail: true, tram: false,
+    buildings: true, roads: true, footways: true, service: true, rail: true, tram: false,
     water: true, sea: 'auto', streams: true, ditches: false, green: true, piers: true,
   },
   roofs: 'auto', // Dachformen: auto (OSM-Angaben, sonst Annahme für Wohnhäuser) | osm | off

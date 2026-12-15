@@ -2,6 +2,7 @@
 import { zipSync, strToU8 } from 'fflate';
 import { DEFAULTS, withDefaults, planGeometry, fmtCoord, VERSION } from '../core/model.js';
 import { OVERPASS_SERVERS } from '../core/osm.js';
+import { FOOTWAY_MPMM } from '../core/features.js';
 import { printLines, PRINT_PROCESS_LABEL } from '../core/druck.js';
 import { candidates, probeBuildings, BUILDING_SOURCES } from '../core/laserdata.js';
 import { setDracoSource } from '../core/decoders.js';
@@ -210,7 +211,7 @@ function lodHint(plan, p) {
     else if (m > 10) out.push('Straßen schmaler');
     if (m > 13 && inc.service) out.push('Zufahrten entfallen');
   }
-  if (m > 8 && inc.footways) out.push('Fuß- und Radwege entfallen');
+  if (m > FOOTWAY_MPMM && inc.footways) out.push('Fuß- und Radwege entfallen (gibt es bis 1:8.000)');
   return out.length ? `Bei 1:${fmtNum(plan.ratio)} wird vereinfacht: ${out.join(', ')}.` : '';
 }
 
@@ -493,7 +494,7 @@ function renderReport(res) {
   const c = m.counts || {};
   $('#report').innerHTML = `
     <h2>Prüfbericht – ${esc(p.name || 'Stadtkarte')}</h2>
-    <p class="hint">Maßstab 1:${fmtNum(m.ratio)} · Kartenausschnitt ${fmtNum(m.groundW)} × ${fmtNum(m.groundH)} m · Außenmaß ${fmtNum(m.dims.outerW, 1)} × ${fmtNum(m.dims.outerH, 1)} mm · Daten: ${fmtNum(c.buildings || 0)} Gebäude (${m.lod2 ? `${fmtNum(c.lod2 || 0)} amtlich, ` : ''}${fmtNum(c.estHeights || 0)} mit geschätzter Höhe), ${fmtNum(c.roads || 0)} Straßen, ${fmtNum(c.water || 0)} Gewässer, ${fmtNum(c.green || 0)} Grünflächen${m.sea ? ', Meer aus Küstenlinie' : ''} · Datenstand ${esc((S.osm && S.osm.timestamp) || '–')}</p>
+    <p class="hint">Maßstab 1:${fmtNum(m.ratio)} · Kartenausschnitt ${fmtNum(m.groundW)} × ${fmtNum(m.groundH)} m · Außenmaß ${fmtNum(m.dims.outerW, 1)} × ${fmtNum(m.dims.outerH, 1)} mm · Daten: ${fmtNum(c.buildings || 0)} Gebäude (${m.lod2 ? `${fmtNum(c.lod2 || 0)} amtlich, ` : ''}${fmtNum(c.estHeights || 0)} mit geschätzter Höhe), ${fmtNum(c.roads || 0)} Straßen${c.paths ? ` (davon ${fmtNum(c.paths)} Fuß- und Radwege)` : ''}, ${fmtNum(c.water || 0)} Gewässer, ${fmtNum(c.green || 0)} Grünflächen${m.sea ? ', Meer aus Küstenlinie' : ''} · Datenstand ${esc((S.osm && S.osm.timestamp) || '–')}</p>
     <div class="sum">
       <div class="kpi"><span>Material gesamt (Richtwert)</span><b>~${fmtNum(totalG)} g</b></div>
       <div class="kpi"><span>Druckzeit gesamt (Richtwert)</span><b>~${fmtTime(totalT)}</b></div>
@@ -688,6 +689,10 @@ function init() {
     // einmal eingeschaltet, danach gilt die eigene Wahl.
     if (saved && !localStorage.getItem('stadtkarte.gelaende-standard')) S.params.terrain.enabled = true;
     localStorage.setItem('stadtkarte.gelaende-standard', '2.5');
+    // Seit 2.7 sind Fuß- und Radwege Standard wie in der Kundenversion (nur bis 1:8.000): ebenso einmal
+    // eingeschaltet, danach gilt die eigene Wahl.
+    if (saved && !localStorage.getItem('stadtkarte.wege-standard')) S.params.include.footways = true;
+    localStorage.setItem('stadtkarte.wege-standard', '2.7');
   } catch (e) { /* Standardwerte */ }
   const fonts = JSON.parse($('#fonts-data').textContent).fonts;
   // Überschriften in derselben Schrift wie die Rahmenbeschriftung (Fira Sans Bold)

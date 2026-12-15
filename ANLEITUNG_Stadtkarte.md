@@ -6,7 +6,7 @@
 
 Ort suchen, Ausschnitt festlegen, Form, Größe, Rahmen, Beschriftung und Farben einstellen. Der Generator lädt die Kartendaten und baut daraus eine druckfertige 3D-Stadtkarte mit Gebäuden, Straßen, Wasser und Grünflächen. Heraus kommt eine Projektdatei für Bambu Studio (P1S, Filamente und Platten vorbelegt), dazu STL-Einzelteile, Vorschaubild und Prüfbericht.
 
-**Stadtkarte mit Laserscan · Generator 3D-Shop 2.6 · Stand 15.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
+**Stadtkarte mit Laserscan · Generator 3D-Shop 2.7 · Stand 15.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
 
 ---
 
@@ -75,7 +75,7 @@ Links liegt die Bühne mit dem Umschalter *Karte · 3D-Vorschau · Prüfbericht*
 3. **Rahmen und Halterung:** einteilig, als Bilderrahmen oder ohne Rahmen; Schlüssellöcher für die Wand, Standfüße (beim Kreis ein Ständer).
 4. **Beschriftung:** Text oben und unten auf dem Rahmen; *Koordinaten* setzt die Koordinaten der Markierung ein; vier Schriften, Größe automatisch.
 5. **Markierung:** Herz, Stern, Punkt oder Pin. Steht in der Kartenmitte, bis man sie auf der Karte zieht oder *Auf Suchergebnis* wählt; *Auf Kartenmitte* setzt sie zurück. Die Spitze kann eine eigene Farbe haben.
-6. **Karteninhalt:** *Laserscan-Daten verwenden* (siehe oben), was auf die Karte kommt (Gebäude, Straßen, Wasser, Grün …), Dächer und der Schalter *Gelände als Höhenrelief*.
+6. **Karteninhalt:** *Laserscan-Daten verwenden* (siehe oben), was auf die Karte kommt (Gebäude, Straßen, Wasser, Grün …), Dächer und der Schalter *Gelände als Höhenrelief*. **Fuß- und Radwege** sind seit 2.7 Standard (wie in der Kundenversion), gezeichnet aber nur bis Maßstab 1:8.000 – bei größeren Ausschnitten entfallen sie von selbst, mit ihnen Parkplatzgassen und Grundstückszufahrten (der Hinweis unter dem Maßstab sagt es). Bei 200 mm Breite (Kartenfläche 172 mm) also bis etwa 1,4 km.
 7. **Farben:** Standard ist **Weiß, Blau, Schwarz, Grün** (wie in der Kundenversion). Für Sonderwünsche eine andere Vorlage wählen oder bis zu vier Filamente selbst festlegen und jedem Teil eine Farbe zuordnen.
 
 Unter *Weitere Einstellungen* liegen Höhen und Schichten, die Rückseite und *Auftrag und Daten*. Dann:

@@ -1,11 +1,14 @@
 // stadtkarte.js – Kundenversion der 3D-Stadtkarte: nur das Nötigste (Ort, Form und Größe, Beschriftung,
 // Markierung, Wunsch). Eine Farbauswahl gibt es nicht: gedruckt wird immer in den Standardfarben Weiß,
 // Blau, Schwarz und Grün (Vorlage „standard“ in vorlagen.js); Farbwünsche schreiben Kund:innen ins
-// Wunschfeld. Laserscan und Gelände (Höhenrelief) sind immer an. Alles andere bleibt auf den Standardwerten
+// Wunschfeld. Laserscan und Gelände (Höhenrelief) sind immer an, ebenso Fuß- und Radwege – die gibt es aber
+// nur bis Maßstab 1:8.000 (features.js, FOOTWAY_MPMM), bei größeren Ausschnitten entfallen sie von selbst
+// (Text unter dem Regler und Zusammenfassung sagen es). Alles andere bleibt auf den Standardwerten
 // des Generators und kann im internen Generator nach dem Öffnen des Auftrags geändert werden. Rechenweg, Datenabruf und Auftragsdatei kommen aus der
 // internen Fassung (stadtkarte/src/ui/engine.js).
 import { withDefaults, planGeometry, fmtCoord, DEFAULTS } from '../stadtkarte/src/core/model.js';
 import { BLOCK_MPMM } from '../stadtkarte/src/core/buildings.js';
+import { FOOTWAY_MPMM } from '../stadtkarte/src/core/features.js';
 import { printLines } from '../stadtkarte/src/core/druck.js';
 import { setDracoSource } from '../stadtkarte/src/core/decoders.js';
 import { Preview } from '../stadtkarte/src/ui/preview.js';
@@ -89,6 +92,10 @@ const innerOf = (p) => planGeometry(p).dims.innerW;
 const gwMax = (p = S.params, wide = S.wide) => maxGroundWidth(innerOf(p), wide);
 // Ab etwa dieser Breite fasst der Generator die Häuser zu Blöcken zusammen (1:11.000, buildings.js)
 const blocksFrom = (p = S.params) => Math.round((BLOCK_MPMM * innerOf(p)) / 100) * 100;
+// Fuß- und Radwege bis 1:8.000 (features.js): genau nach dem Maßstab, im Text als „bis etwa …“ gerundet
+// (z. B. Quadrat: Klein 1 km, Mittel 1,2 km, Groß 1,5 km)
+const withPaths = (plan) => plan.mpmm <= FOOTWAY_MPMM;
+const pathsUpTo = (p = S.params) => Math.round((FOOTWAY_MPMM * innerOf(p)) / 100) * 100;
 const gwToSlider = (gw) => Math.round((1000 * Math.log(gw / GW_MIN)) / Math.log(gwMax() / GW_MIN));
 const sliderToGw = (v) => Math.min(gwMax(), Math.round((GW_MIN * (gwMax() / GW_MIN) ** (v / 1000)) / 10) * 10);
 
@@ -106,19 +113,20 @@ function clampWidth(notify, why = 'groesse') {
     : `Bei dieser Größe zeigt die Karte höchstens ${fmtKm(max)} – der Ausschnitt wurde entsprechend verkleinert.`, 6000);
 }
 
-/** Text unter dem Regler: Maßstab, Grenze und was bei großen Ausschnitten aus den Häusern wird. */
+/** Text unter dem Regler: Maßstab, Fuß- und Radwege, Grenze und was bei großen Ausschnitten aus den Häusern wird. */
 function scaleText(p, plan) {
   const m = `Maßstab 1:${fmtNum(plan.ratio)}`;
+  const wege = withPaths(plan) ? 'mit Fuß- und Radwegen' : `Fuß- und Radwege nur bis etwa ${fmtKm(pathsUpTo(p))}`;
   const normal = gwMax(p, false);
   if (!S.wide) {
     return p.groundWidth >= normal
-      ? `${m}. Bei dieser Größe bis ${fmtKm(normal)} breit mit einzelnen Häusern – noch größer mit „Größeren Ausschnitt erlauben“.`
-      : `${m}. Bei dieser Größe bis ${fmtKm(normal)} breit – kleinere Ausschnitte zeigen mehr Einzelheiten.`;
+      ? `${m}, ${wege}. Bei dieser Größe bis ${fmtKm(normal)} breit mit einzelnen Häusern – noch größer mit „Größeren Ausschnitt erlauben“.`
+      : `${m}, ${wege}. Bei dieser Größe bis ${fmtKm(normal)} breit – kleinere Ausschnitte zeigen mehr Einzelheiten.`;
   }
   // mit Haken: was aus den Häusern wird, erklärt der Hinweis darunter (#gross-hinweis)
-  if (plan.mpmm > BLOCK_MPMM) return `${m} – Häuser als Blöcke.`;
-  if (p.groundWidth > normal) return `${m} – einzelne Häuser, sehr fein; die kleinsten fallen weg.`;
-  return `${m}. Kleinere Ausschnitte zeigen mehr Einzelheiten.`;
+  if (plan.mpmm > BLOCK_MPMM) return `${m} – Häuser als Blöcke, ohne Fuß- und Radwege.`;
+  if (p.groundWidth > normal) return `${m} – einzelne Häuser, sehr fein; die kleinsten fallen weg. Ohne Fuß- und Radwege.`;
+  return `${m}, ${wege}. Kleinere Ausschnitte zeigen mehr Einzelheiten.`;
 }
 
 // ------------------------------------------------------------------ Anzeige
@@ -387,7 +395,7 @@ function summary(p) {
   return [
     ['Produkt', '3D-Stadtkarte'],
     ['Ort', `${p.name || 'ohne Namen'} (${p.center.lat.toFixed(5)}, ${p.center.lon.toFixed(5)})`],
-    ['Ausschnitt', `${fmtKm(p.groundWidth)} breit, Maßstab 1:${fmtNum(plan.ratio)}${widerThanNormal(p) ? ` – größerer Ausschnitt gewählt${plan.mpmm > BLOCK_MPMM ? ', Häuser als Blöcke' : ''}` : ''}`],
+    ['Ausschnitt', `${fmtKm(p.groundWidth)} breit, Maßstab 1:${fmtNum(plan.ratio)}, ${p.include.footways && withPaths(plan) ? 'mit Fuß- und Radwegen' : 'ohne Fuß- und Radwege'}${widerThanNormal(p) ? ` – größerer Ausschnitt gewählt${plan.mpmm > BLOCK_MPMM ? ', Häuser als Blöcke' : ''}` : ''}`],
     ['Form und Größe', `${SHAPES[p.shape]}, ${sizeLabel(p.shape, p.width)}`],
     ['Halterung', stand],
     ['Beschriftung', text ? `${text} (${font})` : 'ohne'],
@@ -475,6 +483,9 @@ function restore() {
   // seit 2.5 auch intern Standard): Höhen wo vorhanden aus dem Laserscan, sonst Terrain Tiles; ohne
   // Höhendaten bleibt die Karte flach. Auch ein früher gespeicherter Stand ohne Gelände bekommt es.
   p.terrain = { ...DEFAULTS.terrain, enabled: true };
+  // Karteninhalte wie im Generator, Fuß- und Radwege immer an (seit 2.7, Wunsch 15.12.2026) – gezeichnet nur
+  // bis 1:8.000 (features.js); auch ein früher gespeicherter Stand ohne sie bekommt sie.
+  p.include = { ...DEFAULTS.include, footways: true };
   if (p.marker.kind === 'dot') p.marker.kind = 'pin';   // früherer „Punkt“ (bis 2.5) wird zum Pin
   if (!['heart', 'star', 'pin'].includes(p.marker.kind)) p.marker.kind = 'heart';
   if (!FONTS.some((f) => f[0] === p.text.font)) p.text.font = 'fira-xb';

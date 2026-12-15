@@ -77,7 +77,8 @@ def main(dirs, slice_check=True):
                         continue
                     m = to_manifold(match[0])
                     st = m.status()
-                    if str(st) != 'Error.NoError' and 'NoError' not in str(st):
+                    # manifold3d bis 3.x: „Error.NoError“, ab 4.0: „No error“
+                    if 'NoError' not in str(st) and str(st) != 'No error':
                         print('   !! nicht mannigfaltig:', match[0], st)
                     placed.append((m.translate((dx, dy, 0)), pt['slot'], pt['name'], o['name']))
             # Überschneidungen je Objekt

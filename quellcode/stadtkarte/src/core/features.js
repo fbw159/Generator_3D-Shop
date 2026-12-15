@@ -112,6 +112,15 @@ export const ROAD_CLASSES = {
 };
 
 /**
+ * Fuß- und Radwege (Gruppe „path“) – und mit ihnen Parkplatzgassen und Grundstückszufahrten – gibt es
+ * nur bis 1:8.000 (8 m je mm). Bis dahin zeigt die Mindestbreite von 0,5 mm einen 3 m breiten Weg mit
+ * höchstens 4 m; darüber würden die Wege immer breiter als in Wirklichkeit (bei 1:12.000 doppelt so
+ * breit) und die Karte unruhig. Die Datenabfrage lässt sie dann ganz weg (detailForScale: „medium“).
+ * Seit 2.7 sind sie in beiden Fassungen Standard – bei größeren Ausschnitten entfallen sie von selbst.
+ */
+export const FOOTWAY_MPMM = 8;
+
+/**
  * Darstellung einer Straßenklasse abhängig vom Maßstab (mpmm = Meter je Millimeter).
  * Bis 1:10.000 wie in der Tabelle. Bei kleineren Maßstäben werden die Mindestbreiten
  * schmaler (bis an die Druckgrenze von 0,5 mm), Nebenstraßen und Zufahrten verschwinden
@@ -134,7 +143,7 @@ export function roadStyle(cls, mpmm, opt = {}) {
     min = Math.max(0.5, minmm - (minmm - 0.5) * Math.min(1, Math.max(0, (mpmm - 10) / 4)));
     if (mpmm > 13) { draw = false; cut = mpmm <= 20; }
   } else if (grp === 'path') {
-    if (mpmm > 8) draw = false;
+    if (mpmm > FOOTWAY_MPMM) draw = false;
   }
   const w = Math.max(wm * s * wf, min);
   // Trennfugen zwischen Blöcken: so breit wie die Straße, aber mindestens druckbar (0,45 mm)
@@ -143,7 +152,7 @@ export function roadStyle(cls, mpmm, opt = {}) {
 
 /** Detailstufe der Datenabfrage nach Maßstab: full ≤ 1:8.000 < medium ≤ 1:13.000 < low ≤ 1:40.000 < coarse. */
 export function detailForScale(mpmm) {
-  if (mpmm <= 8) return 'full';
+  if (mpmm <= FOOTWAY_MPMM) return 'full';
   if (mpmm <= 13) return 'medium';
   if (mpmm <= 40) return 'low';
   return 'coarse';
@@ -248,7 +257,8 @@ export function extractFeatures(osm, proj, box, opt = {}) {
     pierLines: [],
     roadCuts: [], // {pts, w} – nicht gezeichnete Straßen, die Häuserblöcke trennen
     builtUp: [], // {outer, inner} – Siedlungsflächen (nur bei sehr großen Ausschnitten)
-    counts: { buildings: 0, estHeights: 0, roads: 0, rail: 0, water: 0, green: 0, piers: 0, roadsHidden: 0 },
+    // paths: gezeichnete Fuß- und Radwege (in roads mitgezählt)
+    counts: { buildings: 0, estHeights: 0, roads: 0, paths: 0, rail: 0, water: 0, green: 0, piers: 0, roadsHidden: 0 },
   };
   const wf = opt.roadFactor || 1;
   const mpmm = 1 / s;
@@ -293,7 +303,7 @@ export function extractFeatures(osm, proj, box, opt = {}) {
       if (isTunnel(t)) continue;
       if (!roadStyle(cls, mpmm, { ...opt, highway: t.highway }).draw) continue;
       const g = areaRings(a);
-      if (g) { out.roadAreas.push(g); out.counts.roads++; }
+      if (g) { out.roadAreas.push(g); out.counts.roads++; if (cls[2] === 'path') out.counts.paths++; }
       continue;
     }
     if (opt.builtUp && t.landuse && BUILT_UP.includes(t.landuse)) {
@@ -329,7 +339,9 @@ export function extractFeatures(osm, proj, box, opt = {}) {
       if (grp === 'path' && !opt.footways) continue;
       if (grp === 'service') {
         if (opt.service === false) continue;
-        if (['parking_aisle', 'driveway', 'drive-through'].includes(t.service) && !opt.footways) continue;
+        // Parkplatzgassen und Grundstückszufahrten sind so fein wie Fuß- und Radwege: nur mit ihnen und
+        // nur so weit wie sie (bis 1:8.000) – darüber bleibt die Karte wie ohne Fuß- und Radwege
+        if (['parking_aisle', 'driveway', 'drive-through'].includes(t.service) && (!opt.footways || mpmm > FOOTWAY_MPMM)) continue;
       }
       if (isTunnel(t)) continue;
       if (['construction', 'proposed', 'abandoned', 'razed'].includes(t.highway)) continue;
@@ -340,6 +352,7 @@ export function extractFeatures(osm, proj, box, opt = {}) {
       if (st.draw) {
         out.roads.push({ pts, w: st.w, grp });
         out.counts.roads++;
+        if (grp === 'path') out.counts.paths++;
       } else {
         out.roadCuts.push({ pts, w: st.w });
         out.counts.roadsHidden++;

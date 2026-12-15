@@ -109,6 +109,12 @@ def main():
         assert page.evaluate("window.__app.S.params.terrain.enabled") is True and page.is_checked('[data-p="terrain.enabled"]'), 'Gelände nicht standardmäßig an'
         page.click('label.switch:has([data-p="terrain.enabled"])')
         assert page.evaluate("window.__app.S.params.terrain.enabled") is False
+        # Seit 2.7 sind Fuß- und Radwege Standard (wie in der Kundenversion), gezeichnet nur bis 1:8.000: beim
+        # Standardausschnitt (1,5 km auf 172 mm = 1:8.721) sagt der Hinweis, dass sie entfallen
+        assert page.evaluate("window.__app.S.params.include.footways") is True and page.is_checked('[data-p="include.footways"]'), 'Fuß- und Radwege nicht standardmäßig an'
+        lod0 = page.inner_text('#lod-info')
+        print('Hinweis Standardausschnitt:', lod0)
+        assert 'Fuß- und Radwege entfallen (gibt es bis 1:8.000)' in lod0, lod0
         page.fill('[data-p="text.bottom"]', '')
         page.click('#btn-coords')
         page.click('label.chip:has([data-p="mount.feet"])')
@@ -127,6 +133,7 @@ def main():
         page.wait_for_function("document.querySelector('#status').textContent.includes('Modell fertig') || document.querySelector('#status').textContent.includes('Fehler')", timeout=240000)
         status = page.inner_text('#status')
         print('Status:', status, '| Dauer', round(time.time() - t1, 1), 's')
+        assert not page.evaluate('window.__app.S.built.meta.counts.paths'), 'über 1:8.000 keine Fuß- und Radwege'
         page.wait_for_timeout(800)
         page.screenshot(path=f'{OUT}/03_vorschau_produkt.png')
         page.click('#view-seg button[data-view="plates"]')
@@ -247,6 +254,18 @@ def main():
         page.wait_for_function("document.querySelector('#status').textContent.includes('Modell fertig')", timeout=300000)
         print('Danach kleiner Ausschnitt, neue Abfragen:', len(stats['queries']) - q_before)
         assert len(stats['queries']) - q_before == 1
+        # 1,2 km (1:6.977): Fuß- und Radwege im Modell, Hinweis ohne „entfallen“, Prüfbericht nennt sie
+        page.fill('[data-p="groundWidth"]', '1200')
+        page.dispatch_event('[data-p="groundWidth"]', 'input')
+        assert 'Fuß- und Radwege' not in page.inner_text('#lod-info')
+        page.click('#btn-build')
+        page.wait_for_function("document.querySelector('#status').textContent.includes('Modell fertig')", timeout=300000)
+        wege = page.evaluate("() => ({ paths: window.__app.S.built.meta.counts.paths, ratio: window.__app.S.built.meta.ratio, issues: window.__app.S.built.report.issues.length })")
+        page.click('.tabs button[data-tab="report"]')
+        rep_txt = page.inner_text('#tab-report')
+        print('Fuß- und Radwege bei 1:%d: %d Wege, %d Fehler' % (wege['ratio'], wege['paths'], wege['issues']))
+        assert wege['paths'] > 0 and not wege['issues'] and 'Fuß- und Radwege)' in rep_txt, wege
+        page.click('.tabs button[data-tab="map"]')
 
         # Alle Kartenserver überlastet: nach einer Pause neuer Versuch
         stats['fail'] = 3
@@ -258,6 +277,26 @@ def main():
         page.wait_for_function("!window.__app.S.busy", timeout=300000)
         print('Erneuter Versuch:', retry_text, '|', page.inner_text('#status'), '| Abrufe', stats['overpass'] - n_before, '| Dauer', round(time.time() - t_retry, 1), 's')
         assert stats['overpass'] - n_before == 4 and 'Modell fertig' in page.inner_text('#status')
+
+        # Gespeicherter Stand von vor 2.7 (Fuß- und Radwege aus): bekommt sie einmal eingeschaltet, danach gilt
+        # die eigene Wahl
+        c2 = br.new_context(viewport={'width': 1400, 'height': 900})
+        c2.route('**/*', route)
+        c2.add_init_script("try { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('stadtkarte.params', JSON.stringify({ groundWidth: 1100, include: { footways: false } })); localStorage.setItem('stadtkarte.gelaende-standard', '2.5'); localStorage.removeItem('stadtkarte.wege-standard'); } } catch (e) {}")
+        p2 = c2.new_page()
+        p2.goto(f'http://127.0.0.1:{port}/stadtkarte.html')
+        p2.wait_for_function('window.__app !== undefined', timeout=30000)
+        st = p2.evaluate("() => ({ on: window.__app.S.params.include.footways, gw: window.__app.S.params.groundWidth, flag: localStorage.getItem('stadtkarte.wege-standard') })")
+        assert st == {'on': True, 'gw': 1100, 'flag': '2.7'}, st
+        p2.evaluate("document.querySelectorAll('details').forEach(d=>d.open=true)")
+        p2.click('label.chip:has([data-p="include.footways"])')
+        p2.wait_for_timeout(700)
+        p2.reload()
+        p2.wait_for_function('window.__app !== undefined', timeout=30000)
+        st2 = p2.evaluate("() => window.__app.S.params.include.footways")
+        print('Gespeicherter Stand von vor 2.7: Fuß- und Radwege einmal an', st, '| danach abgewählt und neu geladen:', st2)
+        assert st2 is False
+        c2.close()
         br.close()
     httpd.shutdown()
     print('Netzwerk:', {k: v for k, v in stats.items() if k not in ('query', 'queries')})

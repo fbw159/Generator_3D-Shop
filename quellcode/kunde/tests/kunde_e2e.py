@@ -1,7 +1,8 @@
 # Ende-zu-Ende-Test der Kundenversion in Chrome (Playwright), Netz nachgebildet wie in stadtkarte/tests/e2e.py:
 #   1. Startseite (Kacheln aus der Generator-Liste)
 #   2. Stadtkarte gestalten (Suche, Form, Größe, Beschriftung, Herz, Wunsch) – keine Farbauswahl, immer
-#      Weiß, Blau, Schwarz, Grün; Gelände immer an (Höhendaten nachgebildet) –, 3D-Vorschau, abschicken
+#      Weiß, Blau, Schwarz, Grün; Gelände immer an (Höhendaten nachgebildet); Fuß- und Radwege immer an, aber
+#      nur bis 1:8.000 (Text unter dem Regler, Modell, Zusammenfassung) –, 3D-Vorschau, abschicken
 #   3. Lithophanie gestalten (Foto, Herz-Umriss, Größe, Leuchtsockel, Farbe der Halterung, Wunsch), abschicken
 #   4. Beide Auftragspakete prüfen (3MF, auftrag.json mit Kundenangaben, vorschau.png, LIESMICH.txt)
 #   5. Im internen Generator über „Auftrag öffnen“ laden (Startseite und Kopfzeile), Kundenwunsch sichtbar,
@@ -379,16 +380,17 @@ def speicher(pw, route, base):
 
 
 def alter_stand(br, route, base):
-    """Ein gespeicherter Stand von Version 2.5 mit der Markierung „Punkt“ wird beim Laden zum Pin."""
+    """Ein gespeicherter Stand von Version 2.5 mit der Markierung „Punkt“ wird beim Laden zum Pin; einer ohne Fuß- und Radwege (bis 2.6) bekommt sie."""
     c = br.new_context(viewport={'width': 1280, 'height': 800})
     c.route('**/*', route)
-    c.add_init_script("try { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('kunde.stadtkarte.v1', JSON.stringify({ params: { marker: { enabled: true, kind: 'dot', lat: null, lon: null } }, size: 'M', wide: false })); } } catch (e) {}")
+    c.add_init_script("try { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('kunde.stadtkarte.v1', JSON.stringify({ params: { marker: { enabled: true, kind: 'dot', lat: null, lon: null }, include: { footways: false } }, size: 'M', wide: false })); } } catch (e) {}")
     pg = c.new_page()
     pg.goto(f'{base}/kunde/stadtkarte.html')
     pg.wait_for_function('window.__kunde !== undefined', timeout=30000)
     pg.wait_for_timeout(500)
     st = pg.evaluate("() => ({ kind: window.__kunde.S.params.marker.kind, on: window.__kunde.S.params.marker.enabled, knopf: document.querySelector('#markierung .opt[aria-pressed=\"true\"]').dataset.v })")
     check(st == {'kind': 'pin', 'on': True, 'knopf': 'pin'}, f'Gespeicherter Stand mit „Punkt“ (2.5) wird zum Pin ({st})')
+    check(pg.evaluate('window.__kunde.S.params.include.footways') is True, 'Gespeicherter Stand ohne Fuß- und Radwege (bis 2.6) bekommt sie')
     c.close()
 
 
@@ -465,6 +467,17 @@ def main():
         gw_l = page.evaluate('window.__kunde.S.params.groundWidth')
         txt = page.inner_text('#massstab')
         check(gw_l == 1800 and 'bis 1,8 km' in txt and '1:9.890' in txt and 'Größeren Ausschnitt erlauben' in txt, f'Groß: Regler ganz rechts = 1,8 km, Text nennt den Haken ({gw_l} m, „{txt}“)')
+        check('Fuß- und Radwege nur bis etwa 1,5 km' in txt and page.evaluate('window.__kunde.S.params.include.footways') is True,
+              'Fuß- und Radwege immer an; bei 1,8 km nennt der Text ihre Grenze (Groß: bis etwa 1,5 km)')
+        regler_auf = "(gw) => { const k = window.__kunde; k.S.params.groundWidth = gw; k.sucher().setSection(k.S.params.center, gw); document.querySelector('#gw').dispatchEvent(new Event('change')); }"
+        page.evaluate(regler_auf, 1450)
+        page.wait_for_timeout(200)
+        t1450 = page.inner_text('#massstab')
+        page.evaluate(regler_auf, 1460)
+        page.wait_for_timeout(200)
+        t1460 = page.inner_text('#massstab')
+        check('1:7.967, mit Fuß- und Radwegen' in t1450 and '1:8.022, Fuß- und Radwege nur bis etwa 1,5 km' in t1460,
+              f'Grenze genau bei 1:8.000: 1,45 km „{t1450[:40]}…“, 1,46 km „{t1460[:60]}…“')
         check(not page.is_checked('#gross') and 'bis 5 km' in page.inner_text('label.haken') and page.inner_text('#gross-hinweis') == '', f"Haken „Größeren Ausschnitt erlauben“ aus, „{page.inner_text('label.haken')}“")
         page.click('label.haken')
         page.wait_for_timeout(300)
@@ -518,6 +531,11 @@ def main():
         page.wait_for_timeout(500)
         c = page.evaluate('window.__kunde.S.params.center')
         check(abs(c['lat'] - 54.0887) > 1e-5 or abs(c['lon'] - 12.1405) > 1e-5, f"Verschieben ändert die Mitte ({c['lat']:.5f}, {c['lon']:.5f})")
+        # Ausschnitt 1,2 km um die Mitte der Testdaten (1:6.593): dort liegen Fußwege und eine Parkplatzgasse
+        page.evaluate("() => { const k = window.__kunde, s = k.sucher(); s.setSection({ lat: 54.0887, lon: 12.1405 }, 1200); s._moved(true); }")
+        page.wait_for_timeout(300)
+        check(page.evaluate('window.__kunde.S.params.groundWidth') == 1200 and 'mit Fuß- und Radwegen' in page.inner_text('#massstab'),
+              f"1,2 km: Text sagt „mit Fuß- und Radwegen“ („{page.inner_text('#massstab')[:60]}…“)")
         # Herz auf einen festen Punkt ziehen
         page.evaluate("() => { const k = window.__kunde; const m = k.S.params.marker; const c = k.S.params.center; m.lat = c.lat + 0.0012; m.lon = c.lon - 0.002; k.sucher().setMarker(m, {marker:'#000000'}); }")
         page.wait_for_timeout(300)
@@ -536,6 +554,9 @@ def main():
         page.screenshot(path=f'{OUT}/k04_karte_3d.png')
         built = page.evaluate('() => ({ issues: window.__kunde.S.built.report.issues, warnings: window.__kunde.S.built.warnings, stand: window.__kunde.S.built.meta.stand, marker: window.__kunde.S.built.meta.marker })')
         check(not built['issues'] and built['stand'] == 'cradle' and built['marker'] is not None, f"Modell ohne Fehler, mit Ständer und Herz ({json.dumps(built['warnings'], ensure_ascii=False)})")
+        wege = page.evaluate('() => ({ on: window.__kunde.S.params.include.footways, paths: window.__kunde.S.built.meta.counts.paths, ratio: window.__kunde.S.built.meta.ratio })')
+        check(wege['on'] and wege['paths'] > 0, f"Modell mit Fuß- und Radwegen ({wege['paths']} Wege bei 1:{wege['ratio']})")
+        check('mit Fuß- und Radwegen' in page.inner_text('#zusammenfassung'), 'Zusammenfassung: mit Fuß- und Radwegen')
         ter = page.evaluate('() => ({ p: window.__kunde.S.params.terrain, t: window.__kunde.S.built.meta.terrain, src: window.__kunde.S.built.meta.demSource, h: window.__kunde.S.built.meta.heights, sw: window.__kunde.S.built.report.plates[0].swaps })')
         print('  Gelände:', json.dumps(ter, ensure_ascii=False), '| Höhenkacheln', stats['terrain'])
         check(ter['p']['enabled'] and ter['t'] and ter['t']['levels'] > 0 and ter['h']['terrainMax'] > 0 and stats['terrain'] > 0,
@@ -616,6 +637,7 @@ def main():
         check(j['app'] == 'Stadtkarten-Generator' and j['osm'] and j['osm'].get('text'), 'auftrag.json mit Kartendaten')
         check(a.get('kommentar', '').startswith('Das Herz bitte') and a.get('nummer', '').startswith('SK-'), f"Kundenangaben in auftrag.json ({a.get('nummer')})")
         check(j['params']['text']['top'] == 'MEIN ROSTOCK' and j['params']['marker']['kind'] == 'pin', 'auftrag.json hat den neuen Titel und den Pin')
+        check(j['params']['include']['footways'] is True and 'mit Fuß- und Radwegen' in z.read('LIESMICH.txt').decode('utf-8'), 'auftrag.json und LIESMICH.txt: mit Fuß- und Radwegen')
         check([f['color'] for f in j['params']['filaments']] == STANDARD and j['params']['slots']['text'] == 3 and j['params']['slots']['water'] == 2, 'auftrag.json: Standardfarben und Zuordnung')
         hd = j.get('dem') or ((j.get('laser') or {}).get('dem'))
         check(j['params']['terrain']['enabled'] and hd, f"auftrag.json: Gelände an und Höhendaten dabei ({'dem' if j.get('dem') else 'laser.dem' if hd else 'keine'})")
@@ -751,6 +773,8 @@ def main():
         it = page.evaluate('() => ({ on: window.__app.S.params.terrain.enabled, t: window.__app.S.built.meta.terrain })')
         check(it['on'] and it['t'] and it['t']['levels'] == ter['t']['levels'] and stats['terrain'] == before_t,
               f"Intern: Gelände übernommen ({it['t'] and it['t']['levels']} Stufen), ohne neue Höhenkacheln ({before_t} -> {stats['terrain']})")
+        iw = page.evaluate('() => ({ on: window.__app.S.params.include.footways, paths: window.__app.S.built.meta.counts.paths, chip: document.querySelector(\'[data-p="include.footways"]\').checked })')
+        check(iw['on'] and iw['chip'] and iw['paths'] == wege['paths'], f"Intern: Fuß- und Radwege übernommen, Schalter an, dieselben {iw['paths']} Wege")
         page.wait_for_timeout(600)
         page.screenshot(path=f'{OUT}/k12_intern_karte_erzeugt.png')
         # Auftrag speichern behält die Kundenangaben
@@ -795,6 +819,9 @@ def main():
         gp.wait_for_timeout(500)
         zs = gp.inner_text('#zusammenfassung')
         check('größerer Ausschnitt gewählt, Häuser als Blöcke' in zs, 'Zusammenfassung nennt den größeren Ausschnitt')
+        gw3 = gp.evaluate('() => ({ paths: window.__kunde.S.built.meta.counts.paths, detail: window.__kunde.S.osm.detail })')
+        check('ohne Fuß- und Radwege' in zs and 'ohne Fuß- und Radwege' in gp.evaluate("document.querySelector('#massstab').textContent") and not gw3['paths'] and gw3['detail'] != 'full',
+              f"3 km: ohne Fuß- und Radwege (Text, Zusammenfassung, Modell; Datenabruf „{gw3['detail']}“ ohne Wege)")
         with gp.expect_download(timeout=240000) as d2:
             gp.click('#btn-weiter')
         zp = os.path.join(OUT, 'gross_' + d2.value.suggested_filename)
