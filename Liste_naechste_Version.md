@@ -32,6 +32,10 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 6. **Weitere Generatoren in beide Fassungen** (seit 15.12.2026 vorbereitet)
    - Die Liste `quellcode/gemeinsam/produkte.js` und `BAU` in `quellcode/build.mjs` nehmen neue Generatoren auf; Startseiten, Kopfzeilen und „Auftrag öffnen“ kennen sie dann automatisch (Anleitung im README, „Neuen Generator hinzufügen“). Naheliegend: der Topografie-Generator (bisher eigenes Repository auf Lennarts Konto).
 
+7. **Pin: keine Gebäude im Loch des Pin-Kopfs** (gewünscht am 15.12.2026, beim nächsten Mal ändern)
+   - Heute: Im Loch des Pin-Kopfs ragen Gebäude (und ggf. Straßen, Grün) aus der Karte hoch – gesehen an einer Hamburger Testkarte, 900 m. Ursache: `quellcode/stadtkarte/src/core/model.js` zieht die Form der Markierung `M` samt Loch von Gebäuden (`buildBuildings`, `buildLod2`), Straßen und der Oberfläche ab; was im Loch liegt, bleibt stehen.
+   - Gewünscht: Unter dem ganzen Umriss des Pins einschließlich Loch nichts stehen lassen – im Loch nur die ebene Landfläche (weiß). Dafür zum Abziehen den Umriss ohne Löcher nehmen; die Markierung selbst behält ihr Loch. Gilt für interne Fassung und Kundenversion; im Browser-Test der Kundenversion prüfen (nichts über Landhöhe im Loch).
+
 ## Erledigt
 
 - **15.12.2026:** Version 2.6 (interne Fassung und Kundenversion) – Pin statt Punkt in der Kundenversion:
