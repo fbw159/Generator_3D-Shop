@@ -1,10 +1,14 @@
 # Ende-zu-Ende-Test der Kundenversion in Chrome (Playwright), Netz nachgebildet wie in stadtkarte/tests/e2e.py:
-#   1. Startseite (Rechner und Handy)
-#   2. Stadtkarte gestalten (Suche, Form, Größe, Beschriftung, Farben, Herz, Wunsch), 3D-Vorschau, abschicken
-#   3. Lithophanie gestalten (Foto, Herz-Umriss, Größe, Leuchtsockel, Farbe, Wunsch), abschicken
+#   1. Startseite (Kacheln aus der Generator-Liste)
+#   2. Stadtkarte gestalten (Suche, Form, Größe, Beschriftung, Herz, Wunsch) – keine Farbauswahl, immer
+#      Weiß, Blau, Schwarz, Grün –, 3D-Vorschau, abschicken
+#   3. Lithophanie gestalten (Foto, Herz-Umriss, Größe, Leuchtsockel, Farbe der Halterung, Wunsch), abschicken
 #   4. Beide Auftragspakete prüfen (3MF, auftrag.json mit Kundenangaben, vorschau.png, LIESMICH.txt)
 #   5. Im internen Generator über „Auftrag öffnen“ laden (Startseite und Kopfzeile), Kundenwunsch sichtbar,
 #      Stadtkarte ohne neuen Kartenabruf neu erzeugen
+#   6. Handy (Touch): beide Produkte vollständig gestalten und abschicken – Karte und 3D-Ansicht mit einem
+#      Finger ziehen und mit zwei Fingern zoomen, Bildausschnitt ziehen; kein seitliches Scrollen, Felder mit
+#      16 px Schrift (iOS zoomt sonst), große Tippflächen; dazu kleines Handy, quer und Tablet
 # Aufruf (im Ordner quellcode):
 #   node build.mjs /tmp/intern && node build.mjs --kunde /tmp/kunde
 #   python3 kunde/tests/kunde_e2e.py /tmp/kunde /tmp/intern [bilder-ordner]
@@ -26,6 +30,7 @@ PNG = bytes.fromhex('89504e470d0a1a0a0000000d4948445200000001000000010806000000'
 NOMI = json.dumps([{"lat": "54.0887", "lon": "12.1405", "display_name": "Rostock, Mecklenburg-Vorpommern, Deutschland",
                     "name": "Rostock", "type": "city", "address": {"city": "Rostock", "state": "Mecklenburg-Vorpommern"}}])
 fails = []
+STANDARD = ['#FFFFFF', '#0086D6', '#000000', '#3F8E43']   # Weiß, Blau, Schwarz, Grün
 
 
 def check(ok, text):
@@ -68,6 +73,209 @@ def photo(path):
     a[..., 1] += 100 * np.exp(-((xx - 800) ** 2 + (yy - 520) ** 2) / (2 * 260 ** 2))
     a[900:, :, :] = (30, 40, 60)
     Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(path, quality=92)
+
+
+# ---------------------------------------------------------------------------- Handy
+class Finger:
+    """Berührungen über das Chrome-Protokoll (echte Touch-Ereignisse, wie auf dem Handy)."""
+
+    def __init__(self, ctx, page):
+        self.page = page
+        self.cdp = ctx.new_cdp_session(page)
+
+    def _send(self, kind, pts):
+        self.cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': pts})
+
+    def ziehen(self, x0, y0, x1, y1, steps=10):
+        self._send('touchStart', [{'x': x0, 'y': y0, 'id': 1}])
+        for i in range(1, steps + 1):
+            t = i / steps
+            self._send('touchMove', [{'x': x0 + (x1 - x0) * t, 'y': y0 + (y1 - y0) * t, 'id': 1}])
+            self.page.wait_for_timeout(16)
+        self._send('touchEnd', [])
+        self.page.wait_for_timeout(400)
+
+    def spreizen(self, cx, cy, d0, d1, steps=10):
+        pts = lambda d: [{'x': cx - d / 2, 'y': cy, 'id': 1}, {'x': cx + d / 2, 'y': cy, 'id': 2}]
+        self._send('touchStart', pts(d0))
+        for i in range(1, steps + 1):
+            self._send('touchMove', pts(d0 + (d1 - d0) * i / steps))
+            self.page.wait_for_timeout(16)
+        self._send('touchEnd', [])
+        self.page.wait_for_timeout(600)
+
+
+LAYOUT = """() => {
+  const vw = innerWidth, vh = innerHeight;
+  const sel = '.opt, .btn, .swatch, .buehne-werkzeug button, .buehne-knoepfe button, .umschalter button, .kopf nav a';
+  const klein = [...document.querySelectorAll(sel)].filter(e => e.offsetParent !== null).map(e => [e, e.getBoundingClientRect()])
+    .filter(([e, r]) => r.height < 39.5).map(([e, r]) => (e.id || e.className) + ' ' + Math.round(r.height));
+  const felder = [...document.querySelectorAll('input:not([type=range]):not([type=file]):not([type=hidden]), textarea, select')]
+    .filter(e => e.offsetParent !== null && parseFloat(getComputedStyle(e).fontSize) < 16).map(e => e.id || e.className);
+  const nav = [...document.querySelectorAll('.kopf nav a')].map(a => a.getBoundingClientRect()).filter(r => r.right > vw + 0.5 || r.left < -0.5).length;
+  return { breit: document.documentElement.scrollWidth - vw, klein, felder, nav };
+}"""
+
+
+def pruefe_layout(page, wo):
+    L = page.evaluate(LAYOUT)
+    check(L['breit'] <= 0 and L['nav'] == 0, f"{wo}: kein seitliches Scrollen, Kopfzeile passt (Überstand {L['breit']} px)")
+    check(not L['felder'], f"{wo}: Eingabefelder mit mindestens 16 px Schrift (sonst zoomt iOS) {L['felder'][:4]}")
+    check(not L['klein'], f"{wo}: Tippflächen mindestens 40 px hoch {L['klein'][:4]}")
+
+
+def fuss_frei(page, wo):
+    """Feste Fußzeile verdeckt nichts: das letzte Element der Leiste lässt sich darüber scrollen."""
+    page.evaluate('window.scrollTo(0, document.documentElement.scrollHeight)')
+    page.wait_for_timeout(300)
+    r = page.evaluate("""() => { const f = document.querySelector('.leiste-fuss').getBoundingClientRect();
+      const inh = [...document.querySelectorAll('.leiste-inhalt')].find(e => !e.hidden);
+      const last = inh.lastElementChild.getBoundingClientRect();
+      const b = document.querySelector('#btn-weiter').getBoundingClientRect();
+      return { fussOben: f.top, letztesUnten: last.bottom, knopfUnten: b.bottom, vh: innerHeight }; }""")
+    check(r['letztesUnten'] <= r['fussOben'] + 1 and r['knopfUnten'] <= r['vh'], f"{wo}: Fußzeile mit Knopf sichtbar und verdeckt nichts ({r})")
+    page.evaluate('window.scrollTo(0, 0)')
+    page.wait_for_timeout(200)
+
+
+def handy(br, route, base, foto, errors):
+    m = br.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True, accept_downloads=True)
+    m.route('**/*', route)
+    mp = m.new_page()
+    mp.on('pageerror', lambda e: errors.append('Handy: ' + str(e)))
+    finger = Finger(m, mp)
+    mp.goto(f'{base}/kunde/index.html')
+    mp.wait_for_timeout(400)
+    mp.screenshot(path=f'{OUT}/k14_handy_start.png', full_page=True)
+    pruefe_layout(mp, 'Handy Startseite')
+
+    # --- Stadtkarte
+    mp.goto(f'{base}/kunde/stadtkarte.html')
+    mp.wait_for_function('window.__kunde !== undefined', timeout=30000)
+    mp.wait_for_timeout(900)
+    mp.screenshot(path=f'{OUT}/k15_handy_karte.png')
+    pruefe_layout(mp, 'Handy Stadtkarte')
+    mp.tap('#q')
+    mp.keyboard.type('Rostock')
+    mp.tap('#btn-suche')
+    mp.wait_for_selector('#treffer li[data-i]', timeout=10000)
+    mp.tap('#treffer li[data-i="0"]')
+    mp.wait_for_timeout(500)
+    st = mp.evaluate('window.__kunde.S.params')
+    check(st['name'] == 'Rostock', 'Handy: Suche per Tippen')
+    mp.evaluate('window.scrollTo(0, 0)')
+    mp.wait_for_timeout(300)
+    b = mp.locator('#buehne').bounding_box()
+    c0 = mp.evaluate('window.__kunde.S.params.center')
+    finger.ziehen(b['x'] + b['width'] * 0.45, b['y'] + b['height'] * 0.5, b['x'] + b['width'] * 0.3, b['y'] + b['height'] * 0.35)
+    c1 = mp.evaluate('window.__kunde.S.params.center')
+    check(abs(c1['lat'] - c0['lat']) + abs(c1['lon'] - c0['lon']) > 1e-5, f"Handy: Karte mit einem Finger verschieben ({c0['lat']:.5f} -> {c1['lat']:.5f})")
+    gw0 = mp.evaluate('window.__kunde.S.params.groundWidth')
+    finger.spreizen(b['x'] + b['width'] * 0.5, b['y'] + b['height'] * 0.5, 60, 220)
+    gw1 = mp.evaluate('window.__kunde.S.params.groundWidth')
+    check(gw1 < gw0 * 0.8, f'Handy: Karte mit zwei Fingern zoomen ({gw0} -> {gw1} m)')
+    for sel in ['#formen .opt[data-v="hex"]', '#groessen .opt[data-v="S"]', '#halt .opt[data-v="stehen"]', '#schriften .opt[data-v="pacifico"]', '#markierung .opt[data-v="star"]']:
+        mp.tap(sel)
+        mp.wait_for_timeout(150)
+    p = mp.evaluate('window.__kunde.S.params')
+    check(p['shape'] == 'hex' and p['width'] == 150 and p['mount']['feet'] and p['text']['font'] == 'pacifico' and p['marker']['kind'] == 'star', 'Handy: Form, Größe, Füße, Schrift, Stern per Tippen')
+    fuss_frei(mp, 'Handy Stadtkarte')
+    mp.tap('#btn-weiter')
+    mp.wait_for_function("window.__kunde.S.phase === 'ansehen' && window.__kunde.S.built && !window.__kunde.S.busy", timeout=240000)
+    mp.wait_for_timeout(900)
+    mp.screenshot(path=f'{OUT}/k15b_handy_karte_3d.png')
+    cam = "() => { const p = window.__kunde.preview(); const c = p.camera.position, t = p.controls.target; return { x: c.x, y: c.y, z: c.z, d: c.distanceTo(t) }; }"
+    v = mp.locator('#view3d').bounding_box()
+    k0 = mp.evaluate(cam)
+    finger.ziehen(v['x'] + v['width'] * 0.35, v['y'] + v['height'] * 0.5, v['x'] + v['width'] * 0.7, v['y'] + v['height'] * 0.55)
+    k1 = mp.evaluate(cam)
+    check(abs(k1['x'] - k0['x']) + abs(k1['y'] - k0['y']) > 5, 'Handy: 3D-Modell mit einem Finger drehen')
+    finger.spreizen(v['x'] + v['width'] * 0.5, v['y'] + v['height'] * 0.5, 60, 200)
+    k2 = mp.evaluate(cam)
+    check(k2['d'] < k1['d'] - 1, f"Handy: 3D-Modell mit zwei Fingern zoomen ({k1['d']:.0f} -> {k2['d']:.0f} mm)")
+    pruefe_layout(mp, 'Handy Stadtkarte 3D-Ansicht')
+    mp.tap('#wunsch')
+    mp.keyboard.type('Bitte gut verpacken.')
+    fuss_frei(mp, 'Handy Stadtkarte 3D-Ansicht')
+    with mp.expect_download(timeout=240000) as d:
+        mp.tap('#btn-weiter')
+    zk = os.path.join(OUT, 'handy_' + d.value.suggested_filename)
+    d.value.save_as(zk)
+    mp.wait_for_selector('#fertig[open]', timeout=30000)
+    mp.wait_for_timeout(500)
+    mp.screenshot(path=f'{OUT}/k15c_handy_fertig.png')
+    dl = mp.evaluate("() => { const r = document.querySelector('#fertig').getBoundingClientRect(); const k = document.querySelector('#fertig-ok').getBoundingClientRect(); return [r.left, r.right, innerWidth, k.bottom <= innerHeight || document.querySelector('#fertig').scrollHeight > document.querySelector('#fertig').clientHeight]; }")
+    check(dl[0] >= 0 and dl[1] <= dl[2] and dl[3], f'Handy: Bestätigung passt ins Bild ({dl})')
+    j = json.loads(zipfile.ZipFile(zk).read('auftrag.json'))
+    check(j['auftrag']['kommentar'] == 'Bitte gut verpacken.' and [f['color'] for f in j['params']['filaments']] == STANDARD and j['params']['shape'] == 'hex', 'Handy: Stadtkarten-Auftrag vollständig (Wunsch, Standardfarben, Sechseck)')
+    mp.tap('#fertig-ok')
+
+    # --- Lithophanie
+    mp.goto(f'{base}/kunde/lithophanie.html')
+    mp.wait_for_function('window.__kunde !== undefined && window.__kunde.S.model', timeout=60000)
+    mp.wait_for_timeout(900)
+    mp.screenshot(path=f'{OUT}/k16_handy_litho.png')
+    pruefe_layout(mp, 'Handy Lithophanie')
+    mp.set_input_files('#datei', foto)
+    mp.wait_for_function('window.__kunde.S.srcPhoto === true', timeout=30000)
+    mp.wait_for_timeout(700)
+    mp.locator('#crop').scroll_into_view_if_needed()
+    mp.wait_for_timeout(300)
+    cb = mp.locator('#crop').bounding_box()
+    z0 = mp.evaluate('window.__kunde.S.p.image.zoom')
+    finger.spreizen(cb['x'] + cb['width'] * 0.5, cb['y'] + cb['height'] * 0.5, 40, 160)
+    z1 = mp.evaluate('window.__kunde.S.p.image.zoom')
+    check(z1 > z0 * 1.5, f'Handy: Bildausschnitt mit zwei Fingern zoomen ({z0:.2f} -> {z1:.2f})')
+    pan0 = mp.evaluate('[window.__kunde.S.p.image.panX, window.__kunde.S.p.image.panY]')
+    finger.ziehen(cb['x'] + cb['width'] * 0.5, cb['y'] + cb['height'] * 0.5, cb['x'] + cb['width'] * 0.3, cb['y'] + cb['height'] * 0.35)
+    pan1 = mp.evaluate('[window.__kunde.S.p.image.panX, window.__kunde.S.p.image.panY]')
+    check(abs(pan1[0] - pan0[0]) + abs(pan1[1] - pan0[1]) > 0.05, f'Handy: Bildausschnitt mit dem Finger verschieben ({pan0} -> {pan1})')
+    for sel in ['#formen .opt[data-v="bogen"]', '#groessen .opt[data-v="M"]', '#halter .opt[data-v="bogenfuss_licht"]', '#farben .swatch[data-hex="#00B1B7"]']:
+        mp.tap(sel)
+        mp.wait_for_timeout(500)
+    lp = mp.evaluate('window.__kunde.S.p')
+    check(lp['shape'] == 'bogen' and lp['holder'] == 'bogenfuss_licht' and lp['holderColor'] == '#00B1B7', 'Handy: Form, Größe, Halterung und ihre Farbe per Tippen')
+    fuss_frei(mp, 'Handy Lithophanie')
+    mp.tap('#btn-weiter')
+    mp.wait_for_function("window.__kunde.S.phase === 'ansehen'", timeout=30000)
+    mp.wait_for_timeout(900)
+    lcam = "() => { const v = window.__kunde.S.viewer; const c = v.camera.position; return { x: c.x, y: c.y, z: c.z, d: c.distanceTo(v.controls.target) }; }"
+    v = mp.locator('#view3d').bounding_box()
+    l0 = mp.evaluate(lcam)
+    finger.ziehen(v['x'] + v['width'] * 0.35, v['y'] + v['height'] * 0.5, v['x'] + v['width'] * 0.65, v['y'] + v['height'] * 0.5)
+    l1 = mp.evaluate(lcam)
+    check(abs(l1['x'] - l0['x']) + abs(l1['z'] - l0['z']) > 3, 'Handy: Lithophanie mit einem Finger drehen')
+    mp.tap('#licht')
+    mp.wait_for_timeout(300)
+    check(mp.evaluate('window.__kunde.S.light.on') is False, 'Handy: Licht per Tippen aus')
+    mp.screenshot(path=f'{OUT}/k16b_handy_litho_3d.png')
+    with mp.expect_download(timeout=240000) as d:
+        mp.tap('#btn-weiter')
+    zl = os.path.join(OUT, 'handy_' + d.value.suggested_filename)
+    d.value.save_as(zl)
+    mp.wait_for_selector('#fertig[open]', timeout=30000)
+    j2 = json.loads(zipfile.ZipFile(zl).read('auftrag.json'))
+    check(j2['params']['holder'] == 'bogenfuss_licht' and j2['params']['holderColor'] == '#00B1B7' and j2['image'].startswith('data:image/jpeg'), 'Handy: Lithophanie-Auftrag mit Foto und Farbe der Halterung')
+    m.close()
+
+    # --- weitere Bildschirme: kleines Handy, Android, quer, Tablet
+    for (w, h, name) in [(320, 568, 'klein'), (360, 740, 'android'), (844, 390, 'quer'), (768, 1024, 'tablet')]:
+        c = br.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2, is_mobile=True, has_touch=True)
+        c.route('**/*', route)
+        pg = c.new_page()
+        pg.on('pageerror', lambda e: errors.append(f'{name}: ' + str(e)))
+        for url, wait in [('index.html', None), ('stadtkarte.html', 'window.__kunde'), ('lithophanie.html', 'window.__kunde && window.__kunde.S.model')]:
+            pg.goto(f'{base}/kunde/{url}')
+            if wait:
+                pg.wait_for_function(wait, timeout=60000)
+            pg.wait_for_timeout(700)
+            pruefe_layout(pg, f'{name} {w}×{h} {url}')
+            if wait:
+                hb = pg.locator('.buehne').bounding_box()
+                fb = pg.locator('.leiste-fuss').bounding_box()
+                check(hb['height'] >= 290 and fb['y'] + fb['height'] <= h + 1, f"{name} {url}: Bühne {hb['height']:.0f} px hoch, Fußzeile im Bild")
+        pg.screenshot(path=f'{OUT}/k18_{name}.png')
+        c.close()
 
 
 def main():
@@ -114,6 +322,9 @@ def main():
         page.wait_for_timeout(400)
         page.screenshot(path=f'{OUT}/k01_start.png')
         check(page.locator('h1').inner_text().startswith('Was dürfen wir'), 'Startseite: Überschrift')
+        karten = page.evaluate("[...document.querySelectorAll('.produkt')].map(a => a.getAttribute('href'))")
+        nav = page.evaluate("[...document.querySelectorAll('.kopf nav a')].map(a => a.getAttribute('href'))")
+        check(karten == ['lithophanie.html', 'stadtkarte.html'] and nav == karten, f'Kacheln und Kopfzeile aus der Generator-Liste ({karten})')
 
         # ---------------------------------------------------------------- 2. Stadtkarte
         page.goto(f'{base}/kunde/stadtkarte.html')
@@ -131,12 +342,14 @@ def main():
         page.click('#halt .opt[data-v="stehen"]')
         page.click('#btn-koord')
         page.click('#schriften .opt[data-v="archivo"]')
-        page.click('#farben .opt[data-v="nacht"]')
         page.click('#markierung .opt[data-v="heart"]')
         p = page.evaluate('window.__kunde.S.params')
         check(p['shape'] == 'circle' and p['width'] == 210 and p['mount']['feet'] and p['text']['font'] == 'archivo', 'Form, Größe, Ständer und Schrift gesetzt')
         check(p['text']['bottom'].startswith('54°'), f"Koordinaten unten: {p['text']['bottom']}")
-        check(p['marker']['enabled'] and p['marker']['kind'] == 'heart' and p['filaments'][0]['color'] == '#000000', 'Herz und Farben „Nacht“')
+        check(p['marker']['enabled'] and p['marker']['kind'] == 'heart', 'Herz gesetzt')
+        check(page.locator('#farben').count() == 0 and page.locator('#s-farben').count() == 0, 'Keine Farbauswahl in der Stadtkarte')
+        check([f['color'] for f in p['filaments']] == STANDARD, f"Standardfarben Weiß, Blau, Schwarz, Grün ({[f['color'] for f in p['filaments']]})")
+        check('Weiß' in page.inner_text('#farb-info') and 'Schwarz' in page.inner_text('#farb-info'), 'Hinweis auf die festen Farben sichtbar')
         # Karte zoomen und verschieben: Ausschnitt folgt
         gw0 = p['groundWidth']
         page.mouse.move(700, 500)
@@ -152,7 +365,7 @@ def main():
         c = page.evaluate('window.__kunde.S.params.center')
         check(abs(c['lat'] - 54.0887) > 1e-5 or abs(c['lon'] - 12.1405) > 1e-5, f"Verschieben ändert die Mitte ({c['lat']:.5f}, {c['lon']:.5f})")
         # Herz auf einen festen Punkt ziehen
-        page.evaluate("() => { const k = window.__kunde; const m = k.S.params.marker; const c = k.S.params.center; m.lat = c.lat + 0.0012; m.lon = c.lon - 0.002; k.sucher().setMarker(m, {marker:'#E4BD68'}); }")
+        page.evaluate("() => { const k = window.__kunde; const m = k.S.params.marker; const c = k.S.params.center; m.lat = c.lat + 0.0012; m.lon = c.lon - 0.002; k.sucher().setMarker(m, {marker:'#000000'}); }")
         page.wait_for_timeout(300)
         page.screenshot(path=f'{OUT}/k03_karte_gestaltet.png')
         # Gestalten: es gibt noch keinen Knopf zum Abschicken, nur „Weiter zur 3D-Ansicht“
@@ -213,6 +426,7 @@ def main():
         page.wait_for_timeout(800)
         check(not downloads and page.evaluate('window.__kunde.S.builtKey') != key_before, 'Abschicken nach einer Änderung zeigt erst das neue Modell (kein Download)')
         check('MEIN ROSTOCK' in page.inner_text('#zusammenfassung'), 'Zusammenfassung mit neuem Titel')
+        check('Weiß, Blau' in page.inner_text('#zusammenfassung'), 'Zusammenfassung nennt die festen Farben')
         page.fill('#wunsch', 'Das Herz bitte genau auf die Uni.\nUnd die Schrift lieber in Gold.')
         # Abschicken
         with page.expect_download(timeout=240000) as d:
@@ -233,6 +447,7 @@ def main():
         check(j['app'] == 'Stadtkarten-Generator' and j['osm'] and j['osm'].get('text'), 'auftrag.json mit Kartendaten')
         check(a.get('kommentar', '').startswith('Das Herz bitte') and a.get('nummer', '').startswith('SK-'), f"Kundenangaben in auftrag.json ({a.get('nummer')})")
         check(j['params']['text']['top'] == 'MEIN ROSTOCK', 'auftrag.json hat den neuen Titel')
+        check([f['color'] for f in j['params']['filaments']] == STANDARD and j['params']['slots']['text'] == 3 and j['params']['slots']['water'] == 2, 'auftrag.json: Standardfarben und Zuordnung')
         mz = zipfile.ZipFile(io.BytesIO(z.read(mf[0])))
         model = [n for n in mz.namelist() if n.endswith('.model')]
         check('Metadata/project_settings.config' in mz.namelist() and model, f'3MF ist ein Bambu-Projekt ({len(mz.namelist())} Dateien)')
@@ -346,6 +561,8 @@ def main():
         check(ip['shape'] == 'circle' and ip['text']['top'] == 'MEIN ROSTOCK' and ip['marker']['enabled'] and ip['text']['font'] == 'archivo', 'Einstellungen im internen Generator übernommen')
         box = page.inner_text('#kunde-box')
         check(page.is_visible('#kunde-box') and 'Gold' in box and a['nummer'] in box, 'Kasten „Kundenauftrag“ mit Wunsch sichtbar')
+        check([f['color'] for f in ip['filaments']] == STANDARD, 'Intern: Farben des Auftrags (Standard) übernommen und änderbar')
+        check(page.is_visible('#auftraglink') and page.is_visible('#heimlink'), 'Intern: Kopfzeile mit „Auftrag öffnen“ und Rücksprung')
         page.screenshot(path=f'{OUT}/k11_intern_karte_geladen.png')
         before = stats['overpass']
         page.click('#btn-build')
@@ -377,36 +594,15 @@ def main():
         page.wait_for_timeout(1200)
         check('Kundenauftrag' in page.inner_text('#toast'), f"„Einstellungen laden“ nimmt die ZIP ({page.inner_text('#toast')})")
 
-        # ---------------------------------------------------------------- 5. Handy
-        m = br.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True, accept_downloads=True)
-        m.route('**/*', route)
-        mp = m.new_page()
-        mp.on('pageerror', lambda e: errors.append('Handy: ' + str(e)))
-        mp.goto(f'{base}/kunde/index.html')
-        mp.wait_for_timeout(400)
-        mp.screenshot(path=f'{OUT}/k14_handy_start.png', full_page=True)
-        mp.goto(f'{base}/kunde/stadtkarte.html')
-        mp.wait_for_function('window.__kunde !== undefined', timeout=30000)
-        mp.wait_for_timeout(900)
-        mp.screenshot(path=f'{OUT}/k15_handy_karte.png')
-        mp.evaluate('window.__kunde.toView()')
-        mp.wait_for_function("window.__kunde.S.phase === 'ansehen' && !window.__kunde.S.busy", timeout=240000)
-        mp.wait_for_timeout(900)
-        mp.screenshot(path=f'{OUT}/k15b_handy_karte_3d.png')
-        mp.goto(f'{base}/kunde/lithophanie.html')
-        mp.wait_for_function('window.__kunde !== undefined && window.__kunde.S.model', timeout=60000)
-        mp.wait_for_timeout(900)
-        mp.screenshot(path=f'{OUT}/k16_handy_litho.png')
-        mp.evaluate('window.scrollTo(0, 700)')
-        mp.wait_for_timeout(300)
-        mp.screenshot(path=f'{OUT}/k17_handy_litho_unten.png')
-        m.close()
+        # ---------------------------------------------------------------- 6. Handy (Touch)
+        handy(br, route, base, foto, errors)
         br.close()
     httpd.shutdown()
     if BILDER:
         os.makedirs(BILDER, exist_ok=True)
         for src, dst in [('k01_start', 'startseite'), ('k03_karte_gestaltet', 'stadtkarte'), ('k04_karte_3d', 'stadtkarte_3d'),
-                         ('k06_litho_start', 'lithophanie'), ('k07b_litho_3d', 'lithophanie_3d'), ('k15b_handy_karte_3d', 'handy'), ('k05_karte_fertig', 'fertig')]:
+                         ('k06_litho_start', 'lithophanie'), ('k07b_litho_3d', 'lithophanie_3d'), ('k15b_handy_karte_3d', 'handy'), ('k05_karte_fertig', 'fertig'),
+                         ('k15_handy_karte', 'handy_karte'), ('k16b_handy_litho_3d', 'handy_lithophanie')]:
             Image.open(f'{OUT}/{src}.png').convert('RGB').save(os.path.join(BILDER, dst + '.png'), optimize=False)
     print('Netzwerk:', {k: v for k, v in stats.items() if k != 'other'}, '| fremde Adressen:', stats['other'][:5] or 'keine')
     print('Seitenfehler:', errors or 'keine')

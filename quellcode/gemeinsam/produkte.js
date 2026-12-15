@@ -1,0 +1,97 @@
+// produkte.js – die Liste der Generatoren. Sie bestimmt für beide Fassungen (intern und Kundenversion):
+// Startseiten-Kacheln, Navigation in der Kopfzeile, Auftragsnummern und welcher Generator eine
+// Auftragsdatei öffnet. Wie die Seiten gebaut werden, steht in build.mjs (BAU, gleiche id).
+//
+// Neuen Generator hinzufügen (Beispiel id 'topografie'):
+//   1. Rechenkern und interne Oberfläche in quellcode/topografie/ (wie stadtkarte/ oder lithophanie/),
+//      Kundenoberfläche in quellcode/kunde/topografie.html und .js
+//   2. hier einen Eintrag anlegen (id, Namen, Datei, Kürzel, app, erkennen, Texte, Bild)
+//   3. in build.mjs unter BAU.topografie angeben, wie die beiden Seiten gebaut werden
+//   4. node build.mjs – Startseiten, Kopfzeilen und „Auftrag öffnen“ kennen ihn dann automatisch
+export const PRODUKTE = [
+  {
+    id: 'lithophanie',
+    name: 'Lithophanie',               // Navigation in der Kopfzeile
+    datei: 'lithophanie.html',
+    kuerzel: 'LI',                     // Auftragsnummer LI-JJMMTT-XXXX
+    app: 'Lithophanie-Generator',      // Kennung in auftrag.json / einstellungen.json
+    erkennen: (j) => ['flach', 'bogen', 'zylinder'].includes(j.params.shape) || typeof j.image === 'string',
+    kunde: {
+      titel: 'Lithophanie',
+      text: 'Ihr Foto als Leuchtbild – flach, gebogen oder als kleine Lampe. Im Gegenlicht erscheint das Motiv in feinen Graustufen.',
+      knopf: 'Lithophanie gestalten',
+    },
+    intern: {
+      titel: 'Lithophanie',
+      text: 'Fotos werden zu Bildern, die im Gegenlicht leuchten.',
+      punkte: ['flach (sechs Umrisse), gebogen oder als Zylinder-Lampe', 'passende Halterung, Sockel für LED-Teelichter', 'läuft offline, die Fotos bleiben auf dem Rechner'],
+      knopf: 'Lithophanie erstellen',
+    },
+    bild: `<svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="litho-glow" cx="50%" cy="78%" r="62%"><stop offset="0" stop-color="#ffc46a" stop-opacity=".62"/><stop offset=".42" stop-color="#ff9b38" stop-opacity=".2"/><stop offset="1" stop-color="#0b0f18" stop-opacity="0"/></radialGradient>
+    <linearGradient id="litho-licht" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#fff4d2"/><stop offset=".55" stop-color="#f8d58f"/><stop offset="1" stop-color="#e7a650"/></linearGradient>
+  </defs>
+  <rect width="320" height="200" fill="#0b0f18"/>
+  <ellipse cx="160" cy="160" rx="170" ry="120" fill="url(#litho-glow)"/>
+  <rect x="106" y="30" width="108" height="122" rx="3" fill="url(#litho-licht)" stroke="#7a5326" stroke-width="5"/>
+  <g fill="#7f5122">
+    <path d="M151 140 154.5 80h11l3.5 60z" opacity=".5"/>
+    <path d="M152.5 70h15v10h-15z" opacity=".72"/>
+    <path d="M150 70 160 61l10 9z" opacity=".72"/>
+    <path d="M154.5 98h11v6h-11zM153.4 118h13.2v6h-13.2z" opacity=".35"/>
+    <path d="M109 133q13-7 26 0t26 0 26 0 26 0V150H109z" opacity=".34"/>
+    <path d="M170 74 211 62v18z" opacity=".12"/>
+  </g>
+  <path d="M92 150h136l-9 19H101z" fill="#0a2989"/>
+  <ellipse cx="160" cy="159" rx="14" ry="3.4" fill="#ffd27a"/>
+</svg>`,
+  },
+  {
+    id: 'stadtkarte',
+    name: 'Stadtkarte',
+    datei: 'stadtkarte.html',
+    kuerzel: 'SK',
+    app: 'Stadtkarten-Generator',
+    erkennen: (j) => j.params.groundWidth != null || !!j.params.center,
+    kunde: {
+      titel: '3D-Stadtkarte',
+      text: 'Ihr Lieblingsort als Relief mit Rahmen und Beschriftung – vom Viertel bis zur ganzen Stadt, auf Wunsch mit Herz.',
+      knopf: 'Stadtkarte gestalten',
+    },
+    intern: {
+      titel: 'Stadtkarte',
+      etikett: 'mit Laserscan',
+      text: '3D-Karten von Städten und Orten – Ausschnitt, Form, Rahmen, Schrift und Farben frei wählbar.',
+      punkte: [
+        'Straßen, Wasser und Grün aus OpenStreetMap (weltweit)',
+        'Laserscan: amtliche 3D-Gebäude in Deutschland, der Schweiz, den Niederlanden und Frankreich, genaues Gelände dort und in Spanien, Tschechien, den USA und Japan',
+        'Standardfarben Weiß, Blau, Schwarz und Grün',
+      ],
+      knopf: 'Stadtkarte erstellen',
+    },
+    bild: `<svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice">
+  <defs><clipPath id="stadt-innen"><rect x="-66" y="-66" width="132" height="132"/></clipPath></defs>
+  <rect width="320" height="200" fill="#dfe8ee"/>
+  <g transform="translate(160 106) rotate(-7)">
+    <rect x="-84" y="-84" width="168" height="168" rx="4" fill="#16202a" opacity=".16" transform="translate(5 9)"/>
+    <rect x="-84" y="-84" width="168" height="168" rx="4" fill="#ffffff"/>
+    <g clip-path="url(#stadt-innen)">
+      <rect x="-66" y="-66" width="132" height="132" fill="#f6f7f8"/>
+      <path d="M-70 26C-40 8-20 44 8 30S48 6 70 16V70H-70Z" fill="#0086d6"/>
+      <path d="M22-66h44v30H22z" fill="#3f8e43"/>
+      <g fill="none" stroke="#16191c" stroke-width="3.2" stroke-linecap="round"><path d="M-70-18H70M-14-70V24M-70-52 70 2"/></g>
+      <g fill="#ffffff" stroke="#b9c3ca" stroke-width="1.2">
+        <path d="M-58-10h14v10h-14zM-40-10h12v14h-12zM-58 4h10v8h-10zM-4-10h12v12h-12zM12-10h16v9h-16zM-4 6h9v9h-9zM34-10h10v14h-10zM-58-44h11v15h-11zM-40-40h14v10h-14zM2-44h12v12h-12zM-36-62h12v9h-12z"/>
+      </g>
+      <path d="M-26-33c-3.4-3.6-9.4-1.2-9.4 3.4 0 4.8 6.6 8.6 9.4 11.6 2.8-3 9.4-6.8 9.4-11.6 0-4.6-6-7-9.4-3.4z" fill="#16191c" transform="translate(28 4)"/>
+    </g>
+    <text x="0" y="-70.5" text-anchor="middle" font-family="Archivo Black, sans-serif" font-size="12" fill="#16191c" letter-spacing=".6">ROSTOCK</text>
+    <text x="0" y="79" text-anchor="middle" font-family="Archivo Black, sans-serif" font-size="7.5" fill="#16191c" letter-spacing=".4">54°05′N 12°08′O</text>
+  </g>
+</svg>`,
+  },
+];
+
+/** Generator zur id (oder undefined). */
+export const produkt = (id) => PRODUKTE.find((p) => p.id === id);

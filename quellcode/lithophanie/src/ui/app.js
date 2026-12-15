@@ -14,7 +14,7 @@ import {
   makeGrayCanvas as grayCanvasOf, drawCrop as drawCropOn, bindCropDrag as bindCrop, clamp,
   makeProject as projectOf, settingsData, photoFromSettings, tick,
 } from './werkzeug.js';
-import { readOrderFile, bindOrderButton, pickupHandover, showCustomerBox } from '../../../gemeinsam/auftragsdatei.js';
+import { readOrderFile, bindOrderButton, pickupHandover, showCustomerBox, openInTool } from '../../../gemeinsam/auftragsdatei.js';
 
 const STORE_KEY = 'lithophanie-generator.v1';
 const UI_KEY = 'lithophanie-generator.ui';      // offene Bereiche, eingeklappte Maße
@@ -267,7 +267,7 @@ function outputOf(input) {
 
 function bindUI() {
   // Datei laden
-  $('btnOpen').addEventListener('click', () => $('fileInput').click());
+  if ($('btnOpen')) $('btnOpen').addEventListener('click', () => $('fileInput').click());
   $('btnOpenImage').addEventListener('click', () => $('fileInput').click());
   $('fileInput').addEventListener('change', (e) => { loadImageFile(e.target.files[0]); e.target.value = ''; });
   $('btnDemo').addEventListener('click', () => { S.p.image = { ...DEFAULTS.image }; useDemo(true); });
@@ -582,7 +582,8 @@ async function loadSettingsFile(file) {
   try {
     let order;
     try { order = await readOrderFile(file); } catch (e) { throw new Error(/JSON|ZIP|Auftrag/.test(e.message) ? 'keine gültige Einstellungsdatei' : e.message); }
-    if (order.produkt !== 'lithophanie') throw new Error('das ist ein Stadtkarten-Auftrag – bitte oben über „Auftrag öffnen“ laden');
+    // Auftrag eines anderen Generators (z. B. Stadtkarte): dort öffnen
+    if (order.produkt !== 'lithophanie') { await openInTool(order); return; }
     await openSettings(order.json);
   } catch (e) {
     toast('Die Datei ließ sich nicht laden: ' + e.message);

@@ -16,7 +16,8 @@ wenn diese Hinweise mitgegeben werden.
   Draco-Dekoder (glTF)      komprimierte 3D-Kacheln (Schweiz)       Apache-2.0      Stadtkarte
   meshoptimizer-Dekoder     komprimierte 3D-Kacheln (Niederlande)   MIT             Stadtkarte
   Fira Sans                 Schrift der Oberfläche                  SIL OFL 1.1     alle
-  Archivo Black, Pacifico   Schriften auf der Stadtkarte            SIL OFL 1.1     Stadtkarte
+  Archivo Black             Überschriften, Schrift der Karte        SIL OFL 1.1     alle
+  Pacifico                  Schrift auf der Stadtkarte              SIL OFL 1.1     Stadtkarte
 
 Die Daten, die der Stadtkarten-Generator lädt (OpenStreetMap, Höhendaten, amtliche
 3D-Gebäude und Geländemodelle), haben eigene Lizenzen und verlangen eine Quellenangabe –

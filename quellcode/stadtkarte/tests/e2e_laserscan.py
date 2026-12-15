@@ -91,20 +91,20 @@ def main():
 
         # 1. Startseite
         page.goto(f'http://127.0.0.1:{port}/index.html')
-        page.wait_for_selector('#go-stadt')
+        page.wait_for_selector('#go-stadtkarte')
         page.screenshot(path=f'{OUT}/01_startseite.png')
-        check(page.get_attribute('#go-litho', 'href') == 'lithophanie.html' and page.get_attribute('#go-stadt', 'href') == 'stadtkarte.html', 'Startseite verlinkt beide Generatoren')
+        check(page.get_attribute('#go-lithophanie', 'href') == 'lithophanie.html' and page.get_attribute('#go-stadtkarte', 'href') == 'stadtkarte.html', 'Startseite verlinkt beide Generatoren')
         # 2. Lithophanie öffnen und über „Start“ zurück
-        page.click('#go-litho')
+        page.click('#go-lithophanie')
         page.wait_for_selector('#heimlink', timeout=30000)
         page.wait_for_timeout(1500)
         page.screenshot(path=f'{OUT}/02_lithophanie.png')
         check('lithophanie.html' in page.url and page.is_visible('#heimlink'), 'Lithophanie-Generator lädt, Rücksprung sichtbar')
         page.click('#heimlink')
-        page.wait_for_selector('#go-stadt')
+        page.wait_for_selector('#go-stadtkarte')
         check(page.url.endswith('/index.html'), 'zurück auf der Startseite')
         # 3. Stadtkarte
-        page.click('#go-stadt')
+        page.click('#go-stadtkarte')
         page.wait_for_function('window.__app !== undefined', timeout=60000)
         check(page.is_visible('#heimlink'), 'Stadtkarte: Rücksprung zur Startseite sichtbar')
         page.evaluate("document.querySelectorAll('details').forEach(d=>d.open=true)")

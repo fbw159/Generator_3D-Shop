@@ -25,9 +25,9 @@ export class MapView {
     (fileMode ? this.bm : this.osm).addTo(this.map);
     L.control.layers(layers, null, { position: 'topright' }).addTo(this.map);
     L.control.scale({ imperial: false, position: 'bottomright' }).addTo(this.map);
-    this.inner = L.polygon([], { color: '#0b2a3c', weight: 2, fillColor: '#00a6c0', fillOpacity: 0.12, interactive: false }).addTo(this.map);
-    this.outer = L.polygon([], { color: '#0b2a3c', weight: 1.5, dashArray: '6 5', fill: false, interactive: false }).addTo(this.map);
-    this.arrow = L.polyline([], { color: '#0b2a3c', weight: 3, interactive: false }).addTo(this.map);
+    this.inner = L.polygon([], { color: '#0a2989', weight: 2, fillColor: '#0086d6', fillOpacity: 0.12, interactive: false }).addTo(this.map);
+    this.outer = L.polygon([], { color: '#0a2989', weight: 1.5, dashArray: '6 5', fill: false, interactive: false }).addTo(this.map);
+    this.arrow = L.polyline([], { color: '#0a2989', weight: 3, interactive: false }).addTo(this.map);
     this.dataBox = L.rectangle([[0, 0], [0, 0]], { color: '#6b7c86', weight: 1, dashArray: '2 4', fill: false, interactive: false });
     this.center = L.marker([54.0887, 12.1405], {
       draggable: true, autoPan: true, title: 'Mittelpunkt verschieben',

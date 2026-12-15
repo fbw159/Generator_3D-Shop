@@ -1,6 +1,15 @@
 // vorlagen.js – Farbvorlagen (Bambu PLA Basic/Matte), Bauteile mit eigener Farbe und Filamentarten.
 // Gemeinsam für die interne Stadtkarte (main.js) und die Kundenversion (quellcode/kunde/stadtkarte.js).
+// Standard (seit 15.12.2026): Weiß, Blau, Schwarz, Grün – die Kundenversion bietet keine Farbwahl an und
+// druckt immer so; intern lassen sich für Sonderwünsche die übrigen Vorlagen oder eigene Farben wählen.
+// Muss zu DEFAULTS.filaments und DEFAULTS.slots in core/model.js passen.
+export const STANDARD = 'standard';
 export const PRESETS = {
+  standard: {
+    label: 'Standard – Weiß, Blau, Schwarz, Grün',
+    filaments: [['#FFFFFF', 'Weiß', 'PLA'], ['#0086D6', 'Blau', 'PLA'], ['#000000', 'Schwarz', 'PLA'], ['#3F8E43', 'Grün', 'PLA']],
+    slots: { base: 1, land: 1, water: 2, roads: 3, rail: 3, green: 4, buildings: 1, marker: 1, markerCap: 3, frame: 1, text: 3, feet: 1 },
+  },
   klassisch: {
     label: 'Klassisch – Weiß, Blau, Anthrazit, Grün',
     filaments: [['#FFFFFF', 'Weiß', 'PLA'], ['#0086D6', 'Cyan', 'PLA'], ['#545454', 'Dunkelgrau', 'PLA'], ['#3F8E43', 'Grün', 'PLA']],

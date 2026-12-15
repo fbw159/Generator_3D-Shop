@@ -11,7 +11,7 @@ import {
   make3mfBytes, makeStlZip, download, fileSafe, orderJson as packOrder, applyOrder,
 } from './engine.js';
 import { PRESETS, SLOT_ROWS, KINDS } from './vorlagen.js';
-import { readOrderFile, bindOrderButton, pickupHandover, showCustomerBox } from '../../../gemeinsam/auftragsdatei.js';
+import { readOrderFile, bindOrderButton, pickupHandover, showCustomerBox, openInTool, bindOrderDrop } from '../../../gemeinsam/auftragsdatei.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -343,7 +343,8 @@ function scheduleProbe() {
 
 function laserRow(kind, text, src) {
   const ic = { ok: '✓', no: '–', warn: '!', busy: '…' }[kind];
-  return `<div class="row ${kind === 'busy' ? 'busy' : kind}"><span class="ic">${ic}</span><span>${text}${src ? ` <span class="src">${src}</span>` : ''}</span></div>`;
+  // nicht „busy“ als Klasse: das ist die Warten-Ebene über der ganzen Seite
+  return `<div class="row ${kind === 'busy' ? 'pruefe' : kind}"><span class="ic">${ic}</span><span>${text}${src ? ` <span class="src">${src}</span>` : ''}</span></div>`;
 }
 
 /** Zeigt in Schritt 6, welche Laserscan-Daten es für den Ausschnitt gibt (fragt die Dienste kurz an). */
@@ -609,7 +610,8 @@ function saveOrder() {
 async function loadOrder(file) {
   try {
     const order = await readOrderFile(file);
-    if (order.produkt !== 'stadtkarte') throw new Error('Das ist ein Lithophanie-Auftrag – bitte oben über „Auftrag öffnen“ laden.');
+    // Auftrag eines anderen Generators (z. B. Lithophanie): dort öffnen
+    if (order.produkt !== 'stadtkarte') { await openInTool(order); return; }
     openOrder(order.json);
   } catch (e) {
     toast('Laden fehlgeschlagen: ' + e.message, 6000);
@@ -798,6 +800,7 @@ function init() {
   $('#file-load').addEventListener('change', (e) => { if (e.target.files[0]) loadOrder(e.target.files[0]); e.target.value = ''; });
   // Knopf „Auftrag öffnen“ oben links und Übergabe von der Startseite (#auftrag)
   bindOrderButton('stadtkarte', (json) => { showTab('map'); openOrder(json); }, (t) => toast(t, 7000));
+  bindOrderDrop('stadtkarte', (json) => { showTab('map'); openOrder(json); }, (t) => toast(t, 7000), $('#drop'));
   pickupHandover('stadtkarte').then((h) => { if (h) openOrder(h.json); }).catch((e) => toast('Übergabe des Auftrags fehlgeschlagen: ' + e.message, 7000));
   for (const b of $$('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
   for (const b of $$('#view-seg button')) b.addEventListener('click', () => {

@@ -2,69 +2,83 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lithophanie-Generator · 3D-Druckservice Rostock</title>
-<meta name="claude:search" content="Werkzeug, das Fotos in Lithophanien für den 3D-Druck umwandelt: flach in fünf Umrissen, gebogen oder als Zylinder-Lampe, jeweils mit passender Halterung. Eine 3D-Vorschau zeigt das Ergebnis im Durchlicht mit Teelicht oder als Relief. Export als Projektdatei für Bambu Studio und als STL. Auch bekannt als Lithophane-Maker oder Foto-Lampe.">
-
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lithophanie · Generator 3D-Shop</title>
 <meta name="description" content="Fotos in Lithophanien umwandeln – flach, gebogen oder als Lampe, mit passender Halterung. Läuft offline im Browser.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a2989'/%3E%3Crect x='7' y='6' width='18' height='20' rx='2' fill='none' stroke='white' stroke-width='2'/%3E%3Ccircle cx='20' cy='11' r='2.6' fill='%23ffb44a'/%3E%3Cpath d='M10 22l4-6 3 4 2-2 3 4z' fill='white'/%3E%3C/svg%3E">
+<link rel="icon" href="__ICON__">
 <!--
-  Lithophanie-Generator – 3D-Druckservice Rostock
+  Lithophanie – Generator 3D-Shop __VERSION__ (interne Fassung) · 3D-Druckservice Rostock
   Eine Datei, läuft offline. Quellcode: Ordner quellcode/ (Aufbau: node build.mjs)
   Enthaltene Fremdsoftware:
    - three.js – MIT-Lizenz, Copyright © 2010–2026 three.js authors
    - Manifold (manifold-3d) – Apache License 2.0, Copyright © Emmett Lalish und Mitwirkende
    - earcut – ISC-Lizenz, Copyright © 2026 Mapbox
-   - Fira Sans – SIL Open Font License 1.1, Copyright © The Mozilla Foundation, Telefonica S.A.
+   - Fira Sans, Archivo Black – SIL Open Font License 1.1
   Lizenztexte: LIZENZEN.txt
 -->
-<style>
-/*__FONTS__*/
-/*__CSS__*/
-</style>
+<style>/*__FONTS__*/</style>
+<style>/*__DESIGN_CSS__*/</style>
+<style>/*__INTERN_CSS__*/</style>
+<style>/*__CSS__*/</style>
 </head>
-<body class="lights-on">
-<div class="app">
-  <header class="topbar">
-    <div class="brand">
-      <!--__HEIMLINK__-->
-      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="4" width="22" height="24" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 22l5-7 4 5 3-3 3 5z" fill="currentColor" opacity=".9"/><circle cx="20.5" cy="10.5" r="2.5" fill="#ffb44a"/></svg>
-      <div class="brand-text"><strong>Lithophanie-Generator</strong><span>3D-Druckservice Rostock</span></div>
-    </div>
-    <nav class="actions" aria-label="Aktionen">
-      <button class="btn" id="btnOpen" type="button">Foto laden</button>
-      <span class="sep" aria-hidden="true"></span>
-      <button class="btn primary" id="btn3mf" type="button">Projekt für Bambu Studio</button>
-      <button class="btn" id="btnStl" type="button">STL-Dateien</button>
-      <button class="btn" id="btnFolder" type="button" hidden>In Ordner speichern</button>
-    </nav>
-  </header>
+<body class="intern lights-on">
+<!--__KOPF__-->
 
-  <aside class="panel" aria-label="Einstellungen">
+<main class="werkstatt">
+  <section class="buehne dunkel stage" id="stage" aria-label="3D-Vorschau der Lithophanie: ziehen zum Drehen, Mausrad oder zwei Finger zum Zoomen">
+    <div class="view" id="view3d"></div>
+    <div class="buehne-oben">
+    <div class="buehne-leiste stage-top">
+      <div class="seg" id="viewSeg" role="group" aria-label="Ansicht">
+        <button type="button" data-v="assembled" aria-pressed="true">Zusammengebaut</button>
+        <button type="button" data-v="plates" aria-pressed="false">Druckplatten</button>
+      </div>
+      <button type="button" id="btnFront">Von vorn</button>
+      <button type="button" id="btnFrame">Einpassen</button>
+    </div>
+    <div class="buehne-leiste lightbar">
+      <button class="licht-schalter" id="lightSwitch" type="button" aria-pressed="true"><span class="birne" aria-hidden="true"></span>Licht</button>
+      <div class="light-opts" id="lightOpts">
+        <select id="lightSource" aria-label="Lichtquelle"><option value="tealight">Teelicht</option><option value="uniform">Gleichmäßig (Fenster, Lichtbox)</option></select>
+        <select id="lightColor" aria-label="Lichtfarbe"><option value="warm">Warmweiß</option><option value="neutral">Neutralweiß</option></select>
+        <label class="hell"><span>Helligkeit</span><input type="range" id="exposure" min="0.3" max="2.5" step="0.01" value="1"></label>
+      </div>
+    </div>
+    </div>
+    <div class="facts" id="facts" aria-live="polite"></div>
+  </section>
+
+  <aside class="leiste panel" aria-label="Einstellungen">
+    <div class="leiste-inhalt">
     <div id="kunde-box" hidden aria-live="polite"></div>
-    <details class="acc" id="accFoto" open>
-      <summary><span class="acc-title">Foto</span><span class="acc-sum" id="sumFoto"></span></summary>
-      <div class="acc-body">
-        <div class="crop"><canvas id="cropCanvas" aria-label="Bildausschnitt: ziehen zum Verschieben, Mausrad zum Zoomen"></canvas></div>
-        <button class="btn load" id="btnOpenImage" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 14v4.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>Foto laden</button>
+    <div class="schritte">
+
+    <details class="step acc" id="accFoto" open>
+      <summary><i class="stepno" aria-hidden="true"></i><span class="ttl">Foto</span><span class="sum" id="sumFoto"></span></summary>
+      <div class="body">
+        <button class="foto-laden" id="btnOpenImage" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="9" cy="10.5" r="1.8"/><path d="m4.5 18 5-5 3 3 2.5-2.5 4.5 4.5"/></svg>
+          <span><b>Foto laden</b><small>oder ins Fenster ziehen – JPG, PNG, WebP, GIF, BMP, AVIF</small></span>
+        </button>
+        <div class="crop"><canvas id="cropCanvas" aria-label="Bildausschnitt: ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen"></canvas></div>
         <div class="file-row"><span id="fileName" class="file-name">–</span>
           <span class="links"><button class="link" id="btnDemo" type="button">Beispiel</button><button class="link" id="btnTest" type="button">Testbild</button></span></div>
         <p class="hint" id="fileInfo"></p>
-        <p class="hint">Ausschnitt im Bild verschieben, mit dem Mausrad zoomen. Hell wird dünn, dunkel wird dick. Fotos lassen sich auch ins Fenster ziehen (JPG, PNG, WebP, GIF, BMP, AVIF).</p>
-        <div class="row tools">
-          <button class="chip" id="btnRotate" type="button">Drehen 90°</button>
-          <button class="chip" id="btnMirror" type="button">Spiegeln</button>
-          <button class="chip" id="btnResetCrop" type="button">Ausschnitt zurücksetzen</button>
+        <p class="hint">Ausschnitt im Bild verschieben, mit dem Mausrad zoomen. Hell wird dünn, dunkel wird dick.</p>
+        <div class="knoepfe-zeile">
+          <button class="btn small quiet" id="btnRotate" type="button">Drehen 90°</button>
+          <button class="btn small quiet" id="btnMirror" type="button">Spiegeln</button>
+          <button class="btn small quiet" id="btnResetCrop" type="button">Ausschnitt zurücksetzen</button>
         </div>
-        <label class="slider"><span>Zoom</span><input type="range" id="zoom" data-img="zoom" min="0.5" max="4" step="0.01" data-unit="×" data-dec="2"><output></output></label>
-        <details class="more" id="moreAdjust">
+        <label class="regler"><span>Zoom</span><input type="range" id="zoom" data-img="zoom" min="0.5" max="4" step="0.01" data-unit="×" data-dec="2"><output></output></label>
+        <details class="fine more" id="moreAdjust">
           <summary>Helligkeit und Kontrast</summary>
-          <label class="slider"><span>Helligkeit</span><input type="range" data-img="brightness" min="-0.6" max="0.6" step="0.01" data-sign="1"><output></output></label>
-          <label class="slider"><span>Kontrast</span><input type="range" data-img="contrast" min="-0.6" max="0.6" step="0.01" data-sign="1"><output></output></label>
-          <label class="slider"><span>Mitteltöne</span><input type="range" data-img="gamma" min="0.4" max="2.5" step="0.01"><output></output></label>
-          <label class="slider"><span>Schärfen</span><input type="range" data-img="sharpen" min="0" max="2" step="0.05"><output></output></label>
-          <label class="slider"><span>Glätten</span><input type="range" data-img="smooth" min="0" max="3" step="0.1" data-unit=" px" data-dec="1"><output></output></label>
-          <div class="row checks">
+          <label class="regler"><span>Helligkeit</span><input type="range" data-img="brightness" min="-0.6" max="0.6" step="0.01" data-sign="1"><output></output></label>
+          <label class="regler"><span>Kontrast</span><input type="range" data-img="contrast" min="-0.6" max="0.6" step="0.01" data-sign="1"><output></output></label>
+          <label class="regler"><span>Mitteltöne</span><input type="range" data-img="gamma" min="0.4" max="2.5" step="0.01"><output></output></label>
+          <label class="regler"><span>Schärfen</span><input type="range" data-img="sharpen" min="0" max="2" step="0.05"><output></output></label>
+          <label class="regler"><span>Glätten</span><input type="range" data-img="smooth" min="0" max="3" step="0.1" data-unit=" px" data-dec="1"><output></output></label>
+          <div class="checks">
             <label class="check"><input type="checkbox" data-img="auto"> Tonwerte automatisch</label>
             <label class="check"><input type="checkbox" data-img="invert"> Negativ</label>
             <button class="link" id="btnResetAdj" type="button">zurücksetzen</button>
@@ -73,114 +87,109 @@
       </div>
     </details>
 
-    <details class="acc" id="accForm" open>
-      <summary><span class="acc-title">Form und Größe</span><span class="acc-sum" id="sumForm"></span></summary>
-      <div class="acc-body">
-        <div class="seg shapes" id="shapeSeg" role="group" aria-label="Form">
-          <button type="button" data-v="flach"><svg viewBox="0 0 40 32" aria-hidden="true"><rect x="9" y="4" width="22" height="22" rx="1.5"/><path d="M6 28h28"/></svg>Flach</button>
-          <button type="button" data-v="bogen"><svg viewBox="0 0 40 32" aria-hidden="true"><path d="M6 10 Q20 0 34 10 V24 Q20 14 6 24Z"/><path d="M6 28h28"/></svg>Gebogen</button>
-          <button type="button" data-v="zylinder"><svg viewBox="0 0 40 32" aria-hidden="true"><ellipse cx="20" cy="6" rx="10" ry="3"/><path d="M10 6v18M30 6v18"/><path d="M10 24a10 3 0 0 0 20 0"/><path d="M8 28h24"/></svg>Lampe</button>
+    <details class="step acc" id="accForm" open>
+      <summary><i class="stepno" aria-hidden="true"></i><span class="ttl">Form und Größe</span><span class="sum" id="sumForm"></span></summary>
+      <div class="body">
+        <div class="opts" id="shapeSeg" role="group" aria-label="Form" style="--n:3">
+          <button type="button" class="opt" data-v="flach"><svg viewBox="0 0 40 32" aria-hidden="true"><rect x="9" y="4" width="22" height="20" rx="1.5"/><path d="M6 28h28"/></svg>Flach</button>
+          <button type="button" class="opt" data-v="bogen"><svg viewBox="0 0 40 32" aria-hidden="true"><path d="M6 10 Q20 0 34 10 V24 Q20 14 6 24Z"/><path d="M6 28h28"/></svg>Gebogen</button>
+          <button type="button" class="opt" data-v="zylinder"><svg viewBox="0 0 40 32" aria-hidden="true"><ellipse cx="20" cy="6" rx="10" ry="3"/><path d="M10 6v18M30 6v18"/><path d="M10 24a10 3 0 0 0 20 0"/></svg>Lampe</button>
         </div>
-        <div class="tiles" id="contourTiles" data-show="flach" role="group" aria-label="Umriss">
-          <button type="button" data-v="rechteck" title="Rechteck" aria-label="Rechteck"><svg viewBox="0 0 32 32"><rect x="5" y="7" width="22" height="18"/></svg></button>
-          <button type="button" data-v="abgerundet" title="Rechteck mit runden Ecken" aria-label="Rechteck mit runden Ecken"><svg viewBox="0 0 32 32"><rect x="5" y="7" width="22" height="18" rx="5"/></svg></button>
-          <button type="button" data-v="rundbogen" title="Rundbogen" aria-label="Rundbogen"><svg viewBox="0 0 32 32"><path d="M7 27V14a9 9 0 0 1 18 0v13z"/></svg></button>
-          <button type="button" data-v="oval" title="Oval" aria-label="Oval"><svg viewBox="0 0 32 32"><path d="M7.6 22A12 8.5 0 1 1 24.4 22z"/></svg></button>
-          <button type="button" data-v="kreis" title="Kreis" aria-label="Kreis"><svg viewBox="0 0 32 32"><path d="M9.5 26.5A11 11 0 1 1 22.5 26.5z"/></svg></button>
-          <button type="button" data-v="herz" title="Herz" aria-label="Herz"><svg viewBox="0 0 32 32"><path d="M12 27h8l6.6-9.4C29.5 13.4 27.6 7 22 7c-3 0-5 2-6 4-1-2-3-4-6-4-5.6 0-7.5 6.4-4.6 10.6z"/></svg></button>
+        <div class="opts umrisse" id="contourTiles" data-show="flach" role="group" aria-label="Umriss" style="--n:6">
+          <button type="button" class="opt" data-v="rechteck" title="Rechteck" aria-label="Rechteck"><svg viewBox="0 0 32 32"><rect x="5" y="7" width="22" height="18"/></svg></button>
+          <button type="button" class="opt" data-v="abgerundet" title="Rechteck mit runden Ecken" aria-label="Rechteck mit runden Ecken"><svg viewBox="0 0 32 32"><rect x="5" y="7" width="22" height="18" rx="5"/></svg></button>
+          <button type="button" class="opt" data-v="rundbogen" title="Rundbogen" aria-label="Rundbogen"><svg viewBox="0 0 32 32"><path d="M7 27V14a9 9 0 0 1 18 0v13z"/></svg></button>
+          <button type="button" class="opt" data-v="oval" title="Oval" aria-label="Oval"><svg viewBox="0 0 32 32"><path d="M7.6 22A12 8.5 0 1 1 24.4 22z"/></svg></button>
+          <button type="button" class="opt" data-v="kreis" title="Kreis" aria-label="Kreis"><svg viewBox="0 0 32 32"><path d="M9.5 26.5A11 11 0 1 1 22.5 26.5z"/></svg></button>
+          <button type="button" class="opt" data-v="herz" title="Herz" aria-label="Herz"><svg viewBox="0 0 32 32"><path d="M12 27h8l6.6-9.4C29.5 13.4 27.6 7 22 7c-3 0-5 2-6 4-1-2-3-4-6-4-5.6 0-7.5 6.4-4.6 10.6z"/></svg></button>
         </div>
-        <div class="grid2">
-          <label class="num" data-show="breite"><span id="widthLabel">Breite</span><span class="unit-in"><input type="number" data-p="width" min="30" max="240" step="1">mm</span></label>
-          <label class="num" data-show="zylinder"><span>Durchmesser</span><span class="unit-in"><input type="number" data-p="diameter" min="50" max="240" step="1">mm</span></label>
-          <label class="num"><span>Höhe sichtbar</span><span class="unit-in"><input type="number" data-p="height" min="20" max="240" step="1">mm</span></label>
-          <label class="num" data-show="bogen"><span>Bogenwinkel</span><span class="unit-in"><input type="number" data-p="angle" min="30" max="300" step="5">°</span></label>
-          <label class="num" data-show="abgerundet"><span>Eckenradius</span><span class="unit-in"><input type="number" data-p="cornerRadius" min="0" max="60" step="1">mm</span></label>
-          <label class="num" data-show="zylinder"><span>Bild ringsum</span><select data-p="repeats" data-num><option value="1">einmal</option><option value="2">zweimal</option><option value="3">dreimal</option><option value="4">viermal</option></select></label>
+        <div class="field two">
+          <label data-show="breite"><span id="widthLabel">Breite</span><span class="unit"><input type="number" data-p="width" min="30" max="240" step="1"><span>mm</span></span></label>
+          <label data-show="zylinder"><span>Durchmesser</span><span class="unit"><input type="number" data-p="diameter" min="50" max="240" step="1"><span>mm</span></span></label>
+          <label><span>Höhe sichtbar</span><span class="unit"><input type="number" data-p="height" min="20" max="240" step="1"><span>mm</span></span></label>
+          <label data-show="bogen"><span>Bogenwinkel</span><span class="unit"><input type="number" data-p="angle" min="30" max="300" step="5"><span>°</span></span></label>
+          <label data-show="abgerundet"><span>Eckenradius</span><span class="unit"><input type="number" data-p="cornerRadius" min="0" max="60" step="1"><span>mm</span></span></label>
+          <label data-show="zylinder"><span>Bild ringsum</span><select data-p="repeats" data-num><option value="1">einmal</option><option value="2">zweimal</option><option value="3">dreimal</option><option value="4">viermal</option></select></label>
         </div>
-        <div class="row"><button class="link" id="btnFitAspect" type="button">Höhe ans Bild anpassen</button></div>
+        <div class="knoepfe-zeile"><button class="link" id="btnFitAspect" type="button">Höhe ans Bild anpassen</button></div>
         <label class="check" data-show="zylinder"><input type="checkbox" data-p="seamBar"> Steg an der Bildnaht</label>
       </div>
     </details>
 
-    <details class="acc" id="accHalter">
-      <summary><span class="acc-title">Halterung und Licht</span><span class="acc-sum" id="sumHalter"></span></summary>
-      <div class="acc-body">
+    <details class="step acc" id="accHalter">
+      <summary><i class="stepno" aria-hidden="true"></i><span class="ttl">Halterung und Licht</span><span class="sum" id="sumHalter"></span></summary>
+      <div class="body">
         <div class="radios" id="holderList"></div>
-        <div class="field" data-show="licht">
-          <span class="field-label">Teelichter</span>
-          <div class="seg mini" id="lightCount" role="group" aria-label="Anzahl Teelichter">
+        <div class="zeile" data-show="licht">
+          <span class="lbl">Teelichter</span>
+          <div class="seg" id="lightCount" role="group" aria-label="Anzahl Teelichter">
             <button type="button" data-v="0">Auto</button><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button>
           </div>
         </div>
         <p class="hint" id="lightHint" data-show="licht"></p>
         <p class="hint" id="slotInfo"></p>
         <label class="check" data-show="lampensockel"><input type="checkbox" data-p="topRing"> Kopfring oben (schützt die Kante)</label>
-        <label class="slider" data-show="lampensockel"><span>Teelicht erhöht</span><input type="range" data-p="podest" min="0" max="100" step="1" data-unit=" mm"><output></output></label>
+        <label class="regler" data-show="lampensockel"><span>Teelicht erhöht</span><input type="range" data-p="podest" min="0" max="100" step="1" data-unit=" mm"><output></output></label>
         <label class="check" data-show="eyelet"><input type="checkbox" data-p="eyelet"> Öse zum Aufhängen (Fensterbild)</label>
-        <div class="color-row" data-show="halter"><span>Farbe</span><div class="swatches" id="holderColors"></div><span class="color-name" id="holderColorName"></span></div>
-        <details class="more" data-show="halter" id="moreFit">
+        <div class="farbe" data-show="halter">
+          <div class="sublabel">Farbe der Halterung: <b class="color-name" id="holderColorName"></b></div>
+          <div class="swatches" id="holderColors"></div>
+        </div>
+        <details class="fine more" data-show="halter" id="moreFit">
           <summary>Passung und Mulden</summary>
-          <label class="slider"><span>Spiel im Schlitz</span><input type="range" data-p="clearance" min="0.2" max="0.8" step="0.05" data-unit=" mm"><output></output></label>
-          <label class="slider"><span>Schlitztiefe</span><input type="range" data-p="slotDepth" min="0" max="12" step="0.2" data-unit=" mm" data-dec="1"><output></output></label>
+          <label class="regler"><span>Spiel im Schlitz</span><input type="range" data-p="clearance" min="0.2" max="0.8" step="0.05" data-unit=" mm"><output></output></label>
+          <label class="regler"><span>Schlitztiefe</span><input type="range" data-p="slotDepth" min="0" max="12" step="0.2" data-unit=" mm" data-dec="1"><output></output></label>
           <p class="hint">Schlitztiefe 0 = automatisch nach Höhe (5–9 mm).</p>
-          <label class="slider"><span>Mulde für Teelicht</span><input type="range" data-p="lightD" min="30" max="70" step="0.5" data-unit=" mm" data-dec="1"><output></output></label>
+          <label class="regler"><span>Mulde für Teelicht</span><input type="range" data-p="lightD" min="30" max="70" step="0.5" data-unit=" mm" data-dec="1"><output></output></label>
           <p class="hint">41 mm passt für LED-Teelichter bis Ø 40 mm.</p>
         </details>
       </div>
     </details>
 
-    <details class="acc" id="accFein">
-      <summary><span class="acc-title">Dicke und Druck</span><span class="acc-sum" id="sumFein"></span></summary>
-      <div class="acc-body">
-        <label class="slider"><span>Dicke hell</span><input type="range" data-p="tMin" min="0.4" max="1.6" step="0.1" data-unit=" mm" data-dec="1"><output></output></label>
-        <label class="slider"><span>Dicke dunkel</span><input type="range" data-p="tMax" min="1.6" max="5" step="0.1" data-unit=" mm" data-dec="1"><output></output></label>
-        <label class="slider"><span>Rahmenbreite</span><input type="range" data-p="frameW" min="0" max="12" step="0.5" data-unit=" mm" data-dec="1"><output></output></label>
-        <label class="slider"><span>Rahmendicke</span><input type="range" data-p="frameT" min="1.6" max="6" step="0.1" data-unit=" mm" data-dec="1"><output></output></label>
-        <div class="grid2">
-          <label class="num"><span>Überhänge</span><select data-p="overhang" data-num><option value="45">bis 45°</option><option value="60">bis 60°</option><option value="0">nicht begrenzen</option></select></label>
-          <label class="num"><span>Druckauflösung</span><select data-p="res" data-num><option value="0.15">0,15 mm (fein)</option><option value="0.2">0,20 mm</option><option value="0.25">0,25 mm</option><option value="0.3">0,30 mm (klein)</option></select></label>
+    <h3 class="group">Weitere Einstellungen</h3>
+
+    <details class="step extra acc" id="accFein">
+      <summary><span class="ttl">Dicke und Druck</span><span class="sum" id="sumFein"></span></summary>
+      <div class="body">
+        <label class="regler"><span>Dicke hell</span><input type="range" data-p="tMin" min="0.4" max="1.6" step="0.1" data-unit=" mm" data-dec="1"><output></output></label>
+        <label class="regler"><span>Dicke dunkel</span><input type="range" data-p="tMax" min="1.6" max="5" step="0.1" data-unit=" mm" data-dec="1"><output></output></label>
+        <label class="regler"><span>Rahmenbreite</span><input type="range" data-p="frameW" min="0" max="12" step="0.5" data-unit=" mm" data-dec="1"><output></output></label>
+        <label class="regler"><span>Rahmendicke</span><input type="range" data-p="frameT" min="1.6" max="6" step="0.1" data-unit=" mm" data-dec="1"><output></output></label>
+        <div class="field two">
+          <label><span>Überhänge</span><select data-p="overhang" data-num><option value="45">bis 45°</option><option value="60">bis 60°</option><option value="0">nicht begrenzen</option></select></label>
+          <label><span>Druckauflösung</span><select data-p="res" data-num><option value="0.15">0,15 mm (fein)</option><option value="0.2">0,20 mm</option><option value="0.25">0,25 mm</option><option value="0.3">0,30 mm (klein)</option></select></label>
         </div>
         <p class="hint">Gedruckt wird stehend mit 0,12-mm-Schichten und 100 % Füllung – das steht schon in der Projektdatei.</p>
       </div>
     </details>
 
-    <details class="acc" id="accAuftrag">
-      <summary><span class="acc-title">Auftrag</span><span class="acc-sum" id="sumAuftrag"></span></summary>
-      <div class="acc-body">
-        <label class="text"><span>Name für die Dateien</span><input type="text" data-p="name" maxlength="60"></label>
-        <div class="row">
-          <button class="btn small" id="btnSaveSettings" type="button">Einstellungen sichern</button>
-          <button class="btn small" id="btnLoadSettings" type="button">Einstellungen laden</button>
+    <details class="step extra acc" id="accAuftrag">
+      <summary><span class="ttl">Auftrag</span><span class="sum" id="sumAuftrag"></span></summary>
+      <div class="body">
+        <label class="full"><span>Name für die Dateien</span><input type="text" data-p="name" maxlength="60"></label>
+        <div class="knoepfe-zeile">
+          <button class="btn small quiet" id="btnSaveSettings" type="button">Einstellungen sichern</button>
+          <button class="btn small quiet" id="btnLoadSettings" type="button">Einstellungen laden</button>
         </div>
         <p class="hint">„Einstellungen sichern“ speichert alles samt Foto – für Nachbestellungen. Fotos werden nur auf diesem Rechner verarbeitet, nichts wird hochgeladen.</p>
       </div>
     </details>
-  </aside>
+    </div>
+    </div>
 
-  <main class="stage" id="stage">
-    <div class="view" id="view3d"></div>
-    <div class="stage-top">
-      <div class="seg small" id="viewSeg" role="group" aria-label="Ansicht">
-        <button type="button" data-v="assembled" aria-pressed="true">Zusammengebaut</button>
-        <button type="button" data-v="plates" aria-pressed="false">Druckplatten</button>
-      </div>
-      <button class="chip ghost" id="btnFront" type="button">Von vorn</button>
-      <button class="chip ghost" id="btnFrame" type="button">Einpassen</button>
-    </div>
-    <div class="lightbar">
-      <button class="switch" id="lightSwitch" type="button" aria-pressed="true"><span class="bulb" aria-hidden="true"></span>Licht</button>
-      <div class="light-opts" id="lightOpts">
-        <select id="lightSource" aria-label="Lichtquelle"><option value="tealight">Teelicht</option><option value="uniform">Gleichmäßig (Fenster, Lichtbox)</option></select>
-        <select id="lightColor" aria-label="Lichtfarbe"><option value="warm">Warmweiß</option><option value="neutral">Neutralweiß</option></select>
-        <label class="slider inline"><span>Helligkeit</span><input type="range" id="exposure" min="0.3" max="2.5" step="0.01" value="1"></label>
+    <div class="leiste-fuss spalte">
+      <button class="btn primary big" id="btn3mf" type="button">Projekt für Bambu Studio</button>
+      <div class="downloads">
+        <button class="btn small" id="btnStl" type="button">STL-Dateien</button>
+        <button class="btn small" id="btnFolder" type="button" hidden>In Ordner speichern</button>
       </div>
     </div>
-    <div class="facts" id="facts" aria-live="polite"></div>
-    <div class="busy" id="busy" hidden><div class="busy-card"><div class="spinner" aria-hidden="true"></div><p id="busyText">…</p></div></div>
-    <div class="drop" id="dropHint" hidden><p>Foto loslassen zum Laden</p></div>
-    <div class="toast" id="toast" role="status" hidden></div>
-  </main>
-</div>
+  </aside>
+</main>
+
+<div class="busy" id="busy" hidden><div class="busy-card"><div class="spinner" aria-hidden="true"></div><p id="busyText">…</p></div></div>
+<div class="drop" id="dropHint" hidden>Foto oder Auftrag loslassen</div>
+<div class="toast" id="toast" role="status" hidden></div>
 <input type="file" id="fileInput" accept="image/*,.json,.zip" hidden>
 <input type="file" id="settingsInput" accept=".json,.zip,application/json,application/zip" hidden>
 <script type="application/octet-stream" id="manifold-wasm">/*__WASM__*/</script>

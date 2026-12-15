@@ -6,27 +6,27 @@ Macht aus einem Foto eine Lithophanie für den 3D-Druck – flach, gebogen oder 
 
 ## Starten
 
-Startseite des Generator 3D-Shop öffnen (siehe [README](README.md)) und *Lithophanie erstellen* wählen, oder `lithophanie.html` direkt doppelklicken. Die Seite läuft im Browser (Chrome, Edge oder Firefox) und braucht kein Internet. Fotos werden nur auf dem Rechner verarbeitet, nichts wird hochgeladen. Über *Start* oben links geht es zurück zur Auswahl.
+Startseite des Generator 3D-Shop öffnen (online: https://fbw159.github.io/Generator_3D-Shop/, siehe [README](README.md)) und *Lithophanie erstellen* wählen, oder eine heruntergeladene `lithophanie.html` direkt doppelklicken. Die Seite läuft im Browser (Chrome, Edge oder Firefox) und braucht nach dem Laden kein Internet. Fotos werden nur auf dem Rechner verarbeitet, nichts wird hochgeladen. Oben in der Kopfzeile geht es zur Stadtkarte; das Zeichen links führt zurück zur Startseite.
 
 Erscheint statt der 3D-Vorschau der Hinweis „kein WebGL“, ist im Browser meist die Hardwarebeschleunigung ausgeschaltet. Foto, Ausschnitt, Maße und alle Dateien für den Druck funktionieren trotzdem.
 
-Der Lithophanie-Generator ist unverändert aus dem bisherigen Programm übernommen (gleiche Formen, Halterungen und Druckeinstellungen); neu ist nur der Rücksprung zur Startseite.
+Formen, Halterungen und Druckeinstellungen sind dieselben wie im früheren Lithophanie-Generator. Seit Version 2.0 (15.12.2026) hat die Seite dasselbe Design wie die Kundenversion: links die Vorschau, rechts die Leiste mit den Schritten, unten in der Leiste die Knöpfe zum Speichern.
 
 
-## Kundenaufträge öffnen (Version 1.1)
+## Kundenaufträge öffnen
 
-Aufträge aus der [Kundenversion](https://github.com/fbw159/3D-Shop_Kundenversion) kommen als `Auftrag_<Nummer>.zip`. Oben links **„Auftrag öffnen“** wählen (oder auf der Startseite den Kasten „Kundenauftrag öffnen“) und die ZIP-Datei laden – ein Lithophanie-Auftrag öffnet automatisch die Lithophanie, ein Stadtkarten-Auftrag die Stadtkarte. Ein gelber Kasten oben in der Seitenleiste zeigt Auftragsnummer, Eingang und den Wunsch der Kundin oder des Kunden. Danach alles wie gewohnt ändern, erzeugen und herunterladen; beim Speichern bleiben die Kundenangaben erhalten. Lithophanie-Aufträge enthalten das Foto.
+Aufträge aus der [Kundenversion](https://github.com/fbw159/3D-Shop_Kundenversion) kommen als `Auftrag_<Nummer>.zip`. Oben rechts in der Kopfzeile **„Auftrag öffnen“** wählen (oder auf der Startseite den Kasten „Kundenauftrag öffnen“, oder die Datei ins Fenster ziehen) – ein Lithophanie-Auftrag öffnet automatisch die Lithophanie, ein Stadtkarten-Auftrag die Stadtkarte. Ein gelber Kasten oben in der Leiste zeigt Auftragsnummer, Eingang und den Wunsch der Kundin oder des Kunden. In der Kundenversion lässt sich nur die Farbe der Halterung wählen; alles andere (Dicken, Rahmen, Helligkeit …) kann hier nach Wunsch angepasst werden. Danach alles wie gewohnt ändern, erzeugen und herunterladen; beim Speichern bleiben die Kundenangaben erhalten. Lithophanie-Aufträge enthalten das Foto.
 
 ## So geht's
 
-Links liegen die Einstellungen in fünf aufklappbaren Bereichen – **Foto**, **Form und Größe**, **Halterung und Licht**, **Dicke und Druck**, **Auftrag**. Ein Klick auf die Überschrift klappt einen Bereich auf oder zu; eingeklappt zeigt die Überschrift das Wichtigste (z. B. „Leuchtsockel · 2 Teelichter · Marineblau“). Welche Bereiche offen sind, merkt sich die Seite. Auch „Maße und Gewicht“ unten links in der Vorschau lässt sich auf eine Zeile einklappen.
+Rechts liegen die Einstellungen in fünf aufklappbaren Bereichen – **1 Foto**, **2 Form und Größe**, **3 Halterung und Licht**, dazu unter *Weitere Einstellungen* **Dicke und Druck** und **Auftrag**. Ein Klick auf die Überschrift klappt einen Bereich auf oder zu; eingeklappt zeigt die Überschrift das Wichtigste (z. B. „Leuchtsockel · 2 Teelichter · Marineblau“). Welche Bereiche offen sind, merkt sich die Seite. Auch „Maße und Gewicht“ unten links in der Vorschau lässt sich auf eine Zeile einklappen.
 
-1. **Foto laden** – Knopf „Foto laden“ direkt unter dem Bild (oder oben rechts), oder das Foto ins Fenster ziehen. Im Bild links den Ausschnitt mit der Maus verschieben, mit dem Mausrad zoomen. Hell wird dünn (leuchtet), dunkel wird dick.
+1. **Foto laden** – Feld „Foto laden“ über dem Bildausschnitt, oder das Foto ins Fenster ziehen. Im Bildausschnitt mit der Maus verschieben, mit dem Mausrad zoomen. Hell wird dünn (leuchtet), dunkel wird dick.
 2. **Bild anpassen** – Helligkeit, Kontrast, Mitteltöne, Schärfen, Glätten. „Tonwerte automatisch“ spreizt den Graubereich.
 3. **Form wählen** – Flach (Rechteck, runde Ecken, Rundbogen, Oval, Kreis, Herz), Gebogen oder Lampe. Breite und Höhe in mm; „Höhe ans Bild anpassen“ übernimmt das Seitenverhältnis des Fotos.
 4. **Halterung wählen** – passt sich an Größe und Form an (siehe unten). Bei Halterungen mit Licht lässt sich die Zahl der Teelichter wählen: Auto, 1, 2, 3 oder 4. Farbe der Halterung aus euren Filamentfarben.
 5. **Vorschau prüfen** – „Licht“ schaltet zwischen Durchlicht und Relief. Mit Teelicht sieht man den echten Helligkeitsverlauf. „Druckplatten“ zeigt, wie die Teile auf dem P1S liegen. Hinweise (z. B. zu groß für die Platte) erscheinen unten links.
-6. **Speichern** – „Projekt für Bambu Studio“ (`.3mf`), „STL-Dateien“ (`.zip`) oder „In Ordner speichern“ (Chrome/Edge): legt einen Auftragsordner mit Projektdatei, STL, Vorschaubild, Einstellungen und einer Anleitung an. „Einstellungen sichern“ speichert alles samt Foto – für Nachbestellungen.
+6. **Speichern** – unten in der Leiste: „Projekt für Bambu Studio“ (`.3mf`), „STL-Dateien“ (`.zip`) oder „In Ordner speichern“ (Chrome/Edge): legt einen Auftragsordner mit Projektdatei, STL, Vorschaubild, Einstellungen und einer Anleitung an. „Einstellungen sichern“ speichert alles samt Foto – für Nachbestellungen.
 
 ![Oberfläche](bilder/lithophanie/oberflaeche_flach.png)
 

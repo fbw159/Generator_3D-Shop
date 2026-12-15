@@ -1,13 +1,16 @@
-// auftragsdatei.js – Aufträge öffnen, egal woher sie kommen (gemeinsam für Startseite, Stadtkarte und
-// Lithophanie der internen Fassung):
+// auftragsdatei.js – Aufträge öffnen, egal woher sie kommen (gemeinsam für die Startseite und alle
+// Generatoren der internen Fassung):
 //   - ZIP aus der Kundenversion („Auftrag abschicken“): enthält auftrag.json
 //   - „Alles (.zip)“ der Stadtkarte (auftrag.json) bzw. „Alles als ZIP“ der Lithophanie (einstellungen.json)
 //   - die JSON-Dateien selbst („Auftrag speichern“, „Einstellungen sichern“)
-// Erkennt, ob es eine Stadtkarte oder eine Lithophanie ist, und übergibt den Auftrag bei Bedarf an
-// die andere Seite (über IndexedDB, weil Aufträge mit Kartendaten zu groß für localStorage sind).
+// Welcher Generator zuständig ist, sagt die Liste in produkte.js (Kennung „app“, sonst „erkennen“). Ein
+// Auftrag für einen anderen Generator wird an dessen Seite übergeben (über IndexedDB, weil Aufträge mit
+// Kartendaten oder Fotos zu groß für localStorage sind).
 import { unzipSync } from 'fflate';
+import { PRODUKTE, produkt as produktVon } from './produkte.js';
 
 const JSON_IN_ZIP = /(^|\/)(auftrag|einstellungen)\.json$/i;
+const ORDER_FILE = /\.(zip|json)$/i;
 
 /** Liest eine Auftragsdatei (.zip oder .json). Ergebnis: { json, text, produkt, name }. */
 export async function readOrderFile(file) {
@@ -30,24 +33,24 @@ export async function readOrderFile(file) {
   let json;
   try { json = JSON.parse(text); } catch (e) { throw new Error(`»${name}« ist keine Auftragsdatei (kein gültiges JSON)`); }
   const produkt = productOf(json);
-  if (!produkt) throw new Error(`»${name}« ist weder ein Stadtkarten- noch ein Lithophanie-Auftrag`);
+  if (!produkt) throw new Error(`»${name}« ist kein Auftrag eines unserer Generatoren (${PRODUKTE.map((p) => p.name).join(', ')})`);
   return { json, text, produkt, name };
 }
 
 // auftrag.json vor einstellungen.json, flache Pfade vor Unterordnern
 const rank = (n) => (/auftrag\.json$/i.test(n) ? 0 : 10) + n.split('/').length;
 
-/** 'stadtkarte' | 'lithophanie' | null */
+/** id des zuständigen Generators ('stadtkarte', 'lithophanie', …) oder null. */
 export function productOf(j) {
   if (!j || typeof j !== 'object' || !j.params || typeof j.params !== 'object') return null;
-  if (j.app === 'Stadtkarten-Generator') return 'stadtkarte';
-  if (j.app === 'Lithophanie-Generator') return 'lithophanie';
-  if (j.params.groundWidth != null || j.params.center) return 'stadtkarte';
-  if (['flach', 'bogen', 'zylinder'].includes(j.params.shape) || typeof j.image === 'string') return 'lithophanie';
-  return null;
+  const byApp = PRODUKTE.find((p) => p.app === j.app);
+  if (byApp) return byApp.id;
+  const guess = PRODUKTE.find((p) => { try { return p.erkennen(j); } catch (e) { return false; } });
+  return guess ? guess.id : null;
 }
 
-export const PAGE = { stadtkarte: 'stadtkarte.html', lithophanie: 'lithophanie.html' };
+/** Name des Generators für Meldungen („Stadtkarte“, „Lithophanie“ …). */
+export const productName = (id) => (produktVon(id) || {}).name || id;
 
 // ---------------------------------------------------------------------------
 // Übergabe an die andere Seite (IndexedDB)
@@ -89,10 +92,12 @@ export async function takeHandover() {
   } finally { db.close(); }
 }
 
-/** Auftrag ablegen und die passende Seite öffnen. */
+/** Auftrag ablegen und die Seite des zuständigen Generators öffnen. */
 export async function openInTool(order) {
+  const p = produktVon(order.produkt);
+  if (!p) throw new Error(`Kein Generator für »${order.produkt}«`);
   await putHandover({ text: order.text, name: order.name, produkt: order.produkt });
-  location.href = PAGE[order.produkt] + '#auftrag';
+  location.href = p.datei + '#auftrag';
 }
 
 /**
@@ -107,10 +112,21 @@ export async function pickupHandover(produkt) {
   return { json: JSON.parse(v.text), name: v.name };
 }
 
+/** Auftrag hier öffnen (load) oder an den zuständigen Generator übergeben. */
+async function openHereOrThere(file, produkt, load, onError) {
+  try {
+    const order = await readOrderFile(file);
+    if (order.produkt === produkt) await load(order.json, order.name);
+    else await openInTool(order);
+  } catch (e) {
+    onError('Auftrag ließ sich nicht öffnen: ' + (e.message || e));
+  }
+}
+
 /**
- * Knopf „Auftrag öffnen“ im Kopf beider Generatoren (#auftraglink, Dateiauswahl #auftraglink-datei).
- * load(json, name): Auftrag in diesem Generator öffnen. Ein Auftrag für den anderen Generator wird
- * übergeben und die andere Seite geöffnet. onError(text): Meldung anzeigen.
+ * Knopf „Auftrag öffnen“ in der Kopfzeile (#auftraglink, Dateiauswahl #auftraglink-datei).
+ * load(json, name): Auftrag in diesem Generator öffnen. Ein Auftrag für einen anderen Generator wird
+ * übergeben und dessen Seite geöffnet. onError(text): Meldung anzeigen.
  */
 export function bindOrderButton(produkt, load, onError) {
   const btn = document.getElementById('auftraglink');
@@ -120,14 +136,32 @@ export function bindOrderButton(produkt, load, onError) {
   input.addEventListener('change', async () => {
     const f = input.files && input.files[0];
     input.value = '';
+    if (f) await openHereOrThere(f, produkt, load, onError);
+  });
+}
+
+/**
+ * Aufträge (.zip, .json) per Ziehen und Ablegen auf die ganze Seite öffnen. overlay: Element, das beim
+ * Ziehen erscheint (optional). Andere Dateien (z. B. Fotos) bleiben unberührt, wenn other angegeben ist:
+ * other(file) bekommt sie.
+ */
+export function bindOrderDrop(produkt, load, onError, overlay = null, other = null) {
+  let depth = 0;
+  const show = (on) => { if (overlay) overlay.hidden = !on; };
+  const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+  window.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; show(true); });
+  window.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; show(false); } });
+  window.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+  window.addEventListener('drop', async (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    depth = 0;
+    show(false);
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
     if (!f) return;
-    try {
-      const order = await readOrderFile(f);
-      if (order.produkt === produkt) await load(order.json, order.name);
-      else await openInTool(order);
-    } catch (e) {
-      onError('Auftrag ließ sich nicht öffnen: ' + (e.message || e));
-    }
+    if (ORDER_FILE.test(f.name || '') || /json|zip/.test(f.type || '')) await openHereOrThere(f, produkt, load, onError);
+    else if (other) other(f);
+    else onError(`»${f.name}« ist keine Auftragsdatei (.zip oder .json).`);
   });
 }
 

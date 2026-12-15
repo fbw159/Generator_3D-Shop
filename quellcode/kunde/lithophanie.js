@@ -15,6 +15,7 @@ import {
   $, $$, esc, fmtNum, busy, bindBusy, toast, orderNumber, orderInfo, packOrder, download, showDone, bindWishCounter,
   renderSummary, zoomCamera,
 } from './auftrag.js';
+import { produkt } from '../gemeinsam/produkte.js';
 
 const STORE = 'kunde.lithophanie.v1';
 const SIZES = {
@@ -306,7 +307,7 @@ async function submit() {
   try {
     busy(title, 'Lithophanie in Druckauflösung berechnen …', 0.15, null);
     await tick();
-    const nummer = orderNumber('LI');
+    const nummer = orderNumber(produkt('lithophanie').kuerzel);
     const p = normalize({ ...S.p, name: nummer });
     const model = buildModel(p, S.gray, S.MF, { res: p.res, maxCells: 500000, holderCache: S.holderCache });
     const mf = await makeProject(model, S.viewer, (t) => busy(title, t, 0.6));

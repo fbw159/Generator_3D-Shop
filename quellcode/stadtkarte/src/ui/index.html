@@ -2,42 +2,64 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<!-- Stadtkarten-Generator 2.0 (Generator 3D-Shop) · 3D-Druckservice Rostock. Enthält manifold-3d (Apache-2.0), three.js (MIT),
-     Leaflet (BSD-2-Clause), opentype.js (MIT), fflate (MIT) und die Schriften Fira Sans, Archivo Black,
-     Pacifico (SIL OFL 1.1) – Lizenztexte in THIRD_PARTY_LICENSES.txt. Kartendaten © OpenStreetMap-Mitwirkende (ODbL). -->
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stadtkarten-Generator</title>
+<!-- Stadtkarte – Generator 3D-Shop __VERSION__ (interne Fassung) · 3D-Druckservice Rostock. Enthält manifold-3d (Apache-2.0),
+     three.js (MIT), Leaflet (BSD-2-Clause), opentype.js (MIT), fflate (MIT) und die Schriften Fira Sans, Archivo Black,
+     Pacifico (SIL OFL 1.1) – Lizenztexte in LIZENZEN.txt. Kartendaten © OpenStreetMap-Mitwirkende (ODbL). -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stadtkarte · Generator 3D-Shop</title>
 <meta name="description" content="3D-Stadtkarten aus OpenStreetMap-Daten und amtlichen 3D-Gebäuden (Laserscan) für den Bambu Lab P1S erzeugen – Ausschnitt wählen, Rahmen, Schrift und Farben einstellen, Bambu-Studio-Projekt herunterladen.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b2a3c'/%3E%3Crect x='6' y='16' width='5' height='10' fill='%23e9f1f4'/%3E%3Crect x='13' y='9' width='6' height='17' fill='%23e9f1f4'/%3E%3Crect x='21' y='13' width='5' height='13' fill='%23e9f1f4'/%3E%3Crect x='4' y='26' width='24' height='2' fill='%2300a6c0'/%3E%3C/svg%3E">
+<link rel="icon" href="__ICON__">
+<style>/*__FONTS__*/</style>
 <style>/*LEAFLET_CSS*/</style>
+<style>/*__DESIGN_CSS__*/</style>
+<style>/*__INTERN_CSS__*/</style>
 <style>/*APP_CSS*/</style>
 </head>
-<body>
-<header class="top">
-  <div class="brand">
-    <!--__HEIMLINK__-->
-    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#123e57"/><rect x="6" y="16" width="5" height="10" fill="#e9f1f4"/><rect x="13" y="9" width="6" height="17" fill="#e9f1f4"/><rect x="21" y="13" width="5" height="13" fill="#e9f1f4"/><rect x="4" y="26" width="24" height="2" fill="#00a6c0"/></svg>
-    <div><b>Stadtkarten-Generator</b><span>3D-Druckservice Rostock · Bambu Lab P1S · Version 2.0 mit Laserscan</span></div>
-  </div>
-  <nav class="tabs" role="tablist">
-    <button type="button" data-tab="map" class="on" role="tab">1 · Ausschnitt</button>
-    <button type="button" data-tab="preview" role="tab">2 · 3D-Vorschau</button>
-    <button type="button" data-tab="report" role="tab">3 · Prüfbericht</button>
-  </nav>
-  <div class="status" id="status" aria-live="polite"></div>
-</header>
+<body class="intern">
+<!--__KOPF__-->
 
-<main>
-<aside id="side">
+<main class="werkstatt">
+<section class="buehne" id="stage" aria-label="Karte, 3D-Vorschau und Prüfbericht">
+  <nav class="umschalter tabs" role="tablist" aria-label="Ansicht">
+    <button type="button" data-tab="map" class="on" role="tab">Karte</button>
+    <button type="button" data-tab="preview" role="tab">3D-Vorschau</button>
+    <button type="button" data-tab="report" role="tab">Prüfbericht</button>
+  </nav>
+  <div id="tab-map" class="pane on">
+    <div id="map"></div>
+    <div class="mapinfo" id="mapinfo"></div>
+    <div class="banner hidden" id="file-banner">Die Seite ist direkt als Datei geöffnet. Die OpenStreetMap-Hintergrundkarte lädt so nicht (Zugriffsregel der OSM-Server); es wird die Karte von basemap.de genutzt (nur Deutschland). Für die OSM-Karte die Online-Fassung öffnen oder „Generator starten.bat“ verwenden.</div>
+  </div>
+  <div id="tab-preview" class="pane">
+    <canvas id="view3d" aria-label="3D-Vorschau: ziehen zum Drehen, Mausrad oder zwei Finger zum Zoomen"></canvas>
+    <div class="buehne-leiste viewbar">
+      <div class="seg" id="view-seg" role="group" aria-label="Ansicht">
+        <button type="button" data-view="product" class="on">Produkt</button>
+        <button type="button" data-view="plates">Druckplatten</button>
+      </div>
+      <button type="button" id="btn-top">Draufsicht</button>
+      <button type="button" id="btn-persp">Schräg</button>
+      <label class="check"><input type="checkbox" id="chk-colors" checked> Farben</label>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="empty" id="preview-empty">Noch kein Modell – rechts unten „Modell erzeugen“ wählen.</div>
+  </div>
+  <div id="tab-report" class="pane">
+    <div id="report" class="report"><p class="hint">Noch kein Modell erzeugt.</p></div>
+  </div>
+</section>
+
+<aside class="leiste" id="side" aria-label="Einstellungen">
+  <div class="leiste-inhalt">
   <div id="kunde-box" hidden aria-live="polite"></div>
-  <form id="form" autocomplete="off" onsubmit="return false">
+  <form id="form" class="schritte" autocomplete="off" onsubmit="return false">
 
   <details class="step" open>
     <summary><i class="stepno" aria-hidden="true"></i><span class="ttl">Ort und Ausschnitt</span><span class="sum" data-sum="place"></span></summary>
     <div class="body">
       <div class="row search">
-        <input id="q" type="search" placeholder="Adresse, Ort oder „54.0887, 12.1405“" aria-label="Ort suchen">
-        <button type="button" id="btn-search">Suchen</button>
+        <input id="q" type="search" placeholder="Adresse, Ort oder „54.0887, 12.1405“" aria-label="Ort suchen" enterkeyhint="search">
+        <button type="button" class="btn small" id="btn-search">Suchen</button>
       </div>
       <ul id="results" class="results"></ul>
       <div class="field">
@@ -46,8 +68,8 @@
       </div>
       <div class="field rot">
         <label>Drehung<span class="unit"><input type="number" data-p="rotation" min="-180" max="180" step="1"><span>°</span></span></label>
-        <button type="button" id="btn-north">Norden oben</button>
-        <button type="button" id="btn-center" title="Setzt den Ausschnitt auf die Mitte der angezeigten Karte">Ausschnitt hierher</button>
+        <button type="button" class="btn small quiet" id="btn-north">Norden oben</button>
+        <button type="button" class="btn small quiet" id="btn-center" title="Setzt den Ausschnitt auf die Mitte der angezeigten Karte">Ausschnitt hierher</button>
       </div>
       <p class="hint" id="scale-info"></p>
       <p class="hint">Auf der Karte am ⊕ den Ausschnitt verschieben, das Herz oder den Stern an seinem Symbol.</p>
@@ -106,7 +128,7 @@
     <div class="body">
       <label class="full">Text oben<input type="text" data-p="text.top" maxlength="60"></label>
       <label class="full">Text unten
-        <span class="inline"><input type="text" data-p="text.bottom" maxlength="80"><button type="button" id="btn-coords" title="Koordinaten der Markierung bzw. der Kartenmitte einsetzen">Koordinaten</button></span>
+        <span class="inline"><input type="text" data-p="text.bottom" maxlength="80"><button type="button" class="btn small quiet" id="btn-coords" title="Koordinaten der Markierung bzw. der Kartenmitte einsetzen">Koordinaten</button></span>
       </label>
       <label class="full">Schrift<select data-p="text.font" id="font-select"></select></label>
       <details class="fine">
@@ -131,7 +153,7 @@
       </div>
       <input type="hidden" data-p="marker.kind">
       <p class="hint" id="marker-info"></p>
-      <div class="row btns"><button type="button" id="btn-marker-center">Auf Kartenmitte</button><button type="button" id="btn-marker-search">Auf Suchergebnis</button></div>
+      <div class="knoepfe-zeile"><button type="button" class="btn small quiet" id="btn-marker-center">Auf Kartenmitte</button><button type="button" class="btn small quiet" id="btn-marker-search">Auf Suchergebnis</button></div>
       <details class="fine">
         <summary>Feineinstellungen</summary>
         <div class="field two">
@@ -210,8 +232,8 @@
         <select id="preset"><option value="">Vorlage wählen …</option></select>
       </label>
       <div id="fil-rows"></div>
-      <div class="row btns"><button type="button" id="btn-fil-add">Filament hinzufügen</button><button type="button" id="btn-fil-del">Letztes entfernen</button></div>
-      <p class="hint">Welches Teil in welcher Farbe gedruckt wird:</p>
+      <div class="knoepfe-zeile"><button type="button" class="btn small quiet" id="btn-fil-add">Filament hinzufügen</button><button type="button" class="btn small quiet" id="btn-fil-del">Letztes entfernen</button></div>
+      <p class="hint">Welches Teil in welcher Farbe gedruckt wird (Standard: Weiß, Blau für Wasser, Schwarz für Straßen und Schrift, Grün für Grünflächen):</p>
       <div id="slot-grid" class="slotgrid"></div>
     </div>
   </details>
@@ -251,63 +273,41 @@
     <summary><span class="ttl">Auftrag und Daten</span><span class="sum" data-sum="order"></span></summary>
     <div class="body">
       <label class="full">Name des Auftrags<input type="text" data-p="name" maxlength="60"></label>
-      <div class="row btns">
-        <button type="button" id="btn-save">Auftrag speichern</button>
-        <button type="button" id="btn-load">Auftrag laden</button>
+      <div class="knoepfe-zeile">
+        <button type="button" class="btn small quiet" id="btn-save">Auftrag speichern</button>
+        <button type="button" class="btn small quiet" id="btn-load">Auftrag laden</button>
         <input type="file" id="file-load" accept=".json,.zip,application/json,application/zip" hidden>
       </div>
       <label class="full">Datenquelle (Overpass-Server)<select id="server-select"></select></label>
-      <div class="row btns"><button type="button" id="btn-refetch">Daten neu laden</button></div>
+      <div class="knoepfe-zeile"><button type="button" class="btn small quiet" id="btn-refetch">Daten neu laden</button></div>
       <p class="hint" id="data-info">Noch keine Daten geladen.</p>
     </div>
   </details>
   </form>
+  </div>
 
-  <div class="actions">
-    <button type="button" class="primary" id="btn-build">Modell erzeugen</button>
+  <div class="leiste-fuss spalte actions">
+    <p class="status" id="status" aria-live="polite"></p>
+    <button type="button" class="btn primary big" id="btn-build">Modell erzeugen</button>
     <div class="downloads" id="downloads">
-      <button type="button" id="dl-3mf" disabled>Bambu-Projekt (.3mf)</button>
-      <button type="button" id="dl-stl" disabled>STL-Teile (.zip)</button>
-      <button type="button" id="dl-all" disabled>Alles (.zip)</button>
+      <button type="button" class="btn small" id="dl-3mf" disabled>Bambu-Projekt (.3mf)</button>
+      <button type="button" class="btn small" id="dl-stl" disabled>STL-Teile (.zip)</button>
+      <button type="button" class="btn small" id="dl-all" disabled>Alles (.zip)</button>
     </div>
   </div>
 </aside>
-
-<section id="stage">
-  <div id="tab-map" class="pane on">
-    <div id="map"></div>
-    <div class="mapinfo" id="mapinfo"></div>
-    <div class="banner hidden" id="file-banner">Die Seite ist direkt als Datei geöffnet. Die OpenStreetMap-Hintergrundkarte lädt so nicht (Zugriffsregel der OSM-Server); es wird die Karte von basemap.de genutzt (nur Deutschland). Für die OSM-Karte „Generator starten.bat“ verwenden oder die Online-Fassung öffnen.</div>
-  </div>
-  <div id="tab-preview" class="pane">
-    <canvas id="view3d"></canvas>
-    <div class="viewbar">
-      <div class="seg small" id="view-seg">
-        <button type="button" data-view="product" class="on">Produkt</button>
-        <button type="button" data-view="plates">Druckplatten</button>
-      </div>
-      <button type="button" id="btn-top">Draufsicht</button>
-      <button type="button" id="btn-persp">Schräg</button>
-      <label class="chk small"><input type="checkbox" id="chk-colors" checked> Farben</label>
-    </div>
-    <div class="legend" id="legend"></div>
-    <div class="empty" id="preview-empty">Noch kein Modell. Links „Modell erzeugen“ drücken.</div>
-  </div>
-  <div id="tab-report" class="pane">
-    <div id="report" class="report"><p class="hint">Noch kein Modell erzeugt.</p></div>
-  </div>
-</section>
 </main>
 
-<div id="busy" class="busy hidden" role="dialog" aria-modal="true" aria-label="Berechnung läuft">
+<div id="busy" class="busy hidden" role="dialog" aria-modal="true" aria-labelledby="busy-title">
   <div class="card">
     <b id="busy-title">Bitte warten …</b>
     <div class="bar"><i id="busy-bar"></i></div>
-    <span id="busy-text"></span>
-    <button type="button" id="busy-cancel">Abbrechen</button>
+    <span class="text" id="busy-text"></span>
+    <button type="button" class="btn small" id="busy-cancel">Abbrechen</button>
   </div>
 </div>
-<div id="toast" class="toast hidden"></div>
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+<div class="drop" id="drop" hidden>Auftrag loslassen</div>
 
 <script id="wasm-b64" type="application/octet-stream">/*WASM_B64*/</script>
 <script id="draco-b64" type="application/octet-stream">/*DRACO_B64*/</script>

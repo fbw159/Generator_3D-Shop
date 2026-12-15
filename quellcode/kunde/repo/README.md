@@ -1,15 +1,15 @@
 # 3D-Shop – Kundenversion
 
-Die Seiten, auf denen Kundinnen und Kunden des 3D-Druckservice Rostock ihr Stück selbst gestalten: eine **Lithophanie** aus einem eigenen Foto oder eine **3D-Stadtkarte** ihres Lieblingsortes. Die Bedienung ist bewusst schlicht – nur das Nötigste. Alles Weitere schreiben Kund:innen als Wunsch in das Kommentarfeld.
+Die Seiten, auf denen Kundinnen und Kunden des 3D-Druckservice Rostock ihr Stück selbst gestalten: eine **Lithophanie** aus einem eigenen Foto oder eine **3D-Stadtkarte** ihres Lieblingsortes – am Rechner, auf dem Tablet und auf dem Handy. Die Bedienung ist bewusst schlicht – nur das Nötigste, **ohne Farbauswahl** (Stadtkarte immer Weiß, Blau, Schwarz, Grün; bei der Lithophanie nur die Farbe der Halterung). Alles Weitere schreiben Kund:innen als Wunsch in das Kommentarfeld.
 
-**Online:** https://fbw159.github.io/3D-Shop_Kundenversion/ – sobald GitHub Pages eingeschaltet ist (Settings → Pages → Branch `main`, Ordner `/ (root)`).
+**Online:** https://fbw159.github.io/3D-Shop_Kundenversion/ (GitHub Pages, Branch `main`, Ordner `/ (root)`). Später wird diese Fassung in die Shop-Website eingebunden.
 
-**Version 1.1.1 · Stand 12.12.2026 · Testbetrieb** (Aufträge werden noch nicht übertragen, sondern heruntergeladen) – seit 1.1: 3D-Ansicht vor dem Abschicken, Anzahl der Teelichter wählbar
+**Version 2.0 · Stand 15.12.2026 · Testbetrieb** (Aufträge werden noch nicht übertragen, sondern heruntergeladen) – Stadtkarte ohne Farbauswahl, Handy-Bedienung geprüft (Touch: Karte ziehen und mit zwei Fingern zoomen, 3D-Modell drehen, Bildausschnitt ziehen), gleiches Design wie die interne Fassung
 
-<p><img src="bilder/startseite.png" width="49%" alt="Startseite der Kundenversion"> <img src="bilder/stadtkarte.png" width="49%" alt="Stadtkarte gestalten: die Karte unter dem Rahmen verschieben, Beschriftung und Farben sieht man sofort"></p>
+<p><img src="bilder/startseite.png" width="49%" alt="Startseite der Kundenversion"> <img src="bilder/stadtkarte.png" width="49%" alt="Stadtkarte gestalten: die Karte unter dem Rahmen verschieben, die Beschriftung sieht man sofort"></p>
 <p><img src="bilder/stadtkarte_3d.png" width="49%" alt="3D-Ansicht der Stadtkarte mit Zusammenfassung, Wunschfeld und „Auftrag abschicken“"> <img src="bilder/lithophanie_3d.png" width="49%" alt="3D-Ansicht der Lithophanie im Licht: Herz auf dem Leuchtsockel mit drei Teelichtern"></p>
 <p><img src="bilder/lithophanie.png" width="49%" alt="Lithophanie gestalten: Foto, Form, Größe, Halterung"> <img src="bilder/fertig.png" width="49%" alt="Bestätigung nach „Auftrag abschicken“ mit Auftragsnummer und Zusammenfassung"></p>
-<p><img src="bilder/handy.png" width="24%" alt="3D-Ansicht der Stadtkarte auf dem Handy"></p>
+<p><img src="bilder/handy.png" width="24%" alt="3D-Ansicht der Stadtkarte auf dem Handy"> <img src="bilder/handy_karte.png" width="24%" alt="Stadtkarte gestalten auf dem Handy"> <img src="bilder/handy_lithophanie.png" width="24%" alt="Lithophanie in 3D auf dem Handy"></p>
 
 Die Bildschirmfotos stammen aus dem automatischen Test (Kartenkacheln und Kartendaten dort nachgebildet).
 
@@ -24,8 +24,9 @@ Die Bildschirmfotos stammen aus dem automatischen Test (Kartenkacheln und Karten
    | 1 | Foto laden, Ausschnitt verschieben, zoomen, drehen | Ort suchen; die Karte unter dem Rahmen verschieben und zoomen – was im Rahmen liegt, wird gedruckt |
    | 2 | Form: flach (Rechteck, runde Ecken, Rundbogen, Oval, Kreis, Herz), gebogen oder Lampe | Form: Quadrat, Rechteck, Kreis, Sechseck · Größe 15, 18 oder 21 cm (Rechteck und Sechseck groß 23 cm) · aufhängen oder hinstellen |
    | 3 | Größe: klein, mittel, groß (Höhe passend zum Foto) | Beschriftung oben und unten (auch Koordinaten), drei Schriften |
-   | 4 | Halterung (Standfuß, Leuchtsockel, Bogenfuß, Lampensockel oder ohne) und ihre Farbe; bei Halterungen mit Licht die Anzahl der LED-Teelichter (1 bis 4) | Farben: sechs Vorlagen |
-   | 5 | – | Markierung: Herz, Stern oder Punkt, auf der Karte verschiebbar |
+   | 4 | Halterung (Standfuß, Leuchtsockel, Bogenfuß, Lampensockel oder ohne) und **ihre Farbe** (die einzige Farbwahl); bei Halterungen mit Licht die Anzahl der LED-Teelichter (1 bis 4) | Markierung: Herz, Stern oder Punkt, auf der Karte verschiebbar |
+
+   **Farben der Stadtkarte:** keine Auswahl – immer Weiß (Land, Gebäude, Rahmen), Blau (Wasser), Grün (Grünflächen) und Schwarz (Straßen, Schrift, Markierung). Die Seite sagt das oben in der Leiste; Farbwünsche gehören ins Wunschfeld und werden im internen Generator umgesetzt.
 
    **Teelichter:** Vorgewählt ist die Empfehlung des Generators für Form und Größe. Was nicht passt, ist gesperrt und nennt den Grund (z. B. „Für 2 Teelichter ist die Lampe zu schmal (ab Ø 102 mm).“). Beim flachen Leuchtsockel sind mehr Teelichter möglich als unter das Bild passen – der Sockel wird dann länger, die Seite sagt wie lang. Passt die gewählte Anzahl nach einer Änderung der Größe nicht mehr, gilt wieder die Empfehlung (mit Hinweis).
 
@@ -48,6 +49,17 @@ Auftragsnummern: `SK-JJMMTT-XXXX` für Stadtkarten, `LI-JJMMTT-XXXX` für Lithop
 
 **Weiterbearbeiten:** Im internen [Generator 3D-Shop](https://github.com/fbw159/Generator_3D-Shop) auf der Startseite oder oben links **„Auftrag öffnen“** wählen und die ZIP-Datei (oder `auftrag.json`) laden. Der passende Generator öffnet sich mit allen Einstellungen, der Wunsch steht in einem gelben Kasten oben in der Seitenleiste. Stadtkarten entstehen dort ohne neuen Datenabruf; alle Einstellungen lassen sich ändern.
 
+## Handy und Tablet
+
+Die Seiten sind für Touch gebaut und werden bei jedem Bauen automatisch auf dem Handy getestet (390 × 844, 360 × 740, 320 × 568, quer 844 × 390, Tablet 768 × 1024):
+
+- Karte mit einem Finger verschieben, mit zwei Fingern zoomen; 3D-Modell mit einem Finger drehen, mit zwei Fingern zoomen; Bildausschnitt der Lithophanie ziehen und mit zwei Fingern zoomen.
+- Kein seitliches Scrollen, Tippflächen mindestens 40 px hoch, Eingabefelder mit 16 px Schrift (sonst zoomt das iPhone beim Antippen hinein).
+- Hochkant: Karte bzw. Modell oben, Schritte darunter, „Weiter“ bzw. „Auftrag abschicken“ unten fest; quer: Bühne links, Schritte rechts.
+- Fotos vom Handy: Beim Auswählen aus der Fotomediathek liefert das iPhone in der Regel ein JPG. HEIC-Dateien, die der Browser nicht öffnen kann, lehnt die Seite mit einem Hinweis ab.
+
+Noch offen: Test auf echten Geräten (iPhone/Safari, Android/Chrome) mit echten Kartendaten.
+
 ## Dateien
 
 ```
@@ -60,21 +72,21 @@ Auftragsnummern: `SK-JJMMTT-XXXX` für Stadtkarten, `LI-JJMMTT-XXXX` für Lithop
 └── bilder/            Bildschirmfotos für diese Übersicht
 ```
 
-Die Seiten werden gebaut, nicht von Hand bearbeitet. Der Quellcode liegt im Repository [Generator_3D-Shop](https://github.com/fbw159/Generator_3D-Shop), Ordner `quellcode/kunde` (Oberfläche). Rechenkern, 3D-Vorschau, Datenabruf und Auftragsdatei teilen sich Kundenversion und interne Fassung – Verbesserungen dort kommen beim nächsten Bauen automatisch auch hier an.
+Die Seiten werden gebaut, nicht von Hand bearbeitet. Der Quellcode liegt im Repository [Generator_3D-Shop](https://github.com/fbw159/Generator_3D-Shop), Ordner `quellcode` (Oberfläche der Kundenversion in `quellcode/kunde`, Gestaltung beider Fassungen in `quellcode/gemeinsam/design.css`, Liste der Generatoren in `quellcode/gemeinsam/produkte.js`). Rechenkern, 3D-Vorschau, Datenabruf, Auftragsdatei und Design teilen sich Kundenversion und interne Fassung – Verbesserungen dort kommen beim nächsten Bauen automatisch auch hier an. Weitere Generatoren kommen über die Liste in beide Fassungen.
 
 ```
 cd Generator_3D-Shop/quellcode
 npm install                                    # einmalig
-node build.mjs                                 # interne Fassung + Kundenversion (nach ../../3D-Shop_Kundenversion)
-node build.mjs --kunde /tmp/kunde              # nur die Kundenversion, in einen anderen Ordner
-node build.mjs /tmp/intern                     # interne Fassung für den Test
-python3 kunde/tests/kunde_e2e.py /tmp/kunde /tmp/intern   # Browser-Test: gestalten, 3D-Ansicht, abschicken, im internen Generator öffnen
+node build.mjs --kunde <Ordner dieses Repositorys>   # Kundenversion bauen
+node build.mjs /tmp/intern && node build.mjs --kunde /tmp/kunde
+python3 kunde/tests/kunde_e2e.py /tmp/kunde /tmp/intern   # Browser-Test: gestalten, 3D-Ansicht, abschicken, Handy (Touch), im internen Generator öffnen
 ```
 
 Ohne Programmieren geht es auch: Claude im Projekt sagen, was geändert werden soll.
 
 ## Versionen
 
+- **2.0** (15.12.2026): Stadtkarte ohne Farbauswahl (immer Weiß, Blau, Schwarz, Grün, Hinweis in der Leiste und in der Zusammenfassung); Lithophanie unverändert mit Farbwahl der Halterung. Handy: größere Tippflächen, 16-px-Felder (kein Hineinzoomen auf dem iPhone), Fußzeile kürzer, Querformat mit Bühne links und Schritten rechts; automatischer Test mit echten Touch-Gesten. Kopfzeile und Startseite aus der gemeinsamen Generator-Liste.
 - **1.1.1** (12.12.2026): Abschicken rechnet neu, falls das Modell nach einem Abbruch nicht mehr im Speicher ist; Zusammenfassung der Lithophanie in der 3D-Ansicht immer aktuell; Hinweis zum Foto angepasst (es wird mit dem Auftrag übertragen).
 - **1.1** (11.12.2026): Vor dem Abschicken kommt die 3D-Ansicht des fertigen Modells (drehen, zoomen, nicht herunterladbar); „Auftrag abschicken“ gibt es erst dort. Bei der Lithophanie lässt sich die Anzahl der Teelichter wählen. Auf dem Handy passt die Stadtkarte in der 3D-Ansicht ganz ins Bild.
 - **1.0** (11.12.2026): erste Fassung.

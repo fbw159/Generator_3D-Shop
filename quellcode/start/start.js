@@ -1,7 +1,7 @@
-// start.js – Startseite der internen Fassung: Knopf „Auftrag öffnen“ (auch Ziehen und Ablegen).
-// Liest ZIP oder JSON, erkennt Stadtkarte oder Lithophanie und öffnet den passenden Generator mit dem
-// Auftrag (Übergabe über IndexedDB, siehe gemeinsam/auftragsdatei.js).
-import { readOrderFile, openInTool } from '../gemeinsam/auftragsdatei.js';
+// start.js – Startseite der internen Fassung: „Auftrag öffnen“ (großer Kasten, Knopf in der Kopfzeile,
+// Ziehen und Ablegen). Liest ZIP oder JSON, erkennt den zuständigen Generator (Liste in produkte.js) und
+// öffnet ihn mit dem Auftrag (Übergabe über IndexedDB, siehe gemeinsam/auftragsdatei.js).
+import { readOrderFile, openInTool, productName } from '../gemeinsam/auftragsdatei.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -22,27 +22,34 @@ async function open(file) {
     msg('Der Auftrag ließ sich nicht öffnen: ' + e.message + '.', true);
     return;
   }
-  const what = order.produkt === 'stadtkarte' ? 'Stadtkarte' : 'Lithophanie';
+  const what = productName(order.produkt);
   const a = order.json.auftrag;
   msg(`${what}${a && a.nummer ? `, Kundenauftrag ${a.nummer}` : ''} – der Generator öffnet sich …`);
   try {
     await openInTool(order);
   } catch (e) {
-    msg(`Dieser Browser erlaubt hier keine Übergabe an den Generator (${e.message || e}). Bitte „${what} erstellen“ öffnen und dort oben links „Auftrag öffnen“ wählen.`, true);
+    msg(`Dieser Browser erlaubt hier keine Übergabe an den Generator (${e.message || e}). Bitte oben „${what}“ öffnen und dort „Auftrag öffnen“ wählen.`, true);
   }
 }
 
+// großer Kasten und Knopf in der Kopfzeile
 $('#btn-auftrag').addEventListener('click', () => $('#auftrag-datei').click());
 $('#auftrag-datei').addEventListener('change', (e) => { open(e.target.files[0]); e.target.value = ''; });
+const kopf = $('#auftraglink'), kopfDatei = $('#auftraglink-datei');
+if (kopf && kopfDatei) {
+  kopf.addEventListener('click', () => kopfDatei.click());
+  kopfDatei.addEventListener('change', (e) => { open(e.target.files[0]); e.target.value = ''; });
+}
+
 let depth = 0;
 const zone = $('#auftrag');
-window.addEventListener('dragenter', (e) => { e.preventDefault(); depth++; zone.classList.add('drop'); });
-window.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; zone.classList.remove('drop'); } });
+window.addEventListener('dragenter', (e) => { e.preventDefault(); depth++; zone.classList.add('drop-an'); });
+window.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; zone.classList.remove('drop-an'); } });
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => {
   e.preventDefault();
   depth = 0;
-  zone.classList.remove('drop');
+  zone.classList.remove('drop-an');
   const f = e.dataTransfer.files && e.dataTransfer.files[0];
   if (f) open(f);
 });

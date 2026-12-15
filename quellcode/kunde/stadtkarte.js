@@ -1,12 +1,15 @@
 // stadtkarte.js – Kundenversion der 3D-Stadtkarte: nur das Nötigste (Ort, Form und Größe, Beschriftung,
-// Farben, Markierung, Wunsch). Alles andere bleibt auf den Standardwerten des Generators und kann im
-// internen Generator nach dem Öffnen des Auftrags geändert werden. Rechenweg, Datenabruf und
-// Auftragsdatei kommen aus der internen Fassung (stadtkarte/src/ui/engine.js).
+// Markierung, Wunsch). Eine Farbauswahl gibt es nicht: gedruckt wird immer in den Standardfarben Weiß,
+// Blau, Schwarz und Grün (Vorlage „standard“ in vorlagen.js); Farbwünsche schreiben Kund:innen ins
+// Wunschfeld. Alles andere bleibt auf den Standardwerten des Generators und kann im internen Generator
+// nach dem Öffnen des Auftrags geändert werden. Rechenweg, Datenabruf und Auftragsdatei kommen aus der
+// internen Fassung (stadtkarte/src/ui/engine.js).
 import { withDefaults, planGeometry, fmtCoord, DEFAULTS } from '../stadtkarte/src/core/model.js';
 import { setDracoSource } from '../stadtkarte/src/core/decoders.js';
 import { aggregation } from '../stadtkarte/src/core/buildings.js';
 import { Preview } from '../stadtkarte/src/ui/preview.js';
-import { PRESETS } from '../stadtkarte/src/ui/vorlagen.js';
+import { PRESETS, STANDARD } from '../stadtkarte/src/ui/vorlagen.js';
+import { produkt } from '../gemeinsam/produkte.js';
 import { parseCoords, searchPlaces, buildMap, make3mfBytes, orderJson, modelReady } from '../stadtkarte/src/ui/engine.js';
 import { Sucher, GW_MIN, GW_MAX, FONT_FAMILY } from './sucher.js';
 import {
@@ -22,21 +25,14 @@ const WIDTHS = { S: 150, M: 180, L: { square: 210, circle: 210, rect: 230, hex: 
 const widthOf = (size, shape) => { const w = WIDTHS[size] || WIDTHS.M; return typeof w === 'object' ? w[shape] || 210 : w; };
 const RECT = 0.8;   // Rechteck im Querformat 5:4
 const SHAPES = { square: 'Quadrat', rect: 'Rechteck', circle: 'Kreis', hex: 'Sechseck' };
-const LOOKS = {
-  klassisch: ['Klassisch', 'Weiß, Blau, Anthrazit, Grün'],
-  matt: ['Matt elegant', 'Elfenbein, Eisblau, Anthrazit'],
-  nacht: ['Nacht', 'Schwarz, Blau, Gold'],
-  zweifarbig: ['Zweifarbig', 'Weiß mit blauem Wasser'],
-  einfarbig: ['Ganz in Weiß', 'nur das Relief'],
-  romantik: ['Romantik', 'Weiß, Blau, Rot, Grau'],
-};
+// Feste Farben (keine Auswahl): so stehen sie in der Zusammenfassung und im Auftrag
+const FARBEN = 'Weiß, Blau (Wasser), Grün (Grünflächen), Schwarz (Straßen, Schrift, Markierung)';
 const FONTS = [['fira-xb', 'Fira Sans ExtraBold'], ['archivo', 'Archivo Black'], ['pacifico', 'Pacifico']];
 const MARKS = { heart: 'Herz', star: 'Stern', dot: 'Punkt' };
 
 const S = {
   params: withDefaults({}),
   size: 'M',
-  look: 'klassisch',
   osm: null, dem: null, lod2: null, ldem: null,
   worker: null, built: null, builtParams: null, builtWorker: null, builtKey: null,
   busy: false, abort: null, search: null, autoTitle: null, autoName: null,
@@ -55,8 +51,9 @@ function applySize() {
   S.params.height = S.params.shape === 'rect' ? Math.round(w * RECT) : w;
 }
 
-function applyLook() {
-  const pr = PRESETS[S.look] || PRESETS.klassisch;
+/** Standardfarben setzen – immer, auch wenn ein gespeicherter Stand andere Farben hatte. */
+function applyColors() {
+  const pr = PRESETS[STANDARD];
   S.params.filaments = pr.filaments.map(([color, label, kind]) => ({ color, label, kind }));
   S.params.slots = { ...pr.slots };
 }
@@ -66,8 +63,9 @@ function colorOf(slot) {
   return f.color;
 }
 
+// Von oben sieht man bei der Markierung die oberen Schichten (markerCap)
 function looks() {
-  return { frame: colorOf('frame'), text: colorOf('text'), marker: colorOf('marker') };
+  return { frame: colorOf('frame'), text: colorOf('text'), marker: colorOf('markerCap') };
 }
 
 function sizeLabel(shape, w) {
@@ -95,10 +93,6 @@ function render() {
   if (document.activeElement !== $('#t-unten')) $('#t-unten').value = p.text.bottom;
   const sample = (p.text.top || p.name || 'Rostock').trim() || 'Rostock';
   $('#schriften').innerHTML = FONTS.map(([id, label]) => `<button type="button" class="opt" data-v="${id}" aria-pressed="${id === p.text.font}" aria-label="Schrift ${esc(label)}"><span class="probe" style="font-family:'${FONT_FAMILY[id]}'">${esc(sample)}</span></button>`).join('');
-  $('#farben').innerHTML = Object.entries(LOOKS).map(([k, [name, sub]]) => {
-    const dots = PRESETS[k].filaments.map(([c]) => `<i style="--c:${c}"></i>`).join('');
-    return `<button type="button" class="opt" data-v="${k}" aria-pressed="${k === S.look}"><span class="spulen">${dots}</span><span>${name}<small>${sub}</small></span></button>`;
-  }).join('');
   const mk = p.marker.enabled ? p.marker.kind : '';
   for (const b of $$('#markierung .opt')) b.setAttribute('aria-pressed', String(b.dataset.v === mk));
   $('#mk-hinweis').textContent = p.marker.enabled ? `${MARKS[p.marker.kind] || 'Markierung'} auf der Karte an die gewünschte Stelle ziehen.` : 'Ein Herz, ein Stern oder ein Punkt markiert einen besonderen Ort.';
@@ -118,7 +112,7 @@ function changed() {
   render();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    try { localStorage.setItem(STORE, JSON.stringify({ params: S.params, size: S.size, look: S.look })); } catch (e) { /* ohne Speicher */ }
+    try { localStorage.setItem(STORE, JSON.stringify({ params: S.params, size: S.size })); } catch (e) { /* ohne Speicher */ }
   }, 400);
 }
 
@@ -319,7 +313,7 @@ function summary(p) {
     ['Form und Größe', `${SHAPES[p.shape]}, ${sizeLabel(p.shape, p.width)}`],
     ['Halterung', stand],
     ['Beschriftung', text ? `${text} (${font})` : 'ohne'],
-    ['Farben', `${LOOKS[S.look][0]} (${LOOKS[S.look][1]})`],
+    ['Farben', FARBEN],
     ['Markierung', m.enabled ? `${MARKS[m.kind] || m.kind}${m.lat != null ? ` bei ${m.lat.toFixed(5)}, ${m.lon.toFixed(5)}` : ' in der Kartenmitte'}` : 'keine'],
   ];
 }
@@ -336,7 +330,7 @@ async function submit() {
     busy(title, 'Vorschaubild …', 0.8);
     const png = await preview.snapshot('product', 1200, 900, null, 'persp', 0xe7edf1);
     const p = S.builtParams;
-    const nummer = orderNumber('SK');
+    const nummer = orderNumber(produkt('stadtkarte').kuerzel);
     const info = orderInfo(nummer, '3D-Stadtkarte', $('#wunsch').value, summary(p));
     busy(title, 'Auftragspaket packen …', 0.92);
     const json = orderJson(S, p, true, info);
@@ -376,7 +370,6 @@ function restore() {
     if (s && s.params) {
       S.params = withDefaults(s.params);
       if (SIZES.some((x) => x[0] === s.size)) S.size = s.size;
-      if (LOOKS[s.look]) S.look = s.look;
     }
   } catch (e) { /* Standardwerte */ }
   const p = S.params;
@@ -389,7 +382,7 @@ function restore() {
   if (!FONTS.some((f) => f[0] === p.text.font)) p.text.font = 'fira-xb';
   if (!SHAPES[p.shape]) p.shape = 'square';
   applySize();
-  applyLook();
+  applyColors();
 }
 
 function init() {
@@ -437,11 +430,6 @@ function init() {
   $('#schriften').addEventListener('click', (e) => {
     const b = e.target.closest('.opt'); if (!b) return;
     S.params.text.font = b.dataset.v; changed();
-  });
-  $('#farben').addEventListener('click', (e) => {
-    const b = e.target.closest('.opt'); if (!b) return;
-    S.look = b.dataset.v; applyLook(); changed();
-    if (S.built) preview.recolor(S.params.filaments.map((f) => f.color), true);
   });
   $('#markierung').addEventListener('click', (e) => {
     const b = e.target.closest('.opt'); if (!b) return;

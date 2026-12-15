@@ -1,26 +1,38 @@
-// build.mjs – baut den Generator 3D-Shop: die interne Fassung (Startseite und beide Werkzeuge) und die
-// Kundenversion (eigene, schlichte Oberfläche auf demselben Rechenkern). Jede Seite ist eine einzige
-// HTML-Datei mit allem, was sie braucht (Programm, Rechenkern als WASM, Schriften).
+// build.mjs – baut den Generator 3D-Shop in zwei Fassungen aus einem Quellcode:
+//   interne Fassung  – Startseite (mit „Auftrag öffnen“) und je Generator eine Seite mit allen Einstellungen
+//   Kundenversion    – Startseite und je Generator eine schlichte Seite mit „Auftrag abschicken“
+// Welche Generatoren es gibt, steht in gemeinsam/produkte.js; wie ihre Seiten entstehen, unten in BAU.
+// Beide Fassungen teilen sich Gestaltung (gemeinsam/design.css, intern zusätzlich gemeinsam/intern.css),
+// Kopfzeile, Schriften, Rechenkerne und Auftragsdatei. Jede Seite ist eine einzige HTML-Datei mit allem,
+// was sie braucht (Programm, Rechenkern als WASM, Schriften).
 //
-//   npm install                  (einmalig, im Ordner quellcode)
-//   node build.mjs               -> interne Fassung nach ..  (index.html, lithophanie.html, stadtkarte.html)
-//                                   und Kundenversion nach ../../3D-Shop_Kundenversion, falls der Ordner existiert
-//   node build.mjs <ziel>        -> nur die interne Fassung, in einen anderen Ordner (für die Tests)
-//   node build.mjs --kunde [<ziel>]  -> nur die Kundenversion (Standard: ../../3D-Shop_Kundenversion)
+//   npm install                        (einmalig, im Ordner quellcode)
+//   node build.mjs <ziel>              -> interne Fassung in den Ordner <ziel> (Repository Generator_3D-Shop: ..)
+//   node build.mjs --kunde <ziel>      -> Kundenversion in den Ordner <ziel> (Repository 3D-Shop_Kundenversion)
+//   node build.mjs                     -> interne Fassung nach .. und, falls der Ordner ../../3D-Shop_Kundenversion
+//                                         existiert, die Kundenversion dorthin
 //
 // Die Stadtkarte braucht zum Laden der Kartendaten Internet, die Lithophanie nicht.
 import * as esbuild from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PRODUKTE } from './gemeinsam/produkte.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url)); // auch unter Windows
 const r = (...p) => path.join(here, ...p);
+const read = (...p) => fs.readFileSync(r(...p), 'utf8');
 const safeJs = (s) => s.replace(/<\/script/gi, '<\\/script');
 const b64 = (f) => fs.readFileSync(f).toString('base64');
 const kb = (n) => (n / 1024).toFixed(0) + ' KB';
-const pkg = JSON.parse(fs.readFileSync(r('package.json'), 'utf8'));
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const pkg = JSON.parse(read('package.json'));
 const KUNDE_STANDARD = path.join(here, '..', '..', '3D-Shop_Kundenversion');
+const KUNDE_URL = 'https://fbw159.github.io/3D-Shop_Kundenversion/';
+
+const kundeSrc = read('kunde/auftrag.js');
+const SHOP = (kundeSrc.match(/export const SHOP = '([^']+)'/) || [])[1] || '3D-Druckservice Rostock';
+const KVERSION = (kundeSrc.match(/export const KUNDEN_VERSION = '([^']+)'/) || [])[1] || '1.0';
 
 /** Platzhalter ersetzen; fehlt einer, bricht der Bau ab. */
 function fill(html, pairs, what) {
@@ -33,18 +45,80 @@ function fill(html, pairs, what) {
 }
 
 // ---------------------------------------------------------------------------
-// Gemeinsame Teile
+// Gemeinsam für alle Seiten: Zeichen, Kopfzeile, Schriften, Gestaltung
 // ---------------------------------------------------------------------------
-// Rücksprung zur Startseite und Knopf „Auftrag öffnen“ (interne Fassung, beide Werkzeuge)
-const homeLink = fs.readFileSync(r('start/heimlink.html'), 'utf8');
+// Zeichen: Leuchtturm (Warnemünde) mit Licht – Platzhalter, bis es ein Logo gibt
+const LOGO = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0a2989"/><path d="M19.6 8.4 28 5.6v6.4z" fill="#ffb44a" opacity=".5"/><path d="M13.1 12h5.8l1.7 14H11.4z" fill="#fff"/><path d="M12.4 17.6h7.2M11.9 22h8.2" stroke="#0a2989" stroke-width="1.7"/><rect x="13" y="8" width="6" height="3.6" rx=".6" fill="#ffb44a"/><path d="M12.2 8 16 5l3.8 3z" fill="#fff"/><path d="M7 27.2h18" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/></svg>';
+const ICON = 'data:image/svg+xml,' + encodeURIComponent(LOGO.replace(' aria-hidden="true"', ' xmlns="http://www.w3.org/2000/svg"'));
+const ORDNER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5V18a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 18V9.5A1.5 1.5 0 0 0 18.5 8h-7L9.6 5.5H5.5A1.5 1.5 0 0 0 4 7Z"/><path d="M12 11.2v5.3M9.6 13.6 12 11.2l2.4 2.4"/></svg>';
 
+/**
+ * Kopfzeile: Zeichen und Name (zur Startseite), Navigation zu allen Generatoren der Liste; intern
+ * zusätzlich das Etikett „Intern“ und der Knopf „Auftrag öffnen“. aktiv: id der Seite (null = Startseite).
+ */
+function kopf(fassung, aktiv) {
+  const nav = PRODUKTE.map((p) => `<a href="${p.datei}"${p.id === aktiv ? ' aria-current="page"' : ''}>${esc(p.name)}</a>`).join('');
+  const start = aktiv ? '' : ' aria-current="page"';
+  if (fassung === 'kunde') {
+    return `<header class="kopf">\n  <a class="marke" href="index.html"${start}>${LOGO}<b>${esc(SHOP)}</b></a>\n  <nav aria-label="Produkte">${nav}</nav>\n</header>`;
+  }
+  return `<header class="kopf">\n  <a class="marke" id="heimlink" href="index.html"${start} title="Zur Startseite">${LOGO}<b>${esc(SHOP)}</b><span class="etikett">Intern</span></a>\n`
+    + `  <nav aria-label="Generatoren">${nav}</nav>\n`
+    + `  <button type="button" class="btn small" id="auftraglink" title="Kundenauftrag (ZIP aus der Kundenversion) oder gespeicherten Auftrag öffnen – der passende Generator wird gewählt">${ORDNER}<span>Auftrag öffnen</span></button>`
+    + '<input type="file" id="auftraglink-datei" accept=".zip,.json,application/zip,application/json" hidden>\n</header>';
+}
+
+/** Kacheln der Startseite aus der Liste der Generatoren. */
+function karten(fassung) {
+  return PRODUKTE.map((p) => {
+    const t = p[fassung];
+    const etikett = t.etikett ? ` <span class="etikett">${esc(t.etikett)}</span>` : '';
+    const punkte = t.punkte ? `<ul>${t.punkte.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+    return `    <a class="produkt" href="${p.datei}" id="go-${p.id}">\n      <div class="bild" aria-hidden="true">${p.bild}</div>\n`
+      + `      <div class="text"><h2>${esc(t.titel)}${etikett}</h2><p>${esc(t.text)}</p>${punkte}<span class="btn primary">${esc(t.knopf)}</span></div>\n    </a>`;
+  }).join('\n');
+}
+
+let fontCache = null;
+/** Fira Sans (Text) und Archivo Black (Überschriften) als eingebettete Webschriften. */
+function fontsCss() {
+  if (fontCache) return fontCache;
+  const dir = r('node_modules/@fontsource/fira-sans/files');
+  const fira = [400, 500, 600].map((w) => `@font-face{font-family:"Fira Sans";font-style:normal;font-weight:${w};font-display:swap;src:url(data:font/woff2;base64,${b64(path.join(dir, `fira-sans-latin-${w}-normal.woff2`))}) format("woff2");}`).join('\n');
+  const archivo = `@font-face{font-family:"Archivo Black";font-style:normal;font-weight:400;font-display:swap;src:url(data:font/ttf;base64,${b64(r('stadtkarte/src/fonts/archivo.ttf'))}) format("truetype");}`;
+  fontCache = fira + '\n' + archivo + '\n';
+  return fontCache;
+}
+
+/** Textmarken der Vorlagen (vor dem Einsetzen der Programme, damit deren Code unberührt bleibt). */
+function marken(html, fassung) {
+  return html.replace(/__SHOP__/g, SHOP).replace(/__LOGO__/g, LOGO).replace(/__ICON__/g, ICON)
+    .replace(/__KVERSION__/g, KVERSION).replace(/__VERSION__/g, fassung === 'kunde' ? KVERSION : pkg.version)
+    .replace(/__KUNDE_URL__/g, KUNDE_URL);
+}
+
+/** Eine Seite aus Vorlage, gemeinsamen Teilen (Kopfzeile, Schriften, Gestaltung) und eigenen Teilen. */
+function seite(vorlage, fassung, aktiv, teile) {
+  const html = marken(fs.readFileSync(vorlage, 'utf8'), fassung);
+  return fill(html, [
+    ['<!--__KOPF__-->', kopf(fassung, aktiv)],
+    ['/*__FONTS__*/', fontsCss()],
+    ['/*__DESIGN_CSS__*/', read('gemeinsam/design.css')],
+    ...(fassung === 'intern' ? [['/*__INTERN_CSS__*/', read('gemeinsam/intern.css')]] : []),
+    ...teile,
+  ], `${fassung}/${path.basename(vorlage)}`);
+}
+
+// ---------------------------------------------------------------------------
+// Bausteine der Generatoren
+// ---------------------------------------------------------------------------
 let stadtCache = null;
 /** Stadtkarte: Rechenprozess, Leaflet-CSS, WASM, Draco-Dekoder, Schriften – für beide Fassungen gleich. */
 async function stadtAssets() {
   if (stadtCache) return stadtCache;
   const S = (...p) => r('stadtkarte', ...p);
   const worker = await esbuild.build({ ...stadtCommon, entryPoints: [S('src/worker/worker.js')] });
-  let leafletCss = fs.readFileSync(r('node_modules/leaflet/dist/leaflet.css'), 'utf8');
+  let leafletCss = read('node_modules/leaflet/dist/leaflet.css');
   leafletCss = leafletCss.replace(/url\((images\/[^)]+)\)/g, (m, p) => {
     const f = r('node_modules/leaflet/dist/' + p);
     return fs.existsSync(f) ? `url(data:image/png;base64,${b64(f)})` : m;
@@ -71,10 +145,10 @@ const stadtCommon = {
 };
 
 /** Stadtkarten-Seite aus Vorlage und Oberfläche (main.js intern, kunde/stadtkarte.js). */
-async function stadtPage(template, entry, extra = []) {
+async function stadtPage(fassung, template, entry, extra = []) {
   const a = await stadtAssets();
   const main = await esbuild.build({ ...stadtCommon, entryPoints: [entry] });
-  const html = fill(fs.readFileSync(template, 'utf8'), [
+  const html = seite(template, fassung, 'stadtkarte', [
     ...extra,
     ['/*LEAFLET_CSS*/', a.leafletCss],
     ['/*WASM_B64*/', a.wasm],
@@ -83,7 +157,7 @@ async function stadtPage(template, entry, extra = []) {
     ['/*FONTS_JSON*/', a.fontsJson],
     ['/*WORKER_JS*/', safeJs(a.worker)],
     ['/*MAIN_JS*/', safeJs(main.outputFiles[0].text)],
-  ], path.basename(template));
+  ]);
   return { html, info: `Rechenprozess ${kb(a.worker.length)}, Oberfläche ${kb(main.outputFiles[0].text.length)}, WASM ${kb(a.wasm.length)}, Draco ${kb(a.draco.length)}` };
 }
 
@@ -91,9 +165,8 @@ let lithoCache = null;
 /** Lithophanie: Bibliotheken (three.js, Manifold) als VENDOR, WASM. */
 async function lithoAssets() {
   if (lithoCache) return lithoCache;
-  const L = (...p) => r('lithophanie', ...p);
   const vendor = await esbuild.build({
-    entryPoints: [L('src/vendor.js')], bundle: true, format: 'iife', globalName: 'VENDOR',
+    entryPoints: [r('lithophanie/src/vendor.js')], bundle: true, format: 'iife', globalName: 'VENDOR',
     platform: 'browser', minify: true, write: false, legalComments: 'eof', target: 'es2020',
     external: ['node:module'], define: { 'import.meta.url': '"file:///manifold.js"' }, logLevel: 'warning',
   });
@@ -123,56 +196,61 @@ async function lithoApp(entry, banner) {
   return app.outputFiles[0].text;
 }
 
-/** Fira Sans als eingebettete Webschrift (woff2), Gewichte nach Wahl. */
-function firaCss(weights) {
-  const dir = r('node_modules/@fontsource/fira-sans/files');
-  return weights.map((w) => `@font-face{font-family:"Fira Sans";font-style:normal;font-weight:${w};font-display:swap;src:url(data:font/woff2;base64,${b64(path.join(dir, `fira-sans-latin-${w}-normal.woff2`))}) format("woff2");}`).join('\n') + '\n';
+async function lithoPage(fassung, template, entry, banner, extra = []) {
+  const a = await lithoAssets();
+  const app = await lithoApp(entry, banner);
+  const html = seite(template, fassung, 'lithophanie', [
+    ...extra,
+    ['/*__WASM__*/', a.wasm],
+    ['/*__VENDOR__*/', safeJs(a.vendor)],
+    ['/*__APP__*/', safeJs(app)],
+  ]);
+  return { html, info: `Bibliotheken ${kb(a.vendor.length)}, eigener Code ${kb(app.length)}, WASM ${kb(a.wasm.length)}` };
 }
+
+// ---------------------------------------------------------------------------
+// BAU – je Generator aus produkte.js: wie die interne Seite und die Kundenseite entstehen.
+// Neuer Generator: hier unter seiner id eintragen (Muster wie unten), Seiten liegen dann unter p.datei.
+// ---------------------------------------------------------------------------
+const BAU = {
+  lithophanie: {
+    intern: () => lithoPage('intern', r('lithophanie/src/ui/index.html'), r('lithophanie/src/ui/app.js'),
+      '// Lithophanie – Generator 3D-Shop, interne Fassung (Quelle: quellcode/lithophanie/src)',
+      [['/*__CSS__*/', read('lithophanie/src/ui/styles.css')]]),
+    kunde: () => lithoPage('kunde', r('kunde/lithophanie.html'), r('kunde/lithophanie.js'),
+      '// Lithophanie – Kundenversion (Quelle: quellcode/kunde, Rechenkern quellcode/lithophanie/src)'),
+  },
+  stadtkarte: {
+    intern: () => stadtPage('intern', r('stadtkarte/src/ui/index.html'), r('stadtkarte/src/ui/main.js'),
+      [['/*APP_CSS*/', read('stadtkarte/src/ui/style.css')]]),
+    kunde: () => stadtPage('kunde', r('kunde/stadtkarte.html'), r('kunde/stadtkarte.js')),
+  },
+};
+
+for (const p of PRODUKTE) {
+  if (!BAU[p.id] || !BAU[p.id].intern || !BAU[p.id].kunde) throw new Error(`build.mjs: für „${p.id}“ (produkte.js) fehlt der Eintrag in BAU (intern und kunde)`);
+}
+
+const groesse = (html) => (html.length > 1e6 ? `${(html.length / 1e6).toFixed(2)} MB` : kb(html.length));
 
 // ---------------------------------------------------------------------------
 // Interne Fassung
 // ---------------------------------------------------------------------------
-async function buildLithophanie(outDir) {
-  const L = (...p) => r('lithophanie', ...p);
-  const a = await lithoAssets();
-  const app = await lithoApp(L('src/ui/app.js'), '// Lithophanie-Generator – eigener Code (Quelle: quellcode/lithophanie/src)');
-  const css = fs.readFileSync(L('src/ui/styles.css'), 'utf8');
-  const html = fill(fs.readFileSync(L('src/ui/index.html'), 'utf8'), [
-    ['<!--__HEIMLINK__-->', homeLink],
-    ['/*__FONTS__*/', firaCss([400, 500, 600])],
-    ['/*__CSS__*/', css],
-    ['/*__WASM__*/', a.wasm],
-    ['/*__VENDOR__*/', safeJs(a.vendor)],
-    ['/*__APP__*/', safeJs(app)],
-  ], 'Lithophanie');
-  fs.writeFileSync(path.join(outDir, 'lithophanie.html'), html);
-  console.log(`lithophanie.html  ${(html.length / 1e6).toFixed(2)} MB (Bibliotheken ${kb(a.vendor.length)}, eigener Code ${kb(app.length)}, WASM ${kb(a.wasm.length)})`);
-}
-
-async function buildStadtkarte(outDir) {
-  const { html, info } = await stadtPage(r('stadtkarte/src/ui/index.html'), r('stadtkarte/src/ui/main.js'), [
-    ['<!--__HEIMLINK__-->', homeLink],
-    ['/*APP_CSS*/', fs.readFileSync(r('stadtkarte/src/ui/style.css'), 'utf8')],
-  ]);
-  fs.writeFileSync(path.join(outDir, 'stadtkarte.html'), html);
-  console.log(`stadtkarte.html   ${(html.length / 1e6).toFixed(2)} MB (${info})`);
-}
-
-async function buildStart(outDir) {
-  const font = b64(r('node_modules/@fontsource/fira-sans/files/fira-sans-latin-600-normal.woff2'));
-  const js = await esbuild.build({ entryPoints: [r('start/start.js')], bundle: true, format: 'iife', platform: 'browser', target: 'es2020', minify: true, write: false, logLevel: 'warning' });
-  let html = fs.readFileSync(r('start/index.html'), 'utf8');
-  html = fill(html, [['/*__FONT__*/', font], ['/*__START_JS__*/', safeJs(js.outputFiles[0].text)]], 'Startseite').replace(/__VERSION__/g, pkg.version);
-  fs.writeFileSync(path.join(outDir, 'index.html'), html);
-  console.log(`index.html        ${(html.length / 1024).toFixed(0)} KB (Startseite mit „Auftrag öffnen“)`);
-}
-
 async function buildIntern(outDir) {
   fs.mkdirSync(outDir, { recursive: true });
-  await buildLithophanie(outDir);
-  await buildStadtkarte(outDir);
-  await buildStart(outDir);
-  // Start unter Windows: Webserver nur für diesen Rechner (öffnet die Startseite)
+  for (const p of PRODUKTE) {
+    const { html, info } = await BAU[p.id].intern();
+    fs.writeFileSync(path.join(outDir, p.datei), html);
+    console.log(`${p.datei.padEnd(22)} ${groesse(html)} (${info})`);
+  }
+  const js = await esbuild.build({ entryPoints: [r('start/start.js')], bundle: true, format: 'iife', platform: 'browser', target: 'es2020', minify: true, write: false, logLevel: 'warning' });
+  const html = seite(r('start/index.html'), 'intern', null, [
+    ['<!--__PRODUKTKARTEN__-->', karten('intern')],
+    ['/*__START_JS__*/', safeJs(js.outputFiles[0].text)],
+  ]);
+  fs.writeFileSync(path.join(outDir, 'index.html'), html);
+  console.log(`${'index.html'.padEnd(22)} ${groesse(html)} (Startseite mit „Auftrag öffnen“)`);
+  // Start unter Windows ohne Internetseite: Webserver nur für diesen Rechner (öffnet die Startseite)
   for (const f of ['Generator starten.bat', 'server.ps1']) fs.copyFileSync(r('start', f), path.join(outDir, f));
   console.log('Generator starten.bat, server.ps1');
 }
@@ -180,59 +258,28 @@ async function buildIntern(outDir) {
 // ---------------------------------------------------------------------------
 // Kundenversion
 // ---------------------------------------------------------------------------
-const kundeSrc = fs.readFileSync(r('kunde/auftrag.js'), 'utf8');
-const SHOP = (kundeSrc.match(/export const SHOP = '([^']+)'/) || [])[1] || '3D-Druckservice Rostock';
-const KVERSION = (kundeSrc.match(/export const KUNDEN_VERSION = '([^']+)'/) || [])[1] || '1.0';
-// Zeichen: Leuchtturm (Warnemünde) mit Licht – Platzhalter, bis es ein Logo gibt
-const LOGO = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0a2989"/><path d="M19.6 8.4 28 5.6v6.4z" fill="#ffb44a" opacity=".5"/><path d="M13.1 12h5.8l1.7 14H11.4z" fill="#fff"/><path d="M12.4 17.6h7.2M11.9 22h8.2" stroke="#0a2989" stroke-width="1.7"/><rect x="13" y="8" width="6" height="3.6" rx=".6" fill="#ffb44a"/><path d="M12.2 8 16 5l3.8 3z" fill="#fff"/><path d="M7 27.2h18" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/></svg>';
-const ICON = 'data:image/svg+xml,' + encodeURIComponent(LOGO.replace(' aria-hidden="true"', ' xmlns="http://www.w3.org/2000/svg"'));
-
-function kundeCommon() {
-  const archivo = b64(r('stadtkarte/src/fonts/archivo.ttf'));
-  const fonts = firaCss([400, 500, 600]) + `@font-face{font-family:"Archivo Black";font-style:normal;font-weight:400;font-display:swap;src:url(data:font/ttf;base64,${archivo}) format("truetype");}\n`;
-  const css = fs.readFileSync(r('kunde/kunde.css'), 'utf8');
-  return [['/*__FONTS__*/', fonts], ['/*__KUNDE_CSS__*/', css]];
-}
-
-function kundeText(html) {
-  return html.replace(/__SHOP__/g, SHOP).replace(/__KVERSION__/g, KVERSION).replace(/__LOGO__/g, LOGO).replace(/__ICON__/g, ICON);
-}
-
 async function buildKunde(dir) {
   fs.mkdirSync(dir, { recursive: true });
-  const K = (...p) => r('kunde', ...p);
-  // Startseite
-  let html = kundeText(fill(fs.readFileSync(K('index.html'), 'utf8'), kundeCommon(), 'Kunde Startseite'));
-  fs.writeFileSync(path.join(dir, 'index.html'), html);
-  console.log(`Kunde index.html        ${(html.length / 1024).toFixed(0)} KB (Startseite)`);
-  // Stadtkarte
-  const st = await stadtPage(K('stadtkarte.html'), K('stadtkarte.js'), kundeCommon());
-  html = kundeText(st.html);
-  fs.writeFileSync(path.join(dir, 'stadtkarte.html'), html);
-  console.log(`Kunde stadtkarte.html   ${(html.length / 1e6).toFixed(2)} MB (${st.info})`);
-  // Lithophanie
-  const a = await lithoAssets();
-  const app = await lithoApp(K('lithophanie.js'), '// Lithophanie – Kundenversion (Quelle: quellcode/kunde, Rechenkern quellcode/lithophanie/src)');
-  html = kundeText(fill(fs.readFileSync(K('lithophanie.html'), 'utf8'), [
-    ...kundeCommon(),
-    ['/*__WASM__*/', a.wasm],
-    ['/*__VENDOR__*/', safeJs(a.vendor)],
-    ['/*__APP__*/', safeJs(app)],
-  ], 'Kunde Lithophanie'));
-  fs.writeFileSync(path.join(dir, 'lithophanie.html'), html);
-  console.log(`Kunde lithophanie.html  ${(html.length / 1e6).toFixed(2)} MB (eigener Code ${kb(app.length)})`);
+  const start = seite(r('kunde/index.html'), 'kunde', null, [['<!--__PRODUKTKARTEN__-->', karten('kunde')]]);
+  fs.writeFileSync(path.join(dir, 'index.html'), start);
+  console.log(`Kunde ${'index.html'.padEnd(18)} ${groesse(start)} (Startseite)`);
+  for (const p of PRODUKTE) {
+    const { html, info } = await BAU[p.id].kunde();
+    fs.writeFileSync(path.join(dir, p.datei), html);
+    console.log(`Kunde ${p.datei.padEnd(18)} ${groesse(html)} (${info})`);
+  }
   // Dateien des Repositorys (README, GitHub Pages ohne Jekyll) und Lizenzen (aus LIZENZEN.txt der internen Fassung)
-  fs.cpSync(K('repo'), dir, { recursive: true });
+  fs.cpSync(r('kunde/repo'), dir, { recursive: true });
   const lic = fs.readFileSync(r('..', 'LIZENZEN.txt'), 'utf8');
   const cut = lic.indexOf('  Bibliothek / Schrift');
   if (cut < 0) throw new Error('LIZENZEN.txt: Tabelle nicht gefunden');
   fs.writeFileSync(path.join(dir, 'LIZENZEN.txt'), `${SHOP} – Kundenversion ${KVERSION}: Lizenzen der eingebetteten Bibliotheken und Schriften\n`
     + '='.repeat(78) + '\n\n'
     + 'Programm: eigene Entwicklung für den 3D-Druckservice Rostock (Quellcode: github.com/fbw159/Generator_3D-Shop,\n'
-    + 'Ordner quellcode/kunde). Die Dateien index.html, lithophanie.html und stadtkarte.html enthalten (verkleinert)\n'
-    + 'die folgenden Bibliotheken und Schriften; Archivo Black und Fira Sans dienen auch als Schrift der Oberfläche.\n'
+    + 'Ordner quellcode). Die HTML-Dateien enthalten (verkleinert) die folgenden Bibliotheken und Schriften;\n'
+    + 'Archivo Black und Fira Sans dienen auch als Schrift der Oberfläche.\n'
     + 'Ihre Lizenzen erlauben die Nutzung, auch gewerblich, wenn diese Hinweise mitgegeben werden.\n\n' + lic.slice(cut));
-  console.log(`Kunde: ${[...fs.readdirSync(K('repo')), 'LIZENZEN.txt'].join(', ')}`);
+  console.log(`Kunde: ${[...fs.readdirSync(r('kunde/repo')), 'LIZENZEN.txt'].join(', ')}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -240,9 +287,10 @@ const args = process.argv.slice(2);
 if (args[0] === '--kunde') {
   const dir = path.resolve(args[1] || KUNDE_STANDARD);
   await buildKunde(dir);
-  console.log(`Kundenversion -> ${dir}`);
+  console.log(`Kundenversion ${KVERSION} -> ${dir}`);
 } else if (args[0]) {
   await buildIntern(path.resolve(args[0]));
+  console.log(`Interne Fassung ${pkg.version} -> ${path.resolve(args[0])}`);
 } else {
   await buildIntern(path.join(here, '..'));
   if (fs.existsSync(KUNDE_STANDARD)) {

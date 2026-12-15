@@ -2,113 +2,57 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Generator 3D-Shop · 3D-Druckservice Rostock</title>
-<meta name="description" content="Lithophanien aus Fotos und 3D-Stadtkarten (mit amtlichen 3D-Gebäuden aus dem Laserscan) für den Bambu Lab P1S erzeugen – direkt im Browser.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b2a3c'/%3E%3Crect x='6' y='15' width='6' height='11' fill='%23e9f1f4'/%3E%3Crect x='14' y='8' width='6' height='18' fill='%2300a6c0'/%3E%3Crect x='22' y='12' width='4' height='14' fill='%23ffb44a'/%3E%3C/svg%3E">
-<!-- Generator 3D-Shop __VERSION__ – Startseite. Die beiden Werkzeuge liegen daneben als lithophanie.html und
-     stadtkarte.html (je eine Datei, alles eingebettet). Quellcode: Ordner quellcode/. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Generator 3D-Shop · 3D-Druckservice Rostock (intern)</title>
+<meta name="description" content="Interne Fassung: Lithophanien aus Fotos und 3D-Stadtkarten (mit amtlichen 3D-Gebäuden aus dem Laserscan) für den Bambu Lab P1S erzeugen und Kundenaufträge weiterbearbeiten – direkt im Browser.">
+<!-- Generator 3D-Shop __VERSION__ – interne Fassung, Startseite. Die Generatoren liegen daneben (je eine Datei, alles
+     eingebettet). Quellcode: Ordner quellcode/ (Liste der Generatoren: quellcode/gemeinsam/produkte.js). -->
+<link rel="icon" href="__ICON__">
+<style>/*__FONTS__*/</style>
+<style>/*__DESIGN_CSS__*/</style>
+<style>/*__INTERN_CSS__*/</style>
 <style>
-@font-face { font-family: "Fira Sans Head"; font-weight: 600; font-display: swap; src: url(data:font/woff2;base64,/*__FONT__*/) format("woff2"); }
-:root { --navy: #0b2a3c; --navy2: #123e57; --sea: #0094ad; --ink: #13232c; --muted: #5a6b75; --line: #d9e2e7; --bg: #eef3f6; --amber: #e8a33d; }
-* { box-sizing: border-box; }
-html, body { margin: 0; min-height: 100%; }
-body { font: 15px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; color: var(--ink); background: var(--bg); display: flex; flex-direction: column; min-height: 100vh; }
-header { background: var(--navy); color: #e8f1f5; padding: 18px 28px; display: flex; align-items: center; gap: 14px; }
-header svg { width: 38px; height: 38px; flex: none; }
-header h1 { margin: 0; font: 600 21px/1.2 "Fira Sans Head", "Segoe UI Semibold", system-ui, sans-serif; letter-spacing: .2px; }
-header p { margin: 2px 0 0; font-size: 13px; color: #9fc0cf; }
-main { flex: 1; width: 100%; max-width: 1060px; margin: 0 auto; padding: 34px 24px 20px; }
-.lead { margin: 0 0 26px; font-size: 16.5px; color: var(--muted); max-width: 720px; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px; }
-.card { display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; color: inherit; text-decoration: none; transition: box-shadow .15s, transform .15s, border-color .15s; }
-.card:hover, .card:focus-visible { box-shadow: 0 10px 28px rgba(11, 42, 60, .14); transform: translateY(-2px); border-color: #b9cdd7; outline: none; }
-.card .pic { height: 170px; display: grid; place-items: center; }
-.card.litho .pic { background: radial-gradient(circle at 50% 70%, #fff3d9 0, #f6dca8 38%, #2a2118 100%); }
-.card.stadt .pic { background: linear-gradient(160deg, #123e57 0%, #0b2a3c 100%); }
-.card .pic svg { height: 128px; width: auto; }
-.card .txt { padding: 20px 22px 22px; display: flex; flex-direction: column; flex: 1; }
-.card h2 { margin: 0 0 6px; font: 600 22px/1.2 "Fira Sans Head", "Segoe UI Semibold", system-ui, sans-serif; color: var(--navy); }
-.card p { margin: 0 0 10px; color: var(--ink); }
-.card ul { margin: 0 0 14px; padding-left: 18px; color: var(--muted); font-size: 14px; }
-.card li { margin: 2px 0; }
-.card .go { margin-top: auto; display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; background: var(--navy); color: #fff; padding: 9px 16px; border-radius: 8px; font-weight: 600; }
-.card:hover .go { background: var(--sea); }
-.badge { display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: #fff; background: var(--sea); border-radius: 4px; padding: 1px 6px; margin-left: 6px; vertical-align: 3px; }
-.note { margin-top: 26px; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
-.note div { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; font-size: 13.5px; color: var(--muted); }
-.note b { color: var(--ink); }
-.auftrag { margin-top: 26px; display: grid; grid-template-columns: 1fr auto; gap: 6px 22px; align-items: center; background: #fff; border: 1.5px dashed #b9cdd7; border-radius: 14px; padding: 18px 22px; }
-.auftrag.drop { border-color: var(--sea); background: #e6f6f9; }
-.auftrag h2 { margin: 0 0 4px; font: 600 19px/1.2 "Fira Sans Head", "Segoe UI Semibold", system-ui, sans-serif; color: var(--navy); }
-.auftrag p { margin: 0; color: var(--muted); font-size: 14px; max-width: 680px; }
-.btn-auftrag { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--navy); color: #fff; font: 600 15px/1 "Segoe UI", system-ui, sans-serif; cursor: pointer; }
-.btn-auftrag:hover { background: var(--sea); }
-.btn-auftrag:focus-visible { outline: 3px solid var(--sea); outline-offset: 2px; }
-.btn-auftrag svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.auftrag .meldung { grid-column: 1 / -1; margin: 8px 0 0; padding: 8px 12px; border-radius: 8px; background: #eef3f6; color: var(--ink); font-size: 14px; }
-.auftrag .meldung.bad { background: #fdecea; color: #8a1c13; }
-@media (max-width: 640px) { .auftrag { grid-template-columns: 1fr; } .btn-auftrag { justify-self: start; } }
-footer { padding: 16px 24px 22px; text-align: center; font-size: 12.5px; color: var(--muted); }
-footer a { color: inherit; }
-@media (max-width: 560px) { header { padding: 14px 16px; } main { padding: 22px 14px; } .card .pic { height: 130px; } }
-@media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+.auftrag { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px 20px; margin: 0 0 30px; padding: 20px 24px; border-radius: 18px; border: 2px dashed #b4c2cf; background: var(--sheet); }
+.auftrag.drop-an { border-color: var(--marine); background: var(--marine-t); }
+.auftrag > svg { width: 46px; height: 46px; fill: none; stroke: var(--marine); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.auftrag h2 { margin: 0 0 3px; font: 400 22px/1.2 var(--display); }
+.auftrag p { margin: 0; color: var(--ink-2); font-size: 14.5px; max-width: 70ch; }
+.auftrag .meldung { grid-column: 1 / -1; margin: 6px 0 0; padding: 9px 12px; border-radius: 10px; background: var(--paper); color: var(--ink); font-size: 14px; }
+.auftrag .meldung.bad { background: var(--bad-t); color: var(--bad); }
+.notizen { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 28px; }
+.notizen div { padding: 14px 16px; border-radius: 14px; background: var(--sheet); border: 1px solid var(--line); color: var(--ink-2); font-size: 14px; }
+.notizen b { color: var(--ink); }
+@media (max-width: 700px) {
+  .auftrag { grid-template-columns: 1fr; padding: 18px; }
+  .auftrag > svg { display: none; }
+  .auftrag .btn { justify-self: start; }
+}
 </style>
 </head>
-<body>
-<header>
-  <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#123e57"/><rect x="6" y="15" width="6" height="11" fill="#e9f1f4"/><rect x="14" y="8" width="6" height="18" fill="#00a6c0"/><rect x="22" y="12" width="4" height="14" fill="#ffb44a"/><rect x="4" y="26" width="24" height="2" fill="#e9f1f4"/></svg>
-  <div><h1>Generator 3D-Shop</h1><p>3D-Druckservice Rostock · Druckdateien für den Bambu Lab P1S · Version __VERSION__</p></div>
-</header>
-<main>
-  <p class="lead">Was soll gedruckt werden? Beide Generatoren laufen im Browser und liefern ein fertiges Projekt für Bambu Studio, dazu STL-Teile und eine Auftragsdatei zum späteren Nachdrucken.</p>
-  <div class="cards">
-    <a class="card litho" href="lithophanie.html" id="go-litho">
-      <div class="pic" aria-hidden="true">
-        <svg viewBox="0 0 160 120"><defs><radialGradient id="gl" cx="50%" cy="78%" r="60%"><stop offset="0" stop-color="#fff9ec"/><stop offset=".55" stop-color="#f3d79d"/><stop offset="1" stop-color="#b88a4a"/></radialGradient></defs><path d="M28 18h104v78H28z" fill="url(#gl)" stroke="#3a2c1c" stroke-width="5" stroke-linejoin="round"/><path d="M40 84l22-30 15 19 12-12 20 23z" fill="#8a6234" opacity=".55"/><circle cx="104" cy="40" r="9" fill="#8a6234" opacity=".45"/><rect x="18" y="96" width="124" height="12" rx="3" fill="#3a2c1c"/><circle cx="80" cy="102" r="3" fill="#ffcf66"/></svg>
-      </div>
-      <div class="txt">
-        <h2>Lithophanie</h2>
-        <p>Fotos werden zu Bildern, die im Gegenlicht leuchten.</p>
-        <ul>
-          <li>flach (sechs Umrisse), gebogen oder als Zylinder-Lampe</li>
-          <li>passende Halterung, Sockel für LED-Teelichter</li>
-          <li>läuft offline, die Fotos bleiben auf dem Rechner</li>
-        </ul>
-        <span class="go">Lithophanie erstellen →</span>
-      </div>
-    </a>
-    <a class="card stadt" href="stadtkarte.html" id="go-stadt">
-      <div class="pic" aria-hidden="true">
-        <svg viewBox="0 0 160 120"><path d="M10 100l70-28 70 28-70 14z" fill="#e9f1f4"/><path d="M80 72l70 28" stroke="#00a6c0" stroke-width="5"/><path d="M38 98l12-5v-26l-12 5z" fill="#cfdfe6"/><path d="M50 93l12 4v-26l-12-4z" fill="#a9c3cf"/><path d="M38 72l12-5 12 4-12 5z" fill="#ffffff"/><path d="M66 104l14-6V52l-14 6z" fill="#cfdfe6"/><path d="M80 98l14 5V57l-14-5z" fill="#a9c3cf"/><path d="M66 58l14-12 14 11-14 6z" fill="#ffb44a"/><path d="M98 96l10-4V75l-10 4z" fill="#cfdfe6"/><path d="M108 92l10 4V79l-10-4z" fill="#a9c3cf"/><path d="M98 79l10-8 10 8-10 4z" fill="#ffb44a"/><circle cx="122" cy="30" r="3" fill="#00a6c0"/><circle cx="132" cy="22" r="2" fill="#00a6c0" opacity=".7"/><circle cx="114" cy="20" r="2" fill="#00a6c0" opacity=".5"/></svg>
-      </div>
-      <div class="txt">
-        <h2>Stadtkarte <span class="badge">mit Laserscan</span></h2>
-        <p>3D-Karten von Städten und Orten – Ausschnitt, Form, Rahmen, Schrift und Farben frei wählbar.</p>
-        <ul>
-          <li>Straßen, Wasser und Grün aus OpenStreetMap (weltweit)</li>
-          <li>Laserscan: amtliche 3D-Gebäude mit echten Dachformen in Deutschland, der Schweiz und den Niederlanden, mit gemessener Höhe in Frankreich; genaues Gelände dort und in Spanien, Tschechien, den USA und Japan</li>
-          <li>wo es keine amtlichen Daten gibt, wie bisher aus OpenStreetMap</li>
-        </ul>
-        <span class="go">Stadtkarte erstellen →</span>
-      </div>
-    </a>
-  </div>
+<body class="intern startseite">
+<!--__KOPF__-->
+<main class="start">
+  <h1>Generator 3D-Shop</h1>
+  <p class="lead">Interne Fassung: Druckdateien für den Bambu Lab P1S erzeugen und Aufträge aus der Kundenversion weiterbearbeiten – mit allen Einstellungen, die Kund:innen nicht sehen.</p>
   <section class="auftrag" id="auftrag" aria-labelledby="auftrag-titel">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5V18a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 18V9.5A1.5 1.5 0 0 0 18.5 8h-7L9.6 5.5H5.5A1.5 1.5 0 0 0 4 7Z"/><path d="M12 11.2v5.3M9.6 13.6 12 11.2l2.4 2.4"/></svg>
     <div>
       <h2 id="auftrag-titel">Kundenauftrag öffnen</h2>
-      <p>ZIP-Datei aus der Kundenversion („Auftrag_SK-…“ oder „Auftrag_LI-…“) oder eine gespeicherte Auftragsdatei wählen oder hierher ziehen. Der passende Generator öffnet sich mit allen Einstellungen; der Wunsch der Kundin oder des Kunden steht dort oben in der Seitenleiste.</p>
+      <p>ZIP-Datei aus der Kundenversion („Auftrag_SK-…“, „Auftrag_LI-…“) oder eine gespeicherte Auftragsdatei wählen oder hierher ziehen. Der passende Generator öffnet sich mit allen Einstellungen, der Wunsch der Kundin oder des Kunden steht oben in der Leiste.</p>
     </div>
-    <button type="button" class="btn-auftrag" id="btn-auftrag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5V18a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 18V9.5A1.5 1.5 0 0 0 18.5 8h-7L9.6 5.5H5.5A1.5 1.5 0 0 0 4 7Z"/><path d="M12 11.2v5.3M9.6 13.6 12 11.2l2.4 2.4"/></svg>Auftrag öffnen</button>
+    <button type="button" class="btn primary" id="btn-auftrag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5V18a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 18V9.5A1.5 1.5 0 0 0 18.5 8h-7L9.6 5.5H5.5A1.5 1.5 0 0 0 4 7Z"/><path d="M12 11.2v5.3M9.6 13.6 12 11.2l2.4 2.4"/></svg>Auftrag öffnen</button>
     <input type="file" id="auftrag-datei" accept=".zip,.json,application/zip,application/json" hidden>
     <p class="meldung" id="auftrag-meldung" hidden role="status" aria-live="polite"></p>
   </section>
-  <div class="note">
-    <div><b>Auf dem PC:</b> „Generator starten.bat“ im Programmordner öffnet diese Seite über einen kleinen Webserver nur für diesen Rechner. So lädt bei der Stadtkarte auch die OpenStreetMap-Hintergrundkarte.</div>
+  <div class="produkte">
+<!--__PRODUKTKARTEN__-->
+  </div>
+  <div class="notizen">
+    <div><b>Kundenversion:</b> dieselben Generatoren, aber nur das Nötigste und ohne Farbwahl (Stadtkarte immer Weiß, Blau, Schwarz, Grün; Lithophanie nur die Farbe der Halterung) – <a href="__KUNDE_URL__">zur Kundenversion</a>.</div>
     <div><b>Quellenangaben:</b> Karten- und Laserscan-Daten sind frei nutzbar, verlangen aber einen Quellenvermerk. Der Generator prägt ihn auf die Rückseite und nennt ihn im Prüfbericht – er gehört auch ins Angebot.</div>
   </div>
 </main>
-<footer>Generator 3D-Shop __VERSION__ · Anleitung und Datenquellen: <a href="https://github.com/fbw159/Generator_3D-Shop#readme">github.com/fbw159/Generator_3D-Shop</a> · Kundenversion: <a href="https://github.com/fbw159/3D-Shop_Kundenversion#readme">github.com/fbw159/3D-Shop_Kundenversion</a></footer>
+<footer class="fuss testbetrieb">Generator 3D-Shop __VERSION__ (interne Fassung) · Anleitung und Datenquellen: <a href="https://github.com/fbw159/Generator_3D-Shop#readme">github.com/fbw159/Generator_3D-Shop</a> · Kundenversion: <a href="https://github.com/fbw159/3D-Shop_Kundenversion#readme">github.com/fbw159/3D-Shop_Kundenversion</a></footer>
 <script>/*__START_JS__*/</script>
 </body>
 </html>

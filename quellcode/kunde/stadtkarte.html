@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>3D-Stadtkarte gestalten · __SHOP__</title>
-<meta name="description" content="Ihr Lieblingsort als 3D-Stadtkarte: Ausschnitt wählen, Form, Beschriftung und Farben festlegen, in 3D ansehen und den Auftrag abschicken.">
+<meta name="description" content="Ihr Lieblingsort als 3D-Stadtkarte: Ausschnitt wählen, Form und Beschriftung festlegen, in 3D ansehen und den Auftrag abschicken.">
 <!-- Kundenversion __KVERSION__ des Generators 3D-Shop. Enthält manifold-3d (Apache-2.0), three.js (MIT), Leaflet (BSD-2-Clause),
      opentype.js (MIT), fflate (MIT) und die Schriften Fira Sans, Archivo Black, Pacifico (SIL OFL 1.1) – Lizenztexte in LIZENZEN.txt.
      Kartendaten © OpenStreetMap-Mitwirkende (ODbL). Quellcode: github.com/fbw159/Generator_3D-Shop, Ordner quellcode/kunde. -->
 <link rel="icon" href="__ICON__">
 <style>/*__FONTS__*/</style>
 <style>/*LEAFLET_CSS*/</style>
-<style>/*__KUNDE_CSS__*/</style>
+<style>/*__DESIGN_CSS__*/</style>
 <style>
 #pane-karte, #pane-3d { position: absolute; inset: 0; }
 .karte { position: absolute; inset: 0; background: #dfe6eb; }
@@ -29,15 +29,13 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
 .treffer li.leer { cursor: default; color: var(--ink-2); }
 .treffer li.leer:hover { background: none; }
 #s-ort .slider { margin-top: 12px; }
+.info .spulen { flex: none; }
 .probe { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 17px; line-height: 1.35; padding: 2px 0; }
 .form-ico { width: 34px; height: 30px; }
 </style>
 </head>
 <body>
-<header class="kopf">
-  <a class="marke" href="index.html">__LOGO__<b>__SHOP__</b></a>
-  <nav aria-label="Produkte"><a href="lithophanie.html">Lithophanie</a><a href="stadtkarte.html" aria-current="page">Stadtkarte</a></nav>
-</header>
+<!--__KOPF__-->
 
 <main class="werkstatt">
   <section class="buehne" id="buehne" aria-label="Kartenausschnitt und 3D-Ansicht">
@@ -57,6 +55,7 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
     <div class="leiste-inhalt" id="gestalten">
       <h1>Ihre 3D-Stadtkarte</h1>
       <p class="unter">Ein Ort Ihrer Wahl als Relief – Häuser, Straßen und Wasser, mit Rahmen und Beschriftung.</p>
+      <p class="info" id="farb-info"><span class="spulen" aria-hidden="true"><i style="--c:#ffffff"></i><i style="--c:#0086d6"></i><i style="--c:#3f8e43"></i><i style="--c:#000000"></i></span><span>Gedruckt in <b>Weiß</b> mit <b>blauem</b> Wasser, <b>grünen</b> Parks und <b>Schwarz</b> für Straßen, Schrift und Markierung.</span></p>
 
       <section class="step" id="s-ort">
         <h2><span class="no">1</span>Ort und Ausschnitt</h2>
@@ -95,13 +94,8 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
         <div class="opts" id="schriften" style="--n:3"></div>
       </section>
 
-      <section class="step" id="s-farben">
-        <h2><span class="no">4</span>Farben</h2>
-        <div class="opts row-opts" id="farben" style="--n:2"></div>
-      </section>
-
       <section class="step" id="s-mark">
-        <h2><span class="no">5</span>Markierung<small>optional</small></h2>
+        <h2><span class="no">4</span>Markierung<small>optional</small></h2>
         <div class="opts" id="markierung" style="--n:4">
           <button type="button" class="opt" data-v="">Ohne</button>
           <button type="button" class="opt" data-v="heart">♥ Herz</button>

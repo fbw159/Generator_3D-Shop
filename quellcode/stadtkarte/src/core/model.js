@@ -50,10 +50,11 @@ export const DEFAULTS = {
   // Laserscan: amtliche 3D-Gebäude (LoD2) und genaue Geländehöhen, wo es sie für den Ort gibt.
   // Ohne passende Daten (oder bei Häuserblöcken ab etwa 1:11.000) bleibt es bei OpenStreetMap.
   laser: { enabled: true },
+  // Standardfarben (seit 15.12.2026, wie die Vorlage „standard“ in ui/vorlagen.js): Weiß, Blau, Schwarz, Grün
   filaments: [
     { color: '#FFFFFF', label: 'Weiß' },
-    { color: '#0086D6', label: 'Cyan' },
-    { color: '#545454', label: 'Dunkelgrau' },
+    { color: '#0086D6', label: 'Blau' },
+    { color: '#000000', label: 'Schwarz' },
     { color: '#3F8E43', label: 'Grün' },
   ],
 };

@@ -1,0 +1,146 @@
+/* intern.css – Ergänzungen für die interne Fassung (nur dort eingebunden, immer nach design.css).
+   Gleiche Farben, Schriften und Formen wie die Kundenversion, aber dichter: aufklappbare, nummerierte
+   Schritte, kleine Eingabefelder mit Einheit, Umschalter, Chips und Schalter, Kasten „Kundenauftrag“,
+   Fußzeile mit Status, Hauptknopf und Downloads. */
+:root { --leiste: 440px; }
+
+/* ------------------------------------------------------------------ Kopf: „Auftrag öffnen“ */
+.kopf #auftraglink { margin-left: 6px; }
+
+/* ------------------------------------------------------------------ Leiste */
+.leiste-inhalt { padding: 14px 20px 24px; }
+.leiste .hint { font-size: 13px; margin: 6px 0 0; line-height: 1.45; }
+.group { margin: 22px 0 2px; font: 600 12.5px/1 var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+
+/* Aufklappbare Schritte mit Nummer (Archivo Black), Titel und Kurzfassung der Wahl */
+.schritte { counter-reset: step; }
+details.step { padding: 0; border-top: 1px solid var(--line-2); }
+.schritte > details.step:first-of-type, #kunde-box + .schritte > details.step:first-of-type { border-top: 0; }
+details.step:not(.extra) { counter-increment: step; }
+details.step > summary { display: grid; grid-template-columns: 24px auto minmax(0, 1fr) 12px; align-items: center; gap: 10px; padding: 14px 2px; cursor: pointer; list-style: none; border-radius: 8px; touch-action: manipulation; }
+details.step.extra > summary { grid-template-columns: auto minmax(0, 1fr) 12px; }
+details.step > summary::-webkit-details-marker { display: none; }
+details.step > summary:hover .ttl { color: var(--marine); }
+.stepno { font: 400 20px/1 var(--display); font-style: normal; color: var(--marine); }
+.stepno::before { content: counter(step); }
+.ttl { font: 600 16.5px/1.25 var(--font); color: var(--ink); white-space: nowrap; }
+details.step.extra .ttl { font-size: 15.5px; }
+.sum { min-width: 0; text-align: right; font-size: 13px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sum .dot { width: 11px; height: 11px; margin: 0 0 0 3px; vertical-align: -1px; }
+details.step > summary::after { content: ""; justify-self: end; width: 8px; height: 8px; margin-top: -4px; border-right: 2px solid var(--ink-3); border-bottom: 2px solid var(--ink-3); transform: rotate(45deg); transition: transform .15s; }
+details.step[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+details.step[open] > summary .sum { visibility: hidden; }
+details.step > .body { padding: 0 2px 18px; }
+
+/* Feineinstellungen innerhalb eines Schritts */
+details.fine { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 4px; }
+details.fine > summary { cursor: pointer; padding: 6px 0; list-style: none; color: var(--marine); font-size: 13.5px; font-weight: 600; }
+details.fine > summary::-webkit-details-marker { display: none; }
+details.fine > summary::before { content: "+ "; }
+details.fine[open] > summary::before { content: "− "; }
+
+/* ------------------------------------------------------------------ Eingaben (klein) */
+.leiste label { display: block; font-size: 13px; color: var(--ink-2); }
+.leiste input[type=number], .leiste input[type=text], .leiste input[type=search], .leiste select {
+  width: 100%; height: 38px; margin-top: 4px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 8px;
+  background: var(--sheet); color: var(--ink); font-size: 14.5px;
+}
+.leiste input[type=number] { font-variant-numeric: tabular-nums; }
+.leiste input:focus, .leiste select:focus { outline: none; border-color: var(--marine); box-shadow: 0 0 0 3px rgba(10, 41, 137, .14); }
+.leiste input[type=range] { width: 100%; accent-color: var(--marine); margin: 0; }
+.leiste input[type=color] { width: 40px; height: 38px; padding: 2px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--sheet); flex: none; }
+.unit { position: relative; display: block; }
+.unit input { padding-right: 36px !important; }
+.unit > span { position: absolute; right: 10px; top: 50%; transform: translateY(calc(-50% + 2px)); color: var(--ink-3); font-size: 13px; pointer-events: none; }
+.field { margin: 12px 0; }
+.field.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+.field.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: end; }
+.lbl { display: block; font-size: 13px; color: var(--ink-2); margin-bottom: 2px; }
+label.full { margin: 12px 0; }
+.inline { display: flex; gap: 6px; margin-top: 4px; }
+.inline input { margin-top: 0 !important; }
+.knoepfe-zeile { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.knoepfe-zeile > .btn { flex: 1 1 auto; }
+
+/* Umschalter in einer Reihe: aktiv mit .on (Stadtkarte) oder aria-pressed (Lithophanie) */
+.seg { display: flex; margin: 4px 0 10px; padding: 3px; gap: 2px; border-radius: 10px; background: var(--paper); }
+.seg button { flex: 1; min-height: 36px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font-weight: 600; font-size: 14px; white-space: nowrap; touch-action: manipulation; }
+.seg button:hover:not(:disabled) { color: var(--ink); }
+.seg button.on, .seg button[aria-pressed="true"] { background: var(--sheet); color: var(--marine); box-shadow: 0 1px 3px rgba(22, 32, 42, .16), inset 0 0 0 1.5px var(--marine); }
+.seg button:disabled { opacity: .4; cursor: not-allowed; }
+
+/* Ein/Aus als Schalter, Auswahl als Chips (Kontrollkästchen) */
+.switch { position: relative; display: flex !important; align-items: center; gap: 10px; color: var(--ink) !important; font-size: 14.5px !important; cursor: pointer; margin: 4px 0 10px; }
+.switch input { position: absolute; left: 0; top: 0; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.switch span { position: relative; }
+.switch span::before { content: ""; display: inline-block; vertical-align: -6px; width: 38px; height: 22px; margin-right: 10px; border-radius: 11px; background: #c9d3db; transition: background .15s; }
+.switch span::after { content: ""; position: absolute; left: 3px; top: 50%; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .2); transition: transform .15s; }
+.switch input:checked + span::before { background: var(--marine); }
+.switch input:checked + span::after { transform: translateX(16px); }
+.switch input:focus-visible + span::before { outline: 3px solid rgba(10, 41, 137, .38); outline-offset: 2px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+.chip { position: relative; display: inline-flex !important; cursor: pointer; color: var(--ink) !important; font-size: 13.5px !important; }
+.chip input { position: absolute; left: 0; top: 0; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.chip span { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 16px; background: var(--sheet); }
+.chip span::before { content: ""; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; border: 1.5px solid #9fb0be; }
+.chip input:checked + span { border-color: var(--marine); background: var(--marine-t); color: var(--marine); }
+.chip input:checked + span::before { background: var(--marine); border-color: var(--marine); }
+.chip input:focus-visible + span { outline: 3px solid rgba(10, 41, 137, .38); outline-offset: 2px; }
+.field .chip { align-self: center; margin-top: 20px; }
+.check { display: flex !important; align-items: center; gap: 8px; margin: 8px 0; color: var(--ink) !important; font-size: 14px !important; cursor: pointer; }
+.check input, .radio input { accent-color: var(--marine); width: 16px; height: 16px; margin: 0; flex: none; }
+
+/* Farbtupfer */
+.dot { display: inline-block; width: 13px; height: 13px; border-radius: 4px; border: 1px solid rgba(0, 0, 0, .25); vertical-align: -2px; margin-right: 6px; }
+
+/* ------------------------------------------------------------------ Kasten „Kundenauftrag“ */
+#kunde-box { margin: 2px 0 14px; padding: 12px 14px 13px; border-radius: 12px; background: var(--warn-t); border: 1px solid var(--warn-line); border-left-width: 5px; color: #3a2a06; font-size: 14px; line-height: 1.45; }
+#kunde-box .kb-head { display: flex; align-items: center; gap: 8px; }
+#kunde-box .kb-head b { flex: 1; font: 400 16px/1.2 var(--display); color: #3a2a06; }
+#kunde-box .kb-close { border: 0; background: none; font-size: 20px; line-height: 1; padding: 0 2px; color: #7a5a12; }
+#kunde-box .kb-meta { margin-top: 3px; color: #7a5a12; font-size: 12.5px; }
+#kunde-box .kb-wish { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, .7); white-space: pre-wrap; word-break: break-word; }
+#kunde-box .kb-wish span { font-weight: 700; }
+#kunde-box .kb-wish.none { background: none; padding: 0; color: #7a5a12; font-style: italic; }
+
+/* ------------------------------------------------------------------ Fußzeile der Leiste */
+.leiste-fuss.spalte { flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 20px 14px; }
+.leiste-fuss.spalte .btn.big { width: 100%; }
+.status { margin: 0; min-height: 18px; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+.status:empty { display: none; }
+.downloads { display: flex; flex-wrap: wrap; gap: 6px; }
+.downloads .btn { flex: 1 1 auto; padding: 0 10px; font-size: 13.5px; }
+
+/* ------------------------------------------------------------------ Bühne: Werkzeugleisten */
+.buehne-leiste { position: absolute; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px; border-radius: 12px; background: rgba(255, 255, 255, .94); box-shadow: 0 2px 10px rgba(22, 32, 42, .14); }
+.buehne-leiste .seg { margin: 0; background: none; padding: 0; }
+.buehne-leiste .seg button { min-height: 32px; font-size: 13.5px; }
+.buehne-leiste > button, .buehne-knopf { height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font-weight: 600; font-size: 13.5px; white-space: nowrap; touch-action: manipulation; }
+.buehne-leiste > button:hover { color: var(--marine); background: var(--marine-t); }
+.buehne-leiste label { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 13.5px; color: var(--ink-2); }
+.buehne.dunkel .buehne-leiste { background: rgba(11, 15, 24, .66); box-shadow: none; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: #e6e9f0; }
+.buehne.dunkel .buehne-leiste .seg button { color: #cfd5e2; }
+.buehne.dunkel .buehne-leiste .seg button[aria-pressed="true"], .buehne.dunkel .buehne-leiste .seg button.on { background: #fff; color: var(--ink); box-shadow: none; }
+.buehne.dunkel .buehne-leiste > button { color: #dfe3ec; }
+.buehne.dunkel .buehne-leiste > button:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+
+/* Meldungen */
+.msg { border-radius: 9px; padding: 9px 12px; margin: 6px 0; font-size: 14px; }
+.msg.ok { background: var(--ok-t); color: var(--ok); }
+.msg.warn { background: var(--warn-t); color: var(--warn); }
+.msg.bad { background: var(--bad-t); color: var(--bad); }
+
+/* ------------------------------------------------------------------ Schmale Bildschirme */
+@media (max-width: 980px) {
+  .leiste-inhalt { padding: 12px 16px 190px; }
+  .leiste-fuss.spalte { padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 980px) and (orientation: landscape) and (max-height: 520px) {
+  .leiste-inhalt { padding: 12px 14px 16px; }
+  .leiste-fuss.spalte { padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 700px) {
+  .kopf #auftraglink span { display: none; }
+  .kopf #auftraglink { padding: 0 9px; }
+  .kopf .etikett { display: none; }
+}

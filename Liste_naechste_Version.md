@@ -1,6 +1,6 @@
 # Liste für die nächste Version
 
-Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop (übernommen aus dem Stadtkarten-Generator). Erledigte Punkte wandern mit Datum nach unten.
+Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop (interne Fassung und Kundenversion). Erledigte Punkte wandern mit Datum nach unten.
 
 ## Offen
 
@@ -25,7 +25,22 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - Last auf den öffentlichen Kartendiensten (OSM-Kacheln, Nominatim, Overpass) im Blick behalten; bei vielen Besuchen eigenen oder kommerziellen Dienst nutzen.
    - Größen der Kundenversion: „Groß“ ist bei Quadrat und Kreis 21 cm, weil darüber der Reinigungsturm nicht mehr neben die Karte passt. Größere Karten nur einfarbig/zweifarbig oder intern.
 
+5. **Lithophanie: Foto-Ausschnitt selbst aufziehen statt zoomen** (gewünscht am 13.12.2026)
+   - Den Ausschnitt des Fotos direkt mit der Maus bzw. dem Finger aufziehen und an Ecken und Kanten anpassen (wie ein Zuschneide-Rahmen), statt ihn nur über Zoom und Verschieben festzulegen. Gilt für die interne Fassung und die Kundenversion.
+   - Offen: Bei Formen mit festem Seitenverhältnis (Herz, Kreis, Lampe) bleibt der Rahmen gebunden; frei nur bei Rechteck/Oval – oder ändert der Rahmen dort gleich die Bildmaße?
+
+6. **Weitere Generatoren in beide Fassungen** (seit 15.12.2026 vorbereitet)
+   - Die Liste `quellcode/gemeinsam/produkte.js` und `BAU` in `quellcode/build.mjs` nehmen neue Generatoren auf; Startseiten, Kopfzeilen und „Auftrag öffnen“ kennen sie dann automatisch (Anleitung im README, „Neuen Generator hinzufügen“). Naheliegend: der Topografie-Generator (bisher eigenes Repository auf Lennarts Konto).
+
 ## Erledigt
+
+- **15.12.2026:** Version 2.0 (interne Fassung) und Kundenversion 2.0:
+  - Ein Design für beide Fassungen (`quellcode/gemeinsam/design.css`, intern zusätzlich `intern.css`): gleiche Kopfzeile mit Zeichen, Navigation und – intern – „Auftrag öffnen“; links die Bühne, rechts die Schritte, unten in der Leiste Hauptknopf und Downloads; Archivo Black und Fira Sans; Marineblau.
+  - Kundenversion ohne Farbauswahl: Stadtkarte immer Weiß, Blau, Schwarz, Grün (Hinweis in der Leiste und in der Zusammenfassung); Lithophanie nur Farbe der Halterung. Neuer Standard auch intern (Vorlage „Standard“, bisheriger Standard als „Klassisch“ weiter wählbar).
+  - Handy: Tippflächen mindestens 40 px, Felder mit 16 px (kein Hineinzoomen auf dem iPhone), Querformat mit Bühne links; Browser-Test mit echten Touch-Gesten (Karte ziehen und zoomen, 3D drehen und zoomen, Bildausschnitt) auf fünf Bildschirmgrößen.
+  - Liste der Generatoren (`produkte.js`) steuert Startseiten, Navigation, Auftragsnummern und das Öffnen von Aufträgen; Aufträge lassen sich auch per Ziehen und Ablegen öffnen, ein Auftrag des anderen Generators wechselt automatisch dorthin.
+  - Behoben: Beim Prüfen der Laserscan-Daten legte sich kurz die Warten-Ebene über die ganze Seite (gleicher Klassenname).
+  - Die früheren Einzel-Repositories `stadtkarten-generator` und `lithophanie-generator` sind überholt; alles steckt hier.
 
 - **12.12.2026:** Version 1.1.1 (Prüfung beider Generatoren und der Kundenversion):
   - Stadtkarte: Nach „Abbrechen“ während der Berechnung blieben die Downloads aktiv und brachen mit „Cannot read properties of null“ ab. Jetzt sind sie gesperrt; bricht man während des Kartenabrufs ab, bleibt das vorige Modell nutzbar.

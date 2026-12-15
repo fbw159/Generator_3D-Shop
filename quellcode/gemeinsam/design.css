@@ -1,7 +1,10 @@
-/* Kundenversion 3D-Shop – gemeinsame Gestaltung für Startseite, Stadtkarte und Lithophanie.
-   Farben aus dem eigenen Filament: Marineblau (Hauptfarbe), Cyan (Wasser), Teelicht-Gelb (Licht).
+/* design.css – gemeinsame Gestaltung aller Seiten (Kundenversion und interne Fassung).
+   Farben aus dem eigenen Filament: Marineblau (Hauptfarbe), Blau (Wasser), Teelicht-Gelb (Licht).
    Schriften: Archivo Black für Überschriften und Ziffern (dieselbe Schrift wie auf dem Kartenrahmen),
-   Fira Sans für den Text. */
+   Fira Sans für den Text. Aufbau einer Werkzeugseite: Kopfzeile, links die Bühne (Karte bzw. 3D-Ansicht),
+   rechts die Leiste mit den Schritten und unten die Fußzeile mit dem Hauptknopf. Auf dem Handy steht die
+   Bühne oben, die Schritte darunter, die Fußzeile bleibt unten fest. Ergänzungen nur für die interne
+   Fassung (dichte Einstellungen, Prüfbericht): intern.css. */
 :root {
   --ink: #16202a;
   --ink-2: #4b5a67;
@@ -16,39 +19,53 @@
   --cyan: #0086d6;
   --glut: #ffb44a;
   --bad: #b3261e;
+  --bad-t: #fde8e7;
   --ok: #1c7a4b;
+  --ok-t: #e5f4ea;
+  --warn: #8a5a00;
+  --warn-t: #fff6e0;
+  --warn-line: #e8c46a;
+  --stage: #dfe6eb;
+  --night: #0b0f18;
   --font: "Fira Sans", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
   --display: "Archivo Black", "Arial Black", "Segoe UI", system-ui, sans-serif;
   --kopf: 58px;
+  --leiste: 430px;
+  --radius: 10px;
 }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; font: 400 15px/1.5 var(--font); color: var(--ink); background: var(--paper); }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; font: 400 15px/1.5 var(--font); color: var(--ink); background: var(--paper); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: rgba(10, 41, 137, .12); }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
-[hidden] { display: none !important; }
+[hidden], .hidden { display: none !important; }
 a { color: var(--marine); }
 :focus-visible { outline: 3px solid rgba(10, 41, 137, .38); outline-offset: 2px; }
 
 /* ------------------------------------------------------------------ Kopf */
-.kopf { position: relative; z-index: 30; height: var(--kopf); display: flex; align-items: center; gap: 18px; padding: 0 22px; background: var(--sheet); border-bottom: 1px solid var(--line); }
+.kopf { position: relative; z-index: 30; height: var(--kopf); display: flex; align-items: center; gap: 18px; padding: 0 22px; background: var(--sheet); border-bottom: 1px solid var(--line); flex: none; }
 .marke { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; min-width: 0; }
 .marke svg { width: 30px; height: 30px; flex: none; }
 .marke b { font: 600 16.5px/1.1 var(--font); white-space: nowrap; }
+.etikett { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px; background: var(--marine-t); color: var(--marine); font: 600 12px/1 var(--font); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
 .kopf nav { margin-left: auto; display: flex; gap: 4px; }
-.kopf nav a { display: inline-flex; align-items: center; height: 36px; padding: 0 12px; border-radius: 8px; color: var(--ink-2); font-weight: 500; text-decoration: none; }
+.kopf nav a { display: inline-flex; align-items: center; height: 40px; padding: 0 12px; border-radius: 8px; color: var(--ink-2); font-weight: 500; text-decoration: none; white-space: nowrap; }
 .kopf nav a:hover { background: var(--paper); color: var(--ink); }
 .kopf nav a[aria-current="page"] { color: var(--marine); box-shadow: inset 0 -2.5px 0 var(--marine); border-radius: 0; }
+.kopf > .btn { flex: none; }
 
 /* ------------------------------------------------------------------ Knöpfe und Felder */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 10px; border: 1.5px solid var(--marine); background: var(--sheet); color: var(--marine); font-weight: 600; font-size: 15px; text-decoration: none; white-space: nowrap; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: var(--radius); border: 1.5px solid var(--marine); background: var(--sheet); color: var(--marine); font-weight: 600; font-size: 15px; line-height: 1.1; text-decoration: none; white-space: nowrap; touch-action: manipulation; }
 .btn:hover { background: var(--marine-t); }
 .btn.primary { background: var(--marine); color: #fff; }
 .btn.primary:hover { background: var(--marine-h); border-color: var(--marine-h); }
 .btn.big { height: 52px; padding: 0 24px; font-size: 16.5px; }
 .btn.small { height: 36px; padding: 0 12px; font-size: 14px; border-radius: 8px; }
-.btn:disabled { opacity: .5; cursor: default; }
-.btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.btn.quiet { border-color: var(--line); color: var(--ink); font-weight: 500; }
+.btn.quiet:hover { border-color: var(--marine); color: var(--marine); background: var(--sheet); }
+.btn:disabled, .btn:disabled:hover { opacity: .45; cursor: default; background: var(--sheet); }
+.btn.primary:disabled, .btn.primary:disabled:hover { background: var(--marine); }
+.btn svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .link { border: 0; background: none; padding: 0; color: var(--marine); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
 
 label.field { display: block; margin: 0 0 12px; }
@@ -61,11 +78,12 @@ textarea.input { height: auto; min-height: 104px; padding: 10px 12px; resize: ve
 .row { display: flex; gap: 8px; align-items: center; }
 .row > .input { flex: 1; min-width: 0; }
 .hint { margin: 8px 0 0; color: var(--ink-2); font-size: 13.5px; }
+.hint:empty { display: none; }
 .count { float: right; color: var(--ink-3); font-size: 12.5px; font-weight: 400; }
 
-/* Auswahl als Kacheln */
+/* Auswahl als Kacheln (aria-pressed) */
 .opts { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
-.opt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 48px; padding: 9px 6px 8px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--sheet); color: var(--ink); font-weight: 500; font-size: 13.5px; line-height: 1.2; text-align: center; }
+.opt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 48px; padding: 9px 6px 8px; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--sheet); color: var(--ink); font-weight: 500; font-size: 13.5px; line-height: 1.2; text-align: center; touch-action: manipulation; }
 .opt:hover { border-color: #a9b7c3; }
 .opt[aria-pressed="true"] { border-color: var(--marine); background: var(--marine-t); color: var(--marine); box-shadow: inset 0 0 0 1px var(--marine); }
 .opt:disabled { opacity: .45; cursor: default; }
@@ -80,19 +98,20 @@ textarea.input { height: auto; min-height: 104px; padding: 10px 12px; resize: ve
 .spulen i { width: 20px; height: 20px; border-radius: 50%; background: var(--c); border: 1.5px solid rgba(22, 32, 42, .28); margin-left: -6px; box-shadow: 0 0 0 1.5px var(--sheet); }
 .spulen i:first-child { margin-left: 0; }
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
-.swatch { width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid rgba(22, 32, 42, .3); background: var(--c); padding: 0; }
+.swatch { width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid rgba(22, 32, 42, .3); background: var(--c); padding: 0; touch-action: manipulation; }
 .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2.5px var(--sheet), 0 0 0 4.5px var(--marine); }
 
-/* Schieberegler */
+/* Schieberegler mit Wert */
 .slider { display: flex; align-items: center; gap: 12px; }
-.slider input[type=range] { flex: 1; accent-color: var(--marine); height: 28px; }
+.slider input[type=range] { flex: 1; min-width: 0; accent-color: var(--marine); height: 28px; }
 .slider output { min-width: 86px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* ------------------------------------------------------------------ Werkstatt: Bühne + Leiste */
-.werkstatt { display: grid; grid-template-columns: minmax(0, 1fr) 430px; height: calc(100vh - var(--kopf)); height: calc(100dvh - var(--kopf)); }
-.buehne { position: relative; min-width: 0; overflow: hidden; background: #dfe6eb; }
-.leiste { display: flex; flex-direction: column; min-height: 0; background: var(--sheet); border-left: 1px solid var(--line); }
-.leiste-inhalt { flex: 1; overflow-y: auto; padding: 22px 26px 30px; }
+.werkstatt { display: grid; grid-template-columns: minmax(0, 1fr) var(--leiste); height: calc(100vh - var(--kopf)); height: calc(100dvh - var(--kopf)); }
+.buehne { position: relative; min-width: 0; overflow: hidden; background: var(--stage); }
+.buehne.dunkel { background: var(--night); }
+.leiste { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--sheet); border-left: 1px solid var(--line); }
+.leiste-inhalt { flex: 1; overflow-y: auto; padding: 22px 26px 30px; overscroll-behavior: contain; }
 .leiste h1 { margin: 0 0 4px; font: 400 27px/1.12 var(--display); letter-spacing: -.005em; }
 .leiste .unter { margin: 0 0 20px; color: var(--ink-2); }
 .step { padding: 18px 0 4px; border-top: 1px solid var(--line-2); }
@@ -102,6 +121,11 @@ textarea.input { height: auto; min-height: 104px; padding: 10px 12px; resize: ve
 .leiste-fuss { display: flex; align-items: center; gap: 14px; padding: 13px 26px; border-top: 1px solid var(--line); background: var(--sheet); }
 .leiste-fuss .was { flex: 1; min-width: 0; font-size: 13.5px; color: var(--ink-2); line-height: 1.35; }
 .leiste-fuss .was b { display: block; color: var(--ink); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.leiste-fuss .was span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Fester Hinweis in der Leiste (z. B. die Farben der Stadtkarte) */
+.info { display: flex; gap: 12px; align-items: center; margin: 0 0 18px; padding: 12px 14px; border-radius: 12px; background: var(--paper); color: var(--ink-2); font-size: 14px; line-height: 1.45; }
+.info b { color: var(--ink); font-weight: 600; }
 
 /* Schritt „Ansehen und abschicken“: erst nach der 3D-Ansicht lässt sich der Auftrag abschicken */
 .phase-pruefen .leiste-fuss .was { display: none; }
@@ -114,21 +138,30 @@ textarea.input { height: auto; min-height: 104px; padding: 10px 12px; resize: ve
 .zusammenfassung dd { margin: 0; word-break: break-word; }
 .ansehen-tipp { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; color: var(--ink-2); }
 .ansehen-tipp svg { flex: none; width: 22px; height: 22px; margin-top: 1px; fill: none; stroke: var(--marine); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Knöpfe auf der Bühne */
 .buehne-werkzeug { position: absolute; z-index: 20; right: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 6px; }
-.buehne-werkzeug button { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .95); color: var(--ink); box-shadow: 0 2px 8px rgba(22, 32, 42, .14); }
+.buehne-werkzeug button { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .95); color: var(--ink); box-shadow: 0 2px 8px rgba(22, 32, 42, .14); touch-action: manipulation; }
 .buehne-werkzeug button:hover { background: #fff; color: var(--marine); }
 .buehne-werkzeug svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .buehne.dunkel .buehne-werkzeug button { border-color: rgba(255, 255, 255, .3); background: rgba(22, 32, 42, .55); color: #fff; box-shadow: none; }
 .buehne.dunkel .buehne-werkzeug button:hover { background: rgba(22, 32, 42, .8); }
+.buehne-knoepfe { position: absolute; z-index: 5; top: 14px; right: 14px; display: flex; gap: 8px; }
+.buehne-knoepfe button { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .3); background: rgba(22, 32, 42, .55); color: #fff; font-weight: 600; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); touch-action: manipulation; }
+.buehne-knoepfe button:hover { background: rgba(22, 32, 42, .75); }
+.licht .birne, .birne { width: 12px; height: 12px; border-radius: 50%; background: #5b6470; box-shadow: none; flex: none; }
+[aria-pressed="true"] > .birne { background: var(--glut); box-shadow: 0 0 10px 3px rgba(255, 180, 74, .75); }
 
-/* Umschalter oben auf der Bühne */
+/* Umschalter oben auf der Bühne (Ansichten) */
 .umschalter { position: absolute; z-index: 500; top: 14px; left: 50%; transform: translateX(-50%); display: flex; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, .94); box-shadow: 0 2px 10px rgba(22, 32, 42, .16); }
-.umschalter button { height: 36px; padding: 0 16px; border: 0; border-radius: 9px; background: none; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
-.umschalter button[aria-pressed="true"] { background: var(--marine); color: #fff; }
+.umschalter button { height: 36px; padding: 0 16px; border: 0; border-radius: 9px; background: none; font-weight: 600; color: var(--ink-2); white-space: nowrap; touch-action: manipulation; }
+.umschalter button:hover { color: var(--ink); }
+.umschalter button[aria-pressed="true"], .umschalter button.on { background: var(--marine); color: #fff; }
 .buehne-hinweis { position: absolute; z-index: 500; left: 50%; bottom: 14px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); margin: 0; padding: 7px 13px; border-radius: 9px; background: rgba(22, 32, 42, .78); color: #fff; font-size: 13.5px; text-align: center; pointer-events: none; transition: opacity .6s; }
+.buehne-hinweis.hell { background: rgba(255, 255, 255, .14); }
 .buehne-hinweis.weg { opacity: 0; }
 .buehne-hinweis .kurz { display: none; }
-.veraltet { position: absolute; z-index: 20; top: 62px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 14px; border-radius: 10px; background: #fff6e0; border: 1px solid #e8c46a; color: #3a2a06; font-size: 14px; box-shadow: 0 2px 10px rgba(22, 32, 42, .12); }
+.veraltet { position: absolute; z-index: 20; top: 62px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 14px; border-radius: 10px; background: var(--warn-t); border: 1px solid var(--warn-line); color: #3a2a06; font-size: 14px; box-shadow: 0 2px 10px rgba(22, 32, 42, .12); }
 
 /* ------------------------------------------------------------------ Warten, Meldungen, Dialog */
 .busy { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 20px; background: rgba(22, 32, 42, .5); }
@@ -138,6 +171,9 @@ textarea.input { height: auto; min-height: 104px; padding: 10px 12px; resize: ve
 .busy .bar i { display: block; height: 100%; width: 0; background: var(--marine); border-radius: 4px; transition: width .25s; }
 .busy .text { display: block; min-height: 22px; margin: 10px 0 12px; color: var(--ink-2); font-size: 14px; }
 .busy .card .btn { float: right; }
+.busy .card::after { content: ""; display: table; clear: both; }
+.busy .spinner { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--line-2); border-top-color: var(--marine); animation: drehen .8s linear infinite; flex: none; }
+@keyframes drehen { to { transform: rotate(360deg); } }
 .toast { position: fixed; z-index: 2100; left: 50%; bottom: 24px; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100% - 28px)); padding: 11px 16px; border-radius: 10px; background: var(--ink); color: #fff; font-size: 14.5px; box-shadow: 0 6px 24px rgba(0, 0, 0, .25); }
 .toast.bad { background: var(--bad); }
 
@@ -154,7 +190,30 @@ dialog.fertig::backdrop { background: rgba(22, 32, 42, .55); }
 .fertig .test { padding: 10px 12px; border-radius: 10px; background: var(--paper); color: var(--ink-2); font-size: 13.5px; }
 .fertig .knoepfe { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 18px; }
 
-/* ------------------------------------------------------------------ Fuß der Startseite / Hinweise */
+.drop { position: fixed; inset: 0; z-index: 1900; display: grid; place-items: center; background: rgba(10, 41, 137, .55); color: #fff; font: 400 28px var(--display); text-align: center; padding: 20px; pointer-events: none; }
+
+/* ------------------------------------------------------------------ Startseiten */
+.start { max-width: 1120px; margin: 0 auto; padding: 46px 28px 26px; }
+.start h1 { margin: 0; max-width: 16ch; font: 400 clamp(34px, 5.4vw, 60px)/1.02 var(--display); letter-spacing: -.015em; }
+.start .lead { margin: 16px 0 34px; max-width: 58ch; font-size: 17.5px; color: var(--ink-2); }
+.produkte { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px; }
+.produkt { display: flex; flex-direction: column; border-radius: 18px; overflow: hidden; text-decoration: none; color: inherit; background: var(--sheet); border: 1px solid var(--line); transition: border-color .15s, box-shadow .15s; }
+.produkt:hover { border-color: var(--marine); box-shadow: 0 10px 28px rgba(10, 41, 137, .1); }
+.produkt:hover .btn { background: var(--marine-h); }
+.produkt .bild { display: block; aspect-ratio: 16 / 10; }
+.produkt .bild svg { display: block; width: 100%; height: 100%; }
+.produkt .text { display: flex; flex-direction: column; gap: 6px; flex: 1; padding: 20px 24px 24px; }
+.produkt h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; font: 400 25px/1.15 var(--display); }
+.produkt p { margin: 0 0 14px; color: var(--ink-2); max-width: 46ch; }
+.produkt ul { margin: -6px 0 16px; padding-left: 18px; color: var(--ink-2); font-size: 14px; }
+.produkt li { margin: 3px 0; }
+.produkt .btn { margin-top: auto; align-self: flex-start; }
+.ablauf { list-style: none; counter-reset: s; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin: 40px 0 0; padding: 26px 0 0; border-top: 1px solid var(--line); }
+.ablauf li { counter-increment: s; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; }
+.ablauf li::before { content: counter(s); grid-row: span 2; font: 400 30px/1 var(--display); color: var(--marine); }
+.ablauf b { font-weight: 600; font-size: 16px; }
+.ablauf span { color: var(--ink-2); font-size: 14.5px; }
+footer.fuss { max-width: 1120px; margin: 0 auto; padding: 26px 28px 34px; }
 .testbetrieb { color: var(--ink-3); font-size: 12.5px; }
 
 /* ------------------------------------------------------------------ Handy und Tablet */
@@ -162,12 +221,24 @@ dialog.fertig::backdrop { background: rgba(22, 32, 42, .55); }
   .werkstatt { display: block; height: auto; }
   .buehne { height: 54vh; height: 54svh; min-height: 300px; }
   .leiste { border-left: 0; }
-  .leiste-inhalt { overflow: visible; padding: 20px 18px 110px; }
+  .leiste-inhalt { overflow: visible; padding: 20px 18px 120px; }
   .leiste-fuss { position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 20px rgba(22, 32, 42, .1); }
   .leiste-fuss .btn.big { height: 48px; padding: 0 18px; font-size: 16px; }
   .buehne-werkzeug { bottom: 52px; right: 10px; }
-  .buehne-werkzeug button { width: 38px; height: 38px; }
-  .toast { bottom: 92px; }
+  .buehne-werkzeug button { width: 42px; height: 42px; }
+  .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .start { padding: 30px 18px 18px; }
+  .ablauf { grid-template-columns: 1fr; gap: 14px; }
+  footer.fuss { padding: 18px 18px calc(18px + env(safe-area-inset-bottom)); }
+}
+/* Touch-Geräte: Felder mit mindestens 16 px Schrift (sonst zoomt iOS beim Antippen hinein), größere Tupfer */
+@media (max-width: 980px), (pointer: coarse) {
+  .input, input[type=text], input[type=search], input[type=number], select, textarea { font-size: 16px; }
+  .swatch { width: 40px; height: 40px; }
+  .swatches { gap: 10px; }
+  .btn.small { height: 40px; }
+  .buehne-knoepfe button { height: 42px; }
+  .umschalter button { height: 40px; }
 }
 @media (max-width: 600px) {
   .kopf { padding: 0 12px; gap: 8px; }
@@ -177,11 +248,31 @@ dialog.fertig::backdrop { background: rgba(22, 32, 42, .55); }
   .buehne-hinweis .lang { display: none; }
   .buehne-hinweis .kurz { display: inline; }
   .umschalter { top: 10px; }
-  .umschalter button { height: 34px; padding: 0 12px; font-size: 14px; }
+  .umschalter button { height: 40px; padding: 0 12px; font-size: 14px; }
   .opts { gap: 6px; }
   .opt { font-size: 12.5px; padding: 8px 4px 7px; }
   .leiste h1 { font-size: 24px; }
+  .produkte { grid-template-columns: 1fr; gap: 16px; }
+  .produkt .text { padding: 18px 18px 20px; }
+  .fertig .inhalt { padding: 18px 18px 20px; }
+  .fertig .knoepfe .btn { flex: 1; }
+}
+/* Handy quer: Bühne links, Leiste rechts (wie am Rechner, nur enger) – sonst bliebe für die Bühne kaum Platz */
+@media (max-width: 980px) and (orientation: landscape) and (max-height: 520px) {
+  :root { --kopf: 48px; }
+  .werkstatt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 46%); height: calc(100vh - var(--kopf)); height: calc(100dvh - var(--kopf)); }
+  .buehne { height: auto; min-height: 0; }
+  .leiste { border-left: 1px solid var(--line); }
+  .leiste-inhalt { overflow-y: auto; padding: 14px 16px 18px; }
+  .leiste-fuss { position: static; box-shadow: none; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
+  .leiste-fuss .was { display: none; }
+  .leiste-fuss .btn.big { flex: 1; height: 44px; }
+  .toast { bottom: 14px; }
+}
+@media (max-width: 360px) {
+  .kopf nav a { padding: 0 7px; font-size: 14px; }
+  .opt small { font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; animation: none !important; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }
