@@ -40,7 +40,7 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
   - Handy: Tippflächen mindestens 40 px, Felder mit 16 px (kein Hineinzoomen auf dem iPhone), Querformat mit Bühne links; Browser-Test mit echten Touch-Gesten (Karte ziehen und zoomen, 3D drehen und zoomen, Bildausschnitt) auf fünf Bildschirmgrößen.
   - Liste der Generatoren (`produkte.js`) steuert Startseiten, Navigation, Auftragsnummern und das Öffnen von Aufträgen; Aufträge lassen sich auch per Ziehen und Ablegen öffnen, ein Auftrag des anderen Generators wechselt automatisch dorthin.
   - Behoben: Beim Prüfen der Laserscan-Daten legte sich kurz die Warten-Ebene über die ganze Seite (gleicher Klassenname).
-  - Die früheren Einzel-Repositories `stadtkarten-generator` und `lithophanie-generator` sind überholt; alles steckt hier.
+  - Die früheren Einzel-Repositories `stadtkarten-generator` und `lithophanie-generator` sind überholt und seit 15.12.2026 gelöscht; alles steckt hier.
 
 - **12.12.2026:** Version 1.1.1 (Prüfung beider Generatoren und der Kundenversion):
   - Stadtkarte: Nach „Abbrechen“ während der Berechnung blieben die Downloads aktiv und brachen mit „Cannot read properties of null“ ab. Jetzt sind sie gesperrt; bricht man während des Kartenabrufs ab, bleibt das vorige Modell nutzbar.
