@@ -1,7 +1,7 @@
 # Ende-zu-Ende-Test der Kundenversion in Chrome (Playwright), Netz nachgebildet wie in stadtkarte/tests/e2e.py:
 #   1. Startseite (Kacheln aus der Generator-Liste)
 #   2. Stadtkarte gestalten (Suche, Form, Größe, Beschriftung, Herz, Wunsch) – keine Farbauswahl, immer
-#      Weiß, Blau, Schwarz, Grün –, 3D-Vorschau, abschicken
+#      Weiß, Blau, Schwarz, Grün; Gelände immer an (Höhendaten nachgebildet) –, 3D-Vorschau, abschicken
 #   3. Lithophanie gestalten (Foto, Herz-Umriss, Größe, Leuchtsockel, Farbe der Halterung, Wunsch), abschicken
 #   4. Beide Auftragspakete prüfen (3MF, auftrag.json mit Kundenangaben, vorschau.png, LIESMICH.txt)
 #   5. Im internen Generator über „Auftrag öffnen“ laden (Startseite und Kopfzeile), Kundenwunsch sichtbar,
@@ -52,6 +52,26 @@ def tile_png():
 
 
 TILE = tile_png()
+
+
+def terrarium_tile(z, x, y):
+    # künstliches Gelände (wie stadtkarte/tests/e2e.py und synth_dem.mjs): Hügel nordwestlich der Mitte, Hang nach Norden
+    n = 2 ** z
+    px = x * 256 + np.arange(256) + 0.5
+    py = y * 256 + np.arange(256) + 0.5
+    lon = px / (256 * n) * 360 - 180
+    lat = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * py / (256 * n)))))
+    LON, LAT = np.meshgrid(lon, lat)
+    E = (LON - 12.1405) * 65500
+    N = (LAT - 54.0887) * 111200
+    h = 5 + 30 * np.exp(-((E + 200) ** 2 + (N - 150) ** 2) / (2 * 350 ** 2)) + 8 * N / 1000
+    v = h + 32768
+    r = np.floor(v / 256)
+    g = np.floor(v) - r * 256
+    b = np.floor((v - np.floor(v)) * 256)
+    buf = io.BytesIO()
+    Image.fromarray(np.stack([r, g, b], axis=-1).astype(np.uint8), 'RGB').save(buf, 'PNG')
+    return buf.getvalue()
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -364,7 +384,7 @@ def main():
     shutil.copytree(INTERN, os.path.join(root, 'intern'))
     httpd = serve(root)
     base = f'http://127.0.0.1:{httpd.server_address[1]}'
-    stats = {'overpass': 0, 'nominatim': 0, 'tiles': 0, 'laser404': 0, 'other': []}
+    stats = {'overpass': 0, 'nominatim': 0, 'tiles': 0, 'terrain': 0, 'laser404': 0, 'other': []}
     errors, logs = [], []
     foto = os.path.join(root, 'urlaub_rostock.jpg')
     photo(foto)
@@ -377,9 +397,13 @@ def main():
         if 'nominatim' in u:
             stats['nominatim'] += 1
             return r.fulfill(status=200, body=NOMI, headers={'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*'})
-        if 'gdz_basemapde_3d' in u or 'elevation-tiles-prod' in u:
+        if 'gdz_basemapde_3d' in u:
             stats['laser404'] += 1
             return r.fulfill(status=404, body='', headers={'Access-Control-Allow-Origin': '*'})
+        m = re.search(r'elevation-tiles-prod/terrarium/(\d+)/(\d+)/(\d+)\.png', u)
+        if m:
+            stats['terrain'] += 1
+            return r.fulfill(status=200, body=terrarium_tile(*map(int, m.groups())), headers={'Content-Type': 'image/png', 'Access-Control-Allow-Origin': '*'})
         if 'tile.openstreetmap' in u or 'geodatenzentrum' in u:
             stats['tiles'] += 1
             return r.fulfill(status=200, body=TILE, headers={'Content-Type': 'image/png'})
@@ -498,6 +522,12 @@ def main():
         page.screenshot(path=f'{OUT}/k04_karte_3d.png')
         built = page.evaluate('() => ({ issues: window.__kunde.S.built.report.issues, warnings: window.__kunde.S.built.warnings, stand: window.__kunde.S.built.meta.stand, marker: window.__kunde.S.built.meta.marker })')
         check(not built['issues'] and built['stand'] == 'cradle' and built['marker'] is not None, f"Modell ohne Fehler, mit Ständer und Herz ({json.dumps(built['warnings'], ensure_ascii=False)})")
+        ter = page.evaluate('() => ({ p: window.__kunde.S.params.terrain, t: window.__kunde.S.built.meta.terrain, src: window.__kunde.S.built.meta.demSource, h: window.__kunde.S.built.meta.heights, sw: window.__kunde.S.built.report.plates[0].swaps })')
+        print('  Gelände:', json.dumps(ter, ensure_ascii=False), '| Höhenkacheln', stats['terrain'])
+        check(ter['p']['enabled'] and ter['t'] and ter['t']['levels'] > 0 and ter['h']['terrainMax'] > 0 and stats['terrain'] > 0,
+              f"Gelände immer an: {ter['t'] and ter['t']['levels']} Stufen, Relief bis {ter['h']['terrainMax']} mm, {ter['sw']} Wechsel")
+        check(not any('Gelände' in w or 'Höhendaten' in w or 'Filamentwechsel' in w for w in page.evaluate("[...document.querySelectorAll('#toast')].map(e => e.hidden ? '' : e.textContent)")),
+              'Keine Hinweise zu Gelände oder Filamentwechseln für die Kundschaft')
         check(page.is_visible('#view3d') and page.is_hidden('#pane-karte') and page.is_visible('#zusammenfassung') and page.is_hidden('#gestalten'), '3D-Ansicht: Modell, Zusammenfassung, Gestaltung ausgeblendet')
         check(page.inner_text('#btn-weiter') == 'Auftrag abschicken' and page.is_visible('#btn-zurueck'), 'Erst jetzt: „Auftrag abschicken“ und „Zurück“')
         check('Rostock' in page.inner_text('#zusammenfassung') and 'Kreis' in page.inner_text('#zusammenfassung'), 'Zusammenfassung zeigt Ort und Form')
@@ -564,11 +594,14 @@ def main():
         check(a.get('kommentar', '').startswith('Das Herz bitte') and a.get('nummer', '').startswith('SK-'), f"Kundenangaben in auftrag.json ({a.get('nummer')})")
         check(j['params']['text']['top'] == 'MEIN ROSTOCK', 'auftrag.json hat den neuen Titel')
         check([f['color'] for f in j['params']['filaments']] == STANDARD and j['params']['slots']['text'] == 3 and j['params']['slots']['water'] == 2, 'auftrag.json: Standardfarben und Zuordnung')
+        hd = j.get('dem') or ((j.get('laser') or {}).get('dem'))
+        check(j['params']['terrain']['enabled'] and hd, f"auftrag.json: Gelände an und Höhendaten dabei ({'dem' if j.get('dem') else 'laser.dem' if hd else 'keine'})")
         mz = zipfile.ZipFile(io.BytesIO(z.read(mf[0])))
         model = [n for n in mz.namelist() if n.endswith('.model')]
         check('Metadata/project_settings.config' in mz.namelist() and model, f'3MF ist ein Bambu-Projekt ({len(mz.namelist())} Dateien)')
         readme = z.read('LIESMICH.txt').decode('utf-8')
         check('Wunsch der Kundin' in readme and 'Gold' in readme and 'OpenStreetMap' in readme, 'LIESMICH.txt mit Wunsch und Quellen')
+        check('Höhendaten' in readme or 'EU-DEM' in readme, 'LIESMICH.txt nennt die Quelle der Höhendaten')
         check(len(downloads) == 1, f'Genau ein Download: das Auftragspaket ({downloads})')
         page.click('#fertig-ok')
         page.wait_for_timeout(400)
@@ -680,10 +713,13 @@ def main():
         check([f['color'] for f in ip['filaments']] == STANDARD, 'Intern: Farben des Auftrags (Standard) übernommen und änderbar')
         check(page.is_visible('#auftraglink') and page.is_visible('#heimlink'), 'Intern: Kopfzeile mit „Auftrag öffnen“ und Rücksprung')
         page.screenshot(path=f'{OUT}/k11_intern_karte_geladen.png')
-        before = stats['overpass']
+        before, before_t = stats['overpass'], stats['terrain']
         page.click('#btn-build')
         page.wait_for_function("document.querySelector('#status').textContent.includes('Modell fertig') || document.querySelector('#status').textContent.includes('Fehler')", timeout=240000)
         check('Modell fertig' in page.inner_text('#status') and stats['overpass'] == before, f"Neu erzeugt ohne neuen Kartenabruf ({page.inner_text('#status')})")
+        it = page.evaluate('() => ({ on: window.__app.S.params.terrain.enabled, t: window.__app.S.built.meta.terrain })')
+        check(it['on'] and it['t'] and it['t']['levels'] == ter['t']['levels'] and stats['terrain'] == before_t,
+              f"Intern: Gelände übernommen ({it['t'] and it['t']['levels']} Stufen), ohne neue Höhenkacheln ({before_t} -> {stats['terrain']})")
         page.wait_for_timeout(600)
         page.screenshot(path=f'{OUT}/k12_intern_karte_erzeugt.png')
         # Auftrag speichern behält die Kundenangaben

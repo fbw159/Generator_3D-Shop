@@ -1,8 +1,8 @@
 // stadtkarte.js – Kundenversion der 3D-Stadtkarte: nur das Nötigste (Ort, Form und Größe, Beschriftung,
 // Markierung, Wunsch). Eine Farbauswahl gibt es nicht: gedruckt wird immer in den Standardfarben Weiß,
 // Blau, Schwarz und Grün (Vorlage „standard“ in vorlagen.js); Farbwünsche schreiben Kund:innen ins
-// Wunschfeld. Alles andere bleibt auf den Standardwerten des Generators und kann im internen Generator
-// nach dem Öffnen des Auftrags geändert werden. Rechenweg, Datenabruf und Auftragsdatei kommen aus der
+// Wunschfeld. Laserscan und Gelände (Höhenrelief) sind immer an. Alles andere bleibt auf den Standardwerten
+// des Generators und kann im internen Generator nach dem Öffnen des Auftrags geändert werden. Rechenweg, Datenabruf und Auftragsdatei kommen aus der
 // internen Fassung (stadtkarte/src/ui/engine.js).
 import { withDefaults, planGeometry, fmtCoord, DEFAULTS } from '../stadtkarte/src/core/model.js';
 import { BLOCK_MPMM } from '../stadtkarte/src/core/buildings.js';
@@ -453,6 +453,9 @@ function restore() {
   p.frame = { ...DEFAULTS.frame, mode: 'integrated' };
   p.mount = { ...DEFAULTS.mount, keyholes: true, feet: !!p.mount.feet };
   p.laser = { enabled: true };
+  // Gelände (Höhenrelief) immer an, mit den Standardwerten des Generators (seit 2.4, Wunsch 15.12.2026):
+  // Höhen wo vorhanden aus dem Laserscan, sonst Terrain Tiles; ohne Höhendaten bleibt die Karte flach.
+  p.terrain = { ...DEFAULTS.terrain, enabled: true };
   if (!['heart', 'star', 'dot'].includes(p.marker.kind)) p.marker.kind = 'heart';
   if (!FONTS.some((f) => f[0] === p.text.font)) p.text.font = 'fira-xb';
   if (!SHAPES[p.shape]) p.shape = 'square';
