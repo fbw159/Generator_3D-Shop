@@ -19,6 +19,8 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
 .schleier { fill: rgba(239, 243, 245, .8); }
 .kante { fill: none; stroke: rgba(22, 32, 42, .4); stroke-width: 1; }
 .mk { width: 32px; height: 32px; display: grid; place-items: center; font-size: 27px; line-height: 1; cursor: grab; text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 1px 4px rgba(0, 0, 0, .45); }
+.mk svg { width: 23px; height: 32px; fill: currentColor; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 1px 3px rgba(0, 0, 0, .45)); }
+.opt .pin-ico { width: .72em; height: 1em; vertical-align: -.14em; fill: currentColor; stroke: none; }
 .leaflet-container { font: 12px/1.4 var(--font); }
 .leaflet-control-attribution { font-size: 11px; }
 #view3d { display: block; width: 100%; height: 100%; touch-action: none; }
@@ -102,7 +104,7 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
           <button type="button" class="opt" data-v="">Ohne</button>
           <button type="button" class="opt" data-v="heart">♥ Herz</button>
           <button type="button" class="opt" data-v="star">★ Stern</button>
-          <button type="button" class="opt" data-v="dot">● Punkt</button>
+          <button type="button" class="opt" data-v="pin"><span><svg class="pin-ico" viewBox="0 0 22 31" aria-hidden="true"><path fill-rule="evenodd" d="M11 30L2.5 16.26A10 10 0 1 1 19.5 16.26ZM15.2 11A4.2 4.2 0 1 0 6.8 11A4.2 4.2 0 1 0 15.2 11Z"/></svg> Pin</span></button>
         </div>
         <p class="hint" id="mk-hinweis"></p>
       </section>

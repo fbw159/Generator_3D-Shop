@@ -18,6 +18,9 @@ export const MAX_RATIO = 10000;
 // Klein 3,3 km, mittel 4,1 km, groß 5 km.
 export const WIDE_RATIO = 27500;
 export const WIDE_MAX = 5000;
+/** Pin wie die Markierung „Pin“ im Modell (shapes.js): Kopf mit Loch, Spitze unten auf dem Ort. */
+export const PIN_SVG = '<svg viewBox="0 0 22 31" aria-hidden="true"><path fill-rule="evenodd" d="M11 30L2.5 16.26A10 10 0 1 1 19.5 16.26ZM15.2 11A4.2 4.2 0 1 0 6.8 11A4.2 4.2 0 1 0 15.2 11Z"/></svg>';
+
 /**
  * Größte Kartenbreite (m) für eine Karte mit innerW mm Innenbreite, auf 100 m abgerundet;
  * wide: Kundin / Kunde hat „Größeren Ausschnitt erlauben“ gewählt.
@@ -80,9 +83,13 @@ export class Sucher {
     this.arcs = { top: el('path', { id: 'bogen-oben', fill: 'none' }, defs), bottom: el('path', { id: 'bogen-unten', fill: 'none' }, defs) };
     this.texts = { top: el('text', { class: 'schrift' }, this.svg), bottom: el('text', { class: 'schrift' }, this.svg) };
 
+    // Herz und Stern sitzen mit der Mitte auf dem Ort, der Pin mit seiner Spitze (wie im Modell, shapes.js)
+    this.icons = {
+      mitte: L.divIcon({ className: 'mk-wrap', html: '<div class="mk">♥</div>', iconSize: [32, 32], iconAnchor: [16, 16] }),
+      spitze: L.divIcon({ className: 'mk-wrap', html: `<div class="mk">${PIN_SVG}</div>`, iconSize: [32, 32], iconAnchor: [16, 32] }),
+    };
     this.marker = L.marker([54.0887, 12.1405], {
-      draggable: true, autoPan: false, title: 'Markierung verschieben', keyboard: false,
-      icon: L.divIcon({ className: 'mk-wrap', html: '<div class="mk">♥</div>', iconSize: [32, 32], iconAnchor: [16, 16] }),
+      draggable: true, autoPan: false, title: 'Markierung verschieben', keyboard: false, icon: this.icons.mitte,
     });
     this.marker.on('drag', (e) => this.onMarker(e.target.getLatLng(), false));
     this.marker.on('dragend', (e) => this.onMarker(e.target.getLatLng(), true));
@@ -296,7 +303,9 @@ export class Sucher {
       if (this.map.hasLayer(this.marker)) this.map.removeLayer(this.marker);
       return;
     }
-    const sym = { heart: '♥', star: '★', dot: '●', pin: '●' }[m.kind] || '♥';
+    const pin = m.kind === 'pin';
+    const icon = pin ? this.icons.spitze : this.icons.mitte;
+    if (this.marker.options.icon !== icon) this.marker.setIcon(icon);
     const c = this.center || this.sectionCenter();
     const ll = m.lat != null && m.lon != null ? [m.lat, m.lon] : [c.lat, c.lon];
     this.marker.setLatLng(ll);
@@ -304,7 +313,7 @@ export class Sucher {
     const e = this.marker.getElement();
     const box = e && e.querySelector('.mk');
     if (box) {
-      box.textContent = sym;
+      if (!pin) box.textContent = { heart: '♥', star: '★' }[m.kind] || '♥';
       box.style.color = look ? look.marker : '#c12e1f';
     }
   }

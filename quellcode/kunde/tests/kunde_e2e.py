@@ -378,6 +378,20 @@ def speicher(pw, route, base):
     br.close()
 
 
+def alter_stand(br, route, base):
+    """Ein gespeicherter Stand von Version 2.5 mit der Markierung „Punkt“ wird beim Laden zum Pin."""
+    c = br.new_context(viewport={'width': 1280, 'height': 800})
+    c.route('**/*', route)
+    c.add_init_script("try { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('kunde.stadtkarte.v1', JSON.stringify({ params: { marker: { enabled: true, kind: 'dot', lat: null, lon: null } }, size: 'M', wide: false })); } } catch (e) {}")
+    pg = c.new_page()
+    pg.goto(f'{base}/kunde/stadtkarte.html')
+    pg.wait_for_function('window.__kunde !== undefined', timeout=30000)
+    pg.wait_for_timeout(500)
+    st = pg.evaluate("() => ({ kind: window.__kunde.S.params.marker.kind, on: window.__kunde.S.params.marker.enabled, knopf: document.querySelector('#markierung .opt[aria-pressed=\"true\"]').dataset.v })")
+    check(st == {'kind': 'pin', 'on': True, 'knopf': 'pin'}, f'Gespeicherter Stand mit „Punkt“ (2.5) wird zum Pin ({st})')
+    c.close()
+
+
 def main():
     root = tempfile.mkdtemp(prefix='kunde_e2e_')
     shutil.copytree(KUNDE, os.path.join(root, 'kunde'))
@@ -565,6 +579,12 @@ def main():
         check(page.evaluate('window.__kunde.S.phase') == 'gestalten' and page.is_visible('#pane-karte'), 'Zurück zur Gestaltung zeigt wieder die Karte')
         page.click('#t-oben')
         page.fill('#t-oben', 'MEIN ROSTOCK')
+        # Pin statt Herz (seit 2.6 statt „Punkt“), Spitze auf der Kartenmitte
+        page.click('#markierung .opt[data-v="pin"]')
+        page.evaluate("() => { const k = window.__kunde; const m = k.S.params.marker; m.lat = null; m.lon = null; k.sucher().setMarker(m, { marker: '#000000' }); }")
+        pin = page.evaluate("() => { const mk = window.__kunde.sucher().marker; const el = mk.getElement(); return { kind: window.__kunde.S.params.marker.kind, svg: !!(el && el.querySelector('.mk svg')), anchor: mk.options.icon.options.iconAnchor, hint: document.querySelector('#mk-hinweis').textContent, knopf: document.querySelector('#markierung .opt[data-v=\"pin\"]').getAttribute('aria-pressed'), punkt: !!document.querySelector('#markierung .opt[data-v=\"dot\"]') }; }")
+        check(pin['kind'] == 'pin' and pin['svg'] and pin['anchor'] == [16, 32] and 'Spitze' in pin['hint'] and pin['knopf'] == 'true' and not pin['punkt'],
+              f"Pin statt Punkt: Bild auf der Karte, Spitze auf dem Ort ({pin['anchor']}), Hinweis „{pin['hint'][:40]}…“")
         check(page.evaluate('window.__kunde.stale()'), 'Änderung: Modell gilt als veraltet')
         key_before = page.evaluate('window.__kunde.S.builtKey')
         page.evaluate('window.__kunde.submit()')
@@ -572,6 +592,9 @@ def main():
         page.wait_for_timeout(800)
         check(not downloads and page.evaluate('window.__kunde.S.builtKey') != key_before, 'Abschicken nach einer Änderung zeigt erst das neue Modell (kein Download)')
         check('MEIN ROSTOCK' in page.inner_text('#zusammenfassung'), 'Zusammenfassung mit neuem Titel')
+        mk2 = page.evaluate("() => ({ pos: window.__kunde.S.built.meta.marker, warn: window.__kunde.S.built.warnings.filter(w => /Markierung/.test(w)) })")
+        check('Pin in der Kartenmitte' in page.inner_text('#zusammenfassung') and mk2['pos'] is not None and not mk2['warn'],
+              f"Pin im Modell und in der Zusammenfassung ({mk2})")
         check('Weiß, Blau' in page.inner_text('#zusammenfassung'), 'Zusammenfassung nennt die festen Farben')
         page.fill('#wunsch', 'Das Herz bitte genau auf die Uni.\nUnd die Schrift lieber in Gold.')
         # Abschicken
@@ -592,7 +615,7 @@ def main():
         a = j.get('auftrag', {})
         check(j['app'] == 'Stadtkarten-Generator' and j['osm'] and j['osm'].get('text'), 'auftrag.json mit Kartendaten')
         check(a.get('kommentar', '').startswith('Das Herz bitte') and a.get('nummer', '').startswith('SK-'), f"Kundenangaben in auftrag.json ({a.get('nummer')})")
-        check(j['params']['text']['top'] == 'MEIN ROSTOCK', 'auftrag.json hat den neuen Titel')
+        check(j['params']['text']['top'] == 'MEIN ROSTOCK' and j['params']['marker']['kind'] == 'pin', 'auftrag.json hat den neuen Titel und den Pin')
         check([f['color'] for f in j['params']['filaments']] == STANDARD and j['params']['slots']['text'] == 3 and j['params']['slots']['water'] == 2, 'auftrag.json: Standardfarben und Zuordnung')
         hd = j.get('dem') or ((j.get('laser') or {}).get('dem'))
         check(j['params']['terrain']['enabled'] and hd, f"auftrag.json: Gelände an und Höhendaten dabei ({'dem' if j.get('dem') else 'laser.dem' if hd else 'keine'})")
@@ -715,7 +738,7 @@ def main():
         page.wait_for_timeout(600)
         check(page.url.endswith('/intern/stadtkarte.html'), f'Startseite öffnet die Stadtkarte ({page.url})')
         ip = page.evaluate('window.__app.S.params')
-        check(ip['shape'] == 'circle' and ip['text']['top'] == 'MEIN ROSTOCK' and ip['marker']['enabled'] and ip['text']['font'] == 'archivo', 'Einstellungen im internen Generator übernommen')
+        check(ip['shape'] == 'circle' and ip['text']['top'] == 'MEIN ROSTOCK' and ip['marker']['enabled'] and ip['marker']['kind'] == 'pin' and ip['text']['font'] == 'archivo', 'Einstellungen im internen Generator übernommen (mit Pin)')
         box = page.inner_text('#kunde-box')
         check(page.is_visible('#kunde-box') and 'Gold' in box and a['nummer'] in box, 'Kasten „Kundenauftrag“ mit Wunsch sichtbar')
         check([f['color'] for f in ip['filaments']] == STANDARD, 'Intern: Farben des Auftrags (Standard) übernommen und änderbar')
@@ -790,6 +813,7 @@ def main():
 
         # ---------------------------------------------------------------- 6. Handy (Touch)
         handy(br, route, base, foto, errors)
+        alter_stand(br, route, base)
         br.close()
 
         # ---------------------------------------------------------------- 7. Arbeitsspeicher reicht nicht

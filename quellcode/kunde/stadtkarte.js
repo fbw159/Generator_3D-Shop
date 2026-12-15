@@ -32,7 +32,8 @@ const SHAPES = { square: 'Quadrat', rect: 'Rechteck', circle: 'Kreis', hex: 'Sec
 // Feste Farben (keine Auswahl): so stehen sie in der Zusammenfassung und im Auftrag
 const FARBEN = 'Weiß, Blau (Wasser), Grün (Grünflächen), Schwarz (Straßen, Schrift, Markierung)';
 const FONTS = [['fira-xb', 'Fira Sans ExtraBold'], ['archivo', 'Archivo Black'], ['pacifico', 'Pacifico']];
-const MARKS = { heart: 'Herz', star: 'Stern', dot: 'Punkt' };
+// Markierungen wie im internen Generator; der frühere „Punkt“ ist seit 2.6 ein Pin
+const MARKS = { heart: 'Herz', star: 'Stern', pin: 'Pin' };
 
 const S = {
   params: withDefaults({}),
@@ -135,7 +136,9 @@ function render() {
   $('#schriften').innerHTML = FONTS.map(([id, label]) => `<button type="button" class="opt" data-v="${id}" aria-pressed="${id === p.text.font}" aria-label="Schrift ${esc(label)}"><span class="probe" style="font-family:'${FONT_FAMILY[id]}'">${esc(sample)}</span></button>`).join('');
   const mk = p.marker.enabled ? p.marker.kind : '';
   for (const b of $$('#markierung .opt')) b.setAttribute('aria-pressed', String(b.dataset.v === mk));
-  $('#mk-hinweis').textContent = p.marker.enabled ? `${MARKS[p.marker.kind] || 'Markierung'} auf der Karte an die gewünschte Stelle ziehen.` : 'Ein Herz, ein Stern oder ein Punkt markiert einen besonderen Ort.';
+  $('#mk-hinweis').textContent = !p.marker.enabled ? 'Ein Herz, ein Stern oder ein Pin markiert einen besonderen Ort.'
+    : p.marker.kind === 'pin' ? 'Pin auf der Karte an die gewünschte Stelle ziehen – seine Spitze zeigt auf den Ort.'
+      : `${MARKS[p.marker.kind] || 'Markierung'} auf der Karte an die gewünschte Stelle ziehen.`;
   // Ausschnitt
   $('#gw').value = gwToSlider(p.groundWidth);
   $('#gw-out').textContent = `${fmtKm(p.groundWidth)} breit`;
@@ -233,17 +236,27 @@ function onMarker(ll, done) {
   if (done) { checkMarker(); changed(); }
 }
 
-/** Liegt die Markierung (eigener Punkt) im Ausschnitt? Rechnet wie die interne Fassung (ohne Karte). */
+/**
+ * Liegt die Markierung (eigener Punkt) ganz im Ausschnitt? Rechnet wie die interne Fassung (ohne Karte).
+ * Herz und Stern sitzen mit der Mitte auf dem Ort (Kreis mit halber Größe), der Pin steht mit der Spitze
+ * auf dem Ort, sein Kopf reicht 2,9 × die halbe Größe nach Norden (shapes.js) – geprüft wird sein Umriss-Kasten.
+ */
 function markerInside(p, m) {
   const plan = planGeometry(p);
   const [x, y] = plan.proj.toMM(m.lat, m.lon);
-  const d = plan.dims, r = (m.size || 7) / 2 + 0.8;
-  if (p.shape === 'circle') return Math.hypot(x, y) <= d.innerW / 2 - r;
-  if (p.shape === 'hex') {
-    const ap = d.innerH / 2 - r;
-    return [90, 30, -30].every((a) => Math.abs(x * Math.cos((a * Math.PI) / 180) + y * Math.sin((a * Math.PI) / 180)) <= ap);
-  }
-  return Math.abs(x) <= d.innerW / 2 - r && Math.abs(y) <= d.innerH / 2 - r;
+  const d = plan.dims, half = (m.size || 7) / 2;
+  const pin = m.kind === 'pin';
+  const r = pin ? 0.8 : half + 0.8;
+  const pts = pin ? [[x - half, y], [x + half, y], [x - half, y + 2.9 * half], [x + half, y + 2.9 * half]] : [[x, y]];
+  const inside = ([u, v]) => {
+    if (p.shape === 'circle') return Math.hypot(u, v) <= d.innerW / 2 - r;
+    if (p.shape === 'hex') {
+      const ap = d.innerH / 2 - r;
+      return [90, 30, -30].every((a) => Math.abs(u * Math.cos((a * Math.PI) / 180) + v * Math.sin((a * Math.PI) / 180)) <= ap);
+    }
+    return Math.abs(u) <= d.innerW / 2 - r && Math.abs(v) <= d.innerH / 2 - r;
+  };
+  return pts.every(inside);
 }
 
 /** Markierung außerhalb des Ausschnitts? Dann zurück in die Mitte. */
@@ -462,7 +475,8 @@ function restore() {
   // seit 2.5 auch intern Standard): Höhen wo vorhanden aus dem Laserscan, sonst Terrain Tiles; ohne
   // Höhendaten bleibt die Karte flach. Auch ein früher gespeicherter Stand ohne Gelände bekommt es.
   p.terrain = { ...DEFAULTS.terrain, enabled: true };
-  if (!['heart', 'star', 'dot'].includes(p.marker.kind)) p.marker.kind = 'heart';
+  if (p.marker.kind === 'dot') p.marker.kind = 'pin';   // früherer „Punkt“ (bis 2.5) wird zum Pin
+  if (!['heart', 'star', 'pin'].includes(p.marker.kind)) p.marker.kind = 'heart';
   if (!FONTS.some((f) => f[0] === p.text.font)) p.text.font = 'fira-xb';
   if (!SHAPES[p.shape]) p.shape = 'square';
   applySize();
