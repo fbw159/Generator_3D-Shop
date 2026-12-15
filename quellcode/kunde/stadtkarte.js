@@ -115,7 +115,7 @@ function scaleText(p, plan) {
   }
   // mit Haken: was aus den Häusern wird, erklärt der Hinweis darunter (#gross-hinweis)
   if (plan.mpmm > BLOCK_MPMM) return `${m} – Häuser als Blöcke.`;
-  if (p.groundWidth > normal) return `${m} – einzelne Häuser, aber schon sehr klein; manche fallen weg.`;
+  if (p.groundWidth > normal) return `${m} – einzelne Häuser, sehr fein; die kleinsten fallen weg.`;
   return `${m}. Kleinere Ausschnitte zeigen mehr Einzelheiten.`;
 }
 
@@ -142,7 +142,7 @@ function render() {
   $('#gross').checked = S.wide;
   $('#gross-bis').textContent = `bis ${fmtKm(gwMax(p, true))}`;
   $('#gross-hinweis').textContent = S.wide
-    ? `Ab etwa ${fmtKm(blocksFrom(p))} fasst die Karte die Häuser zu Blöcken zusammen – keine einzelnen Häuser und Dachformen mehr, kleine Straßen fallen teilweise weg. Das Laden dauert länger.`
+    ? `Mit einem größeren Ausschnitt passt mehr von Ihrer Stadt auf die Karte. Damit alles gut druckbar bleibt, werden die Häuser ab etwa ${fmtKm(blocksFrom(p))} zu Häuserblöcken zusammengefasst; Dachformen und sehr kleine Straßen entfallen dann. Probieren Sie es gerne aus – in der 3D-Ansicht sehen Sie genau, wie Ihre Karte gedruckt wird. Das Laden dauert etwas länger.`
     : '';
   // Fußzeile
   $('#fuss-was').textContent = `${SHAPES[p.shape]}, ${sizeLabel(p.shape, p.width)}`;

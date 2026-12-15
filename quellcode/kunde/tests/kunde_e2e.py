@@ -435,7 +435,7 @@ def main():
         st = page.evaluate("({ gw: window.__kunde.S.params.groundWidth, max: window.__kunde.sucher().gwMax, sec: window.__kunde.sucher().sectionWidth() })")
         hw = page.inner_text('#gross-hinweis')
         check(st['gw'] == 5000 and st['max'] == 5000 and abs(st['sec'] - 5000) < 2 and 'Blöcke' in page.inner_text('#massstab'), f'Mit Haken: Regler ganz rechts = 5 km, Karte zeigt 5 km, Häuser als Blöcke ({st})')
-        check('Ab etwa 2 km' in hw and 'Blöcken' in hw and 'Dachformen' in hw, f'Hinweis unter dem Haken („{hw[:70]}…“)')
+        check('ab etwa 2 km' in hw and 'Häuserblöcken' in hw and 'Probieren Sie es gerne aus' in hw and '3D-Ansicht' in hw, f'Hinweis unter dem Haken lädt zum Ausprobieren ein („{hw[:70]}…“)')
         page.click('#groessen .opt[data-v="S"]')
         page.wait_for_timeout(300)
         gw_s = page.evaluate('window.__kunde.S.params.groundWidth')
