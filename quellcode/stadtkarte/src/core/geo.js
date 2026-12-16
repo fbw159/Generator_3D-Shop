@@ -203,6 +203,21 @@ export function clean2(cs, minArea = 0.08) {
   return track(new (wasm().CrossSection)(keep, 'Positive'));
 }
 
+/** Fläche ohne Löcher: nur die Außenumrisse (z. B. Fußabdruck des Pins samt Loch im Kopf). */
+export function filled2(cs) {
+  if (cs.isEmpty()) return cs;
+  const outer = cs.toPolygons().filter((p) => {
+    let a = 0;
+    for (let i = 0, n = p.length; i < n; i++) {
+      const q = p[i], r = p[(i + 1) % n];
+      a += q[0] * r[1] - r[0] * q[1];
+    }
+    return a > 0;
+  });
+  if (!outer.length) return empty2();
+  return track(new (wasm().CrossSection)(outer, 'Positive'));
+}
+
 /** Druckgerecht glätten: Stege und Spitzen < w verschwinden, Kerben < w werden gefüllt. */
 export function printable(cs, w = 0.5, minArea = 0.08) {
   const o = opened(cs, w);

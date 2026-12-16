@@ -18,7 +18,7 @@ import { buildBuildings, aggregation, csPerimeter, COL_GAP } from './buildings.j
 import { terrainLevels, TERRAIN_BACK, TERRAIN_CREDIT } from './terrain.js';
 import { buildLod2, prepareLod2 } from './lod2.js';
 
-export const VERSION = '2.7';
+export const VERSION = '2.8';
 
 export const DEFAULTS = {
   name: 'Rostock',
@@ -551,6 +551,10 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
 
   // ---- Markierung ----
   let M = G.empty2();
+  // MF: Fußabdruck der Markierung ohne Loch. Gebäude, Straßen, Bahn und Grün werden unter dem ganzen
+  // Umriss entfernt, auch im Loch des Pin-Kopfs (seit 2.8) – dort sieht man nur den Untergrund
+  // (Land, im Wasser das Wasser). Die Markierung selbst (M) behält ihr Loch.
+  let MF = G.empty2();
   let markerPos = null;
   if (p.marker.enabled) {
     const lat = p.marker.lat != null ? p.marker.lat : p.center.lat;
@@ -558,7 +562,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     markerPos = proj.toMM(lat, lon);
     const raw = G.translate2(markerShape(p.marker.kind, p.marker.size), markerPos[0], markerPos[1]);
     const area = G.offset2(MA, -0.8);
-    if (containedIn(raw, area, 1e-3)) M = raw;
+    if (containedIn(raw, area, 1e-3)) { M = raw; MF = G.filled2(raw); }
     else {
       const cut = G.inter2(raw, area);
       if (cut.isEmpty() || cut.area() < 0.3 * raw.area()) {
@@ -567,6 +571,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
       } else {
         warnings.push('Die Markierung liegt am Kartenrand und wird abgeschnitten.');
         M = cut;
+        MF = G.inter2(G.filled2(raw), area);
       }
     }
   }
@@ -601,7 +606,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
   if (lodData && !agg && p.include.buildings !== false) {
     // Amtliche 3D-Gebäude (LoD2): echte Dachflächen und gemessene Höhen
     const lodList = prepareLod2(lodData, proj);
-    lod = buildLod2(lodList, { scale, layers: Lr, MA, M, minF, S0, bands, baseLevel: baseLevel ? (rings) => baseLevel({ outer: rings }) : null, uniformLevel });
+    lod = buildLod2(lodList, { scale, layers: Lr, MA, M: MF, minF, S0, bands, baseLevel: baseLevel ? (rings) => baseLevel({ outer: rings }) : null, uniformLevel });
     B_all = lod.all;
     counts.buildings = lod.stats.buildings;
     counts.estHeights = 0;
@@ -640,7 +645,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
       if (fill.length) {
         const inPoly = G.offset2(MA, -0.3, 'Miter').toPolygons();
         const inside = inPoly.length === 1 ? (x, y) => pointInRing(inPoly[0], x, y) : null;
-        bld = buildBuildings(fill, { scale, layers: Lr, MA, M: G.union2([M, cover]), minF, roofs: p.roofs, agg, cutters: agg ? cutters : null, baseLevel, uniformLevel, inside });
+        bld = buildBuildings(fill, { scale, layers: Lr, MA, M: G.union2([MF, cover]), minF, roofs: p.roofs, agg, cutters: agg ? cutters : null, baseLevel, uniformLevel, inside });
         B_all = G.union2([lod.all, bld.all]);
         counts.buildingsOsm = fill.length;
         counts.osmLaserHeights = laser;
@@ -661,7 +666,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
       // Punkt-in-Karte-Test (alle Formen sind konvex) für Häuser mit Dachkörper
       const inPoly = G.offset2(MA, -0.3, 'Miter').toPolygons();
       const inside = inPoly.length === 1 ? (x, y) => pointInRing(inPoly[0], x, y) : null;
-      bld = buildBuildings(list, { scale, layers: Lr, MA, M, minF, roofs: p.roofs, agg: aggUse, cutters: aggUse ? cutters : null, baseLevel, uniformLevel, inside });
+      bld = buildBuildings(list, { scale, layers: Lr, MA, M: MF, minF, roofs: p.roofs, agg: aggUse, cutters: aggUse ? cutters : null, baseLevel, uniformLevel, inside });
       B_all = bld.all;
       counts.roofs = bld.stats.roofs;
     }
@@ -671,20 +676,22 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
   progress('Straßen', 0.3);
   let roads = roadsRaw;
   if (!roads.isEmpty()) {
-    roads = G.diff2(G.diff2(roads, B_all), M);
+    roads = G.diff2(G.diff2(roads, B_all), MF);
     roads = G.clean2(G.opened(roads, Math.min(0.45, minF * 0.9)), 0.15);
     // Glätten kann Kanten um wenige µm verschieben: Gebäude und Markierung nochmals abziehen
-    roads = G.diff2(G.diff2(roads, B_all), M);
+    roads = G.diff2(G.diff2(roads, B_all), MF);
   }
   let rail = G.empty2();
   if (F && F.rail.length) {
     rail = G.inter2(G.poly2(addStrokes(F.rail, []), 'NonZero'), MA);
-    const higher = G.union2([B_all, roads, M]);
+    const higher = G.union2([B_all, roads, MF]);
     rail = G.diff2(rail, higher);
     rail = G.clean2(G.opened(rail, 0.4), 0.15);
     rail = G.diff2(rail, higher);
   }
   const surface = G.union2([B_all, roads, rail, M]);
+  // Grün auch im Loch der Markierung entfernen; Wasser bleibt dort (das Loch zeigt den Untergrund)
+  const surfaceGreen = MF.isEmpty() ? surface : G.union2([surface, MF]);
 
   // ---- Wasser (Flächen stehen oben vor dem Gelände fest) ----
   progress('Wasser und Küste', 0.4);
@@ -699,9 +706,9 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
   let green = G.empty2();
   if (F && p.include.green !== false && F.green.length) {
     green = G.inter2(G.poly2(addAreas(F.green, []), 'NonZero'), MA);
-    green = G.diff2(G.diff2(green, waterVis), surface);
+    green = G.diff2(G.diff2(green, waterVis), surfaceGreen);
     green = G.clean2(G.opened(green, Math.max(0.6, minF)), 0.8);
-    green = G.diff2(G.diff2(green, waterVis), surface);
+    green = G.diff2(G.diff2(green, waterVis), surfaceGreen);
   }
 
   // ---- Quellenangaben (Rückseite, Projektdatei) ----

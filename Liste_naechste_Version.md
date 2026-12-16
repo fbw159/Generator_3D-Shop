@@ -32,11 +32,12 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 6. **Weitere Generatoren in beide Fassungen** (seit 15.12.2026 vorbereitet)
    - Die Liste `quellcode/gemeinsam/produkte.js` und `BAU` in `quellcode/build.mjs` nehmen neue Generatoren auf; Startseiten, Kopfzeilen und „Auftrag öffnen“ kennen sie dann automatisch (Anleitung im README, „Neuen Generator hinzufügen“). Naheliegend: der Topografie-Generator (bisher eigenes Repository auf Lennarts Konto).
 
-7. **Pin: keine Gebäude im Loch des Pin-Kopfs** (gewünscht am 15.12.2026, beim nächsten Mal ändern)
-   - Heute: Im Loch des Pin-Kopfs ragen Gebäude (und ggf. Straßen, Grün) aus der Karte hoch – gesehen an einer Hamburger Testkarte, 900 m. Ursache: `quellcode/stadtkarte/src/core/model.js` zieht die Form der Markierung `M` samt Loch von Gebäuden (`buildBuildings`, `buildLod2`), Straßen und der Oberfläche ab; was im Loch liegt, bleibt stehen.
-   - Gewünscht: Unter dem ganzen Umriss des Pins einschließlich Loch nichts stehen lassen – im Loch nur die ebene Landfläche (weiß). Dafür zum Abziehen den Umriss ohne Löcher nehmen; die Markierung selbst behält ihr Loch. Gilt für interne Fassung und Kundenversion; im Browser-Test der Kundenversion prüfen (nichts über Landhöhe im Loch).
-
 ## Erledigt
+
+- **16.12.2026:** Version 2.8 (interne Fassung und Kundenversion) – Pin ohne Gebäude im Loch (Wunsch vom 15.12.2026, bisher Punkt 7):
+  - Vorher ragten im Loch des Pin-Kopfs Gebäude, Straßen und Grün aus der Karte (gesehen an einer Hamburger Testkarte, 900 m), weil `quellcode/stadtkarte/src/core/model.js` die Form der Markierung samt Loch abzog.
+  - Jetzt wird unter dem ganzen Umriss der Markierung ohne Loch abgezogen (neu `filled2` in `quellcode/stadtkarte/src/core/geo.js`): keine OSM- und keine amtlichen 3D-Gebäude, keine Straßen und keine Bahn, kein Grün. Im Loch sieht man nur den Untergrund – die Landfläche, steht der Pin im Wasser, das Wasser. Die Markierung selbst behält ihr Loch; Herz, Stern und Punkt haben keins und bleiben wie bisher.
+  - Test: neuer `stadtkarte/tests/test_pin.mjs` in `npm test` (Gebäude, Fußweg, Park, See, Herz, Campus mit amtlichen 3D-Gebäuden); er schlug mit dem alten Stand bei Gebäuden, Straßen, Grün und den amtlichen Gebäuden an.
 
 - **15.12.2026:** Version 2.7 (interne Fassung und Kundenversion) – Fuß- und Radwege standardmäßig an, nur bei kleinem Ausschnitt:
   - Kundenversion: Fuß- und Radwege immer an (keine Auswahl), auch ein früher gespeicherter Stand bekommt sie. Gezeichnet werden sie nur bis Maßstab 1:8.000 – Quadrat und Kreis: Klein bis etwa 1 km, Mittel 1,2 km, Groß 1,5 km (genau 1.456 m); Rechteck und Sechseck groß 1,6 km. Darüber entfallen sie von selbst. Der Text unter dem Regler sagt „mit Fuß- und Radwegen“ bzw. „Fuß- und Radwege nur bis etwa … km“, die Zusammenfassung (auch `LIESMICH.txt`) „mit Fuß- und Radwegen“ bzw. „ohne Fuß- und Radwege“; `auftrag.json` hat `params.include.footways: true`.
