@@ -101,9 +101,15 @@ export function swapEstimate(layers, flush = null, nFil = 0, start = null) {
 //  - nach dem Slicen den echten Turm (WipeTower::plan_tower_new, rib_section): Kern W × D, an den Ecken die
 //    Rippen über die Diagonalen, dazu der Rand. rib_offset schiebt den Rippen-Umriss so, dass er bei
 //    (wipe_tower_x, wipe_tower_y) beginnt; der Rand liegt 3 mm davor.
-// Der Turm wird so schmal (in X) wie tief (in Y): neben einer 21-cm-Karte fehlt knapp Platz, davor nicht.
+// Vor dem Slicen hält Bambu den Kasten mindestens 15 mm vom Plattenrand (WIPE_TOWER_MARGIN, libslic3r.h):
+// Beim Verschieben, beim Anordnen und sobald sich die geschätzte Turmgröße ändert, zieht es ihn dorthin
+// zurück (Selection.cpp, WipeTowerPlacement.cpp). Nur beim Öffnen des Projekts bleibt er, wo er steht.
+// Neben einem 21-cm-Quadrat fehlen damit rund 9 mm. Dort nehmen wir den schmalen Turm ohne Rippen
+// (Rippenwand aus, Breite 22 mm, Entscheidung vom 16.12.2026): Kern 22 mm × Tiefe aus den Wechseln, vor dem
+// Slicen 22 mm × Spülvolumen × (Filamente − 1) / (0,2 mm × 22 mm) × 1,5 (Print::wipe_tower_data). Rippenwand
+// und Breite gelten in Bambu für das ganze Projekt.
 // ---------------------------------------------------------------------------
-export const TOWER = { width: 35, brim: 3, rib: 8, spacing: 1.5, lw: 0.5, layer: 0.2 };
+export const TOWER = { width: 35, brim: 3, rib: 8, spacing: 1.5, lw: 0.5, layer: 0.2, margin: 15, narrow: 22 };
 // Spülvolumen je Farbwechsel auf dem Turm (filament_prime_volume der Bambu-Profile): PLA Basic und
 // PETG HF 30 mm³, sonst Bambus Grundwert 45 mm³. Bambu rechnet mit dem größten Wert aller Filamente.
 export const PRIME_VOLUME = { PLA: 30, 'PLA-Matte': 45, 'PLA-Translucent': 45, 'PETG-HF': 30, PETG: 45 };
@@ -132,31 +138,54 @@ export function towerPreSlice(nUsed, prime = 30, height = 10) {
 }
 
 /**
+ * Kasten vor dem Slicen [Breite, Tiefe]: mit Rippen das Quadrat (towerPreSlice), beim schmalen Turm ohne
+ * Rippen (narrow = Breite in mm) Breite × Tiefe aus dem Spülvolumen.
+ */
+export function towerPreBox(nUsed, prime = 30, height = 10, narrow = 0) {
+  if (!narrow) { const s = towerPreSlice(nUsed, prime, height); return [s, s]; }
+  if (nUsed < 2) return [0, 0];
+  const depth = ((prime * (nUsed - 1)) / (TOWER.layer * narrow)) * TOWER.spacing;
+  return [narrow, Math.max(minTowerDepth(height), depth)];
+}
+
+/**
  * Turm nach dem Slicen: Kern W × D (k = höchste Zahl an Wechseln in einer Schicht), Rippen-Umriss
  * ribW × ribD und Fußabdruck mit Rand relativ zum Ursprung (wipe_tower_x, wipe_tower_y).
+ * narrow: schmaler Turm ohne Rippen mit dieser Breite (Kern = Umriss, beginnt am Ursprung).
+ * preW × preD: Kasten vor dem Slicen (towerPreBox).
  */
-export function towerShape(k, prime = 30, nUsed = k + 1, height = 10) {
+export function towerShape(k, prime = 30, nUsed = k + 1, height = 10, narrow = 0) {
   const { lw, layer, width, spacing, brim } = TOWER;
   const gapW = lw * spacing;                         // Linienabstand im Turm (WipeTower::calc_block_infill_gap)
   const len = volToLen(prime, lw, layer);           // Bahnlänge je Wechsel
-  const d1 = k * Math.ceil(len / (width - 2 * lw)) * gapW + lw;
-  const W = alignCeil(Math.sqrt(d1 * width), lw);   // „square_width“
-  const D = k * Math.ceil(len / (W - 2 * lw)) * gapW + lw;
-  const w = Math.min(TOWER.rib, Math.min(W, D) / 2) / 2, diag = Math.hypot(W, D);
-  const ribW = W + (2 * w * D) / diag, ribD = D + (2 * w * W) / diag;
-  const pre = towerPreSlice(nUsed, prime, height);
-  // Fußabdruck: Quadrat vor dem Slicen und Rippen-Umriss mit Rand nach dem Slicen zusammen
-  const foot = [-brim, -brim, Math.max(pre, ribW + brim), Math.max(pre, ribD + brim)];
-  return { W, D, ribW, ribD, pre, foot, len };
+  let W, D, ribW, ribD;
+  if (narrow) {
+    W = narrow;
+    D = Math.max(minTowerDepth(height), k * Math.ceil(len / (W - 2 * lw)) * gapW + lw);
+    ribW = W;
+    ribD = D;
+  } else {
+    const d1 = k * Math.ceil(len / (width - 2 * lw)) * gapW + lw;
+    W = alignCeil(Math.sqrt(d1 * width), lw);         // „square_width“
+    D = k * Math.ceil(len / (W - 2 * lw)) * gapW + lw;
+    const w = Math.min(TOWER.rib, Math.min(W, D) / 2) / 2, diag = Math.hypot(W, D);
+    ribW = W + (2 * w * D) / diag;
+    ribD = D + (2 * w * W) / diag;
+  }
+  const [preW, preD] = towerPreBox(nUsed, prime, height, narrow);
+  // Fußabdruck: Kasten vor dem Slicen und Umriss mit Rand nach dem Slicen zusammen
+  const foot = [-brim, -brim, Math.max(preW, ribW + brim), Math.max(preD, ribD + brim)];
+  return { narrow: !!narrow, W, D, ribW, ribD, pre: Math.max(preW, preD), preW, preD, foot, len };
 }
 
 /**
  * Richtwert für den Reinigungsturm einer Platte: Größe (towerShape), Höhe, Material und Zeit.
  * perLayer: Wechsel je Schicht (swapEstimate). opts: prime (mm³ je Wechsel), nUsed (Filamente auf der Platte),
- * height (Objekthöhe in mm), maxColors (höchstens so viele Filamente in einer Schicht).
+ * height (Objekthöhe in mm), maxColors (höchstens so viele Filamente in einer Schicht),
+ * narrow (schmaler Turm ohne Rippen mit dieser Breite, sonst Bambus Turm mit Rippen).
  */
 export function towerEstimate(perLayer, opts = {}) {
-  const { prime = 30, nUsed = 4, height = 10, maxColors = 0, layer = TOWER.layer, density = DENSITY } = opts;
+  const { prime = 30, nUsed = 4, height = 10, maxColors = 0, narrow = 0, layer = TOWER.layer, density = DENSITY } = opts;
   let last = -1;
   perLayer.forEach((n, i) => { if (n) last = i; });
   if (last < 0) return { height: 0, layers: 0, g: 0, s: 0, width: 0, depth: 0 };
@@ -164,7 +193,7 @@ export function towerEstimate(perLayer, opts = {}) {
   const k = Math.max(...perLayer, Math.min(maxColors - 1, nUsed - 1));
   const lw = TOWER.lw;
   const area = layer * (lw - layer * (1.0 - Math.PI / 4.0));
-  const sh = towerShape(k, prime, nUsed, height);
+  const sh = towerShape(k, prime, nUsed, height, narrow);
   const wipeLen = sh.len;
   const Wt = sh.W, D = sh.D;
   const wall = 2 * (Wt + D) + 12.0;
@@ -183,8 +212,8 @@ export function towerEstimate(perLayer, opts = {}) {
   }
   const r1 = (v) => Math.round(v * 10) / 10;
   return {
-    height: r1((last + 1) * layer), layers: last + 1, width: Wt, depth: r1(D),
-    ribW: r1(sh.ribW), ribD: r1(sh.ribD), pre: r1(sh.pre), brim: TOWER.brim, foot: sh.foot,
+    height: r1((last + 1) * layer), layers: last + 1, width: Wt, depth: r1(D), narrow: sh.narrow,
+    ribW: r1(sh.ribW), ribD: r1(sh.ribD), pre: r1(sh.pre), preW: sh.preW, preD: sh.preD, brim: TOWER.brim, foot: sh.foot,
     footW: r1(sh.foot[2] - sh.foot[0]), footD: r1(sh.foot[3] - sh.foot[1]), prime, k,
     g: r1((total * area * density) / 1000.0), s: Math.round(secs),
   };

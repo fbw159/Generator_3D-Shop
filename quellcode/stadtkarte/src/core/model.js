@@ -13,12 +13,12 @@ import { makeProjection, extractFeatures, detailForScale } from './features.js';
 import { coastWater } from './coast.js';
 import { textStraight, textArc, hasFont } from './text.js';
 import { shapeDims, shapePoints, outline, inset, ring, markerShape, keyholeProfile, KEYHOLE, footProfile, cradleSolid, CRADLE_FRONT, FOOT } from './shapes.js';
-import { layerFilaments, swapEstimate, towerEstimate, primeVolume, flushMatrix, BED, EXCLUDE, SWAP_SECONDS } from './checks.js';
+import { layerFilaments, swapEstimate, towerEstimate, primeVolume, flushMatrix, BED, EXCLUDE, SWAP_SECONDS, TOWER } from './checks.js';
 import { buildBuildings, aggregation, csPerimeter, COL_GAP } from './buildings.js';
 import { terrainLevels, TERRAIN_BACK, TERRAIN_CREDIT } from './terrain.js';
 import { buildLod2, prepareLod2 } from './lod2.js';
 
-export const VERSION = '2.9';
+export const VERSION = '2.9.1';
 
 export const DEFAULTS = {
   name: 'Rostock',
@@ -397,76 +397,150 @@ function backText(lines, region, warnings) {
 // ---------------------------------------------------------------------------
 // Abstände in mm: Objekt bzw. Turm (mit Rand) zum Plattenrand, zur gesperrten Ecke und zwischen Turm und
 // Objekt. Bambu Studio verlangt nur, dass sich Turm und Objekt nicht überschneiden; 2 mm sind Reserve
-// (z. B. falls Bambu Studio etwas anders sortiert), 5 mm nehmen wir, wenn Platz ist.
+// (z. B. falls Bambu Studio etwas anders sortiert), 5 mm nehmen wir, wenn Platz ist. Den Turm selbst lässt
+// Bambu nur 15 mm und mehr vom Plattenrand stehen (towerRange, checks.js); bis 2.9 stand er näher am Rand
+// und sprang beim Verschieben in die Karte.
 export const PLACE = { edge: 1, exclude: 1, gap: 2, good: 5 };
 // Reinigungslinie, die der P1S vor jedem Druck zieht (Start-G-Code „nozzle load line“): zwei Linien bei
 // y = 1 und 1,5 mm von x = 18 bis 240 mm, dazu ein Stück bei x = 240 mm bis y = 11 mm. Dort steht nichts.
 export const PURGE = [[0, 0, BED, 3], [236, 0, 244, 13]];
+// Für das Objekt gesperrt: Ecke vorne links (mit Abstand) und Reinigungslinie
+const ZONES = [[0, 0, EXCLUDE[0] + PLACE.exclude, EXCLUDE[1] + PLACE.exclude], ...PURGE];
 
 const hit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 /** Liegt r (ganz oder teilweise) in der gesperrten Ecke (mit Abstand) oder auf der Reinigungslinie? */
 function blocked(r) {
-  return (r[0] < EXCLUDE[0] + PLACE.exclude && r[1] < EXCLUDE[1] + PLACE.exclude) || PURGE.some((q) => hit(r, q));
+  return ZONES.some((q) => hit(r, q));
 }
 const onBed = (r) => r[0] >= PLACE.edge - 1e-9 && r[1] >= PLACE.edge - 1e-9 && r[2] <= BED - PLACE.edge + 1e-9 && r[3] <= BED - PLACE.edge + 1e-9;
 
-/** Abstand zweier Rechtecke [x0, y0, x1, y1] (0, wenn sie sich überschneiden oder berühren). */
-function rectGap(a, b) {
-  const dx = Math.max(0, a[0] - b[2], b[0] - a[2]), dy = Math.max(0, a[1] - b[3], b[1] - a[3]);
-  return Math.hypot(dx, dy);
+// Umriss des Objekts für die Abstände – Bambu Studio prüft den Turm gegen die konvexe Hülle der Objekte:
+// Kreis { c, r }, Sechseck (Spitzen links und rechts, shapePoints) oder Umrisskasten als Vieleck { pts }.
+// Abgerundete Ecken liegen innerhalb, der Abstand ist dann eher zu klein gerechnet.
+function outlineAt(shape, bw, bh, cx, cy) {
+  if (shape === 'circle') return { c: [cx, cy], r: Math.max(bw, bh) / 2 };
+  if (shape === 'hex') return { pts: shapePoints('hex', bw, bh).map(([x, y]) => [x + cx, y + cy]) };
+  return { pts: [[cx - bw / 2, cy - bh / 2], [cx + bw / 2, cy - bh / 2], [cx + bw / 2, cy + bh / 2], [cx - bw / 2, cy + bh / 2]] };
 }
-
-/**
- * Turm neben das Objekt r stellen: vor, hinter, links oder rechts davon, mit Abstand want (höchstens so viel
- * Platz, wie da ist). fp: Fußabdruck des Turms relativ zu seinem Ursprung (towerShape: Quadrat vor dem Slicen
- * und Rippen mit Rand). Quer dazu steht der Turm mittig am Objekt, sonst so nah daran wie möglich.
- * Ergebnis mit dem größten Abstand: { o: Ursprung [x, y], foot, gap } oder null.
- */
-function towerBeside(r, fp, want) {
-  const fw = fp[2] - fp[0], fh = fp[3] - fp[1];
-  const E = PLACE.edge, cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2;
-  const cands = [];
-  const along = (lo, hi, size, centre, fits) => {
-    // Lage quer zur Seite: mittig am Objekt, sonst schrittweise daneben, bis nichts mehr im Weg ist
-    const mid = Math.max(lo, Math.min(hi - size, centre - size / 2));
-    for (let d = 0; d <= hi - lo; d += 0.5) {
-      for (const v of d ? [mid + d, mid - d] : [mid]) if (v >= lo - 1e-9 && v + size <= hi + 1e-9 && fits(v)) return v;
-    }
-    return null;
-  };
-  for (const side of ['front', 'back', 'left', 'right']) {
-    let foot = null;
-    if (side === 'front' || side === 'back') {
-      const room = side === 'front' ? r[1] - Math.max(E, PURGE[0][3]) - fh : BED - E - r[3] - fh;
-      if (room < 0) continue;
-      const g = Math.min(want, room);
-      const y0 = side === 'front' ? r[1] - g - fh : r[3] + g;
-      const x0 = along(E, BED - E, fw, cx, (v) => !blocked([v, y0, v + fw, y0 + fh]));
-      if (x0 != null) foot = [x0, y0, x0 + fw, y0 + fh];
-    } else {
-      const room = side === 'left' ? r[0] - E - fw : BED - E - r[2] - fw;
-      if (room < 0) continue;
-      const g = Math.min(want, room);
-      const x0 = side === 'left' ? r[0] - g - fw : r[2] + g;
-      const y0 = along(E, BED - E, fh, cy, (v) => !blocked([x0, v, x0 + fw, v + fh]));
-      if (y0 != null) foot = [x0, y0, x0 + fw, y0 + fh];
-    }
-    if (!foot || !onBed(foot) || blocked(foot)) continue;
-    cands.push({ o: [foot[0] - fp[0], foot[1] - fp[1]], foot, gap: rectGap(foot, r), side });
+const rectPts = (r) => [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
+/** Überschneiden sich Umriss und Rechteck [x0, y0, x1, y1]? Berühren zählt nicht. */
+function outlineHits(o, r) {
+  if (o.c) {
+    const dx = Math.max(r[0] - o.c[0], 0, o.c[0] - r[2]), dy = Math.max(r[1] - o.c[1], 0, o.c[1] - r[3]);
+    return Math.hypot(dx, dy) < o.r - 1e-9;
   }
-  if (!cands.length) return null;
-  // größter Abstand (bis want); bei Gleichstand in der Reihenfolge vorn, hinten, links, rechts
-  cands.sort((a, b) => Math.min(b.gap, want) - Math.min(a.gap, want));
-  return cands[0];
+  const Q = rectPts(r);
+  for (const S of [o.pts, Q]) {
+    for (let i = 0; i < S.length; i++) {
+      const a = S[i], b = S[(i + 1) % S.length], nx = b[1] - a[1], ny = a[0] - b[0], tol = 1e-9 * Math.hypot(nx, ny);
+      let p0 = Infinity, p1 = -Infinity, q0 = Infinity, q1 = -Infinity;
+      for (const v of o.pts) { const d = v[0] * nx + v[1] * ny; p0 = Math.min(p0, d); p1 = Math.max(p1, d); }
+      for (const v of Q) { const d = v[0] * nx + v[1] * ny; q0 = Math.min(q0, d); q1 = Math.max(q1, d); }
+      if (p1 <= q0 + tol || q1 <= p0 + tol) return false;
+    }
+  }
+  return true;
+}
+function segDist(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+/** Abstand zwischen Umriss und Rechteck (0, wenn sie sich überschneiden oder berühren). */
+function outlineGap(o, r) {
+  if (o.c) {
+    const dx = Math.max(r[0] - o.c[0], 0, o.c[0] - r[2]), dy = Math.max(r[1] - o.c[1], 0, o.c[1] - r[3]);
+    return Math.max(0, Math.hypot(dx, dy) - o.r);
+  }
+  if (outlineHits(o, r)) return 0;
+  const Q = rectPts(r);
+  let d = Infinity;
+  for (const [A, B] of [[o.pts, Q], [Q, o.pts]]) {
+    for (const v of A) for (let i = 0; i < B.length; i++) d = Math.min(d, segDist(v, B[i], B[(i + 1) % B.length]));
+  }
+  return d;
 }
 
 /**
- * Objekt (bw × bh) und Reinigungsturm auf die Platte stellen. Ohne Turm: Objekt in die Mitte. Mit Turm:
- * erst so nah an der Mitte wie möglich mit 5 mm Abstand zum Turm; reicht das nicht (Quadrat und Kreis mit
- * 21 cm), dann mit dem größten Abstand, der geht (mindestens 2 mm): Karte an den Rand, Turm daneben.
+ * Bereich für den Ursprung des Turms (wipe_tower_x/y), in dem Bambu Studio ihn stehen lässt: Der Kasten vor
+ * dem Slicen (preW × preD) bleibt 15 mm vom Plattenrand (checks.js). Ergebnis [x0, y0, x1, y1].
+ */
+export function towerRange(t) {
+  const m = TOWER.margin;
+  return [m, m, BED - m - t.preW, BED - m - t.preD];
+}
+/** Fußabdruck des Turms mit Ursprung o (Platte), wenn er dort stehen darf, sonst null. */
+function footAt(o, t) {
+  const L = towerRange(t);
+  if (o[0] < L[0] - 1e-9 || o[1] < L[1] - 1e-9 || o[0] > L[2] + 1e-9 || o[1] > L[3] + 1e-9) return null;
+  const f = [o[0] + t.foot[0], o[1] + t.foot[1], o[0] + t.foot[2], o[1] + t.foot[3]];
+  if (!onBed(f) || blocked(f)) return null;
+  // Bambus Sicherheitsnetz rückt den Kasten samt doppeltem Rand 1 mm von der gesperrten Ecke ab
+  // (avoid_wipe_tower_with_brim_footprint); so weit soll es nie kommen.
+  const e = 2 * t.brim + 1;
+  if (hit([o[0] - e, o[1] - e, o[0] + t.preW + e, o[1] + t.preD + e], [0, 0, EXCLUDE[0], EXCLUDE[1]])) return null;
+  return f;
+}
+
+/**
+ * Mögliche Ursprünge für den Turm am Objekt r (Umrisskasten): vorn, hinten, links und rechts mit Abstand want
+ * (quer dazu mittig, sonst schrittweise daneben) und den Rand von Bambus Bereich entlang – dort liegen die
+ * freien Ecken neben Kreis und Sechseck. Ergebnis [{ o, side }]; side nur bei den Plätzen neben dem Objekt.
+ */
+function towerSpots(r, t, want) {
+  const L = towerRange(t);
+  if (L[2] < L[0] - 1e-9 || L[3] < L[1] - 1e-9) return [];
+  const fp = t.foot, cl = (v, a, b) => Math.max(a, Math.min(b, v));
+  const midX = cl((r[0] + r[2]) / 2 - (fp[0] + fp[2]) / 2, L[0], L[2]);
+  const midY = cl((r[1] + r[3]) / 2 - (fp[1] + fp[3]) / 2, L[1], L[3]);
+  const spots = [];
+  const slide = (side, fixed, alongX) => {
+    const [lo, hi, mid] = alongX ? [L[0], L[2], midX] : [L[1], L[3], midY];
+    for (let d = 0; d <= hi - lo + 1e-9; d += 1) {
+      for (const v of d ? [mid + d, mid - d] : [mid]) {
+        if (v < lo - 1e-9 || v > hi + 1e-9) continue;
+        const o = alongX ? [v, fixed] : [fixed, v];
+        if (footAt(o, t)) { spots.push({ o, side }); return; }
+      }
+    }
+  };
+  slide('front', cl(r[1] - want - fp[3], L[1], L[3]), true);
+  slide('back', cl(r[3] + want - fp[1], L[1], L[3]), true);
+  slide('left', cl(r[0] - want - fp[2], L[0], L[2]), false);
+  slide('right', cl(r[2] + want - fp[0], L[0], L[2]), false);
+  for (let v = L[0]; v <= L[2] + 1e-9; v += 2) spots.push({ o: [v, L[1]] }, { o: [v, L[3]] });
+  for (let v = L[1]; v <= L[3] + 1e-9; v += 2) spots.push({ o: [L[0], v] }, { o: [L[2], v] });
+  spots.push({ o: [L[2], L[3]] }, { o: [L[0], L[3]] }, { o: [L[2], L[1]] });
+  return spots;
+}
+
+/**
+ * Platz für den Turm am Objekt (Kasten r, Umriss ol): neben dem Objekt mit Abstand want, in der Reihenfolge
+ * vorn, hinten, links, rechts; sonst der Platz mit dem größten Abstand (mindestens PLACE.gap).
+ * Ergebnis { o: Ursprung [x, y], foot, gap } oder null.
+ */
+function towerNear(r, ol, t, want) {
+  let side = null, best = null;
+  for (const s of towerSpots(r, t, want)) {
+    const f = footAt(s.o, t);
+    if (!f) continue;
+    const gap = outlineGap(ol, f);
+    if (gap < PLACE.gap - 1e-9) continue;
+    const c = { o: s.o, foot: f, gap };
+    if (s.side && gap >= want - 1e-9 && !side) side = c;
+    if (!best || gap > best.gap + 1e-9) best = c;
+  }
+  return side || best;
+}
+
+/**
+ * Objekt (bw × bh, Form shape: circle, hex oder Kasten) und Reinigungsturm auf die Platte stellen. Ohne Turm:
+ * Objekt in die Mitte. Mit Turm (towerEstimate): erst so nah an der Mitte wie möglich mit 5 mm Abstand zum
+ * Turm; reicht das nicht, dann mit dem größten Abstand, der geht (mindestens 2 mm) – Karte an den Rand, Turm
+ * daneben oder in eine freie Ecke. Der Turm bleibt in Bambus Bereich (towerRange).
  * Ergebnis: { obj: [x0, y0, x1, y1], tower: [x, y] (wipe_tower_x/y) | null, foot, gap } oder null.
  */
-export function placeOne(bw, bh, tower) {
+export function placeOne(bw, bh, tower, shape = 'rect') {
   const E = PLACE.edge;
   const xs = [], ys = [];
   for (let v = E; v + bw <= BED - E + 1e-9; v += 1) xs.push(v);
@@ -477,20 +551,21 @@ export function placeOne(bw, bh, tower) {
   const cands = [];
   for (const x0 of new Set(xs)) for (const y0 of new Set(ys)) {
     const r = [x0, y0, x0 + bw, y0 + bh];
-    if (!onBed(r) || blocked(r)) continue;
-    cands.push({ r, d: Math.hypot(x0 + bw / 2 - BED / 2, y0 + bh / 2 - BED / 2) });
+    if (!onBed(r)) continue;
+    const ol = outlineAt(shape, bw, bh, x0 + bw / 2, y0 + bh / 2);
+    if (ZONES.some((z) => outlineHits(ol, z))) continue;
+    cands.push({ r, ol, d: Math.hypot(x0 + bw / 2 - BED / 2, y0 + bh / 2 - BED / 2) });
   }
   cands.sort((a, b) => a.d - b.d);
   if (!tower) return cands.length ? { obj: cands[0].r, tower: null } : null;
-  const fp = tower.foot;
   for (const c of cands) {
-    const t = towerBeside(c.r, fp, PLACE.good);
+    const t = towerNear(c.r, c.ol, tower, PLACE.good);
     if (t && t.gap >= PLACE.good - 1e-9) return { obj: c.r, tower: t.o, foot: t.foot, gap: t.gap };
   }
   let best = null;
   for (const c of cands) {
-    const t = towerBeside(c.r, fp, Infinity);
-    if (!t || t.gap < PLACE.gap - 1e-9) continue;
+    const t = towerNear(c.r, c.ol, tower, Infinity);
+    if (!t) continue;
     if (!best || t.gap > best.t.gap + 1e-6 || (Math.abs(t.gap - best.t.gap) <= 1e-6 && c.d < best.c.d)) best = { c, t };
   }
   return best ? { obj: best.c.r, tower: best.t.o, foot: best.t.foot, gap: best.t.gap } : null;
@@ -1038,14 +1113,14 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
   const title = (p.name || 'Stadtkarte').trim() || 'Stadtkarte';
   const plates = [];
   if (mode === 'integrated') {
-    plates.push({ name: 'Stadtkarte', objects: [{ name: `Stadtkarte ${title}`, parts: parts.concat(frameParts) }] });
+    plates.push({ name: 'Stadtkarte', objects: [{ name: `Stadtkarte ${title}`, shape: p.shape, parts: parts.concat(frameParts) }] });
     if (feet.length) plates.push({ name: feetPlate, objects: feet.map((f) => ({ name: f.name, parts: [f] })) });
   } else if (mode === 'separate') {
-    plates.push({ name: 'Kartenplatte', objects: [{ name: `Kartenplatte ${title}`, parts }] });
-    plates.push({ name: 'Rahmen', objects: [{ name: `Rahmen ${title}`, parts: frameParts }] });
+    plates.push({ name: 'Kartenplatte', objects: [{ name: `Kartenplatte ${title}`, shape: p.shape, parts }] });
+    plates.push({ name: 'Rahmen', objects: [{ name: `Rahmen ${title}`, shape: p.shape, parts: frameParts }] });
     if (feet.length) plates.push({ name: feetPlate, objects: feet.map((f) => ({ name: f.name, parts: [f] })) });
   } else {
-    plates.push({ name: 'Kartenplatte', objects: [{ name: `Kartenplatte ${title}`, parts }] });
+    plates.push({ name: 'Kartenplatte', objects: [{ name: `Kartenplatte ${title}`, shape: p.shape, parts }] });
   }
 
   const colors = p.filaments.map((f) => f.color);
@@ -1060,14 +1135,22 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     const lf = layerFilaments(ps);
     const sw = swapEstimate(lf, flush, colors.length);
     const multi = sw.maxColorsInLayer > 1;
-    // Turmgröße wie Bambu Studio: Spülvolumen der Filamente, Filamente auf der Platte, Objekthöhe
+    // Turmgröße wie Bambu Studio: Spülvolumen der Filamente, Filamente auf der Platte, Objekthöhe;
+    // dazu der schmale Turm ohne Rippen für Platten, auf denen Bambus Turm nicht passt
     const height = Math.max(...pl.objects.map((o) => o.bbox[5] - o.bbox[2]));
-    const tw = multi ? towerEstimate(sw.perLayer, { prime: primeVolume(p.filaments), nUsed: new Set(ps.map((q) => q.slot)).size, height, maxColors: sw.maxColorsInLayer }) : null;
+    const tOpts = { prime: primeVolume(p.filaments), nUsed: new Set(ps.map((q) => q.slot)).size, height, maxColors: sw.maxColorsInLayer };
     pl.layers = lf.map((s) => [...s]);
     pl.swaps = sw;
-    pl.tower = tw;
+    pl.towerRib = multi ? towerEstimate(sw.perLayer, tOpts) : null;
+    pl.towerNarrow = multi ? towerEstimate(sw.perLayer, { ...tOpts, narrow: TOWER.narrow }) : null;
+    pl.tower = pl.towerRib;
     pl.primeTower = multi;
     layoutPlate(pl, warnings);
+  }
+  // Rippenwand und Breite gelten in Bambu Studio für das ganze Projekt: braucht eine Platte den schmalen
+  // Turm, bekommen ihn alle Platten mit Turm
+  if (plates.some((pl) => pl.primeTower && pl.tower.narrow)) {
+    for (const pl of plates) if (pl.primeTower && !pl.tower.narrow) layoutPlate(pl, warnings, true);
   }
   // Gelände mit mehreren Farben: auf jeder Stufe wechseln Straßen, Wasser und Land die Farbe
   if (terrain && plates[0] && plates[0].swaps.swaps > 30) {
@@ -1194,24 +1277,37 @@ function pointInRing(ring, x, y) {
   return inside;
 }
 
-function layoutPlate(pl, warnings) {
+/**
+ * Objekte einer Platte und den Reinigungsturm stellen. Erst Bambus Turm mit Rippen, passt er nicht, der schmale
+ * ohne Rippen (narrowOnly: nur der schmale, weil eine andere Platte ihn braucht); passt keiner, ist der Turm aus.
+ */
+function layoutPlate(pl, warnings, narrowOnly = false) {
   const main = pl.objects.find((o) => o.main) || pl.objects[0];
   const bw = main.bbox[3] - main.bbox[0], bh = main.bbox[4] - main.bbox[1];
-  const tower = pl.primeTower ? pl.tower : null;
-  let pos = placeOne(bw, bh, tower);
-  if (!pos && tower) {
-    warnings.push(`Platte „${pl.name}“: Kein Platz für den Reinigungsturm (mit Rand ${fmtMM(tower.footW)} × ${fmtMM(tower.footD)} mm) vor, hinter oder neben dem Objekt – Karte kleiner wählen oder weniger Farben je Schicht. Der Turm ist in der Projektdatei ausgeschaltet.`);
-    pl.primeTower = false;
-    pl.towerBlocked = true;
-    pos = placeOne(bw, bh, null);
+  const shape = main.shape || 'rect';
+  let tower = null, pos = null;
+  if (pl.primeTower) {
+    for (const t of narrowOnly ? [pl.towerNarrow] : [pl.towerRib, pl.towerNarrow]) {
+      pos = t ? placeOne(bw, bh, t, shape) : null;
+      if (pos) { tower = t; break; }
+    }
+    if (tower) pl.tower = tower;
+    else {
+      const a = pl.towerRib, b = pl.towerNarrow;
+      warnings.push(`Platte „${pl.name}“: Kein Platz für den Reinigungsturm – mit Rand braucht er ${fmtMM(a.footW)} × ${fmtMM(a.footD)} mm, schmal ohne Rippen ${fmtMM(b.footW)} × ${fmtMM(b.footD)} mm, und Bambu Studio lässt ihn mindestens ${TOWER.margin} mm vom Plattenrand. Karte kleiner wählen oder weniger Farben je Schicht. Der Turm ist in der Projektdatei ausgeschaltet.`);
+      pl.tower = narrowOnly ? b : a;
+      pl.primeTower = false;
+      pl.towerBlocked = true;
+    }
   }
+  if (!pos) pos = placeOne(bw, bh, null, shape);
   if (!pos) {
     warnings.push(`Platte „${pl.name}“: Objekt (${bw.toFixed(0)} × ${bh.toFixed(0)} mm) passt nicht auf die Platte – der P1S hat 256 × 256 mm mit gesperrter Ecke vorne links (18 × 28 mm), also höchstens etwa 236 mm Kantenlänge.`);
     pos = { obj: [(BED - bw) / 2, (BED - bh) / 2, (BED + bw) / 2, (BED + bh) / 2], tower: null };
   }
   main.x = (pos.obj[0] + pos.obj[2]) / 2;
   main.y = (pos.obj[1] + pos.obj[3]) / 2;
-  // Turm: Ursprung (wipe_tower_x/y) und Rippen-Umriss für die Vorschau; Fußabdruck mit Rand und Abstand zum Objekt
+  // Turm: Ursprung (wipe_tower_x/y) und Umriss für die Vorschau; Fußabdruck mit Rand und Abstand zum Objekt
   pl.towerPos = pos.tower ? [pos.tower[0], pos.tower[1], pos.tower[0] + tower.ribW, pos.tower[1] + tower.ribD] : null;
   pl.towerFoot = pos.tower ? pos.foot : null;
   pl.towerGap = pos.tower ? Math.round(pos.gap * 10) / 10 : null;

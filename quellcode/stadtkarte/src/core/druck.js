@@ -29,7 +29,9 @@ export function printLines(report, params) {
   ];
   for (const pl of report.plates || []) {
     const head = `Platte ${pl.index} (${pl.name}):`;
-    if (pl.primeTower) out.push(`${head} ${pl.swaps} Farbwechsel, Reinigungsturm an.`);
+    if (pl.primeTower && pl.tower && pl.tower.narrow) {
+      out.push(`${head} ${pl.swaps} Farbwechsel, Reinigungsturm an – schmal und ohne Rippen, damit er neben die Karte passt.`);
+    } else if (pl.primeTower) out.push(`${head} ${pl.swaps} Farbwechsel, Reinigungsturm an.`);
     else if (pl.towerBlocked) {
       out.push(`${head} ${pl.swaps} Farbwechsel, Reinigungsturm AUS – er passt nicht mit auf die Platte.`);
       out.push('  Beim Druck auf die Farbwechsel achten (Fäden, Kleckse); bei Problemen kleiner oder zweifarbig drucken.');

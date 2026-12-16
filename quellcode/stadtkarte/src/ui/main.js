@@ -480,7 +480,7 @@ function renderReport(res) {
       const f = p.filaments[q.filament - 1] || {};
       return `<tr><td>${esc(o.name)}</td><td>${esc(q.name)}</td><td><i class="dot" style="background:${esc(f.color || '#ccc')}"></i>${q.filament} ${esc(f.label || '')}</td><td class="n">${fmtNum(q.volume_cm3, 2)} cm³</td><td class="n">${fmtNum(q.triangles)}</td><td class="n">${q.bodies}</td><td>${q.openEdges || q.dupEdges || q.invertedBodies ? '✗' : '✓'}</td></tr>`;
     })).join('');
-    const tower = pl.primeTower && pl.tower ? `Reinigungsturm mit Rand ${fmtNum(pl.tower.footW, 1)} × ${fmtNum(pl.tower.footD, 1)} mm bis ${fmtNum(pl.tower.height, 1)} mm Höhe, ~${fmtNum(pl.tower.g, 1)} g, ${fmtNum(pl.towerGap, 1)} mm Abstand zur Karte`
+    const tower = pl.primeTower && pl.tower ? `Reinigungsturm${pl.tower.narrow ? ' schmal ohne Rippen' : ''} mit Rand ${fmtNum(pl.tower.footW, 1)} × ${fmtNum(pl.tower.footD, 1)} mm bis ${fmtNum(pl.tower.height, 1)} mm Höhe, ~${fmtNum(pl.tower.g, 1)} g, ${fmtNum(pl.towerGap, 1)} mm Abstand zur Karte`
       : pl.towerBlocked ? `<b>Reinigungsturm aus</b> – er bräuchte mit Rand ${fmtNum(pl.tower.footW, 1)} × ${fmtNum(pl.tower.footD, 1)} mm und passt nicht mit auf die Platte; beim Druck auf die Farbwechsel achten (oder kleiner bzw. zweifarbig drucken)`
         : 'kein Reinigungsturm nötig';
     return `<h3>Platte ${pl.index}: ${esc(pl.name)}</h3>

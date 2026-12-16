@@ -1,7 +1,7 @@
 // export.js – Prüfbericht, STL-Einzelteile und Bambu-Projekt aus dem Bauergebnis.
 import { zipSync, strToU8 } from 'fflate';
 import * as G from './geo.js';
-import { meshCheck, flushMatrix, fixDegenerates, DENSITY, SWAP_SECONDS, START_SECONDS } from './checks.js';
+import { meshCheck, flushMatrix, fixDegenerates, DENSITY, SWAP_SECONDS, START_SECONDS, TOWER } from './checks.js';
 import { writeSTL } from './stl.js';
 import { writeProject } from './b3mf.js';
 import { PRINT_SETTINGS } from './druck.js';
@@ -187,11 +187,15 @@ export function make3mf(result, thumbs = null) {
     };
   });
   const anyTower = result.plates.some((pl) => pl.primeTower);
+  // schmaler Turm ohne Rippen (model.js, layoutPlate): Rippenwand aus und Breite gelten für das ganze Projekt
+  const narrow = result.plates.some((pl) => pl.primeTower && pl.tower && pl.tower.narrow);
+  const process = { enable_prime_tower: anyTower ? '1' : '0' };
+  if (narrow) Object.assign(process, { prime_tower_rib_wall: '0', prime_tower_width: String(TOWER.narrow) });
   const title = `Stadtkarte ${p.name || ''}`.trim();
   const desc = `3D-Stadtkarte ${p.name || ''} – Maßstab 1:${result.meta.ratio}, Kartendaten © OpenStreetMap-Mitwirkende (ODbL)${result.meta.credit ? `, ${result.meta.credit}` : ''}`;
   return writeProject({
     title, plates, thumbs, description: desc,
     filaments: p.filaments.map((f) => ({ color: f.color, label: f.label, kind: f.kind || 'PLA' })),
-    process: { enable_prime_tower: anyTower ? '1' : '0' },
+    process,
   });
 }
