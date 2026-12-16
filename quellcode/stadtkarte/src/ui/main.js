@@ -525,6 +525,7 @@ function extraInfo(m) {
   }
   if (m.lod2 && m.lod2.smallParts) out.push(`Sehr genaue Dächer: ${fmtNum(m.lod2.smallParts)} Dachflächen von Kaminen, Dachfenstern und kleinen Gauben (schmaler als 0,5 mm) gehen in der umgebenden Dachfläche auf – drucken ließen sie sich nicht. Alle anderen behalten ihre genaue Neigung.`);
   if (m.terrain && m.demLabel) out.push(`Gelände aus dem Laserscan: ${m.demLabel}.`);
+  if (m.heights && m.heights.markerLift) out.push(`Markierung ${fmtNum(m.heights.markerTop, 1)} mm hoch statt ${fmtNum(m.heights.markerLift.from, 1)} mm – die Gebäude daneben reichen bis ${fmtNum(m.heights.markerLift.buildings, 1)} mm, die Markierung steht 1 mm darüber.`);
   if (m.roofs) out.push(`${fmtNum(m.roofs)} Gebäude mit Sattel- oder Walmdach.`);
   if (m.lod && m.lod.blocks) out.push(`Maßstab 1:${fmtNum(m.ratio)}: Häuser zu Blöcken zusammengefasst, Nebenstraßen ausgedünnt${m.counts && m.counts.builtUp ? ', Siedlungsflächen statt Einzelgebäuden' : ''}.`);
   if (m.terrain) out.push(`Gelände: ${m.terrain.levels} Stufen zu je ${fmtNum(m.terrain.step, 1)} mm, Höhen von ${m.terrain.low} bis ${m.terrain.high} m, ${fmtNum(m.terrain.exaggeration, 1)}-fach überhöht${m.terrain.flatWater ? `, ${m.terrain.flatWater} Gewässer mit ebener Oberfläche` : ''}.`);

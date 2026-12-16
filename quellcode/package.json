@@ -1,6 +1,6 @@
 {
   "name": "generator-3d-shop",
-  "version": "2.9.1",
+  "version": "2.9.2",
   "description": "Generator 3D-Shop: Lithophanien und 3D-Stadtkarten (OpenStreetMap oder Laserscan/amtliche 3D-Gebäude) für den Bambu Lab P1S – Browser-Programm, interne Fassung und Kundenversion",
   "scripts": {
     "build": "node build.mjs",

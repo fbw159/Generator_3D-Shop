@@ -18,7 +18,10 @@ import { buildBuildings, aggregation, csPerimeter, COL_GAP } from './buildings.j
 import { terrainLevels, TERRAIN_BACK, TERRAIN_CREDIT } from './terrain.js';
 import { buildLod2, prepareLod2 } from './lod2.js';
 
-export const VERSION = '2.9.1';
+export const VERSION = '2.9.2';
+
+// Markierung über den Gebäuden daneben (seit 2.9.2): Umkreis um den Umriss und Überstand in mm
+export const MARKER = { near: 2, over: 1 };
 
 export const DEFAULTS = {
   name: 'Rostock',
@@ -1004,7 +1007,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     if (lod) add('buildings', 'Gebäude', p.slots.buildings, G.track(G.union3([lod.mesh, G.compose3(ms)]).simplify(0.002)), rg.concat(lod.ranges));
     else add('buildings', 'Gebäude', p.slots.buildings, G.compose3(ms), rg, { saCorr: bld.trueLateral - colLat });
   }
-  let markerTop = null;
+  let markerTop = null, markerLift = null;
   if (!M.isEmpty()) {
     let tM = 0;
     if (terrain) {
@@ -1012,6 +1015,22 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
       for (const [x, y] of [[bb[0], bb[1]], [bb[2], bb[1]], [bb[2], bb[3]], [bb[0], bb[3]], [(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2]]) tM = Math.max(tM, levelAtMM(x, y));
     }
     markerTop = q2(S0 + tM + p.marker.height);
+    // Nie niedriger als die Gebäude daneben (seit 2.9.2): Was die Markierung berührt oder höchstens
+    // MARKER.near mm daneben steht, überragt sie um MARKER.over mm. Sonst steht sie wie in einem Loch
+    // (Pin auf einem Haus: das Haus ist unter dem Umriss ausgespart und rundherum höher). Höhe des
+    // Hauses = höchster Punkt seines Netzes in diesem Umkreis. p.marker.height bleibt die Mindesthöhe.
+    const bp = parts.find((q) => q.key === 'buildings');
+    if (bp) {
+      const clip = G.inter3(bp.mesh, G.slab(G.offset2(MF, MARKER.near, 'Round', 24), 0, 1000));
+      if (!clip.isEmpty()) {
+        const top = G.bbox3(clip)[5];
+        const need = Math.ceil((top + MARKER.over) / G.LAYER - 1e-6) * G.LAYER;
+        if (need > markerTop + 1e-6) {
+          markerLift = { buildings: r2(top), from: markerTop };
+          markerTop = r2(need);
+        }
+      }
+    }
     const capT = q2(Lr.capT);
     const two = p.slots.markerCap !== p.slots.marker && markerTop - capT > S0 + tM + 0.2;
     const zBody = two ? q2(markerTop - capT) : markerTop;
@@ -1172,7 +1191,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     version: VERSION,
     scale, ratio: plan.ratio, groundW: plan.groundW, groundH: r2(plan.groundH),
     dims: { outerW: r2(dims.outerW), outerH: r2(dims.outerH), innerW: r2(dims.innerW), innerH: r2(dims.innerH) },
-    heights: { base, water: Wt, land: S0, frame: Zf, markerTop, footSlot, terrainMax: Rterr.length ? Rterr[Rterr.length - 1].t : 0, terrainEdge: tEdge },
+    heights: { base, water: Wt, land: S0, frame: Zf, markerTop, markerLift, footSlot, terrainMax: Rterr.length ? Rterr[Rterr.length - 1].t : 0, terrainEdge: tEdge },
     keyholes: keyholes.length, text: textInfo, counts, sea: seaInfo,
     marker: markerPos, ms,
     lod: { mpmm: r2(mpmm), detail: plan.detail, blocks: !!agg },

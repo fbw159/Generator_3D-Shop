@@ -5,15 +5,20 @@
 //   D. Herz über dem Gebäude: wie bisher kein Gebäude unter der Markierung
 //   E. Amtliche 3D-Gebäude (Campus AUF Rostock): Pin-Kopf über dem größten Gebäude, im Loch nichts
 // In allen Fällen behält die Markierung selbst ihr Loch.
+//   F. Markierung mindestens so hoch wie die Gebäude daneben (seit 2.9.2): Pin auf einem hohen Haus 1 mm
+//      darüber, auf einem niedrigen Schuppen wie bisher 4 mm über dem Land; hohes Haus 1 mm neben dem Pin
+//      zählt, 5 mm daneben nicht; Herz genauso; amtliche 3D-Gebäude (Campus): höher als alle Dachpunkte
+//      bis 2 mm um den Pin (unabhängig vom Generator abgetastet)
 // Aufruf (im Ordner quellcode): node stadtkarte/tests/test_pin.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { setup, TESTS } from './lib.mjs';
 import { parseOverpass } from '../src/core/osm.js';
-import { buildModel, planGeometry } from '../src/core/model.js';
+import { buildModel, planGeometry, MARKER } from '../src/core/model.js';
 import { makeReport } from '../src/core/export.js';
-import { freeAll, meshArrays } from '../src/core/geo.js';
+import { freeAll, meshArrays, bbox3 } from '../src/core/geo.js';
+import { markerShape } from '../src/core/shapes.js';
 
 let fails = 0;
 const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : '  !! '} ${msg}`); if (!cond) fails++; };
@@ -29,7 +34,7 @@ const way = (pts, tags, closed = true) => { const g = pts.map(([x, y]) => ll(x, 
 const sq = (cx, cy, a) => [[cx - a / 2, cy - a / 2], [cx + a / 2, cy - a / 2], [cx + a / 2, cy + a / 2], [cx - a / 2, cy + a / 2]];
 const params = (kind) => ({
   name: 'Pin', center: { lat: lat0, lon: lon0 }, groundWidth: 300, terrain: { enabled: false }, text: { top: '', bottom: '' },
-  marker: { enabled: true, kind, lat: lat0, lon: lon0, size: 7 },
+  marker: { enabled: true, kind, lat: lat0, lon: lon0, size: 7, height: 4 },
 });
 const build = (els, kind = 'pin') => buildModel(parseOverpass(JSON.stringify({ version: 0.6, elements: els })), params(kind), () => {});
 
@@ -61,6 +66,32 @@ function hits(res, key, pts) {
   }
   return n;
 }
+
+/** Höchster Punkt der Teile mit diesem Schlüssel über den Prüfpunkten (Dreiecke von oben gesehen, z interpoliert). */
+function heightAt(res, key, pts) {
+  let top = -Infinity;
+  for (const q of res.assembled) {
+    if (q.key !== key) continue;
+    const { positions: P, indices: I } = meshArrays(q.mesh);
+    const o = q.offset || [0, 0, 0];
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
+      const ax = P[a] + o[0], ay = P[a + 1] + o[1], bx = P[b] + o[0], by = P[b + 1] + o[1], cx = P[c] + o[0], cy = P[c + 1] + o[1];
+      const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+      if (Math.abs(d) < 1e-9) continue;
+      for (const p of pts) {
+        const l1 = ((by - cy) * (p[0] - cx) + (cx - bx) * (p[1] - cy)) / d;
+        const l2 = ((cy - ay) * (p[0] - cx) + (ax - cx) * (p[1] - cy)) / d;
+        const l3 = 1 - l1 - l2;
+        if (l1 >= -1e-9 && l2 >= -1e-9 && l3 >= -1e-9) top = Math.max(top, l1 * (P[a + 2] + o[2]) + l2 * (P[b + 2] + o[2]) + l3 * (P[c + 2] + o[2]));
+      }
+    }
+  }
+  return top;
+}
+/** Oberkante der Markierung (Körper und Spitze) im fertigen Modell. */
+const markerTopOf = (res) => Math.max(...res.plates[0].objects[0].parts.filter((q) => q.key === 'marker' || q.key === 'markerCap').map((q) => bbox3(q.mesh)[5]));
+const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 
 // Gebäude 40 × 40 m über dem ganzen Pin-Kopf (Kopf-Mitte bei 6,65 mm = 11,6 m nördlich des Orts)
 const yHead = 6.65 / (172 / 300);
@@ -132,6 +163,53 @@ console.log('E. Amtliche 3D-Gebäude (Campus AUF Rostock)');
   ok(hits(e, 'buildings', pr) === 0, `im Loch kein amtliches Gebäude (${hits(e, 'buildings', pr)} Treffer)`);
   ok(hits(e, 'marker', pr) === 0 && hits(e, 'land', pr) === pr.length, 'die Markierung hat ihr Loch, darin die Landfläche');
   ok(!makeReport(e).issues.length, 'Prüfbericht ohne Fehler');
+  // seit 2.9.2: höher als jeder Dachpunkt bis 2 mm um den Pin (Ring aus Punkten in 0,1 bis 2 mm Abstand zum Umriss)
+  {
+    const [mx, my] = [hc[0], hc[1] - 6.65];
+    const ring = [];
+    for (let i = 0; i < 180; i++) {
+      const a = (2 * Math.PI * i) / 180;
+      for (const d of [0.1, 0.5, 1, 1.5, 2]) {
+        ring.push([mx + (3.5 + d) * Math.cos(a), my + 6.65 + (3.5 + d) * Math.sin(a)]); // um den Kopf
+      }
+    }
+    for (let t = 0.05; t < 0.95; t += 0.05) for (const s of [-1, 1]) for (const d of [0.1, 1, 2]) ring.push([mx + s * (t * 3.5 + d), my + t * 6.65]); // neben der Spitze
+    const roof = heightAt(e, 'buildings', ring), top = markerTopOf(e);
+    ok(roof > 0 && top >= roof + MARKER.over - 1e-6 && !!e.meta.heights.markerLift, `amtliche Gebäude: Dachpunkte bis 2 mm um den Pin bis ${roof.toFixed(2)} mm, Markierung ${top.toFixed(2)} mm`);
+  }
+  freeAll();
+}
+
+console.log('F. Markierung mindestens so hoch wie die Gebäude daneben (seit 2.9.2)');
+{
+  const mm = 172 / 300; // mm je m auf dieser Karte
+  const def = (res) => res.meta.heights.land + 4; // bisherige Höhe: 4 mm über dem Land
+  // hohes Haus unter dem Pin-Kopf: Pin 1 mm über dem Dach
+  const f1 = build([way(sq(0, yHead, 40), { building: 'yes', 'building:levels': '8' })]);
+  const b1 = bbox3(f1.plates[0].objects[0].parts.find((q) => q.key === 'buildings').mesh)[5], m1 = markerTopOf(f1);
+  ok(b1 > def(f1) && m1 >= b1 + MARKER.over - 1e-6 && m1 <= b1 + MARKER.over + 0.2 + 1e-6 && near(m1, f1.meta.heights.markerTop, 1e-4) && f1.meta.heights.markerLift,
+    `Pin auf hohem Haus (Dach ${b1.toFixed(2)} mm): Markierung ${m1.toFixed(2)} mm statt ${def(f1).toFixed(1)} mm`);
+  ok(hits(f1, 'buildings', probes) === 0 && hits(f1, 'marker', probes) === 0, 'im Loch weiter nichts, die Markierung behält ihr Loch');
+  ok(!makeReport(f1).issues.length, 'Prüfbericht ohne Fehler');
+  freeAll();
+  // niedriger Schuppen unter dem Pin: wie bisher
+  const f2 = build([way(sq(0, yHead, 40), { building: 'shed', height: '2' })]);
+  const b2 = bbox3(f2.plates[0].objects[0].parts.find((q) => q.key === 'buildings').mesh)[5];
+  ok(b2 + MARKER.over <= def(f2) && near(markerTopOf(f2), def(f2), 1e-4) && !f2.meta.heights.markerLift, `niedriges Gebäude (${b2.toFixed(2)} mm): Markierung bleibt ${markerTopOf(f2).toFixed(1)} mm`);
+  freeAll();
+  // hohes Haus neben dem Pin-Kopf (Kopf: Kreis r = 3,5 mm um (0 | 6,65 mm)): 1 mm Abstand zählt, 5 mm nicht
+  for (const [gap, lift] of [[1, true], [5, false]]) {
+    const x0 = 3.5 + gap, w = 12; // linke Kante des Hauses in mm, Breite in mm
+    const f = build([way(sq((x0 + w / 2) / mm, yHead, w / mm), { building: 'yes', 'building:levels': '8' })]);
+    const b = bbox3(f.plates[0].objects[0].parts.find((q) => q.key === 'buildings').mesh)[5], m = markerTopOf(f);
+    ok(lift ? m >= b + MARKER.over - 1e-6 && !!f.meta.heights.markerLift : near(m, def(f), 1e-4) && !f.meta.heights.markerLift,
+      `hohes Haus ${gap} mm neben dem Pin (Dach ${b.toFixed(2)} mm): Markierung ${m.toFixed(2)} mm${lift ? ', darüber' : ', wie bisher'}`);
+    freeAll();
+  }
+  // Herz auf hohem Haus: genauso
+  const f5 = build([way(sq(0, 0, 40), { building: 'yes', 'building:levels': '8' })], 'heart');
+  const b5 = bbox3(f5.plates[0].objects[0].parts.find((q) => q.key === 'buildings').mesh)[5];
+  ok(markerTopOf(f5) >= b5 + MARKER.over - 1e-6, `Herz auf hohem Haus: ${markerTopOf(f5).toFixed(2)} mm über ${b5.toFixed(2)} mm`);
   freeAll();
 }
 
