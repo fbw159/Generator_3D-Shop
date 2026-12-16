@@ -6,7 +6,7 @@
 
 Ort suchen, Ausschnitt festlegen, Form, Größe, Rahmen, Beschriftung und Farben einstellen. Der Generator lädt die Kartendaten und baut daraus eine druckfertige 3D-Stadtkarte mit Gebäuden, Straßen, Wasser und Grünflächen. Heraus kommt eine Projektdatei für Bambu Studio (P1S, Filamente und Platten vorbelegt), dazu STL-Einzelteile, Vorschaubild und Prüfbericht.
 
-**Stadtkarte mit Laserscan · Generator 3D-Shop 2.8 · Stand 16.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
+**Stadtkarte mit Laserscan · Generator 3D-Shop 2.8.1 · Stand 16.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
 
 ---
 

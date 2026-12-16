@@ -34,6 +34,9 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 
 ## Erledigt
 
+- **16.12.2026:** Version 2.8.1 (interne Fassung und Kundenversion) – Wunschfeld der Kundenversion ohne Farbbeispiel:
+  - Der Platzhalter im Wunschfeld der Stadtkarte hieß „z. B. „Das Herz bitte genau auf unser Haus“ oder „Schrift lieber in Gold““. Weil die Schrift immer schwarz ist und die Farben fest sind, hätten Kund:innen denken können, Gold ginge. Jetzt: „z. B. „Den Pin bitte genau auf unser Haus““ (`quellcode/kunde/stadtkarte.html`). Der Browser-Test prüft, dass dort kein Farbwunsch steht.
+
 - **16.12.2026:** Version 2.8 (interne Fassung und Kundenversion) – Pin ohne Gebäude im Loch (Wunsch vom 15.12.2026, bisher Punkt 7):
   - Vorher ragten im Loch des Pin-Kopfs Gebäude, Straßen und Grün aus der Karte (gesehen an einer Hamburger Testkarte, 900 m), weil `quellcode/stadtkarte/src/core/model.js` die Form der Markierung samt Loch abzog.
   - Jetzt wird unter dem ganzen Umriss der Markierung ohne Loch abgezogen (neu `filled2` in `quellcode/stadtkarte/src/core/geo.js`): keine OSM- und keine amtlichen 3D-Gebäude, keine Straßen und keine Bahn, kein Grün. Im Loch sieht man nur den Untergrund – die Landfläche, steht der Pin im Wasser, das Wasser. Die Markierung selbst behält ihr Loch; Herz, Stern und Punkt haben keins und bleiben wie bisher.

@@ -4,7 +4,7 @@ Die Seiten, auf denen Kundinnen und Kunden des 3D-Druckservice Rostock ihr Stüc
 
 **Online:** https://fbw159.github.io/3D-Shop_Kundenversion/ (GitHub Pages, Branch `main`, Ordner `/ (root)`). Später wird diese Fassung in die Shop-Website eingebunden.
 
-**Version 2.8 · Stand 16.12.2026 · Testbetrieb** (Aufträge werden noch nicht übertragen, sondern heruntergeladen) – Stadtkarte mit Fuß- und Radwegen bei kleineren Ausschnitten, Markierung Herz, Stern oder Pin, Projektdateien beider Produkte mit allen Druckeinstellungen, Stadtkarte immer mit Gelände (Höhenrelief), mit genauen Dächern, größtem Ausschnitt je nach Größe und auf Wunsch größerem Ausschnitt bis 5 km, Hinweise bei zu wenig Arbeitsspeicher, Lithophanie-Projektdatei mit allen Druckeinstellungen für den P1S, Stadtkarte ohne Farbauswahl, Handy-Bedienung geprüft (Touch: Karte ziehen und mit zwei Fingern zoomen, 3D-Modell drehen, Bildausschnitt ziehen), gleiches Design wie die interne Fassung
+**Version 2.8.1 · Stand 16.12.2026 · Testbetrieb** (Aufträge werden noch nicht übertragen, sondern heruntergeladen) – Stadtkarte mit Fuß- und Radwegen bei kleineren Ausschnitten, Markierung Herz, Stern oder Pin, Projektdateien beider Produkte mit allen Druckeinstellungen, Stadtkarte immer mit Gelände (Höhenrelief), mit genauen Dächern, größtem Ausschnitt je nach Größe und auf Wunsch größerem Ausschnitt bis 5 km, Hinweise bei zu wenig Arbeitsspeicher, Lithophanie-Projektdatei mit allen Druckeinstellungen für den P1S, Stadtkarte ohne Farbauswahl, Handy-Bedienung geprüft (Touch: Karte ziehen und mit zwei Fingern zoomen, 3D-Modell drehen, Bildausschnitt ziehen), gleiches Design wie die interne Fassung
 
 <p><img src="bilder/startseite.png" width="49%" alt="Startseite der Kundenversion"> <img src="bilder/stadtkarte.png" width="49%" alt="Stadtkarte gestalten: die Karte unter dem Rahmen verschieben, die Beschriftung sieht man sofort"></p>
 <p><img src="bilder/stadtkarte_3d.png" width="49%" alt="3D-Ansicht der Stadtkarte mit Zusammenfassung, Wunschfeld und „Auftrag abschicken“"> <img src="bilder/lithophanie_3d.png" width="49%" alt="3D-Ansicht der Lithophanie im Licht: Herz auf dem Leuchtsockel mit drei Teelichtern"></p>
@@ -26,7 +26,7 @@ Die Bildschirmfotos stammen aus dem automatischen Test (Kartenkacheln und Karten
    | 3 | Größe: klein, mittel, groß (Höhe passend zum Foto) | Beschriftung oben und unten (auch Koordinaten), drei Schriften |
    | 4 | Halterung (Standfuß, Leuchtsockel, Bogenfuß, Lampensockel oder ohne) und **ihre Farbe** (die einzige Farbwahl); bei Halterungen mit Licht die Anzahl der LED-Teelichter (1 bis 4) | Markierung: Herz, Stern oder Pin (die Spitze zeigt auf den Ort), auf der Karte verschiebbar |
 
-   **Farben der Stadtkarte:** keine Auswahl – immer Weiß (Land, Gebäude, Rahmen), Blau (Wasser), Grün (Grünflächen) und Schwarz (Straßen, Schrift, Markierung). Die Seite sagt das oben in der Leiste; Farbwünsche gehören ins Wunschfeld und werden im internen Generator umgesetzt.
+   **Farben der Stadtkarte:** keine Auswahl – immer Weiß (Land, Gebäude, Rahmen), Blau (Wasser), Grün (Grünflächen) und Schwarz (Straßen, Schrift, Markierung). Die Seite sagt das oben in der Leiste; das Wunschfeld nennt deshalb kein Farbbeispiel (die Schrift ist schwarz).
 
    **Teelichter:** Vorgewählt ist die Empfehlung des Generators für Form und Größe. Was nicht passt, ist gesperrt und nennt den Grund (z. B. „Für 2 Teelichter ist die Lampe zu schmal (ab Ø 102 mm).“). Beim flachen Leuchtsockel sind mehr Teelichter möglich als unter das Bild passen – der Sockel wird dann länger, die Seite sagt wie lang. Passt die gewählte Anzahl nach einer Änderung der Größe nicht mehr, gilt wieder die Empfehlung (mit Hinweis).
 
@@ -90,6 +90,7 @@ Ohne Programmieren geht es auch: Claude im Projekt sagen, was geändert werden s
 
 ## Versionen
 
+- **2.8.1** (16.12.2026): Wunschfeld der Stadtkarte mit dem Beispiel „Den Pin bitte genau auf unser Haus“ – das Beispiel „Schrift lieber in Gold“ ist weg, die Farben sind fest.
 - **2.8** (16.12.2026): Stadtkarte: Im Loch des Pin-Kopfs ragt nichts mehr aus der Karte (keine Gebäude, Straßen oder Grünflächen) – man sieht dort nur den Untergrund, Land oder Wasser.
 - **2.7** (15.12.2026): Stadtkarte mit Fuß- und Radwegen – immer an, aber nur bis Maßstab 1:8.000 (Quadrat und Kreis: Klein bis etwa 1 km, Mittel 1,2 km, Groß 1,5 km); bei größeren Ausschnitten entfallen sie von selbst, ebenso Parkplatzgassen und Grundstückszufahrten. Text unter dem Regler und Zusammenfassung sagen, ob sie dabei sind; auch ein früher gespeicherter Stand bekommt sie. Der interne Generator hat sie jetzt ebenfalls als Standard.
 - **2.6** (15.12.2026): Stadtkarte: Markierung „Pin“ statt „Punkt“ (wie im internen Generator) – auf der Karte ein Pin, dessen Spitze auf den Ort zeigt; im Modell steht der Pin mit der Spitze genau dort. Ein gespeicherter Stand mit „Punkt“ wird zum Pin. Herz und Stern bleiben.

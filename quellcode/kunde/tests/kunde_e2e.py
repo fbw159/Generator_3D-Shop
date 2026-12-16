@@ -617,7 +617,9 @@ def main():
         check('Pin in der Kartenmitte' in page.inner_text('#zusammenfassung') and mk2['pos'] is not None and not mk2['warn'],
               f"Pin im Modell und in der Zusammenfassung ({mk2})")
         check('Weiß, Blau' in page.inner_text('#zusammenfassung'), 'Zusammenfassung nennt die festen Farben')
-        page.fill('#wunsch', 'Das Herz bitte genau auf die Uni.\nUnd die Schrift lieber in Gold.')
+        ph = page.get_attribute('#wunsch', 'placeholder') or ''
+        check('Pin' in ph and 'Gold' not in ph and 'Schrift' not in ph, f'Wunschfeld: Beispiel ohne Farbwunsch ({ph})')
+        page.fill('#wunsch', 'Den Pin bitte genau auf die Uni.\nEs ist ein Geschenk – bitte ohne Rechnung im Paket.')
         # Abschicken
         with page.expect_download(timeout=240000) as d:
             page.click('#btn-weiter')
@@ -635,7 +637,7 @@ def main():
         j = json.loads(z.read('auftrag.json'))
         a = j.get('auftrag', {})
         check(j['app'] == 'Stadtkarten-Generator' and j['osm'] and j['osm'].get('text'), 'auftrag.json mit Kartendaten')
-        check(a.get('kommentar', '').startswith('Das Herz bitte') and a.get('nummer', '').startswith('SK-'), f"Kundenangaben in auftrag.json ({a.get('nummer')})")
+        check(a.get('kommentar', '').startswith('Den Pin bitte') and a.get('nummer', '').startswith('SK-'), f"Kundenangaben in auftrag.json ({a.get('nummer')})")
         check(j['params']['text']['top'] == 'MEIN ROSTOCK' and j['params']['marker']['kind'] == 'pin', 'auftrag.json hat den neuen Titel und den Pin')
         check(j['params']['include']['footways'] is True and 'mit Fuß- und Radwegen' in z.read('LIESMICH.txt').decode('utf-8'), 'auftrag.json und LIESMICH.txt: mit Fuß- und Radwegen')
         check([f['color'] for f in j['params']['filaments']] == STANDARD and j['params']['slots']['text'] == 3 and j['params']['slots']['water'] == 2, 'auftrag.json: Standardfarben und Zuordnung')
@@ -645,7 +647,7 @@ def main():
         model = [n for n in mz.namelist() if n.endswith('.model')]
         check('Metadata/project_settings.config' in mz.namelist() and model, f'3MF ist ein Bambu-Projekt ({len(mz.namelist())} Dateien)')
         readme = z.read('LIESMICH.txt').decode('utf-8')
-        check('Wunsch der Kundin' in readme and 'Gold' in readme and 'OpenStreetMap' in readme, 'LIESMICH.txt mit Wunsch und Quellen')
+        check('Wunsch der Kundin' in readme and 'Geschenk' in readme and 'OpenStreetMap' in readme, 'LIESMICH.txt mit Wunsch und Quellen')
         check('Höhendaten' in readme or 'EU-DEM' in readme, 'LIESMICH.txt nennt die Quelle der Höhendaten')
         cfg = mz.read('Metadata/model_settings.config').decode('utf-8')
         n_obj = cfg.count('<object id=')
@@ -762,7 +764,7 @@ def main():
         ip = page.evaluate('window.__app.S.params')
         check(ip['shape'] == 'circle' and ip['text']['top'] == 'MEIN ROSTOCK' and ip['marker']['enabled'] and ip['marker']['kind'] == 'pin' and ip['text']['font'] == 'archivo', 'Einstellungen im internen Generator übernommen (mit Pin)')
         box = page.inner_text('#kunde-box')
-        check(page.is_visible('#kunde-box') and 'Gold' in box and a['nummer'] in box, 'Kasten „Kundenauftrag“ mit Wunsch sichtbar')
+        check(page.is_visible('#kunde-box') and 'Geschenk' in box and a['nummer'] in box, 'Kasten „Kundenauftrag“ mit Wunsch sichtbar')
         check([f['color'] for f in ip['filaments']] == STANDARD, 'Intern: Farben des Auftrags (Standard) übernommen und änderbar')
         check(page.is_visible('#auftraglink') and page.is_visible('#heimlink'), 'Intern: Kopfzeile mit „Auftrag öffnen“ und Rücksprung')
         page.screenshot(path=f'{OUT}/k11_intern_karte_geladen.png')
