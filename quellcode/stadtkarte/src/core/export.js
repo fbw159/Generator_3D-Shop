@@ -47,7 +47,7 @@ export function makeReport(result) {
   const issues = [];
   const plates = [];
   for (const [pi, pl] of result.plates.entries()) {
-    const pr = { index: pi + 1, name: pl.name, objects: [], primeTower: pl.primeTower, towerBlocked: !!pl.towerBlocked, tower: pl.tower, towerPos: pl.towerPos, swaps: pl.swaps.swaps, maxColorsInLayer: pl.swaps.maxColorsInLayer };
+    const pr = { index: pi + 1, name: pl.name, objects: [], primeTower: pl.primeTower, towerBlocked: !!pl.towerBlocked, tower: pl.tower, towerPos: pl.towerPos, towerFoot: pl.towerFoot, towerGap: pl.towerGap, swaps: pl.swaps.swaps, maxColorsInLayer: pl.swaps.maxColorsInLayer };
     const volByFil = {};
     let height = 0;
     for (const o of pl.objects) {
@@ -161,14 +161,31 @@ export function zipFiles(files, level = 6) {
 export function make3mf(result, thumbs = null) {
   meshesOf(result);
   const p = result.params;
-  const plates = result.plates.map((pl) => ({
-    name: pl.name,
-    tower: pl.towerPos ? [pl.towerPos[0], pl.towerPos[1]] : null,
-    objects: pl.objects.map((o) => ({
-      name: o.name, x: o.x, y: o.y, settings: PRINT_SETTINGS,
-      parts: o.parts.map((q) => ({ name: q.name, slot: q.slot, positions: q.arrays.positions, indices: q.arrays.indices })),
-    })),
-  }));
+  // Zusammenbau-Ansicht von Bambu Studio: Teile der weiteren Platten an die Karte setzen – den Rahmen um die
+  // Kartenplatte, Standfüße bzw. Ständer an ihre Unterkante. Lägen sie dort auf ihrer eigenen Platte (weit
+  // weg), meldet Bambu Studio „Isolierte Objekte erkannt … näher an den Hauptkörper bewegen“.
+  const main = result.plates[0].objects[0];
+  const mainH = main.bbox[4] - main.bbox[1];
+  const plates = result.plates.map((pl, pi) => {
+    const xs = pl.objects.map((o) => o.x), ys = pl.objects.map((o) => o.y);
+    const pcx = (Math.min(...xs) + Math.max(...xs)) / 2, pcy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    return {
+      name: pl.name,
+      tower: pl.towerPos ? [pl.towerPos[0], pl.towerPos[1]] : null,
+      objects: pl.objects.map((o) => {
+        let assemble = null;
+        if (pi > 0) {
+          const foot = o.parts.every((q) => q.key === 'foot');
+          const oh = o.bbox[4] - o.bbox[1];
+          assemble = foot ? [main.x + (o.x - pcx), main.y - mainH / 2 + oh / 2 + (o.y - pcy)] : [main.x, main.y];
+        }
+        return {
+          name: o.name, x: o.x, y: o.y, assemble, settings: PRINT_SETTINGS,
+          parts: o.parts.map((q) => ({ name: q.name, slot: q.slot, positions: q.arrays.positions, indices: q.arrays.indices })),
+        };
+      }),
+    };
+  });
   const anyTower = result.plates.some((pl) => pl.primeTower);
   const title = `Stadtkarte ${p.name || ''}`.trim();
   const desc = `3D-Stadtkarte ${p.name || ''} – Maßstab 1:${result.meta.ratio}, Kartendaten © OpenStreetMap-Mitwirkende (ODbL)${result.meta.credit ? `, ${result.meta.credit}` : ''}`;

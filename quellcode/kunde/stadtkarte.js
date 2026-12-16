@@ -6,7 +6,7 @@
 // (Text unter dem Regler und Zusammenfassung sagen es). Alles andere bleibt auf den Standardwerten
 // des Generators und kann im internen Generator nach dem Öffnen des Auftrags geändert werden. Rechenweg, Datenabruf und Auftragsdatei kommen aus der
 // internen Fassung (stadtkarte/src/ui/engine.js).
-import { withDefaults, planGeometry, fmtCoord, DEFAULTS } from '../stadtkarte/src/core/model.js';
+import { withDefaults, planGeometry, fmtCoord, DEFAULTS, applyPlace } from '../stadtkarte/src/core/model.js';
 import { BLOCK_MPMM } from '../stadtkarte/src/core/buildings.js';
 import { FOOTWAY_MPMM } from '../stadtkarte/src/core/features.js';
 import { printLines } from '../stadtkarte/src/core/druck.js';
@@ -14,7 +14,7 @@ import { setDracoSource } from '../stadtkarte/src/core/decoders.js';
 import { Preview } from '../stadtkarte/src/ui/preview.js';
 import { PRESETS, STANDARD } from '../stadtkarte/src/ui/vorlagen.js';
 import { produkt } from '../gemeinsam/produkte.js';
-import { parseCoords, searchPlaces, buildMap, make3mfBytes, orderJson, modelReady, dropBuilt } from '../stadtkarte/src/ui/engine.js';
+import { parseCoords, searchPlaces, buildMap, make3mfBytes, orderJson, modelReady, dropBuilt, PlaceFollower } from '../stadtkarte/src/ui/engine.js';
 import { Sucher, GW_MIN, maxGroundWidth, FONT_FAMILY } from './sucher.js';
 import {
   $, $$, esc, fmtNum, busy, bindBusy, toast, orderNumber, orderInfo, packOrder, download, showDone, fileSafe, bindWishCounter,
@@ -26,8 +26,9 @@ const RUN = 'kunde.stadtkarte.laeuft';   // Vermerk „Berechnung läuft“ (auf
 // Reicht der Arbeitsspeicher nicht (vor allem auf Handys bei großen Ausschnitten)
 const MEM_TIPP = 'Bitte wählen Sie einen kleineren Ausschnitt oder öffnen Sie die Seite an einem PC.';
 const SIZES = [['S', 'Klein'], ['M', 'Mittel'], ['L', 'Groß']];
-// Breite in mm. „Groß“ je Form so, dass neben der Karte noch der Reinigungsturm auf die Druckplatte
-// des P1S passt (256 mm; bei Quadrat und Kreis ab 212 mm nicht mehr)
+// Breite in mm. „Groß“ je Form so, dass der Reinigungsturm des Geländes in vier Farben noch mit auf die
+// Druckplatte des P1S passt (256 mm): bei Quadrat und Kreis mit 21 cm steht die Karte dafür am Rand und der
+// Turm daneben (model.js, placeOne; Prüfung in stadtkarte/tests/test_turm.mjs)
 const WIDTHS = { S: 150, M: 180, L: { square: 210, circle: 210, rect: 230, hex: 230 } };
 const widthOf = (size, shape) => { const w = WIDTHS[size] || WIDTHS.M; return typeof w === 'object' ? w[shape] || 210 : w; };
 const RECT = 0.8;   // Rechteck im Querformat 5:4
@@ -43,7 +44,8 @@ const S = {
   size: 'M',
   osm: null, dem: null, lod2: null, ldem: null,
   worker: null, built: null, builtParams: null, builtWorker: null, builtKey: null,
-  busy: false, abort: null, search: null, autoTitle: null, autoName: null,
+  busy: false, abort: null, search: null,
+  follower: null, // Ort der Kartenmitte (Rückwärtssuche), siehe engine.js PlaceFollower
   wide: false, // „Größeren Ausschnitt erlauben“ (Häuser dann als Blöcke)
   phase: 'gestalten', // 'gestalten' (Karte, Schritte 1–5) oder 'ansehen' (3D-Modell, Wunsch, Auftrag abschicken)
 };
@@ -195,22 +197,28 @@ async function doSearch() {
   }
 }
 
+// Ort und Überschrift (seit 2.9): Der Ort folgt immer der gewählten Adresse – auch nach dem Neuladen der Seite
+// und wenn die Karte von Hand in einen anderen Ort geschoben oder per Koordinaten gesetzt wird (dann fragt
+// S.follower nach dem Ort in der Kartenmitte). Die Überschrift folgt dem Ort, bis jemand selbst etwas ins Feld
+// tippt (p.text.topManual, wird mit den Einstellungen und im Auftrag gespeichert); ein geleertes Feld ist
+// wieder automatisch.
 function pick(it) {
   const p = S.params;
   S.search = it;
   p.center = { lat: it.lat, lon: it.lon };
   p.marker.lat = null;
   p.marker.lon = null;
-  if (it.place && (!p.text.top || p.text.top === DEFAULTS.text.top || p.text.top === S.autoTitle)) {
-    p.text.top = it.place.toUpperCase();
-    S.autoTitle = p.text.top;
-  }
-  if (it.place && (!p.name || p.name === DEFAULTS.name || p.name === S.autoName)) {
-    p.name = it.place;
-    S.autoName = it.place;
-  }
+  if (it.place) {
+    applyPlace(p, it.place);
+    S.follower.known(it.lat, it.lon);
+  } else S.follower.moved(it.lat, it.lon, true);   // Koordinaten: Ort nachfragen
   sucher.setSection(p.center, p.groundWidth);
   changed();
+}
+
+/** Ort aus der Rückwärtssuche (Kartenmitte) übernehmen. */
+function onPlace(place) {
+  if (applyPlace(S.params, place)) changed();
 }
 
 // ------------------------------------------------------------------ Karte und Markierung
@@ -235,6 +243,7 @@ function onSection(center, gw, done) {
   if (!done) return;
   checkMarker();
   changed();
+  S.follower.moved(center.lat, center.lon);
 }
 
 function onMarker(ll, done) {
@@ -331,12 +340,15 @@ async function build() {
   S.busy = true;
   S.abort = new AbortController();
   const title = 'Ihr 3D-Modell wird berechnet';
-  busy(title, 'Kartendaten werden geladen …', 0.02, cancel);
+  busy(title, 'Kartendaten laden …', 0.02, cancel);
   runStart(RUN, running());
   try {
     const res = await buildMap(S, p, {
       signal: S.abort.signal,
-      busy: (t, f) => busy(title, t, f),
+      // Beim Laden steht nur „Kartendaten laden …“ da, keine Dienste und Quellen (Wunsch 16.12.2026); dass die
+      // Kartenserver ausgelastet sind und wann es weitergeht, sehen Kund:innen weiterhin. Die Quellenangaben
+      // stehen auf der Karte, der Rückseite und in LIESMICH.txt.
+      busy: (t, f, art) => busy(title, art === 'load' ? 'Kartendaten laden …' : t, f),
       // Hinweise zu Laserscan und Höhendaten sind für den Druckservice, nicht für die Kundschaft
       toast: (t, ms) => { if (/Ausschnitt ist/.test(t)) toast(t, ms); },
     });
@@ -464,13 +476,16 @@ function loadFonts() {
   Promise.all(jobs).then(() => sucher.draw());
 }
 
+/** Gespeicherten Stand laden. Rückgabe: true, wenn es einen gab. */
 function restore() {
+  let found = false;
   try {
     const s = JSON.parse(localStorage.getItem(STORE) || 'null');
     if (s && s.params) {
       S.params = withDefaults(s.params);
       if (SIZES.some((x) => x[0] === s.size)) S.size = s.size;
       S.wide = !!s.wide;
+      found = true;
     }
   } catch (e) { /* Standardwerte */ }
   const p = S.params;
@@ -493,10 +508,16 @@ function restore() {
   applySize();
   clampWidth(false);
   applyColors();
+  return found;
 }
 
 function init() {
-  restore();
+  const saved = restore();
+  S.follower = new PlaceFollower(onPlace);
+  // Gespeicherter Stand: einmal nachsehen, ob der Ort noch zur Kartenmitte passt (bis 2.8 blieb er nach dem
+  // Neuladen hängen); neuer Besuch: Rostock ist bekannt
+  if (saved) S.follower.moved(S.params.center.lat, S.params.center.lon);
+  else S.follower.known(S.params.center.lat, S.params.center.lon);
   sucher = new Sucher($('#pane-karte'), { onChange: onSection, onMarker, maxWidth: (p) => gwMax(p) });
   preview = new Preview($('#view3d'));
   setDracoSource({
@@ -533,7 +554,11 @@ function init() {
     const b = e.target.closest('.opt'); if (!b) return;
     S.params.mount.feet = b.dataset.v === 'stehen'; changed();
   });
-  $('#t-oben').addEventListener('input', (e) => { S.params.text.top = e.target.value; changed(); });
+  $('#t-oben').addEventListener('input', (e) => {
+    S.params.text.top = e.target.value;
+    S.params.text.topManual = e.target.value.trim() !== '';   // von Hand: bleibt; geleert: wieder automatisch
+    changed();
+  });
   $('#t-unten').addEventListener('input', (e) => { S.params.text.bottom = e.target.value; changed(); });
   $('#btn-koord').addEventListener('click', () => {
     const p = S.params, m = p.marker;

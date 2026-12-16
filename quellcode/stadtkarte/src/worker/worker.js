@@ -44,7 +44,7 @@ function build(msg) {
     meshes.push({ view: 'product', key: a.key, name: a.name, slot: a.slot, positions, indices, offset: a.offset });
   }
   const plates = result.plates.map((pl) => ({
-    name: pl.name, primeTower: pl.primeTower, tower: pl.tower, towerPos: pl.towerPos, towerBlocked: !!pl.towerBlocked,
+    name: pl.name, primeTower: pl.primeTower, tower: pl.tower, towerPos: pl.towerPos, towerFoot: pl.towerFoot, towerGap: pl.towerGap, towerBlocked: !!pl.towerBlocked,
     objects: pl.objects.map((o) => ({ name: o.name, x: o.x, y: o.y, bbox: o.bbox, parts: o.parts.map((q) => ({ name: q.name, slot: q.slot, key: q.key })) })),
   }));
   post({ type: 'built', meshes, plates, meta: result.meta, report, warnings: result.warnings }, transfer);

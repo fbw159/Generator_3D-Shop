@@ -31,7 +31,7 @@ export function printLines(report, params) {
     const head = `Platte ${pl.index} (${pl.name}):`;
     if (pl.primeTower) out.push(`${head} ${pl.swaps} Farbwechsel, Reinigungsturm an.`);
     else if (pl.towerBlocked) {
-      out.push(`${head} ${pl.swaps} Farbwechsel, Reinigungsturm AUS – er passt nicht neben die Karte.`);
+      out.push(`${head} ${pl.swaps} Farbwechsel, Reinigungsturm AUS – er passt nicht mit auf die Platte.`);
       out.push('  Beim Druck auf die Farbwechsel achten (Fäden, Kleckse); bei Problemen kleiner oder zweifarbig drucken.');
     } else out.push(`${head} ${pl.swaps ? `${pl.swaps} Farbwechsel` : 'einfarbig'}, kein Reinigungsturm nötig.`);
   }

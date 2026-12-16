@@ -1,6 +1,6 @@
 // main.js – Oberfläche des Stadtkarten-Generators.
 import { zipSync, strToU8 } from 'fflate';
-import { DEFAULTS, withDefaults, planGeometry, fmtCoord, VERSION } from '../core/model.js';
+import { DEFAULTS, withDefaults, planGeometry, fmtCoord, VERSION, applyPlace } from '../core/model.js';
 import { OVERPASS_SERVERS } from '../core/osm.js';
 import { FOOTWAY_MPMM } from '../core/features.js';
 import { printLines, PRINT_PROCESS_LABEL } from '../core/druck.js';
@@ -10,7 +10,7 @@ import { MapView } from './mapview.js';
 import { Preview } from './preview.js';
 import {
   fmtNum, parseCoords, searchPlaces, osmFresh, singleHouses, maxSingleWidth, buildMap, modelReady, dropBuilt,
-  make3mfBytes, makeStlZip, download, fileSafe, orderJson as packOrder, applyOrder,
+  make3mfBytes, makeStlZip, download, fileSafe, orderJson as packOrder, applyOrder, PlaceFollower,
 } from './engine.js';
 import { PRESETS, SLOT_ROWS, KINDS } from './vorlagen.js';
 import { readOrderFile, bindOrderButton, pickupHandover, showCustomerBox, openInTool, bindOrderDrop } from '../../../gemeinsam/auftragsdatei.js';
@@ -187,6 +187,10 @@ function applyPreset(key) {
 // Karte
 // ---------------------------------------------------------------------------
 let mapView, preview;
+// Ort der Kartenmitte (Rückwärtssuche, seit 2.9): nach Verschieben der Karte, Koordinaten oder Neuladen
+const follower = new PlaceFollower((place) => {
+  if (applyPlace(S.params, place)) { writeForm(); paramsChanged(false); }
+});
 
 function refreshSelection() {
   const plan = planGeometry(S.params);
@@ -306,14 +310,12 @@ function pickResult(it) {
   // Markierung folgt der Kartenmitte (die jetzt auf dem Treffer liegt); festhalten mit „Auf Suchergebnis“
   S.params.marker.lat = null;
   S.params.marker.lon = null;
-  if (it.place && (!S.params.text.top || S.params.text.top === DEFAULTS.text.top || S.params.text.top === (S.lastAutoTitle || ''))) {
-    S.params.text.top = it.place.toUpperCase();
-    S.lastAutoTitle = S.params.text.top;
-  }
-  if (it.place && (!S.params.name || S.params.name === DEFAULTS.name || S.params.name === (S.lastAutoName || ''))) {
-    S.params.name = it.place;
-    S.lastAutoName = it.place;
-  }
+  // Ort und Überschrift (seit 2.9, wie in der Kundenversion): folgen der gewählten Adresse, bis sie von Hand
+  // geändert wurden (nameManual, text.topManual); Koordinaten: Ort in der Kartenmitte nachfragen
+  if (it.place) {
+    applyPlace(S.params, it.place);
+    follower.known(it.lat, it.lon);
+  } else follower.moved(it.lat, it.lon, true);
   writeForm();
   const plan = refreshSelection();
   mapView.fitTo(plan);
@@ -478,8 +480,8 @@ function renderReport(res) {
       const f = p.filaments[q.filament - 1] || {};
       return `<tr><td>${esc(o.name)}</td><td>${esc(q.name)}</td><td><i class="dot" style="background:${esc(f.color || '#ccc')}"></i>${q.filament} ${esc(f.label || '')}</td><td class="n">${fmtNum(q.volume_cm3, 2)} cm³</td><td class="n">${fmtNum(q.triangles)}</td><td class="n">${q.bodies}</td><td>${q.openEdges || q.dupEdges || q.invertedBodies ? '✗' : '✓'}</td></tr>`;
     })).join('');
-    const tower = pl.primeTower && pl.tower ? `Reinigungsturm ${fmtNum(pl.tower.width, 1)} × ${fmtNum(pl.tower.depth, 1)} mm bis ${fmtNum(pl.tower.height, 1)} mm Höhe, ~${fmtNum(pl.tower.g, 1)} g`
-      : pl.towerBlocked ? `<b>Reinigungsturm aus</b> – er bräuchte ${fmtNum(pl.tower.width, 1)} × ${fmtNum(pl.tower.depth, 1)} mm und passt nicht neben die Karte; beim Druck auf die Farbwechsel achten (oder kleiner bzw. zweifarbig drucken)`
+    const tower = pl.primeTower && pl.tower ? `Reinigungsturm mit Rand ${fmtNum(pl.tower.footW, 1)} × ${fmtNum(pl.tower.footD, 1)} mm bis ${fmtNum(pl.tower.height, 1)} mm Höhe, ~${fmtNum(pl.tower.g, 1)} g, ${fmtNum(pl.towerGap, 1)} mm Abstand zur Karte`
+      : pl.towerBlocked ? `<b>Reinigungsturm aus</b> – er bräuchte mit Rand ${fmtNum(pl.tower.footW, 1)} × ${fmtNum(pl.tower.footD, 1)} mm und passt nicht mit auf die Platte; beim Druck auf die Farbwechsel achten (oder kleiner bzw. zweifarbig drucken)`
         : 'kein Reinigungsturm nötig';
     return `<h3>Platte ${pl.index}: ${esc(pl.name)}</h3>
       <div class="sum">
@@ -641,6 +643,8 @@ function openOrder(j) {
     mapView.invalidate();
     setTimeout(() => mapView.fitTo(plan), 80);
     dataInfo();
+    // Aufträge bis 2.8 konnten einen falschen Ort tragen (z. B. „Wismar“ für eine Karte in Hamburg)
+    follower.moved(S.params.center.lat, S.params.center.lon, true);
     toast((r.auftrag ? `Kundenauftrag ${r.auftrag.nummer || ''} geladen` : 'Auftrag geladen') + (r.withOsm ? ` (mit Kartendaten${r.withLaser ? ' und Laserscan-Daten' : ''} – kein neuer Abruf nötig).` : '.'), r.auftrag ? 6000 : 3500);
   } catch (e) {
     toast('Laden fehlgeschlagen: ' + e.message, 6000);
@@ -682,8 +686,9 @@ function showTab(name) {
 // Start
 // ---------------------------------------------------------------------------
 function init() {
+  let saved = null;
   try {
-    const saved = JSON.parse(localStorage.getItem('stadtkarte.params') || 'null');
+    saved = JSON.parse(localStorage.getItem('stadtkarte.params') || 'null');
     if (saved) S.params = withDefaults(saved);
     // Seit 2.5 ist Gelände Standard wie in der Kundenversion: ein gespeicherter Stand von vorher bekommt es
     // einmal eingeschaltet, danach gilt die eigene Wahl.
@@ -713,7 +718,7 @@ function init() {
     onCenter: (ll, done) => {
       S.params.center = { lat: ll.lat, lon: ll.lng };
       refreshSelection();
-      if (done) paramsChanged(true, true);
+      if (done) { paramsChanged(true, true); follower.moved(ll.lat, ll.lng); }
     },
     onMarker: (ll, done) => {
       S.params.marker.lat = ll.lat;
@@ -732,10 +737,16 @@ function init() {
   writeForm();
   const plan = refreshSelection();
   mapView.fitTo(plan);
+  // Gespeicherter Stand: einmal nachsehen, ob der Ort noch zur Kartenmitte passt; neuer Besuch: Rostock ist bekannt
+  if (saved) follower.moved(S.params.center.lat, S.params.center.lon);
+  else follower.known(S.params.center.lat, S.params.center.lon);
 
   $('#form').addEventListener('input', (e) => {
     if (e.target.id === 'q') return;
     if (e.target.dataset.p === 'groundWidth') $('#gw-range').value = e.target.value;
+    // von Hand eingegeben: bleibt bei neuen Adressen stehen; geleert: wieder automatisch
+    if (e.target.dataset.p === 'text.top') S.params.text.topManual = e.target.value.trim() !== '';
+    if (e.target.dataset.p === 'name') S.params.nameManual = e.target.value.trim() !== '';
     paramsChanged();
   });
   $('#form').addEventListener('change', (e) => {
@@ -769,7 +780,7 @@ function init() {
   });
   $('#btn-search').addEventListener('click', doSearch);
   $('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doSearch(); } });
-  $('#btn-center').addEventListener('click', () => { S.params.center = mapView.viewCenter(); refreshSelection(); paramsChanged(true, true); });
+  $('#btn-center').addEventListener('click', () => { S.params.center = mapView.viewCenter(); refreshSelection(); paramsChanged(true, true); follower.moved(S.params.center.lat, S.params.center.lon); });
   $('#btn-north').addEventListener('click', () => { $('[data-p="rotation"]').value = 0; paramsChanged(true, true); });
   $('#btn-coords').addEventListener('click', () => {
     const m = S.params.marker;

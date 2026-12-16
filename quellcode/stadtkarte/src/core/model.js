@@ -13,15 +13,19 @@ import { makeProjection, extractFeatures, detailForScale } from './features.js';
 import { coastWater } from './coast.js';
 import { textStraight, textArc, hasFont } from './text.js';
 import { shapeDims, shapePoints, outline, inset, ring, markerShape, keyholeProfile, KEYHOLE, footProfile, cradleSolid, CRADLE_FRONT, FOOT } from './shapes.js';
-import { layerFilaments, swapEstimate, towerEstimate, flushMatrix, BED, EXCLUDE, SWAP_SECONDS } from './checks.js';
+import { layerFilaments, swapEstimate, towerEstimate, primeVolume, flushMatrix, BED, EXCLUDE, SWAP_SECONDS } from './checks.js';
 import { buildBuildings, aggregation, csPerimeter, COL_GAP } from './buildings.js';
 import { terrainLevels, TERRAIN_BACK, TERRAIN_CREDIT } from './terrain.js';
 import { buildLod2, prepareLod2 } from './lod2.js';
 
-export const VERSION = '2.8.1';
+export const VERSION = '2.9';
 
 export const DEFAULTS = {
   name: 'Rostock',
+  // Ort und Überschrift folgen der gewählten Adresse (bzw. dem Ort in der Kartenmitte), bis sie von Hand
+  // geändert werden (seit 2.9): nameManual für „Name des Auftrags“ (nur intern), text.topManual für die
+  // Überschrift. Ein geleertes Feld gilt wieder als automatisch.
+  nameManual: false,
   center: { lat: 54.0887, lon: 12.1405 },
   rotation: 0,
   shape: 'square',
@@ -31,7 +35,7 @@ export const DEFAULTS = {
   groundWidth: 1500,
   frame: { mode: 'integrated', width: 14, above: 3.4, clearance: 0.3, ledge: 4, ledgeT: 1.6, ribs: true, interference: 0.15 },
   mount: { keyholes: true, feet: false, tilt: 12, footWidth: 16 },
-  text: { top: 'ROSTOCK', bottom: '', font: 'fira-xb', cap: 0, spacing: 0.3 },
+  text: { top: 'ROSTOCK', bottom: '', font: 'fira-xb', cap: 0, spacing: 0.3, topManual: false },
   marker: { enabled: false, kind: 'heart', lat: null, lon: null, size: 7, height: 4.0 },
   back: { enabled: true, custom: '' },
   layers: {
@@ -78,7 +82,28 @@ function deepMerge(base, over) {
 }
 
 export function withDefaults(p) {
-  return deepMerge(DEFAULTS, p || {});
+  const out = deepMerge(DEFAULTS, p || {});
+  // Stände und Aufträge bis 2.8 kennen den Merker nicht: Eine Überschrift, die nicht der Ortsname ist,
+  // wurde von Hand eingegeben; der Name des Auftrags gilt dann als automatisch.
+  if (!(p && p.text && typeof p.text.topManual === 'boolean')) {
+    const top = String(out.text.top || '').trim();
+    out.text.topManual = !!top && top !== DEFAULTS.text.top && top !== String(out.name || '').trim().toUpperCase();
+  }
+  return out;
+}
+
+/**
+ * Ort übernehmen (gewählte Adresse oder Ort in der Kartenmitte): Name des Auftrags und Überschrift, solange
+ * sie nicht von Hand geändert wurden. Rückgabe: true, wenn sich etwas geändert hat.
+ */
+export function applyPlace(p, place) {
+  place = String(place || '').trim();
+  if (!place) return false;
+  let changed = false;
+  if (!p.nameManual && p.name !== place) { p.name = place; changed = true; }
+  const top = place.toUpperCase();
+  if (!p.text.topManual && p.text.top !== top) { p.text.top = top; changed = true; }
+  return changed;
 }
 
 // ---------------------------------------------------------------------------
@@ -370,39 +395,105 @@ function backText(lines, region, warnings) {
 // ---------------------------------------------------------------------------
 // Plattenbelegung (P1S: 256 × 256 mm, gesperrte Ecke vorne links, Reinigungsturm)
 // ---------------------------------------------------------------------------
-function rectsHit(a, b, gap = 0) {
-  return a[0] < b[2] + gap && b[0] < a[2] + gap && a[1] < b[3] + gap && b[1] < a[3] + gap;
+// Abstände in mm: Objekt bzw. Turm (mit Rand) zum Plattenrand, zur gesperrten Ecke und zwischen Turm und
+// Objekt. Bambu Studio verlangt nur, dass sich Turm und Objekt nicht überschneiden; 2 mm sind Reserve
+// (z. B. falls Bambu Studio etwas anders sortiert), 5 mm nehmen wir, wenn Platz ist.
+export const PLACE = { edge: 1, exclude: 1, gap: 2, good: 5 };
+// Reinigungslinie, die der P1S vor jedem Druck zieht (Start-G-Code „nozzle load line“): zwei Linien bei
+// y = 1 und 1,5 mm von x = 18 bis 240 mm, dazu ein Stück bei x = 240 mm bis y = 11 mm. Dort steht nichts.
+export const PURGE = [[0, 0, BED, 3], [236, 0, 244, 13]];
+
+const hit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+/** Liegt r (ganz oder teilweise) in der gesperrten Ecke (mit Abstand) oder auf der Reinigungslinie? */
+function blocked(r) {
+  return (r[0] < EXCLUDE[0] + PLACE.exclude && r[1] < EXCLUDE[1] + PLACE.exclude) || PURGE.some((q) => hit(r, q));
+}
+const onBed = (r) => r[0] >= PLACE.edge - 1e-9 && r[1] >= PLACE.edge - 1e-9 && r[2] <= BED - PLACE.edge + 1e-9 && r[3] <= BED - PLACE.edge + 1e-9;
+
+/** Abstand zweier Rechtecke [x0, y0, x1, y1] (0, wenn sie sich überschneiden oder berühren). */
+function rectGap(a, b) {
+  const dx = Math.max(0, a[0] - b[2], b[0] - a[2]), dy = Math.max(0, a[1] - b[3], b[1] - a[3]);
+  return Math.hypot(dx, dy);
 }
 
-function inExclude(r) {
-  return r[0] < EXCLUDE[0] && r[1] < EXCLUDE[1];
-}
-
-function placeOne(bw, bh, tower) {
+/**
+ * Turm neben das Objekt r stellen: vor, hinter, links oder rechts davon, mit Abstand want (höchstens so viel
+ * Platz, wie da ist). fp: Fußabdruck des Turms relativ zu seinem Ursprung (towerShape: Quadrat vor dem Slicen
+ * und Rippen mit Rand). Quer dazu steht der Turm mittig am Objekt, sonst so nah daran wie möglich.
+ * Ergebnis mit dem größten Abstand: { o: Ursprung [x, y], foot, gap } oder null.
+ */
+function towerBeside(r, fp, want) {
+  const fw = fp[2] - fp[0], fh = fp[3] - fp[1];
+  const E = PLACE.edge, cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2;
   const cands = [];
-  for (let x0 = 2; x0 + bw <= BED - 2; x0 += 2) {
-    for (let y0 = 2; y0 + bh <= BED - 2; y0 += 2) cands.push([x0, y0]);
-  }
-  const cx = BED / 2, cy = BED / 2;
-  cands.sort((a, b) => Math.hypot(a[0] + bw / 2 - cx, a[1] + bh / 2 - cy) - Math.hypot(b[0] + bw / 2 - cx, b[1] + bh / 2 - cy));
-  for (const [x0, y0] of cands) {
-    const r = [x0, y0, x0 + bw, y0 + bh];
-    if (inExclude(r)) continue;
-    if (!tower) return { obj: r, tower: null };
-    // inkl. Rand (Brim) und Reserve, falls Bambu Studio den Turm tiefer rechnet
-    const tw = tower.width + 4, td = Math.ceil(tower.depth * 1.4) + 6;
-    let best = null;
-    for (let tx = 2; tx + tw <= BED - 2; tx += 2) {
-      for (let ty = 2; ty + td <= BED - 2; ty += 2) {
-        const t = [tx, ty, tx + tw, ty + td];
-        if (inExclude(t) || rectsHit(t, r, 3)) continue;
-        const d = Math.hypot(tx + tw / 2 - (r[0] + r[2]) / 2, ty + td / 2 - (r[1] + r[3]) / 2);
-        if (!best || d < best.d) best = { t, d };
-      }
+  const along = (lo, hi, size, centre, fits) => {
+    // Lage quer zur Seite: mittig am Objekt, sonst schrittweise daneben, bis nichts mehr im Weg ist
+    const mid = Math.max(lo, Math.min(hi - size, centre - size / 2));
+    for (let d = 0; d <= hi - lo; d += 0.5) {
+      for (const v of d ? [mid + d, mid - d] : [mid]) if (v >= lo - 1e-9 && v + size <= hi + 1e-9 && fits(v)) return v;
     }
-    if (best) return { obj: r, tower: [best.t[0] + 2, best.t[1] + 2, best.t[0] + 2 + tower.width, best.t[1] + 2 + tower.depth] };
+    return null;
+  };
+  for (const side of ['front', 'back', 'left', 'right']) {
+    let foot = null;
+    if (side === 'front' || side === 'back') {
+      const room = side === 'front' ? r[1] - Math.max(E, PURGE[0][3]) - fh : BED - E - r[3] - fh;
+      if (room < 0) continue;
+      const g = Math.min(want, room);
+      const y0 = side === 'front' ? r[1] - g - fh : r[3] + g;
+      const x0 = along(E, BED - E, fw, cx, (v) => !blocked([v, y0, v + fw, y0 + fh]));
+      if (x0 != null) foot = [x0, y0, x0 + fw, y0 + fh];
+    } else {
+      const room = side === 'left' ? r[0] - E - fw : BED - E - r[2] - fw;
+      if (room < 0) continue;
+      const g = Math.min(want, room);
+      const x0 = side === 'left' ? r[0] - g - fw : r[2] + g;
+      const y0 = along(E, BED - E, fh, cy, (v) => !blocked([x0, v, x0 + fw, v + fh]));
+      if (y0 != null) foot = [x0, y0, x0 + fw, y0 + fh];
+    }
+    if (!foot || !onBed(foot) || blocked(foot)) continue;
+    cands.push({ o: [foot[0] - fp[0], foot[1] - fp[1]], foot, gap: rectGap(foot, r), side });
   }
-  return null;
+  if (!cands.length) return null;
+  // größter Abstand (bis want); bei Gleichstand in der Reihenfolge vorn, hinten, links, rechts
+  cands.sort((a, b) => Math.min(b.gap, want) - Math.min(a.gap, want));
+  return cands[0];
+}
+
+/**
+ * Objekt (bw × bh) und Reinigungsturm auf die Platte stellen. Ohne Turm: Objekt in die Mitte. Mit Turm:
+ * erst so nah an der Mitte wie möglich mit 5 mm Abstand zum Turm; reicht das nicht (Quadrat und Kreis mit
+ * 21 cm), dann mit dem größten Abstand, der geht (mindestens 2 mm): Karte an den Rand, Turm daneben.
+ * Ergebnis: { obj: [x0, y0, x1, y1], tower: [x, y] (wipe_tower_x/y) | null, foot, gap } oder null.
+ */
+export function placeOne(bw, bh, tower) {
+  const E = PLACE.edge;
+  const xs = [], ys = [];
+  for (let v = E; v + bw <= BED - E + 1e-9; v += 1) xs.push(v);
+  for (let v = E; v + bh <= BED - E + 1e-9; v += 1) ys.push(v);
+  if (!xs.length || !ys.length) return null;
+  xs.push(BED - E - bw, (BED - bw) / 2);
+  ys.push(BED - E - bh, (BED - bh) / 2);
+  const cands = [];
+  for (const x0 of new Set(xs)) for (const y0 of new Set(ys)) {
+    const r = [x0, y0, x0 + bw, y0 + bh];
+    if (!onBed(r) || blocked(r)) continue;
+    cands.push({ r, d: Math.hypot(x0 + bw / 2 - BED / 2, y0 + bh / 2 - BED / 2) });
+  }
+  cands.sort((a, b) => a.d - b.d);
+  if (!tower) return cands.length ? { obj: cands[0].r, tower: null } : null;
+  const fp = tower.foot;
+  for (const c of cands) {
+    const t = towerBeside(c.r, fp, PLACE.good);
+    if (t && t.gap >= PLACE.good - 1e-9) return { obj: c.r, tower: t.o, foot: t.foot, gap: t.gap };
+  }
+  let best = null;
+  for (const c of cands) {
+    const t = towerBeside(c.r, fp, Infinity);
+    if (!t || t.gap < PLACE.gap - 1e-9) continue;
+    if (!best || t.gap > best.t.gap + 1e-6 || (Math.abs(t.gap - best.t.gap) <= 1e-6 && c.d < best.c.d)) best = { c, t };
+  }
+  return best ? { obj: best.c.r, tower: best.t.o, foot: best.t.foot, gap: best.t.gap } : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -969,7 +1060,9 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     const lf = layerFilaments(ps);
     const sw = swapEstimate(lf, flush, colors.length);
     const multi = sw.maxColorsInLayer > 1;
-    const tw = multi ? towerEstimate(sw.perLayer) : null;
+    // Turmgröße wie Bambu Studio: Spülvolumen der Filamente, Filamente auf der Platte, Objekthöhe
+    const height = Math.max(...pl.objects.map((o) => o.bbox[5] - o.bbox[2]));
+    const tw = multi ? towerEstimate(sw.perLayer, { prime: primeVolume(p.filaments), nUsed: new Set(ps.map((q) => q.slot)).size, height, maxColors: sw.maxColorsInLayer }) : null;
     pl.layers = lf.map((s) => [...s]);
     pl.swaps = sw;
     pl.tower = tw;
@@ -1107,7 +1200,7 @@ function layoutPlate(pl, warnings) {
   const tower = pl.primeTower ? pl.tower : null;
   let pos = placeOne(bw, bh, tower);
   if (!pos && tower) {
-    warnings.push(`Platte „${pl.name}“: Kein Platz für den Reinigungsturm (${tower.width} × ${tower.depth} mm) neben dem Objekt – Karte kleiner wählen oder weniger Farben je Schicht. Der Turm ist in der Projektdatei ausgeschaltet.`);
+    warnings.push(`Platte „${pl.name}“: Kein Platz für den Reinigungsturm (mit Rand ${fmtMM(tower.footW)} × ${fmtMM(tower.footD)} mm) vor, hinter oder neben dem Objekt – Karte kleiner wählen oder weniger Farben je Schicht. Der Turm ist in der Projektdatei ausgeschaltet.`);
     pl.primeTower = false;
     pl.towerBlocked = true;
     pos = placeOne(bw, bh, null);
@@ -1118,7 +1211,10 @@ function layoutPlate(pl, warnings) {
   }
   main.x = (pos.obj[0] + pos.obj[2]) / 2;
   main.y = (pos.obj[1] + pos.obj[3]) / 2;
-  pl.towerPos = pos.tower;
+  // Turm: Ursprung (wipe_tower_x/y) und Rippen-Umriss für die Vorschau; Fußabdruck mit Rand und Abstand zum Objekt
+  pl.towerPos = pos.tower ? [pos.tower[0], pos.tower[1], pos.tower[0] + tower.ribW, pos.tower[1] + tower.ribD] : null;
+  pl.towerFoot = pos.tower ? pos.foot : null;
+  pl.towerGap = pos.tower ? Math.round(pos.gap * 10) / 10 : null;
   // weitere Objekte: innerhalb der Rahmenöffnung oder daneben
   const others = pl.objects.filter((o) => o !== main);
   if (!others.length) return;
@@ -1159,6 +1255,8 @@ export function fmtCoord(lat, lon) {
   };
   return `${f(lat, 'N', 'S')} ${f(lon, 'O', 'W')}`;
 }
+
+const fmtMM = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
 
 function fmtInt(n) {
   return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');

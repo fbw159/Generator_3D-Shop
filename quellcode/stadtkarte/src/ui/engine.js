@@ -55,6 +55,85 @@ export async function searchPlaces(q) {
 }
 
 // ---------------------------------------------------------------------------
+// Ort in der Kartenmitte (Rückwärtssuche, seit 2.9)
+// ---------------------------------------------------------------------------
+/**
+ * Ort zu einem Punkt (Stadt, Gemeinde oder Dorf wie bei der Suche) oder null. Nominatim mit zoom=14 liefert
+ * die ganze Adresskette (Stadtteil, Stadt …), placeName() wählt daraus denselben Ort wie die Suche.
+ */
+export async function reversePlace(lat, lon, signal) {
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=14&accept-language=de&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`, { headers: { Accept: 'application/json' }, signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    return (j && !j.error && placeName(j.address || {}, '')) || null;
+  } catch (e) {
+    if (e.name === 'AbortError') throw e;
+    try {
+      const r = await fetch(`https://photon.komoot.io/reverse?limit=1&lang=de&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`, { signal });
+      const j = await r.json();
+      const pr = ((j.features || [])[0] || {}).properties || {};
+      return pr.city || pr.town || pr.village || pr.locality || null;
+    } catch (e2) {
+      if (e2.name === 'AbortError') throw e2;
+      return null;
+    }
+  }
+}
+
+const distM = (a, b) => Math.hypot((a.lat - b.lat) * 111320, (a.lon - b.lon) * 111320 * Math.cos((((a.lat + b.lat) / 2) * Math.PI) / 180));
+
+/**
+ * Behält den Ort der Kartenmitte im Blick. Nach einer Suche ist er bekannt (known). Steht die Karte danach
+ * mehr als 500 m weiter (von Hand verschoben, Koordinaten eingegeben, gespeicherter Stand), fragt moved()
+ * eine Sekunde später einmal nach und meldet den Ort mit onPlace(place). So bleibt es bei wenigen Anfragen
+ * (Nominatim: höchstens eine je Sekunde).
+ */
+export class PlaceFollower {
+  constructor(onPlace, { minMove = 500, delay = 1000 } = {}) {
+    this.onPlace = onPlace;
+    this.minMove = minMove;
+    this.delay = delay;
+    this.ref = null;
+    this.timer = null;
+    this.ctrl = null;
+  }
+
+  /** Ort ist bekannt (Suchtreffer): Bezugspunkt setzen, laufende Nachfrage verwerfen. */
+  known(lat, lon) {
+    this.cancel();
+    this.ref = { lat, lon };
+  }
+
+  cancel() {
+    clearTimeout(this.timer);
+    this.timer = null;
+    if (this.ctrl) { this.ctrl.abort(); this.ctrl = null; }
+  }
+
+  /** Karte steht mit der Mitte bei lat, lon: nachfragen, wenn sie weit genug weg ist (now: sofort und immer). */
+  moved(lat, lon, now = false) {
+    if (!now && this.ref && distM(this.ref, { lat, lon }) < this.minMove) return;
+    this.cancel();
+    this.timer = setTimeout(async () => {
+      this.timer = null;
+      const ctrl = new AbortController();
+      this.ctrl = ctrl;
+      try {
+        const place = await reversePlace(lat, lon, ctrl.signal);
+        if (ctrl.signal.aborted) return;
+        this.ref = { lat, lon };
+        if (place) this.onPlace(place, { lat, lon });
+      } catch (e) {
+        /* abgebrochen oder nicht erreichbar: Der Ort bleibt, wie er ist */
+      } finally {
+        if (this.ctrl === ctrl) this.ctrl = null;
+      }
+    }, now ? 0 : this.delay);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Datenabruf (Overpass)
 // ---------------------------------------------------------------------------
 export function expandBbox(b, f) {
@@ -83,7 +162,8 @@ export function osmFresh(S, plan) {
 }
 
 /**
- * Kartendaten laden. opts.server: bevorzugter Overpass-Server (URL), opts.busy(text, frac): Fortschritt.
+ * Kartendaten laden. opts.server: bevorzugter Overpass-Server (URL), opts.busy(text, frac, art): Fortschritt
+ * (art 'load' beim Laden, 'wait' beim Warten auf ausgelastete Server).
  * Die öffentlichen Overpass-Server sind oft kurz ausgelastet: alle Server der Reihe nach,
  * dann nach einer Pause noch zweimal (8 s, 16 s).
  */
@@ -96,14 +176,14 @@ export async function fetchOsm(bbox, signal, detail = 'full', opts = {}) {
   for (let round = 0; round < 3; round++) {
     if (round > 0) {
       for (let sec = 8 * round; sec > 0; sec--) {
-        busy(`Die Kartenserver sind gerade ausgelastet – neuer Versuch in ${sec} s …`, 0.02);
+        busy(`Die Kartenserver sind gerade ausgelastet – neuer Versuch in ${sec} s …`, 0.02, 'wait');
         await sleep(1000, signal);
       }
     }
     errors = [];
     for (const srv of order) {
       try {
-        busy(`Kartendaten laden (${srv.name}) …`, 0.02);
+        busy(`Kartendaten laden (${srv.name}) …`, 0.02, 'load');
         const r = await fetch(srv.url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal });
         if (!r.ok) throw new Error(`antwortet mit ${r.status}${r.status === 429 ? ' (zu viele Anfragen)' : r.status === 504 || r.status === 502 ? ' (ausgelastet)' : ''}`);
         const reader = r.body.getReader();
@@ -114,7 +194,7 @@ export async function fetchOsm(bbox, signal, detail = 'full', opts = {}) {
           if (done) break;
           chunks.push(value);
           got += value.length;
-          busy(`Kartendaten laden (${srv.name}) … ${fmtNum(got / 1e6, 1)} MB`, Math.min(0.3, 0.02 + got / 6e7));
+          busy(`Kartendaten laden (${srv.name}) … ${fmtNum(got / 1e6, 1)} MB`, Math.min(0.3, 0.02 + got / 6e7), 'load');
         }
         const buf = new Uint8Array(got);
         let o = 0;
@@ -149,7 +229,7 @@ function laserCtx(signal, base, busy) {
   return {
     signal,
     loadDecoder,
-    onProgress: (t, f) => busy(t, base + (f || 0) * 0.08),
+    onProgress: (t, f) => busy(t, base + (f || 0) * 0.08, 'load'),
     onWarn: (t) => console.warn('Laserscan:', t),
   };
 }
@@ -157,7 +237,7 @@ function laserCtx(signal, base, busy) {
 /** Amtliche 3D-Gebäude laden bzw. aus dem Zwischenspeicher nehmen. Ergebnis: Daten oder null. */
 export async function ensureLod2(S, plan, signal, busy = noop) {
   if (S.lod2 && bboxCovers(S.lod2.bbox, plan.bbox)) return S.lod2.data;
-  busy('Amtliche 3D-Gebäude suchen …', 0.04);
+  busy('Amtliche 3D-Gebäude suchen …', 0.04, 'load');
   const bbox = expandBbox(plan.bbox, 0.04);
   const data = await loadBuildings(bbox, laserCtx(signal, 0.04, busy));
   S.lod2 = { bbox, fetched: new Date().toISOString(), data };
@@ -168,7 +248,7 @@ export async function ensureLod2(S, plan, signal, busy = noop) {
 export async function ensureLaserDem(S, plan, signal, busy = noop) {
   const cellM = terrainCellM(plan);
   if (S.ldem && bboxCovers(S.ldem.bbox, plan.bbox) && S.ldem.cellM <= cellM * 1.05) return S.ldem.dem;
-  busy('Gelände aus dem Laserscan laden …', 0.2);
+  busy('Gelände aus dem Laserscan laden …', 0.2, 'load');
   const bbox = expandBbox(plan.bbox, 0.05);
   const dem = await loadTerrain(bbox, cellM, { ...laserCtx(signal, 0.2, busy), makeSampler, fallback: () => fetchDem(bbox, { signal }) });
   S.ldem = { bbox, cellM, fetched: new Date().toISOString(), dem };
@@ -179,8 +259,8 @@ export async function ensureLaserDem(S, plan, signal, busy = noop) {
 export async function ensureDem(S, plan, signal, busy = noop) {
   const need = expandBbox(plan.bbox, 0.05);
   if (S.dem && bboxCovers(S.dem.bbox, plan.bbox) && S.dem.z >= chooseZoom(need) - 1) return S.dem;
-  busy('Höhendaten laden …', 0.3);
-  S.dem = await fetchDem(need, { signal, onProgress: (f) => busy(`Höhendaten laden … ${Math.round(f * 100)} %`, 0.3) });
+  busy('Höhendaten laden …', 0.3, 'load');
+  S.dem = await fetchDem(need, { signal, onProgress: (f) => busy(`Höhendaten laden … ${Math.round(f * 100)} %`, 0.3, 'load') });
   return S.dem;
 }
 
@@ -275,7 +355,9 @@ export function newWorker(S, onProgress = noop) {
 // Modell erzeugen: Daten laden (falls nötig) und rechnen
 // ---------------------------------------------------------------------------
 /**
- * Lädt fehlende Daten und erzeugt das Modell. Hooks: busy(text, frac), toast(text, ms),
+ * Lädt fehlende Daten und erzeugt das Modell. Hooks: busy(text, frac, art) – art 'load' beim Laden der Daten
+ * (die Kundenversion zeigt dann nur „Kartendaten laden …“), 'wait' wenn die Kartenserver ausgelastet sind,
+ * sonst beim Rechnen –, toast(text, ms),
  * onData() nach einem neuen Kartenabruf, server (bevorzugter Overpass-Server).
  * Ergebnis: Antwort des Rechenprozesses (meshes, plates, meta, report, warnings); außerdem
  * S.built, S.builtParams, S.builtWorker und S.laserNote gesetzt.

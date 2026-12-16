@@ -4,7 +4,7 @@ Die Seiten, auf denen Kundinnen und Kunden des 3D-Druckservice Rostock ihr Stüc
 
 **Online:** https://fbw159.github.io/3D-Shop_Kundenversion/ (GitHub Pages, Branch `main`, Ordner `/ (root)`). Später wird diese Fassung in die Shop-Website eingebunden.
 
-**Version 2.8.1 · Stand 16.12.2026 · Testbetrieb** (Aufträge werden noch nicht übertragen, sondern heruntergeladen) – Stadtkarte mit Fuß- und Radwegen bei kleineren Ausschnitten, Markierung Herz, Stern oder Pin, Projektdateien beider Produkte mit allen Druckeinstellungen, Stadtkarte immer mit Gelände (Höhenrelief), mit genauen Dächern, größtem Ausschnitt je nach Größe und auf Wunsch größerem Ausschnitt bis 5 km, Hinweise bei zu wenig Arbeitsspeicher, Lithophanie-Projektdatei mit allen Druckeinstellungen für den P1S, Stadtkarte ohne Farbauswahl, Handy-Bedienung geprüft (Touch: Karte ziehen und mit zwei Fingern zoomen, 3D-Modell drehen, Bildausschnitt ziehen), gleiches Design wie die interne Fassung
+**Version 2.9 · Stand 16.12.2026 · Testbetrieb** (Aufträge werden noch nicht übertragen, sondern heruntergeladen) – Stadtkarte mit Reinigungsturm bei allen Größen, Ort und Überschrift folgen der gewählten Adresse, Stadtkarte mit Fuß- und Radwegen bei kleineren Ausschnitten, Markierung Herz, Stern oder Pin, Projektdateien beider Produkte mit allen Druckeinstellungen, Stadtkarte immer mit Gelände (Höhenrelief), mit genauen Dächern, größtem Ausschnitt je nach Größe und auf Wunsch größerem Ausschnitt bis 5 km, Hinweise bei zu wenig Arbeitsspeicher, Lithophanie-Projektdatei mit allen Druckeinstellungen für den P1S, Stadtkarte ohne Farbauswahl, Handy-Bedienung geprüft (Touch: Karte ziehen und mit zwei Fingern zoomen, 3D-Modell drehen, Bildausschnitt ziehen), gleiches Design wie die interne Fassung
 
 <p><img src="bilder/startseite.png" width="49%" alt="Startseite der Kundenversion"> <img src="bilder/stadtkarte.png" width="49%" alt="Stadtkarte gestalten: die Karte unter dem Rahmen verschieben, die Beschriftung sieht man sofort"></p>
 <p><img src="bilder/stadtkarte_3d.png" width="49%" alt="3D-Ansicht der Stadtkarte mit Zusammenfassung, Wunschfeld und „Auftrag abschicken“"> <img src="bilder/lithophanie_3d.png" width="49%" alt="3D-Ansicht der Lithophanie im Licht: Herz auf dem Leuchtsockel mit drei Teelichtern"></p>
@@ -84,12 +84,14 @@ npm install                                    # einmalig
 node build.mjs --kunde <Ordner dieses Repositorys>   # Kundenversion bauen
 node build.mjs /tmp/intern && node build.mjs --kunde /tmp/kunde
 python3 kunde/tests/kunde_e2e.py /tmp/kunde /tmp/intern   # Browser-Test: gestalten, 3D-Ansicht, abschicken, Handy (Touch), im internen Generator öffnen
+python3 kunde/tests/ort_e2e.py /tmp/kunde /tmp/intern     # Ort und Überschrift folgen der Adresse, Ladeanzeige
 ```
 
 Ohne Programmieren geht es auch: Claude im Projekt sagen, was geändert werden soll.
 
 ## Versionen
 
+- **2.9** (16.12.2026): Stadtkarte: Der Reinigungsturm passt bei allen Größen mit auf die Druckplatte und ist in der Projektdatei an (bei 21 cm steht die Karte dafür am Rand, der Turm daneben). Ort und Überschrift folgen immer der gewählten Adresse – auch nach dem Neuladen der Seite, wenn die Karte in einen anderen Ort geschoben wird und bei Koordinaten; eine selbst eingetippte Überschrift bleibt. Beim Laden steht nur noch „Kartendaten laden …“ da.
 - **2.8.1** (16.12.2026): Wunschfeld der Stadtkarte mit dem Beispiel „Den Pin bitte genau auf unser Haus“ – das Beispiel „Schrift lieber in Gold“ ist weg, die Farben sind fest.
 - **2.8** (16.12.2026): Stadtkarte: Im Loch des Pin-Kopfs ragt nichts mehr aus der Karte (keine Gebäude, Straßen oder Grünflächen) – man sieht dort nur den Untergrund, Land oder Wasser.
 - **2.7** (15.12.2026): Stadtkarte mit Fuß- und Radwegen – immer an, aber nur bis Maßstab 1:8.000 (Quadrat und Kreis: Klein bis etwa 1 km, Mittel 1,2 km, Groß 1,5 km); bei größeren Ausschnitten entfallen sie von selbst, ebenso Parkplatzgassen und Grundstückszufahrten. Text unter dem Regler und Zusammenfassung sagen, ob sie dabei sind; auch ein früher gespeicherter Stand bekommt sie. Der interne Generator hat sie jetzt ebenfalls als Standard.

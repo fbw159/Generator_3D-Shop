@@ -33,6 +33,8 @@ const KUNDE_URL = 'https://fbw159.github.io/3D-Shop_Kundenversion/';
 const kundeSrc = read('kunde/auftrag.js');
 const SHOP = (kundeSrc.match(/export const SHOP = '([^']+)'/) || [])[1] || '3D-Druckservice Rostock';
 const KVERSION = (kundeSrc.match(/export const KUNDEN_VERSION = '([^']+)'/) || [])[1] || '1.0';
+// interne Fassung: Version aus package.json ohne „.0“ am Ende (2.9.0 -> 2.9), wie die Kundenversion
+const IVERSION = pkg.version.replace(/\.0$/, '');
 
 /** Platzhalter ersetzen; fehlt einer, bricht der Bau ab. */
 function fill(html, pairs, what) {
@@ -93,7 +95,7 @@ function fontsCss() {
 /** Textmarken der Vorlagen (vor dem Einsetzen der Programme, damit deren Code unberührt bleibt). */
 function marken(html, fassung) {
   return html.replace(/__SHOP__/g, SHOP).replace(/__LOGO__/g, LOGO).replace(/__ICON__/g, ICON)
-    .replace(/__KVERSION__/g, KVERSION).replace(/__VERSION__/g, fassung === 'kunde' ? KVERSION : pkg.version)
+    .replace(/__KVERSION__/g, KVERSION).replace(/__VERSION__/g, fassung === 'kunde' ? KVERSION : IVERSION)
     .replace(/__KUNDE_URL__/g, KUNDE_URL);
 }
 
@@ -290,7 +292,7 @@ if (args[0] === '--kunde') {
   console.log(`Kundenversion ${KVERSION} -> ${dir}`);
 } else if (args[0]) {
   await buildIntern(path.resolve(args[0]));
-  console.log(`Interne Fassung ${pkg.version} -> ${path.resolve(args[0])}`);
+  console.log(`Interne Fassung ${IVERSION} -> ${path.resolve(args[0])}`);
 } else {
   await buildIntern(path.join(here, '..'));
   if (fs.existsSync(KUNDE_STANDARD)) {
