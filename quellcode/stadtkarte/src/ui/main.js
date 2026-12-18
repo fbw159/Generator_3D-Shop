@@ -530,8 +530,10 @@ function extraInfo(m) {
   if (m.lod && m.lod.blocks) out.push(`Maßstab 1:${fmtNum(m.ratio)}: Häuser zu Blöcken zusammengefasst, Nebenstraßen ausgedünnt${m.counts && m.counts.builtUp ? ', Siedlungsflächen statt Einzelgebäuden' : ''}.`);
   if (m.terrain) out.push(`Gelände: ${m.terrain.levels} Stufen zu je ${fmtNum(m.terrain.step, 1)} mm, Höhen von ${m.terrain.low} bis ${m.terrain.high} m, ${fmtNum(m.terrain.exaggeration, 1)}-fach überhöht${m.terrain.flatWater ? `, ${m.terrain.flatWater} Gewässer mit ebener Oberfläche` : ''}.`);
   if (m.credits && m.credits.length) out.push('Quellen: ' + m.credits.join(' · '));
-  if (m.stand === 'cradle') out.push(`Ständer für den Kreis: Die Nut folgt dem runden Rand, die Karte steht 12° nach hinten geneigt.${m.standFront < 14 ? ` Vorne ist die Kante ${fmtNum(m.standFront, 0)} mm hoch; der untere Text sitzt darüber (Versalhöhe ${fmtNum(m.text.bottom || 0, 1)} mm).` : ''}`);
-  if (m.stand === 'feet') out.push('Standfüße: 14 mm tiefe Nut. Die Füße links und rechts neben den unteren Text stellen.');
+  // Nutbreite nennen: Füße bzw. Ständer passen nur zu Karten mit derselben Rahmendicke (mit Gelände ist der Rahmen höher)
+  const slot = m.heights && m.heights.footSlot ? ` Nut ${fmtNum(m.heights.footSlot, 1)} mm breit für den ${fmtNum(m.heights.frame, 1)} mm dicken Rahmen.` : '';
+  if (m.stand === 'cradle') out.push(`Ständer für den Kreis: Die Nut folgt dem runden Rand, die Karte steht 12° nach hinten geneigt.${slot}${m.text && m.text.bottom ? ` Vorne ist die Kante ${fmtNum(m.standFront, 0)} mm hoch; der untere Text sitzt darüber (Versalhöhe ${fmtNum(m.text.bottom, 1)} mm).` : ''}`);
+  if (m.stand === 'feet') out.push(`Standfüße:${slot} Die Füße links und rechts neben den unteren Text stellen.`);
   return out.length ? `<p class="hint">${out.map(esc).join('<br>')}</p>` : '';
 }
 

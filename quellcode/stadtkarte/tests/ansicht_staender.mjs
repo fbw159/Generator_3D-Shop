@@ -19,7 +19,7 @@ const tilt = (p.mount.tilt * Math.PI) / 180;
 
 // Karte: alle Teile der Kartenplatte bzw. des einteiligen Modells (ohne Füße)
 const mapParts = res.assembled;
-const thick = m.heights.footSlot - 0.3;
+const thick = m.heights.footSlot - FOOT.play; // Nut = Rahmendicke + Spiel (seit 2.9.3: 0,6 mm)
 const R = m.dims.outerW / 2;
 // Lage der Nut wie in shapes.js
 const xs = FOOT.slotAt, ys = FOOT.floor;

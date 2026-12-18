@@ -18,7 +18,7 @@ import { buildBuildings, aggregation, csPerimeter, COL_GAP } from './buildings.j
 import { terrainLevels, TERRAIN_BACK, TERRAIN_CREDIT } from './terrain.js';
 import { buildLod2, prepareLod2 } from './lod2.js';
 
-export const VERSION = '2.9.2';
+export const VERSION = '2.9.3';
 
 // Markierung über den Gebäuden daneben (seit 2.9.2): Umkreis um den Umriss und Überstand in mm
 export const MARKER = { near: 2, over: 1 };
@@ -1106,15 +1106,19 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     }
   }
 
-  // Standfüße bzw. Ständer (Kreis: eine Nut, die dem Rand folgt). Nutwände 14 mm hoch; die Nut
+  // Standfüße bzw. Ständer (Kreis: eine Nut, die dem Rand folgt). Hintere Nutwand 14 mm hoch; die Nut
   // umfasst nur den Rahmen (Schrift liegt nie darin: eckig stehen die Füße neben dem Text, beim
   // Kreis sitzt der Text über der vorderen Kante, die dann CRADLE_FRONT mm hoch ist).
+  // Seit 2.9.3: Nut = Rahmendicke + FOOT.play (0,6 mm, vorher 0,3 mm – zu eng, die Karten passten nicht
+  // hinein), vordere Wand höchstens bis FOOT.gap (1 mm) unter die Rahmeninnenkante (vorher genau bis dort:
+  // Häuser am unteren Kartenrand, die höher sind als der Rahmen, saßen auf ihr auf).
   const feet = [];
   let footSlot = null;
   let footFront = null;
   if (mode !== 'none' && p.mount.feet) {
-    footSlot = r2(Zf + 0.3);
-    footFront = p.shape === 'circle' && bottomText ? CRADLE_FRONT : FOOT.depth;
+    footSlot = r2(Zf + FOOT.play);
+    const frontMax = Math.min(FOOT.depth, r2(fw - FOOT.gap));
+    footFront = p.shape === 'circle' && bottomText ? Math.min(CRADLE_FRONT, frontMax) : frontMax;
     if (p.shape === 'circle') {
       const c = cradleSolid({ R: dims.outerW / 2, slotW: footSlot, tilt: p.mount.tilt, front: footFront });
       const m = G.tidy3(G.track(c.m.scale([1, 1, 1 / G.ZU])));

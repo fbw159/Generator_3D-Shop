@@ -6,7 +6,7 @@
 
 Ort suchen, Ausschnitt festlegen, Form, Größe, Rahmen, Beschriftung und Farben einstellen. Der Generator lädt die Kartendaten und baut daraus eine druckfertige 3D-Stadtkarte mit Gebäuden, Straßen, Wasser und Grünflächen. Heraus kommt eine Projektdatei für Bambu Studio (P1S, Filamente und Platten vorbelegt), dazu STL-Einzelteile, Vorschaubild und Prüfbericht.
 
-**Stadtkarte mit Laserscan · Generator 3D-Shop 2.9.2 · Stand 16.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
+**Stadtkarte mit Laserscan · Generator 3D-Shop 2.9.3 · Stand 18.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
 
 ---
 
@@ -101,9 +101,9 @@ Unter *Weitere Einstellungen* liegen Höhen und Schichten, die Rückseite und *A
 
 **Schlüssellöcher:** zwei Stück im linken und rechten Rahmenschenkel, im oberen Drittel. Passend für Schrauben mit Kopf bis 8 mm Durchmesser und Schaft bis 4 mm. Schraube 3–4 mm aus der Wand stehen lassen, Rahmen aufsetzen und nach unten ziehen. Dafür braucht der Rahmen mindestens etwa 13 mm Breite.
 
-**Standfüße:** Die Rahmenunterkante steckt in einem um 12° nach hinten geneigten Schlitz, 14 mm tief, vorn und hinten gleich hoch; die Breite rechnet der Generator aus der Rahmenhöhe (+0,3 mm Spiel). Die Füße gehören links und rechts neben den unteren Text, möglichst weit außen. Jeder Fuß ist 76 mm lang und reicht 50 mm hinter die Nut: Eine 200-mm-Karte kippt erst, wenn man sie um etwa 15° nach hinten neigt. Die Füße liegen beim Druck auf der Seite, ohne Stützen.
+**Standfüße:** Die Rahmenunterkante steckt in einem um 12° nach hinten geneigten Schlitz, hinten 14 mm tief, vorn 13 mm (die vordere Wand endet 1 mm unter der Rahmeninnenkante, damit hohe Häuser am unteren Kartenrand nicht auf ihr aufsitzen; bei schmalerem Rahmen entsprechend niedriger). Die Breite rechnet der Generator aus der Rahmendicke plus 0,6 mm Spiel (0,3 mm je Seite); bis 2.9.2 waren es 0,3 mm, und gedruckte Karten gingen nicht hinein. Mit Gelände ist der Rahmen dicker – Füße passen deshalb nur zu Karten mit derselben Rahmendicke; der Prüfbericht nennt Nutbreite und Rahmendicke. Die Füße gehören links und rechts neben den unteren Text, möglichst weit außen. Jeder Fuß ist 76 mm lang und reicht 50 mm hinter die Nut: Eine 200-mm-Karte kippt erst, wenn man sie um etwa 15° nach hinten neigt. Die Füße liegen beim Druck auf der Seite, ohne Stützen.
 
-**Ständer für runde Karten:** Die Nut ist ein Stück des Kreisbogens (Radius der Karte + 0,3 mm Spiel), 12° nach hinten geneigt und gleich lang abgestützt wie die Füße. Steht unten ein Text, ist die vordere Kante 6 mm hoch, und der untere Text wird so viel kleiner, dass er darüber Platz hat. Er wird ohne Stützen gedruckt.
+**Ständer für runde Karten:** Die Nut ist ein Stück des Kreisbogens (Radius der Karte + 0,3 mm Spiel am Nutgrund, Breite wie bei den Füßen Rahmendicke + 0,6 mm), 12° nach hinten geneigt und gleich lang abgestützt wie die Füße. Die vordere Kante endet wie bei den Füßen 1 mm unter der Rahmeninnenkante (13 mm); steht unten ein Text, ist sie 6 mm hoch, und der untere Text wird so viel kleiner, dass er darüber Platz hat. Er wird ohne Stützen gedruckt.
 
 <p><img src="quellcode/stadtkarte/tests/bilder/staender_vorn.png" width="55%" alt="Runde Karte im Ständer, Ansicht von vorn"></p>
 

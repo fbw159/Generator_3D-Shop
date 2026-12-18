@@ -125,8 +125,15 @@ export function keyholeProfile(kind, cx, cy, rotDeg = 0) {
  * hinter der Nut, nur 9 mm Reserve – ein quadratisches Modell ist im Probedruck umgefallen).
  * Die Nutwände sind 14 mm hoch (vorher 10 mm). CRADLE_FRONT: vordere Kante des Kreis-Ständers, wenn
  * unten Text steht – der Text sitzt dann kleiner darüber.
+ * play: Spiel in der Nut, gesamt (je Seite 0,3 mm): Nutbreite = Rahmendicke + play. Bis 2.9.2 waren es
+ * 0,3 mm gesamt (0,15 mm je Seite) – das ist Presspassung: Die Nut wird gedruckt etwas enger (Wände aus
+ * Bahnen, der Fuß liegt auf der Seite), der Rahmen (seine Dicke ist eine Höhe im Druck) eher etwas dicker,
+ * und zwei gedruckte Karten passten nicht in ihre Füße (18.12.2026). Gleitpassung braucht 0,2–0,3 mm je Seite.
+ * gap: Die vordere Nutwand endet so viel unter der Rahmeninnenkante (vorher genau dort). Sonst sitzt sie
+ * auf allem auf, was am unteren Kartenrand höher ist als der Rahmen (Häuser, Gelände), und bei schmalerem
+ * Rahmen als 14 mm ragte sie in die Karte. clr: Spiel am Nutgrund des Kreis-Ständers (Radius).
  */
-export const FOOT = { length: 76, slotAt: 26, floor: 3, base: 4.5, wall: 3.2, depth: 14, clr: 0.3 };
+export const FOOT = { length: 76, slotAt: 26, floor: 3, base: 4.5, wall: 3.2, depth: 14, clr: 0.3, play: 0.6, gap: 1 };
 export const CRADLE_FRONT = 6;
 
 export function footProfile({ slotW, tilt = 12, depth = FOOT.depth, front = depth, floor = FOOT.floor, wall = FOOT.wall, length = FOOT.length, base = FOOT.base, slotAt = FOOT.slotAt }) {
