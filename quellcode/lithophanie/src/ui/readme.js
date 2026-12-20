@@ -39,7 +39,7 @@ export function orderReadme(model, files, date = new Date()) {
   lines.push('1. Projektdatei in Bambu Studio öffnen: **Datei → Projekt öffnen** (nicht „Importieren“, sonst fehlen die Einstellungen). Hinterlegt sind Drucker P1S 0,4 mm, Prozess „0.12mm High Quality“ und die Textured PEI Plate.');
   lines.push(`2. **Platte 1 – Lithophanie** in **weißem PLA** (Jade White), stehend: 0,12 mm Schichten, ${inner}, Wandgenerator Arachne, Naht hinten, ${pr.brim} mm Rand (Brim)${slow}. ` +
     'Stehend bestimmt die Schichthöhe die Bildauflösung, nicht die Düse.');
-  platesOf(model).slice(1).forEach((pl, k) => lines.push(`${k + 3}. **Platte ${k + 2} – ${pl.name}** in ${p.holderColorName}: 0,20 mm Schichten im Standard-Tempo, keine Stützen.`));
+  platesOf(model).slice(1).forEach((pl, k) => lines.push(`${k + 3}. **Platte ${k + 2} – ${pl.name}** in ${p.holderColorName} (Bambu PLA Matte): 0,20 mm Schichten im Standard-Tempo, keine Stützen.`));
   lines.push('');
   lines.push('Bei langen Drucken den oberen Glasdeckel abnehmen (oder die Tür öffnen): Staut sich die Wärme im Gehäuse, kann PLA die Düse verstopfen.', '');
   lines.push('Rand nach dem Druck vorsichtig abziehen. Im Durchlicht prüfen: Ränder ohne Lichtspalt, keine Streifen.', '');

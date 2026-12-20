@@ -6,7 +6,7 @@
 
 Ort suchen, Ausschnitt festlegen, Form, Größe, Rahmen, Beschriftung und Farben einstellen. Der Generator lädt die Kartendaten und baut daraus eine druckfertige 3D-Stadtkarte mit Gebäuden, Straßen, Wasser und Grünflächen. Heraus kommt eine Projektdatei für Bambu Studio (P1S, Filamente und Platten vorbelegt), dazu STL-Einzelteile, Vorschaubild und Prüfbericht.
 
-**Stadtkarte mit Laserscan · Generator 3D-Shop 2.9.3 · Stand 18.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
+**Stadtkarte mit Laserscan · Generator 3D-Shop 3.0 · Stand 20.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
 
 ---
 
@@ -72,11 +72,11 @@ Links liegt die Bühne mit dem Umschalter *Karte · 3D-Vorschau · Prüfbericht*
 
 1. **Ort und Ausschnitt:** Adresse, Ort oder Koordinaten (`54.0887, 12.1405`) suchen und einen Treffer anklicken. Der Ort des Treffers wird *Text oben* (Schritt 4) und *Name des Auftrags* (unter „Auftrag und Daten“) – auch wenn die Karte danach in einen anderen Ort geschoben wird oder Koordinaten eingegeben werden: Dann fragt der Generator einmal nach dem Ort in der Kartenmitte, sobald die Karte steht. Was man in diese beiden Felder selbst eintippt, bleibt stehen; ein geleertes Feld folgt wieder dem Ort (seit 2.9, wie in der Kundenversion). *Kartenbreite* in Metern legt den Maßstab fest (angezeigt als 1:…). Auf der Karte den Mittelpunkt ⊕ verschieben; *Drehung* dreht die Karte (0° = Norden oben). *Ausschnitt hierher* holt den Ausschnitt in die Mitte der angezeigten Karte. Der Rahmen auf der Karte zeigt genau, was gedruckt wird; der Strich zeigt nach oben.
 2. **Form und Größe:** Quadrat, Rechteck, Kreis oder Sechseck; Breite in mm (Außenmaß mit Rahmen).
-3. **Rahmen und Halterung:** einteilig, als Bilderrahmen oder ohne Rahmen; Schlüssellöcher für die Wand, Standfüße (beim Kreis ein Ständer).
+3. **Rahmen und Halterung:** einteilig, als Bilderrahmen oder ohne Rahmen; Schlüssellöcher für die Wand, Standfüße (beim Kreis ein Ständer) – seit 3.0 wahlweise **weiß oder schwarz** (Umschalter unter dem Haken, wie in der Kundenversion).
 4. **Beschriftung:** Text oben und unten auf dem Rahmen; *Koordinaten* setzt die Koordinaten der Markierung ein; vier Schriften, Größe automatisch.
 5. **Markierung:** Herz, Stern, Punkt oder Pin. Steht in der Kartenmitte, bis man sie auf der Karte zieht oder *Auf Suchergebnis* wählt; *Auf Kartenmitte* setzt sie zurück. Die Spitze kann eine eigene Farbe haben. Unter der Markierung steht nichts, auch nicht im Loch des Pin-Kopfs (seit 2.8): Dort sieht man nur den Untergrund – Land, im Wasser das Wasser. *Höhe* (Feineinstellungen) ist die Mindesthöhe über dem Land (4 mm). Seit 2.9.2 ist die Markierung nie niedriger als die Gebäude daneben: Was sie berührt oder höchstens 2 mm daneben steht, überragt sie um 1 mm (der Prüfbericht nennt die Höhe). Sonst stand ein Pin auf einem hohen Haus wie in einem Loch, weil das Haus unter dem Umriss ausgespart ist. Eine höhere Markierung kann ein paar Farbwechsel mehr kosten, weil ihre Spitze höher liegt.
 6. **Karteninhalt:** *Laserscan-Daten verwenden* (siehe oben), was auf die Karte kommt (Gebäude, Straßen, Wasser, Grün …), Dächer und der Schalter *Gelände als Höhenrelief*. **Fuß- und Radwege** sind seit 2.7 Standard (wie in der Kundenversion), gezeichnet aber nur bis Maßstab 1:8.000 – bei größeren Ausschnitten entfallen sie von selbst, mit ihnen Parkplatzgassen und Grundstückszufahrten (der Hinweis unter dem Maßstab sagt es). Bei 200 mm Breite (Kartenfläche 172 mm) also bis etwa 1,4 km.
-7. **Farben:** Standard ist **Weiß, Blau, Schwarz, Grün** (wie in der Kundenversion). Für Sonderwünsche eine andere Vorlage wählen oder bis zu vier Filamente selbst festlegen und jedem Teil eine Farbe zuordnen.
+7. **Farben:** Standard ist **Weiß, Marineblau, Schwarz, Grün** in PLA Matte (wie in der Kundenversion). Für Sonderwünsche eine andere Vorlage wählen oder bis zu vier Filamente selbst festlegen und jedem Teil eine Farbe zuordnen.
 
 Unter *Weitere Einstellungen* liegen Höhen und Schichten, die Rückseite und *Auftrag und Daten*. Dann:
 
@@ -103,6 +103,8 @@ Unter *Weitere Einstellungen* liegen Höhen und Schichten, die Rückseite und *A
 
 **Standfüße:** Die Rahmenunterkante steckt in einem um 12° nach hinten geneigten Schlitz, hinten 14 mm tief, vorn 13 mm (die vordere Wand endet 1 mm unter der Rahmeninnenkante, damit hohe Häuser am unteren Kartenrand nicht auf ihr aufsitzen; bei schmalerem Rahmen entsprechend niedriger). Die Breite rechnet der Generator aus der Rahmendicke plus 0,6 mm Spiel (0,3 mm je Seite); bis 2.9.2 waren es 0,3 mm, und gedruckte Karten gingen nicht hinein. Mit Gelände ist der Rahmen dicker – Füße passen deshalb nur zu Karten mit derselben Rahmendicke; der Prüfbericht nennt Nutbreite und Rahmendicke. Die Füße gehören links und rechts neben den unteren Text, möglichst weit außen. Jeder Fuß ist 76 mm lang und reicht 50 mm hinter die Nut: Eine 200-mm-Karte kippt erst, wenn man sie um etwa 15° nach hinten neigt. Die Füße liegen beim Druck auf der Seite, ohne Stützen.
 
+**Farbe der Füße und des Ständers** (seit 3.0): weiß oder schwarz – in Schritt 3 unter dem Haken umschalten (intern auch über „Bauteile“ in Schritt 7, Zeile *Standfüße*), in der Kundenversion in Schritt 2. Beides gehört zu den Standardfarben; Füße und Ständer liegen auf einer eigenen Platte, die Farbe kostet also keinen Wechsel.
+
 **Ständer für runde Karten:** Die Nut ist ein Stück des Kreisbogens (Radius der Karte + 0,3 mm Spiel am Nutgrund, Breite wie bei den Füßen Rahmendicke + 0,6 mm), 12° nach hinten geneigt und gleich lang abgestützt wie die Füße. Die vordere Kante endet wie bei den Füßen 1 mm unter der Rahmeninnenkante (13 mm); steht unten ein Text, ist sie 6 mm hoch, und der untere Text wird so viel kleiner, dass er darüber Platz hat. Er wird ohne Stützen gedruckt.
 
 <p><img src="quellcode/stadtkarte/tests/bilder/staender_vorn.png" width="55%" alt="Runde Karte im Ständer, Ansicht von vorn"></p>
@@ -116,14 +118,14 @@ Die Karte wird in Schichten aufgebaut. Alle Höhen sind Vielfache von 0,2 mm, un
 | Höhe (Standard) | Teil | Farbe (Standard) |
 |---|---|---|
 | 0 – 2,4 mm | Sockel, Rückseite mit eingeprägtem Quellenhinweis (spiegelverkehrt) | 1 Weiß |
-| 2,4 – 2,8 mm | Wasser, liegt 0,4 mm tiefer als das Land | 2 Blau |
+| 2,4 – 2,8 mm | Wasser, liegt 0,4 mm tiefer als das Land | 2 Marineblau |
 | 2,4 – 3,2 mm | Land, auch unter Brücken und Molen | 1 Weiß |
 | ab 3,2 mm | Straßen und Bahn (+0,4), Grünflächen (+0,4), Gebäude (Höhe × Höhenfaktor), Markierung (Spitze in Schwarz) | 3 Schwarz · 4 Grün · 1 Weiß |
 | 0 – 6,6 mm | Rahmen mit 45°-Fasen; Schrift 0,6 mm erhaben obenauf | 1 Weiß · 3 Schwarz |
 
 So liegen die Farbwechsel fast nur in den 4 bis 6 Schichten direkt über dem Sockel. Eine 200-mm-Karte mit vier Farben braucht etwa 10 Filamentwechsel und einen kleinen Reinigungsturm, den der Generator auf der Platte freihält.
 
-**Standardfarben** (seit 15.12.2026): Weiß (#FFFFFF), Blau (#0086D6, bei Bambu „Cyan“), Schwarz (#000000), Grün (#3F8E43) – Bambu PLA Basic. **Weitere Vorlagen** für Sonderwünsche: Klassisch (bisheriger Standard mit Dunkelgrau), Matt elegant (3), Nacht (Schwarz, Blau, Gold), Zweifarbig (Weiß mit blauem Wasser), Einfarbig (nur Relief), Herz (rote Markierung).
+**Standardfarben** (seit 3.0, 20.12.2026, aus der Standardpalette des 3D-Druckservice): Weiß (#FFFFFF, Ivory White), Marineblau (#0078BF, Marine Blue), Schwarz (#000000, Charcoal), Grün (#61C680, Grass Green) – alle **Bambu PLA Matte**. Standfüße bzw. Ständer weiß oder schwarz. Bis 2.9.3 waren es Weiß, Blau (#0086D6), Schwarz und Grün (#3F8E43) in PLA Basic; gespeicherte Stände und Aufträge mit genau diesen Farben bekommen beim Öffnen die neuen. **Weitere Vorlagen** für Sonderwünsche, alle aus der Palette: Klassisch (Grau statt Schwarz), Hell (Weiß, Eisblau, Schwarz), Nacht (Schwarz, Marineblau, Gelb), Zweifarbig (Weiß mit marineblauem Wasser), Einfarbig (nur Relief), Herz (rote Markierung, graue Straßen). Liste aller Palettenfarben mit Bestelllinks: `Allgemein/Filamente_Standardpalette.xlsx` im Projektordner.
 
 **Gebäudehöhen ohne Laserscan:** aus OpenStreetMap (`height` oder `building:levels` × 3 m), sonst nach Gebäudeart geschätzt (Wohnhaus 7 m, Mehrfamilienhaus 14 m, Kirche 18 m, ohne Angabe 10 m). Der *Gebäudehöhe-Faktor* (Standard 2) überhöht die Gebäude, damit sie im kleinen Maßstab sichtbar bleiben – auch bei den amtlichen Gebäuden.
 
@@ -136,7 +138,7 @@ So liegen die Farbwechsel fast nur in den 4 bis 6 Schichten direkt über dem Soc
 ## Drucken
 
 1. Bambu Studio öffnen, **Datei → Projekt öffnen** (nicht „Importieren“ – dann fehlen die Einstellungen), die `.3mf` wählen.
-2. **Projekt-Filamente** prüfen oder mit dem AMS abgleichen. Hinterlegt sind P1S 0,4 mm, Textured PEI Plate, Bambu PLA Basic (oder PLA Matte/PETG HF, je nach Auswahl) und die Druckeinstellungen (unten) – nichts anpassen.
+2. **Projekt-Filamente** prüfen oder mit dem AMS abgleichen. Hinterlegt sind P1S 0,4 mm, Textured PEI Plate, Bambu PLA Matte (oder PLA Basic/PETG HF, je nach Auswahl) und die Druckeinstellungen (unten) – nichts anpassen.
 3. Platte slicen und in der **Vorschau** Farbwechsel, Reinigungsturm und Zeit kontrollieren.
 4. Drucken und im Sendedialog die AMS-Slots zuordnen.
 

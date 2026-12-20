@@ -181,7 +181,7 @@ with sync_playwright() as p:
     st = state(pg)
     pv = pg.evaluate('() => window.__litho.p')
     ok = st['shape'] == 'zylinder' and pv['diameter'] == 90 and pv['holder'] == 'lampensockel' and pv['image']['zoom'] == 1 \
-        and pv['image']['panX'] == 1 and pv['image']['rotate'] == 3 and pv['image']['gamma'] == 1 and pv['holderColor'] == '#0A2989' and 'Fehler' not in st['facts']
+        and pv['image']['panX'] == 1 and pv['image']['rotate'] == 3 and pv['image']['gamma'] == 1 and pv['holderColor'] == '#0078BF' and 'Fehler' not in st['facts']
     print(f"{'OK    ' if ok else 'FEHLER'} unsinnige Einstellungsdatei: {st['toast']!r}, Lampe Ø{pv['diameter']}, Halter {pv['holder']}, "
           f"Zoom {pv['image']['zoom']}, Name {pv['name']!r}")
     if not ok: fails.append('Einstellungsdatei')

@@ -7,7 +7,7 @@
 <meta name="description" content="Fotos in Lithophanien umwandeln – flach, gebogen oder als Lampe, mit passender Halterung. Läuft offline im Browser.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2032%2032%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%230a2989%22%2F%3E%3Cpath%20d%3D%22M19.6%208.4%2028%205.6v6.4z%22%20fill%3D%22%23ffb44a%22%20opacity%3D%22.5%22%2F%3E%3Cpath%20d%3D%22M13.1%2012h5.8l1.7%2014H11.4z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M12.4%2017.6h7.2M11.9%2022h8.2%22%20stroke%3D%22%230a2989%22%20stroke-width%3D%221.7%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%228%22%20width%3D%226%22%20height%3D%223.6%22%20rx%3D%22.6%22%20fill%3D%22%23ffb44a%22%2F%3E%3Cpath%20d%3D%22M12.2%208%2016%205l3.8%203z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M7%2027.2h18%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
 <!--
-  Lithophanie – Generator 3D-Shop 2.9.3 (interne Fassung) · 3D-Druckservice Rostock
+  Lithophanie – Generator 3D-Shop 3.0 (interne Fassung) · 3D-Druckservice Rostock
   Eine Datei, läuft offline. Quellcode: Ordner quellcode/ (Aufbau: node build.mjs)
   Enthaltene Fremdsoftware:
    - three.js – MIT-Lizenz, Copyright © 2010–2026 three.js authors
@@ -6900,6 +6900,16 @@ three/build/three.module.js:
     zylinder: { lampensockel: "Lampensockel mit LED-Teelicht", keine: "Ohne Halterung" }
   };
   var DENSITY_PLA = 1.24;
+  var DENSITY_MATTE = 1.32;
+  var OLD_HOLDER = {
+    "#0A2989": ["#0078BF", "Marineblau"],
+    "#161616": ["#000000", "Schwarz"],
+    "#9D6B3F": ["#AE835B", "Braun"],
+    "#E8DBB7": ["#E8DBB7", "Beige"],
+    "#00B1B7": ["#A3D8E1", "Eisblau"],
+    "#8E9089": ["#9B9EA0", "Grau"],
+    "#C12E1F": ["#DE4343", "Rot"]
+  };
   var BED = 256;
   var MAX_H = 250;
   var DEFAULTS = {
@@ -6950,8 +6960,9 @@ three/build/three.module.js:
     // Innenaufbau der Lithophanie: 'waende' (nur Wände) oder 'fuellung' (2 Wände + 100 % Füllung)
     lithoColor: "#FFFFFF",
     lithoColorName: "Weiss",
-    holderColor: "#0A2989",
+    holderColor: "#0078BF",
     holderColorName: "Marineblau",
+    // Standardpalette (PLA Matte Marine Blue), seit 3.0
     image: { zoom: 1, panX: 0, panY: 0, rotate: 0, mirror: false, auto: true, brightness: 0, contrast: 0, gamma: 1, smooth: 0, sharpen: 0, invert: false }
   };
   var FILL_MODES = { waende: "Nur Wände (empfohlen)", fuellung: "2 Wände + 100 % Füllung" };
@@ -7047,6 +7058,11 @@ three/build/three.module.js:
     p.lithoColor = hex(p.lithoColor, DEFAULTS.lithoColor);
     p.holderColorName = txt(p.holderColorName, DEFAULTS.holderColorName);
     p.lithoColorName = txt(p.lithoColorName, DEFAULTS.lithoColorName);
+    const alt = OLD_HOLDER[p.holderColor.toUpperCase()];
+    if (alt) {
+      p.holderColor = alt[0];
+      p.holderColorName = alt[1];
+    }
     p.eyelet = !!p.eyelet;
     p.topRing = !!p.topRing;
     p.seamBar = !!p.seamBar;
@@ -7454,7 +7470,7 @@ three/build/three.module.js:
       // beim dünnen Kopfring fast alles Wand (≈ 90 %)
       holders: holderParts.map((h) => {
         const v = volume(h.mesh);
-        return { name: h.name, size: h.info.size, volume: v, grams: v / 1e3 * DENSITY_PLA * (h.key === "ring" ? 0.9 : 0.47) };
+        return { name: h.name, size: h.info.size, volume: v, grams: v / 1e3 * DENSITY_MATTE * (h.key === "ring" ? 0.9 : 0.47) };
       }),
       hasTealight: lights.length > 0,
       imageMM: [L.imageRect[1] - L.imageRect[0], L.imageRect[3] - L.imageRect[2]],
@@ -8156,7 +8172,7 @@ three/build/three.module.js:
       this.light = { on: true, source: "tealight", color: "warm", exposure: 1 };
       this.lithoBasic = new THREE.MeshBasicMaterial({ color: 16777215, toneMapped: false });
       this.lithoPlain = new THREE.MeshStandardMaterial({ color: PLA_WHITE, roughness: 0.82, metalness: 0 });
-      this.holderMat = new THREE.MeshStandardMaterial({ color: 665993, roughness: 0.55, metalness: 0 });
+      this.holderMat = new THREE.MeshStandardMaterial({ color: 30911, roughness: 0.55, metalness: 0 });
       this.tealightMat = new THREE.MeshStandardMaterial({ color: 16052714, roughness: 0.6 });
       this.flameMat = new THREE.MeshBasicMaterial({ color: 16761963, toneMapped: false });
       this.tex = null;
@@ -8193,7 +8209,7 @@ three/build/three.module.js:
     /** Neues Modell anzeigen. keepCamera: Kamera nicht neu ausrichten */
     setModel(model, opts = {}) {
       this.model = model;
-      this.holderMat.color.set(model.p.holderColor || "#0A2989");
+      this.holderMat.color.set(model.p.holderColor || "#0078BF");
       this.dispose3(this.root);
       this.root.clear();
       for (const g of this.glows) this.scene.remove(g);
@@ -8709,7 +8725,7 @@ three/build/three.module.js:
     lines.push("Alle Druckeinstellungen stehen in der Projektdatei – in Bambu Studio muss nichts angepasst werden.", "");
     lines.push("1. Projektdatei in Bambu Studio öffnen: **Datei → Projekt öffnen** (nicht „Importieren“, sonst fehlen die Einstellungen). Hinterlegt sind Drucker P1S 0,4 mm, Prozess „0.12mm High Quality“ und die Textured PEI Plate.");
     lines.push(`2. **Platte 1 – Lithophanie** in **weißem PLA** (Jade White), stehend: 0,12 mm Schichten, ${inner}, Wandgenerator Arachne, Naht hinten, ${pr.brim} mm Rand (Brim)${slow}. Stehend bestimmt die Schichthöhe die Bildauflösung, nicht die Düse.`);
-    platesOf(model).slice(1).forEach((pl, k) => lines.push(`${k + 3}. **Platte ${k + 2} – ${pl.name}** in ${p.holderColorName}: 0,20 mm Schichten im Standard-Tempo, keine Stützen.`));
+    platesOf(model).slice(1).forEach((pl, k) => lines.push(`${k + 3}. **Platte ${k + 2} – ${pl.name}** in ${p.holderColorName} (Bambu PLA Matte): 0,20 mm Schichten im Standard-Tempo, keine Stützen.`));
     lines.push("");
     lines.push("Bei langen Drucken den oberen Glasdeckel abnehmen (oder die Tür öffnen): Staut sich die Wärme im Gehäuse, kann PLA die Düse verstopfen.", "");
     lines.push("Rand nach dem Druck vorsichtig abziehen. Im Durchlicht prüfen: Ränder ohne Lichtspalt, keine Streifen.", "");
@@ -8737,14 +8753,16 @@ three/build/three.module.js:
   // lithophanie/src/ui/werkzeug.js
   var VERSION = "1.0";
   var COLORS = [
-    { label: "Marineblau", file: "Marineblau", hex: "#0A2989" },
-    { label: "Schwarz", file: "Schwarz", hex: "#161616" },
+    { label: "Marineblau", file: "Marineblau", hex: "#0078BF" },
+    { label: "Schwarz", file: "Schwarz", hex: "#000000" },
     { label: "Weiß", file: "Weiss", hex: "#FFFFFF" },
-    { label: "Holzbraun", file: "Holzbraun", hex: "#9D6B3F" },
-    { label: "Sand", file: "Sand", hex: "#E8DBB7" },
-    { label: "Türkis", file: "Tuerkis", hex: "#00B1B7" },
-    { label: "Grau", file: "Grau", hex: "#8E9089" },
-    { label: "Rot", file: "Rot", hex: "#C12E1F" }
+    { label: "Braun", file: "Braun", hex: "#AE835B" },
+    { label: "Beige", file: "Beige", hex: "#E8DBB7" },
+    { label: "Eisblau", file: "Eisblau", hex: "#A3D8E1" },
+    { label: "Grau", file: "Grau", hex: "#9B9EA0" },
+    { label: "Rot", file: "Rot", hex: "#DE4343" },
+    { label: "Grün", file: "Gruen", hex: "#61C680" },
+    { label: "Gelb", file: "Gelb", hex: "#F7D959" }
   ];
   var noop = () => {
   };
@@ -8960,7 +8978,7 @@ three/build/three.module.js:
   }
   function filamentsOf(model, plates) {
     const f = [{ color: model.p.lithoColor, label: "Weiss", kind: "PLA" }];
-    if (plates.length > 1) f.push({ color: model.p.holderColor, label: model.p.holderColorName, kind: "PLA" });
+    if (plates.length > 1) f.push({ color: model.p.holderColor, label: model.p.holderColorName, kind: "PLA-Matte" });
     return f;
   }
   async function makeProject(model, viewer, step = noop) {
@@ -9503,7 +9521,7 @@ three/build/three.module.js:
     <path d="M109 133q13-7 26 0t26 0 26 0 26 0V150H109z" opacity=".34"/>
     <path d="M170 74 211 62v18z" opacity=".12"/>
   </g>
-  <path d="M92 150h136l-9 19H101z" fill="#0a2989"/>
+  <path d="M92 150h136l-9 19H101z" fill="#0078bf"/>
   <ellipse cx="160" cy="159" rx="14" ry="3.4" fill="#ffd27a"/>
 </svg>`
     },
@@ -9526,7 +9544,7 @@ three/build/three.module.js:
         punkte: [
           "Straßen, Wasser und Grün aus OpenStreetMap (weltweit)",
           "Laserscan: amtliche 3D-Gebäude in Deutschland, der Schweiz, den Niederlanden und Frankreich, genaues Gelände dort und in Spanien, Tschechien, den USA und Japan",
-          "Standardfarben Weiß, Blau, Schwarz und Grün"
+          "Standardfarben Weiß, Marineblau, Schwarz und Grün (PLA Matte)"
         ],
         knopf: "Stadtkarte erstellen"
       },
@@ -9538,8 +9556,8 @@ three/build/three.module.js:
     <rect x="-84" y="-84" width="168" height="168" rx="4" fill="#ffffff"/>
     <g clip-path="url(#stadt-innen)">
       <rect x="-66" y="-66" width="132" height="132" fill="#f6f7f8"/>
-      <path d="M-70 26C-40 8-20 44 8 30S48 6 70 16V70H-70Z" fill="#0086d6"/>
-      <path d="M22-66h44v30H22z" fill="#3f8e43"/>
+      <path d="M-70 26C-40 8-20 44 8 30S48 6 70 16V70H-70Z" fill="#0078bf"/>
+      <path d="M22-66h44v30H22z" fill="#61c680"/>
       <g fill="none" stroke="#16191c" stroke-width="3.2" stroke-linecap="round"><path d="M-70-18H70M-14-70V24M-70-52 70 2"/></g>
       <g fill="#ffffff" stroke="#b9c3ca" stroke-width="1.2">
         <path d="M-58-10h14v10h-14zM-40-10h12v14h-12zM-58 4h10v8h-10zM-4-10h12v12h-12zM12-10h16v9h-16zM-4 6h9v9h-9zM34-10h10v14h-10zM-58-44h11v15h-11zM-40-40h14v10h-14zM2-44h12v12h-12zM-36-62h12v9h-12z"/>

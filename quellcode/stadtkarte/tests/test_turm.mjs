@@ -210,8 +210,8 @@ for (const [label, extra] of [['Quadrat 21 cm', { shape: 'square', width: 210, h
 }
 {
   const full = withDefaults({ name: 'Matt', width: 210, height: 210, mount: { feet: true }, groundWidth: 1500, filaments: [
-    { color: '#FFFFFF', label: 'Weiß', kind: 'PLA-Matte' }, { color: '#0086D6', label: 'Blau', kind: 'PLA-Matte' },
-    { color: '#000000', label: 'Schwarz', kind: 'PLA-Matte' }, { color: '#3F8E43', label: 'Grün', kind: 'PLA-Matte' }] });
+    { color: '#FFFFFF', label: 'Weiß', kind: 'PLA-Matte' }, { color: '#0078BF', label: 'Marineblau', kind: 'PLA-Matte' },
+    { color: '#000000', label: 'Schwarz', kind: 'PLA-Matte' }, { color: '#61C680', label: 'Grün', kind: 'PLA-Matte' }] });
   const res = buildModel(osm, full, () => {}, { dem: synthDem(planGeometry(full).bbox) });
   const pl = res.plates[0];
   const { proj } = project(res);
@@ -229,11 +229,16 @@ for (const [label, extra] of [['Quadrat 21 cm', { shape: 'square', width: 210, h
   ok(/Reinigungsturm AUS – er passt nicht mit auf die Platte/.test(printLines(makeReport(res), res.params).join('\n')), 'Quadrat 23 cm: LIESMICH „Reinigungsturm AUS“');
   freeAll();
 }
-{
-  const full = withDefaults({ name: 'Klein', width: 150, height: 150, groundWidth: 900 });
+// 15 cm: mit PLA Basic (30 mm³) bleibt die Karte in der Mitte; mit PLA Matte (45 mm³, Standard seit 3.0) ist der
+// Turm größer, die Karte rückt dafür bis zu 10 mm aus der Mitte – Turm mit Rippen, 5 mm Abstand
+for (const [kind, maxOff] of [['PLA', 3], ['PLA-Matte', 10]]) {
+  const fil = [['#FFFFFF', 'Weiß'], ['#0078BF', 'Marineblau'], ['#000000', 'Schwarz'], ['#61C680', 'Grün']].map(([color, label]) => ({ color, label, kind }));
+  const full = withDefaults({ name: 'Klein', width: 150, height: 150, groundWidth: 900, filaments: fil });
   const res = buildModel(osm, full, () => {}, { dem: synthDem(planGeometry(full).bbox) });
   const pl = res.plates[0], o = pl.objects[0];
-  ok(pl.primeTower && !pl.tower.narrow && Math.hypot(o.x - BED / 2, o.y - BED / 2) < 3 && pl.towerGap >= PLACE.good - 1e-9, `Quadrat 15 cm: Karte nahe der Mitte, Turm mit Rippen ${pl.towerGap} mm daneben`);
+  const off = Math.hypot(o.x - BED / 2, o.y - BED / 2);
+  ok(pl.primeTower && !pl.tower.narrow && off < maxOff && pl.towerGap >= PLACE.good - 1e-9 && pl.tower.prime === (kind === 'PLA' ? 30 : 45),
+    `Quadrat 15 cm, ${kind === 'PLA' ? 'PLA Basic' : 'PLA Matte'}: Karte ${off.toFixed(1)} mm neben der Mitte, Turm mit Rippen ${pl.towerGap} mm daneben`);
   freeAll();
 }
 

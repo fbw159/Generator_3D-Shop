@@ -24,7 +24,7 @@ Rechts liegen die Einstellungen in fünf aufklappbaren Bereichen – **1 Foto**,
 1. **Foto laden** – Feld „Foto laden“ über dem Bildausschnitt, oder das Foto ins Fenster ziehen. Im Bildausschnitt mit der Maus verschieben, mit dem Mausrad zoomen. Hell wird dünn (leuchtet), dunkel wird dick.
 2. **Bild anpassen** – Helligkeit, Kontrast, Mitteltöne, Schärfen, Glätten. „Tonwerte automatisch“ spreizt den Graubereich.
 3. **Form wählen** – Flach (Rechteck, runde Ecken, Rundbogen, Oval, Kreis, Herz), Gebogen oder Lampe. Breite und Höhe in mm; „Höhe ans Bild anpassen“ übernimmt das Seitenverhältnis des Fotos.
-4. **Halterung wählen** – passt sich an Größe und Form an (siehe unten). Bei Halterungen mit Licht lässt sich die Zahl der Teelichter wählen: Auto, 1, 2, 3 oder 4. Farbe der Halterung aus euren Filamentfarben.
+4. **Halterung wählen** – passt sich an Größe und Form an (siehe unten). Bei Halterungen mit Licht lässt sich die Zahl der Teelichter wählen: Auto, 1, 2, 3 oder 4. Farbe der Halterung aus unserer Standardpalette (seit 3.0: Marineblau, Schwarz, Weiß, Braun, Beige, Eisblau, Grau, Rot, Grün, Gelb – alle Bambu PLA Matte; Bestelllinks in `Allgemein/Filamente_Standardpalette.xlsx`). Ältere Einstellungen und Aufträge mit den früheren PLA-Basic-Farben bekommen beim Öffnen die passende Palettenfarbe (Türkis → Eisblau, Holzbraun → Braun, Sand → Beige).
 5. **Vorschau prüfen** – „Licht“ schaltet zwischen Durchlicht und Relief. Mit Teelicht sieht man den echten Helligkeitsverlauf. „Druckplatten“ zeigt, wie die Teile auf dem P1S liegen. Hinweise (z. B. zu groß für die Platte) erscheinen unten links.
 6. **Speichern** – unten in der Leiste: „Projekt für Bambu Studio“ (`.3mf`), „STL-Dateien“ (`.zip`) oder „In Ordner speichern“ (Chrome/Edge): legt einen Auftragsordner mit Projektdatei, STL, Vorschaubild, Einstellungen und einer Anleitung an. „Einstellungen sichern“ speichert alles samt Foto – für Nachbestellungen.
 
@@ -70,7 +70,7 @@ In Bambu Studio muss nichts angepasst werden: Projektdatei mit **Datei → Proje
 
 | | Platte 1: Lithophanie | Platte 2: Halterung |
 |---|---|---|
-| Filament | weißes PLA (Jade White) | PLA in der gewählten Farbe |
+| Filament | weißes PLA Basic (Jade White) – lässt mehr Licht durch als Matte | PLA Matte in der gewählten Farbe (seit 3.0) |
 | Lage | stehend | wie konstruiert (Kopfring umgedreht) |
 | Schichthöhe | 0,12 mm | 0,20 mm |
 | Innenaufbau | nur Wände (Arachne): so viele Linien, dass alles Wand ist – beim 4-mm-Rahmen 5 je Seite; 100 % Füllung (Rectilinear) füllt Reste | Standard (2 Wände, 15 % Füllung) |

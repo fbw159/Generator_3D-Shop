@@ -29,7 +29,7 @@ function randomParams(k) {
     diameter: wild ? range(0, 300) : range(50, 240), angle: wild ? range(0, 400) : range(30, 300, 5),
     repeats: pick([1, 2, 3, 4]), seamBar: rnd() < 0.3, cornerRadius: range(0, 60),
     frameW: pick([0, 0.5, 3, 8, 12]), frameT: range(1.6, 6, 0.1), tMin: range(0.4, 1.6, 0.1), tMax: range(1.6, 5, 0.1),
-    holderColor: pick(['#0A2989', '#C12E1F', 'kaputt']), eyelet: rnd() < 0.5, topRing: rnd() < 0.7,
+    holderColor: pick(['#0078BF', '#DE4343', '#0A2989', 'kaputt']), eyelet: rnd() < 0.5, topRing: rnd() < 0.7,
     podest: pick([0, 0, 10, 60, 100]), clearance: range(0.2, 0.8, 0.05), slotDepth: pick([0, 0, 3, 8, 12]),
     lightD: pick([30, 41, 41, 55, 70]), overhang: pick([0, 45, 60]), lights: pick([0, 0, 1, 2, 3, 4, wild ? 9 : 2]),
     image: { zoom: range(0.5, 4, 0.01), panX: range(-1, 1, 0.01), panY: range(-1, 1, 0.01), rotate: pick([0, 1, 2, 3]) },

@@ -22,6 +22,13 @@ export const HOLDERS = {
 };
 
 export const DENSITY_PLA = 1.24;      // g/cm³
+export const DENSITY_MATTE = 1.32;    // g/cm³, Bambu PLA Matte (Halterungen seit 3.0)
+
+// Halterungsfarben bis 2.9.3 (PLA Basic, die Rollen haben wir nicht mehr) -> Farbe der Standardpalette (PLA Matte)
+const OLD_HOLDER = {
+  '#0A2989': ['#0078BF', 'Marineblau'], '#161616': ['#000000', 'Schwarz'], '#9D6B3F': ['#AE835B', 'Braun'],
+  '#E8DBB7': ['#E8DBB7', 'Beige'], '#00B1B7': ['#A3D8E1', 'Eisblau'], '#8E9089': ['#9B9EA0', 'Grau'], '#C12E1F': ['#DE4343', 'Rot'],
+};
 export const BED = 256, MAX_H = 250;  // Bambu Lab P1S
 
 export const DEFAULTS = {
@@ -51,7 +58,7 @@ export const DEFAULTS = {
   overhang: 60,        // Überhang des Reliefs beim stehenden Druck höchstens 60° (0 = aus)
   fill: 'waende',      // Innenaufbau der Lithophanie: 'waende' (nur Wände) oder 'fuellung' (2 Wände + 100 % Füllung)
   lithoColor: '#FFFFFF', lithoColorName: 'Weiss',
-  holderColor: '#0A2989', holderColorName: 'Marineblau',
+  holderColor: '#0078BF', holderColorName: 'Marineblau',     // Standardpalette (PLA Matte Marine Blue), seit 3.0
   image: { zoom: 1, panX: 0, panY: 0, rotate: 0, mirror: false, auto: true, brightness: 0, contrast: 0, gamma: 1, smooth: 0, sharpen: 0, invert: false },
 };
 
@@ -161,6 +168,9 @@ export function normalize(p0) {
   const txt = (v, d) => (typeof v === 'string' && v ? v.slice(0, 30) : d);
   p.holderColor = hex(p.holderColor, DEFAULTS.holderColor); p.lithoColor = hex(p.lithoColor, DEFAULTS.lithoColor);
   p.holderColorName = txt(p.holderColorName, DEFAULTS.holderColorName); p.lithoColorName = txt(p.lithoColorName, DEFAULTS.lithoColorName);
+  // Halterungsfarben bis 2.9.3 (PLA Basic, die Rollen gibt es nicht mehr) -> Farbe der Standardpalette
+  const alt = OLD_HOLDER[p.holderColor.toUpperCase()];
+  if (alt) { p.holderColor = alt[0]; p.holderColorName = alt[1]; }
   p.eyelet = !!p.eyelet; p.topRing = !!p.topRing; p.seamBar = !!p.seamBar;
   p.fill = FILL_MODES[p.fill] ? p.fill : DEFAULTS.fill;
   const im = p.image;
@@ -518,7 +528,7 @@ export function buildModel(p0, gray, MF, opts = {}) {
     // beim dünnen Kopfring fast alles Wand (≈ 90 %)
     holders: holderParts.map(h => {
       const v = volume(h.mesh);
-      return { name: h.name, size: h.info.size, volume: v, grams: v / 1000 * DENSITY_PLA * (h.key === 'ring' ? 0.9 : 0.47) };
+      return { name: h.name, size: h.info.size, volume: v, grams: v / 1000 * DENSITY_MATTE * (h.key === 'ring' ? 0.9 : 0.47) };
     }),
     hasTealight: lights.length > 0,
     imageMM: [L.imageRect[1] - L.imageRect[0], L.imageRect[3] - L.imageRect[2]],

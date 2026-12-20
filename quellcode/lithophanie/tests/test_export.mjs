@@ -20,7 +20,7 @@ const cases = [
   { name: 'Test Herz Leuchtsockel', shape: 'flach', contour: 'herz', holder: 'leuchtsockel', width: 110, height: 95 },
   { name: 'Test Oval Öse', shape: 'flach', contour: 'oval', holder: 'keine', eyelet: true, width: 80, height: 100 },
   { name: 'Test Bogen', shape: 'bogen', holder: 'bogenfuss_licht', width: 150, height: 100, angle: 120 },
-  { name: 'Test Lampe', shape: 'zylinder', holder: 'lampensockel', diameter: 90, height: 120, topRing: true, holderColor: '#161616', holderColorName: 'Schwarz' },
+  { name: 'Test Lampe', shape: 'zylinder', holder: 'lampensockel', diameter: 90, height: 120, topRing: true, holderColor: '#000000', holderColorName: 'Schwarz' },
   { name: 'Test Herz breit', shape: 'flach', contour: 'herz', holder: 'leuchtsockel', width: 200, height: 154 },
   { name: 'Test Kreis', shape: 'flach', contour: 'kreis', holder: 'standfuss', width: 110 },
   { name: 'Test Bogen breit', shape: 'bogen', holder: 'bogenfuss_licht', width: 240, height: 110, angle: 120 },
@@ -37,7 +37,7 @@ for (const c of cases) {
   const model = buildModel(normalize(c), gray, MF, { res });
   const plates = platesOf(model);
   const filaments = [{ color: model.p.lithoColor, label: model.p.lithoColorName, kind: 'PLA' }];
-  if (plates.length > 1) filaments.push({ color: model.p.holderColor, label: model.p.holderColorName, kind: 'PLA' });
+  if (plates.length > 1) filaments.push({ color: model.p.holderColor, label: model.p.holderColorName, kind: 'PLA-Matte' });   // Halterung PLA Matte (seit 3.0)
   const slug = safeName(c.name);
   const { bytes, stats } = await write3mf({
     title: c.name, plates, filaments, process: { enable_prime_tower: '0' },

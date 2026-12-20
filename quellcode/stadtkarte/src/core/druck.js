@@ -27,8 +27,10 @@ export function printLines(report, params) {
     `Prozess „${PRINT_PROCESS_LABEL}“, für alle Teile 0,20 mm Schichthöhe und Wandgenerator Arachne; Textured PEI Plate.`,
     `Filamente: ${fils.join(', ')} – im AMS so einlegen oder beim Senden zuordnen.`,
   ];
+  // Standfüße bzw. Ständer: in welcher Farbe (seit 3.0 wählbar, Weiß oder Schwarz)
+  const feet = ((params.filaments || [])[((params.slots && params.slots.feet) || 1) - 1] || {}).label;
   for (const pl of report.plates || []) {
-    const head = `Platte ${pl.index} (${pl.name}):`;
+    const head = `Platte ${pl.index} (${pl.name}${feet && (pl.name === 'Standfüße' || pl.name === 'Ständer') ? `, ${feet}` : ''}):`;
     if (pl.primeTower && pl.tower && pl.tower.narrow) {
       out.push(`${head} ${pl.swaps} Farbwechsel, Reinigungsturm an – schmal und ohne Rippen, damit er neben die Karte passt.`);
     } else if (pl.primeTower) out.push(`${head} ${pl.swaps} Farbwechsel, Reinigungsturm an.`);

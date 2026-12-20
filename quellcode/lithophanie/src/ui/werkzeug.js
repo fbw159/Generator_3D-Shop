@@ -8,16 +8,22 @@ import { write3mf } from '../core/export3mf.js';
 
 export const VERSION = '1.0';
 
-/** Farben der Halterung (Bambu PLA Basic). */
+/**
+ * Farben der Halterung: die Standardpalette des 3D-Druckservice (seit 3.0, 20.12.2026), alle Bambu PLA Matte –
+ * Ivory White, Marine Blue, Charcoal, Grass Green, Scarlet Red, Ash Gray, Desert Tan, Caramel, Lemon Yellow, Ice Blue.
+ * Die Lithophanie selbst bleibt weißes PLA Basic (Jade White), weil es mehr Licht durchlässt.
+ */
 export const COLORS = [
-  { label: 'Marineblau', file: 'Marineblau', hex: '#0A2989' },
-  { label: 'Schwarz', file: 'Schwarz', hex: '#161616' },
+  { label: 'Marineblau', file: 'Marineblau', hex: '#0078BF' },
+  { label: 'Schwarz', file: 'Schwarz', hex: '#000000' },
   { label: 'Weiß', file: 'Weiss', hex: '#FFFFFF' },
-  { label: 'Holzbraun', file: 'Holzbraun', hex: '#9D6B3F' },
-  { label: 'Sand', file: 'Sand', hex: '#E8DBB7' },
-  { label: 'Türkis', file: 'Tuerkis', hex: '#00B1B7' },
-  { label: 'Grau', file: 'Grau', hex: '#8E9089' },
-  { label: 'Rot', file: 'Rot', hex: '#C12E1F' },
+  { label: 'Braun', file: 'Braun', hex: '#AE835B' },
+  { label: 'Beige', file: 'Beige', hex: '#E8DBB7' },
+  { label: 'Eisblau', file: 'Eisblau', hex: '#A3D8E1' },
+  { label: 'Grau', file: 'Grau', hex: '#9B9EA0' },
+  { label: 'Rot', file: 'Rot', hex: '#DE4343' },
+  { label: 'Grün', file: 'Gruen', hex: '#61C680' },
+  { label: 'Gelb', file: 'Gelb', hex: '#F7D959' },
 ];
 
 const noop = () => {};
@@ -249,8 +255,9 @@ export function bindCropDrag(cv, S, onChange, onZoom = noop) {
 
 // ------------------------------------------------------------------ Projektdatei
 export function filamentsOf(model, plates) {
+  // Lithophanie: PLA Basic Jade White (lichtdurchlässiger als Matte); Halterung: PLA Matte der Standardpalette
   const f = [{ color: model.p.lithoColor, label: 'Weiss', kind: 'PLA' }];
-  if (plates.length > 1) f.push({ color: model.p.holderColor, label: model.p.holderColorName, kind: 'PLA' });
+  if (plates.length > 1) f.push({ color: model.p.holderColor, label: model.p.holderColorName, kind: 'PLA-Matte' });
   return f;
 }
 

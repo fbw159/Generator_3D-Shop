@@ -43,7 +43,7 @@ export const PRODUKTE = [
     <path d="M109 133q13-7 26 0t26 0 26 0 26 0V150H109z" opacity=".34"/>
     <path d="M170 74 211 62v18z" opacity=".12"/>
   </g>
-  <path d="M92 150h136l-9 19H101z" fill="#0a2989"/>
+  <path d="M92 150h136l-9 19H101z" fill="#0078bf"/>
   <ellipse cx="160" cy="159" rx="14" ry="3.4" fill="#ffd27a"/>
 </svg>`,
   },
@@ -66,7 +66,7 @@ export const PRODUKTE = [
       punkte: [
         'Straßen, Wasser und Grün aus OpenStreetMap (weltweit)',
         'Laserscan: amtliche 3D-Gebäude in Deutschland, der Schweiz, den Niederlanden und Frankreich, genaues Gelände dort und in Spanien, Tschechien, den USA und Japan',
-        'Standardfarben Weiß, Blau, Schwarz und Grün',
+        'Standardfarben Weiß, Marineblau, Schwarz und Grün (PLA Matte)',
       ],
       knopf: 'Stadtkarte erstellen',
     },
@@ -78,8 +78,8 @@ export const PRODUKTE = [
     <rect x="-84" y="-84" width="168" height="168" rx="4" fill="#ffffff"/>
     <g clip-path="url(#stadt-innen)">
       <rect x="-66" y="-66" width="132" height="132" fill="#f6f7f8"/>
-      <path d="M-70 26C-40 8-20 44 8 30S48 6 70 16V70H-70Z" fill="#0086d6"/>
-      <path d="M22-66h44v30H22z" fill="#3f8e43"/>
+      <path d="M-70 26C-40 8-20 44 8 30S48 6 70 16V70H-70Z" fill="#0078bf"/>
+      <path d="M22-66h44v30H22z" fill="#61c680"/>
       <g fill="none" stroke="#16191c" stroke-width="3.2" stroke-linecap="round"><path d="M-70-18H70M-14-70V24M-70-52 70 2"/></g>
       <g fill="#ffffff" stroke="#b9c3ca" stroke-width="1.2">
         <path d="M-58-10h14v10h-14zM-40-10h12v14h-12zM-58 4h10v8h-10zM-4-10h12v12h-12zM12-10h16v9h-16zM-4 6h9v9h-9zM34-10h10v14h-10zM-58-44h11v15h-11zM-40-40h14v10h-14zM2-44h12v12h-12zM-36-62h12v9h-12z"/>

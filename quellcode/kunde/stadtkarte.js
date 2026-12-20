@@ -12,7 +12,7 @@ import { FOOTWAY_MPMM } from '../stadtkarte/src/core/features.js';
 import { printLines } from '../stadtkarte/src/core/druck.js';
 import { setDracoSource } from '../stadtkarte/src/core/decoders.js';
 import { Preview } from '../stadtkarte/src/ui/preview.js';
-import { PRESETS, STANDARD } from '../stadtkarte/src/ui/vorlagen.js';
+import { PRESETS, STANDARD, feetSlot } from '../stadtkarte/src/ui/vorlagen.js';
 import { produkt } from '../gemeinsam/produkte.js';
 import { parseCoords, searchPlaces, buildMap, make3mfBytes, orderJson, modelReady, dropBuilt, PlaceFollower } from '../stadtkarte/src/ui/engine.js';
 import { Sucher, GW_MIN, maxGroundWidth, FONT_FAMILY } from './sucher.js';
@@ -34,7 +34,7 @@ const widthOf = (size, shape) => { const w = WIDTHS[size] || WIDTHS.M; return ty
 const RECT = 0.8;   // Rechteck im Querformat 5:4
 const SHAPES = { square: 'Quadrat', rect: 'Rechteck', circle: 'Kreis', hex: 'Sechseck' };
 // Feste Farben (keine Auswahl): so stehen sie in der Zusammenfassung und im Auftrag
-const FARBEN = 'Weiß, Blau (Wasser), Grün (Grünflächen), Schwarz (Straßen, Schrift, Markierung)';
+const FARBEN = 'Weiß, Marineblau (Wasser), Grün (Grünflächen), Schwarz (Straßen, Schrift, Markierung)';
 const FONTS = [['fira-xb', 'Fira Sans ExtraBold'], ['archivo', 'Archivo Black'], ['pacifico', 'Pacifico']];
 // Markierungen wie im internen Generator; der frühere „Punkt“ ist seit 2.6 ein Pin
 const MARKS = { heart: 'Herz', star: 'Stern', pin: 'Pin' };
@@ -62,12 +62,17 @@ function applySize() {
   S.params.height = S.params.shape === 'rect' ? Math.round(w * RECT) : w;
 }
 
-/** Standardfarben setzen – immer, auch wenn ein gespeicherter Stand andere Farben hatte. */
+/** Standardfarben setzen – immer, auch wenn ein gespeicherter Stand andere Farben hatte. Die Standfüße bzw. der
+ *  Ständer sind weiß oder schwarz (seit 3.0, Wahl in Schritt 2) – beides gehört zu den Standardfarben. */
 function applyColors() {
   const pr = PRESETS[STANDARD];
   S.params.filaments = pr.filaments.map(([color, label, kind]) => ({ color, label, kind }));
   S.params.slots = { ...pr.slots };
+  if (S.params.mount.feetColor !== 'schwarz') S.params.mount.feetColor = 'weiss';
+  S.params.slots.feet = feetSlot(S.params.filaments, S.params.mount.feetColor) || pr.slots.feet;
 }
+
+const FUSSFARBE = { weiss: 'weiß', schwarz: 'schwarz' };
 
 function colorOf(slot) {
   const f = S.params.filaments[(S.params.slots[slot] || 1) - 1] || S.params.filaments[0];
@@ -140,6 +145,9 @@ function render() {
   const stand = p.mount.feet ? 'stehen' : 'wand';
   for (const b of $$('#halt .opt')) b.setAttribute('aria-pressed', String(b.dataset.v === stand));
   $('#stehen-text').textContent = p.shape === 'circle' ? 'Mit Ständer' : 'Mit Standfüßen';
+  $('#fussfarbe-box').hidden = !p.mount.feet;
+  $('#fussfarbe-titel').textContent = p.shape === 'circle' ? 'Farbe des Ständers' : 'Farbe der Standfüße';
+  for (const b of $$('#fussfarbe .opt')) b.setAttribute('aria-pressed', String(b.dataset.v === p.mount.feetColor));
   if (document.activeElement !== $('#t-oben')) $('#t-oben').value = p.text.top;
   if (document.activeElement !== $('#t-unten')) $('#t-unten').value = p.text.bottom;
   const sample = (p.text.top || p.name || 'Rostock').trim() || 'Rostock';
@@ -400,7 +408,8 @@ function freeWorker() {
 
 function summary(p) {
   const plan = planGeometry(p);
-  const stand = p.mount.feet ? (p.shape === 'circle' ? 'mit Ständer zum Hinstellen' : 'mit Standfüßen zum Hinstellen') : 'zum Aufhängen (Schlüssellöcher)';
+  const stand = p.mount.feet ? (p.shape === 'circle' ? `mit Ständer zum Hinstellen (${FUSSFARBE[p.mount.feetColor] || 'weiß'})`
+    : `mit Standfüßen zum Hinstellen (${FUSSFARBE[p.mount.feetColor] || 'weiß'})`) : 'zum Aufhängen (Schlüssellöcher)';
   const text = [p.text.top && `oben „${p.text.top}“`, p.text.bottom && `unten „${p.text.bottom}“`].filter(Boolean).join(', ');
   const font = (FONTS.find((f) => f[0] === p.text.font) || FONTS[0])[1];
   const m = p.marker;
@@ -492,7 +501,7 @@ function restore() {
   // Was die Kundenversion nicht anbietet, bleibt auf den Standardwerten
   p.rotation = 0;
   p.frame = { ...DEFAULTS.frame, mode: 'integrated' };
-  p.mount = { ...DEFAULTS.mount, keyholes: true, feet: !!p.mount.feet };
+  p.mount = { ...DEFAULTS.mount, keyholes: true, feet: !!p.mount.feet, feetColor: p.mount.feetColor === 'schwarz' ? 'schwarz' : 'weiss' };
   p.laser = { enabled: true };
   // Gelände (Höhenrelief) immer an, mit den Standardwerten des Generators (seit 2.4, Wunsch 15.12.2026;
   // seit 2.5 auch intern Standard): Höhen wo vorhanden aus dem Laserscan, sonst Terrain Tiles; ohne
@@ -553,6 +562,10 @@ function init() {
   $('#halt').addEventListener('click', (e) => {
     const b = e.target.closest('.opt'); if (!b) return;
     S.params.mount.feet = b.dataset.v === 'stehen'; changed();
+  });
+  $('#fussfarbe').addEventListener('click', (e) => {
+    const b = e.target.closest('.opt'); if (!b) return;
+    S.params.mount.feetColor = b.dataset.v; applyColors(); changed();
   });
   $('#t-oben').addEventListener('input', (e) => {
     S.params.text.top = e.target.value;

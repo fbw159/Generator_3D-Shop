@@ -18,7 +18,7 @@ import { buildBuildings, aggregation, csPerimeter, COL_GAP } from './buildings.j
 import { terrainLevels, TERRAIN_BACK, TERRAIN_CREDIT } from './terrain.js';
 import { buildLod2, prepareLod2 } from './lod2.js';
 
-export const VERSION = '2.9.3';
+export const VERSION = '3.0';
 
 // Markierung über den Gebäuden daneben (seit 2.9.2): Umkreis um den Umriss und Überstand in mm
 export const MARKER = { near: 2, over: 1 };
@@ -37,7 +37,9 @@ export const DEFAULTS = {
   corner: 2,
   groundWidth: 1500,
   frame: { mode: 'integrated', width: 14, above: 3.4, clearance: 0.3, ledge: 4, ledgeT: 1.6, ribs: true, interference: 0.15 },
-  mount: { keyholes: true, feet: false, tilt: 12, footWidth: 16 },
+  // feetColor (seit 3.0): Farbe der Standfüße bzw. des Ständers, 'weiss' oder 'schwarz' – die Oberflächen setzen
+  // damit slots.feet (der Rechenkern liest nur slots.feet).
+  mount: { keyholes: true, feet: false, tilt: 12, footWidth: 16, feetColor: 'weiss' },
   text: { top: 'ROSTOCK', bottom: '', font: 'fira-xb', cap: 0, spacing: 0.3, topManual: false },
   marker: { enabled: false, kind: 'heart', lat: null, lon: null, size: 7, height: 4.0 },
   back: { enabled: true, custom: '' },
@@ -60,14 +62,19 @@ export const DEFAULTS = {
   // Laserscan: amtliche 3D-Gebäude (LoD2) und genaue Geländehöhen, wo es sie für den Ort gibt.
   // Ohne passende Daten (oder bei Häuserblöcken ab etwa 1:11.000) bleibt es bei OpenStreetMap.
   laser: { enabled: true },
-  // Standardfarben (seit 15.12.2026, wie die Vorlage „standard“ in ui/vorlagen.js): Weiß, Blau, Schwarz, Grün
+  // Standardfarben (seit 15.12.2026, wie die Vorlage „standard“ in ui/vorlagen.js): Weiß, Blau, Schwarz, Grün.
+  // Seit 3.0 (20.12.2026) aus der Standardpalette: Bambu PLA Matte Ivory White, Marine Blue, Charcoal, Grass Green.
   filaments: [
-    { color: '#FFFFFF', label: 'Weiß' },
-    { color: '#0086D6', label: 'Blau' },
-    { color: '#000000', label: 'Schwarz' },
-    { color: '#3F8E43', label: 'Grün' },
+    { color: '#FFFFFF', label: 'Weiß', kind: 'PLA-Matte' },
+    { color: '#0078BF', label: 'Marineblau', kind: 'PLA-Matte' },
+    { color: '#000000', label: 'Schwarz', kind: 'PLA-Matte' },
+    { color: '#61C680', label: 'Grün', kind: 'PLA-Matte' },
   ],
 };
+
+// Standardfarben bis 2.9.3 (PLA Basic). Gespeicherte Stände und Aufträge damit bekommen die Farben von heute –
+// die alten Rollen haben wir nicht mehr.
+const OLD_STANDARD = ['#FFFFFF', '#0086D6', '#000000', '#3F8E43'];
 
 // Höhen exakt auf 0,2 mm (Division statt Multiplikation: 3 * 0.2 wäre 0.6000000000000001)
 const q2 = (v) => Math.max(0, Math.round(v * 5) / 5);
@@ -86,6 +93,10 @@ function deepMerge(base, over) {
 
 export function withDefaults(p) {
   const out = deepMerge(DEFAULTS, p || {});
+  const fl = out.filaments || [];
+  if (fl.length === OLD_STANDARD.length && fl.every((f, i) => String(f.color || '').toUpperCase() === OLD_STANDARD[i] && (!f.kind || f.kind === 'PLA'))) {
+    out.filaments = DEFAULTS.filaments.map((f) => ({ ...f }));
+  }
   // Stände und Aufträge bis 2.8 kennen den Merker nicht: Eine Überschrift, die nicht der Ortsname ist,
   // wurde von Hand eingegeben; der Name des Auftrags gilt dann als automatisch.
   if (!(p && p.text && typeof p.text.topManual === 'boolean')) {

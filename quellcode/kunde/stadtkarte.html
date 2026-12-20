@@ -57,7 +57,7 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
     <div class="leiste-inhalt" id="gestalten">
       <h1>Ihre 3D-Stadtkarte</h1>
       <p class="unter">Ein Ort Ihrer Wahl als Relief – Häuser, Straßen und Wasser, mit Rahmen und Beschriftung.</p>
-      <p class="info" id="farb-info"><span class="spulen" aria-hidden="true"><i style="--c:#ffffff"></i><i style="--c:#0086d6"></i><i style="--c:#3f8e43"></i><i style="--c:#000000"></i></span><span>Gedruckt in <b>Weiß</b> mit <b>blauem</b> Wasser, <b>grünen</b> Parks und <b>Schwarz</b> für Straßen, Schrift und Markierung.</span></p>
+      <p class="info" id="farb-info"><span class="spulen" aria-hidden="true"><i style="--c:#ffffff"></i><i style="--c:#0078bf"></i><i style="--c:#61c680"></i><i style="--c:#000000"></i></span><span>Gedruckt in <b>Weiß</b> mit <b>blauem</b> Wasser, <b>grünen</b> Parks und <b>Schwarz</b> für Straßen, Schrift und Markierung.</span></p>
 
       <section class="step" id="s-ort">
         <h2><span class="no">1</span>Ort und Ausschnitt</h2>
@@ -84,6 +84,13 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
         <div class="opts" id="halt" style="--n:2">
           <button type="button" class="opt" data-v="wand">Zum Aufhängen<small>Schlüssellöcher hinten</small></button>
           <button type="button" class="opt" data-v="stehen"><span id="stehen-text">Mit Standfüßen</span><small>zum Hinstellen</small></button>
+        </div>
+        <div id="fussfarbe-box" hidden>
+          <div class="sublabel" id="fussfarbe-titel">Farbe der Standfüße</div>
+          <div class="opts" id="fussfarbe" style="--n:2">
+            <button type="button" class="opt" data-v="weiss"><span class="spulen" aria-hidden="true"><i style="--c:#ffffff"></i></span>Weiß</button>
+            <button type="button" class="opt" data-v="schwarz"><span class="spulen" aria-hidden="true"><i style="--c:#000000"></i></span>Schwarz</button>
+          </div>
         </div>
       </section>
 

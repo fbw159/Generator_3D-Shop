@@ -1,7 +1,7 @@
 # Ende-zu-Ende-Test der Kundenversion in Chrome (Playwright), Netz nachgebildet wie in stadtkarte/tests/e2e.py:
 #   1. Startseite (Kacheln aus der Generator-Liste)
 #   2. Stadtkarte gestalten (Suche, Form, Größe, Beschriftung, Herz, Wunsch) – keine Farbauswahl, immer
-#      Weiß, Blau, Schwarz, Grün; Gelände immer an (Höhendaten nachgebildet); Fuß- und Radwege immer an, aber
+#      Weiß, Marineblau, Schwarz, Grün (PLA Matte), nur die Standfüße weiß oder schwarz; Gelände immer an (Höhendaten nachgebildet); Fuß- und Radwege immer an, aber
 #      nur bis 1:8.000 (Text unter dem Regler, Modell, Zusammenfassung) –, 3D-Vorschau, abschicken
 #   3. Lithophanie gestalten (Foto, Herz-Umriss, Größe, Leuchtsockel, Farbe der Halterung, Wunsch), abschicken
 #   4. Beide Auftragspakete prüfen (3MF, auftrag.json mit Kundenangaben, vorschau.png, LIESMICH.txt)
@@ -31,7 +31,7 @@ PNG = bytes.fromhex('89504e470d0a1a0a0000000d4948445200000001000000010806000000'
 NOMI = json.dumps([{"lat": "54.0887", "lon": "12.1405", "display_name": "Rostock, Mecklenburg-Vorpommern, Deutschland",
                     "name": "Rostock", "type": "city", "address": {"city": "Rostock", "state": "Mecklenburg-Vorpommern"}}])
 fails = []
-STANDARD = ['#FFFFFF', '#0086D6', '#000000', '#3F8E43']   # Weiß, Blau, Schwarz, Grün
+STANDARD = ['#FFFFFF', '#0078BF', '#000000', '#61C680']   # Weiß, Marineblau, Schwarz, Grün (Standardpalette, PLA Matte)
 
 
 def check(ok, text):
@@ -251,11 +251,11 @@ def handy(br, route, base, foto, errors):
     finger.ziehen(cb['x'] + cb['width'] * 0.5, cb['y'] + cb['height'] * 0.5, cb['x'] + cb['width'] * 0.3, cb['y'] + cb['height'] * 0.35)
     pan1 = mp.evaluate('[window.__kunde.S.p.image.panX, window.__kunde.S.p.image.panY]')
     check(abs(pan1[0] - pan0[0]) + abs(pan1[1] - pan0[1]) > 0.05, f'Handy: Bildausschnitt mit dem Finger verschieben ({pan0} -> {pan1})')
-    for sel in ['#formen .opt[data-v="bogen"]', '#groessen .opt[data-v="M"]', '#halter .opt[data-v="bogenfuss_licht"]', '#farben .swatch[data-hex="#00B1B7"]']:
+    for sel in ['#formen .opt[data-v="bogen"]', '#groessen .opt[data-v="M"]', '#halter .opt[data-v="bogenfuss_licht"]', '#farben .swatch[data-hex="#A3D8E1"]']:
         mp.tap(sel)
         mp.wait_for_timeout(500)
     lp = mp.evaluate('window.__kunde.S.p')
-    check(lp['shape'] == 'bogen' and lp['holder'] == 'bogenfuss_licht' and lp['holderColor'] == '#00B1B7', 'Handy: Form, Größe, Halterung und ihre Farbe per Tippen')
+    check(lp['shape'] == 'bogen' and lp['holder'] == 'bogenfuss_licht' and lp['holderColor'] == '#A3D8E1', 'Handy: Form, Größe, Halterung und ihre Farbe per Tippen')
     fuss_frei(mp, 'Handy Lithophanie')
     mp.tap('#btn-weiter')
     mp.wait_for_function("window.__kunde.S.phase === 'ansehen'", timeout=30000)
@@ -276,7 +276,7 @@ def handy(br, route, base, foto, errors):
     d.value.save_as(zl)
     mp.wait_for_selector('#fertig[open]', timeout=30000)
     j2 = json.loads(zipfile.ZipFile(zl).read('auftrag.json'))
-    check(j2['params']['holder'] == 'bogenfuss_licht' and j2['params']['holderColor'] == '#00B1B7' and j2['image'].startswith('data:image/jpeg'), 'Handy: Lithophanie-Auftrag mit Foto und Farbe der Halterung')
+    check(j2['params']['holder'] == 'bogenfuss_licht' and j2['params']['holderColor'] == '#A3D8E1' and j2['image'].startswith('data:image/jpeg'), 'Handy: Lithophanie-Auftrag mit Foto und Farbe der Halterung')
     m.close()
 
     # --- weitere Bildschirme: kleines Handy, Android, quer, Tablet
@@ -515,7 +515,17 @@ def main():
         check(p['text']['bottom'].startswith('54°'), f"Koordinaten unten: {p['text']['bottom']}")
         check(p['marker']['enabled'] and p['marker']['kind'] == 'heart', 'Herz gesetzt')
         check(page.locator('#farben').count() == 0 and page.locator('#s-farben').count() == 0, 'Keine Farbauswahl in der Stadtkarte')
-        check([f['color'] for f in p['filaments']] == STANDARD, f"Standardfarben Weiß, Blau, Schwarz, Grün ({[f['color'] for f in p['filaments']]})")
+        check([f['color'] for f in p['filaments']] == STANDARD and all(f.get('kind') == 'PLA-Matte' for f in p['filaments']),
+              f"Standardfarben Weiß, Marineblau, Schwarz, Grün in PLA Matte ({[(f['color'], f.get('kind')) for f in p['filaments']]})")
+        # Farbe des Ständers (seit 3.0): Weiß vorgewählt, Schwarz wählbar -> Slot der Füße zeigt auf Schwarz
+        check(page.is_visible('#fussfarbe-box') and 'Ständer' in page.inner_text('#fussfarbe-titel')
+              and page.get_attribute('#fussfarbe .opt[data-v="weiss"]', 'aria-pressed') == 'true' and p['slots']['feet'] == 1,
+              f"Farbe des Ständers sichtbar, Weiß vorgewählt (Slot {p['slots']['feet']})")
+        page.click('#fussfarbe .opt[data-v="schwarz"]')
+        page.wait_for_timeout(300)
+        p = page.evaluate('window.__kunde.S.params')
+        check(p['mount']['feetColor'] == 'schwarz' and p['filaments'][p['slots']['feet'] - 1]['color'] == '#000000'
+              and page.get_attribute('#fussfarbe .opt[data-v="schwarz"]', 'aria-pressed') == 'true', f"Ständer schwarz gewählt (Slot {p['slots']['feet']})")
         check('Weiß' in page.inner_text('#farb-info') and 'Schwarz' in page.inner_text('#farb-info'), 'Hinweis auf die festen Farben sichtbar')
         # Karte zoomen und verschieben: Ausschnitt folgt
         gw0 = p['groundWidth']
@@ -616,7 +626,8 @@ def main():
         mk2 = page.evaluate("() => ({ pos: window.__kunde.S.built.meta.marker, warn: window.__kunde.S.built.warnings.filter(w => /Markierung/.test(w)) })")
         check('Pin in der Kartenmitte' in page.inner_text('#zusammenfassung') and mk2['pos'] is not None and not mk2['warn'],
               f"Pin im Modell und in der Zusammenfassung ({mk2})")
-        check('Weiß, Blau' in page.inner_text('#zusammenfassung'), 'Zusammenfassung nennt die festen Farben')
+        check('Weiß, Marineblau' in page.inner_text('#zusammenfassung'), 'Zusammenfassung nennt die festen Farben')
+        check('mit Ständer zum Hinstellen (schwarz)' in page.inner_text('#zusammenfassung'), 'Zusammenfassung nennt die Farbe des Ständers')
         ph = page.get_attribute('#wunsch', 'placeholder') or ''
         check('Pin' in ph and 'Gold' not in ph and 'Schrift' not in ph, f'Wunschfeld: Beispiel ohne Farbwunsch ({ph})')
         page.fill('#wunsch', 'Den Pin bitte genau auf die Uni.\nEs ist ein Geschenk – bitte ohne Rechnung im Paket.')
@@ -657,6 +668,15 @@ def main():
         check('Projekt öffnen' in dr and 'Arachne' in dr and 'Reinigungsturm' in dr and '1 Weiß' in dr,
               'LIESMICH.txt: Abschnitt „Drucken“ (öffnen, Arachne, Filamente, Reinigungsturm)')
         print('  Drucken:', ' | '.join(x.strip() for x in dr.strip().splitlines()[2:]))
+        # Ständer schwarz (seit 3.0): im Auftrag, in der Projektdatei (Filament des Ständers) und in LIESMICH.txt
+        fs = j['params']['slots']['feet']
+        check(j['params']['mount']['feetColor'] == 'schwarz' and j['params']['filaments'][fs - 1]['color'] == '#000000', f'auftrag.json: Ständer schwarz (Slot {fs})')
+        ps = json.loads(mz.read('Metadata/project_settings.config'))
+        sts = re.search(r'<object id="\d+">\s*<metadata key="name" value="Ständer"/>\s*<metadata key="extruder" value="(\d+)"/>', cfg)
+        check(ps['filament_colour'][fs - 1].upper() == '#000000' and sts and int(sts.group(1)) == fs
+              and all(x.startswith('Bambu PLA Matte') for x in ps['filament_settings_id']),
+              f"Projektdatei: Ständer mit Filament {sts.group(1) if sts else '?'} (Schwarz), alle Filamente PLA Matte ({ps['filament_settings_id']})")
+        check('(Ständer, Schwarz)' in dr and 'Weiß (PLA Matte)' in dr, 'LIESMICH.txt: Ständer in Schwarz, Filamente PLA Matte')
         check(len(downloads) == 1, f'Genau ein Download: das Auftragspaket ({downloads})')
         page.click('#fertig-ok')
         page.wait_for_timeout(400)
@@ -695,7 +715,7 @@ def main():
         page.wait_for_timeout(500)
         page.click('#halter .opt[data-v="leuchtsockel"]')
         page.wait_for_timeout(500)
-        page.click('#farben .swatch[data-hex="#9D6B3F"]')
+        page.click('#farben .swatch[data-hex="#AE835B"]')
         page.wait_for_timeout(900)
         # Anzahl der Teelichter: Empfehlung vorgewählt, 3 wählen
         tl = page.evaluate("""() => [...document.querySelectorAll('#tl-opts .opt')].map(b => ({ n: +b.dataset.v, on: b.getAttribute('aria-pressed') === 'true', off: b.disabled, t: b.innerText.replace(/\\s+/g, ' ') }))""")
@@ -713,7 +733,7 @@ def main():
         page.click('#halter .opt[data-v="leuchtsockel"]')
         page.wait_for_timeout(900)
         lp = page.evaluate('window.__kunde.S.p')
-        check(lp['contour'] == 'herz' and lp['width'] == 170 and lp['holder'] == 'leuchtsockel' and lp['holderColor'] == '#9D6B3F', f"Herz, groß, Leuchtsockel, Holzbraun ({lp['width']} × {lp['height']} mm)")
+        check(lp['contour'] == 'herz' and lp['width'] == 170 and lp['holder'] == 'leuchtsockel' and lp['holderColor'] == '#AE835B', f"Herz, groß, Leuchtsockel, Braun ({lp['width']} × {lp['height']} mm)")
         page.screenshot(path=f'{OUT}/k07_litho_gestaltet.png')
         page.click('#licht')
         page.wait_for_timeout(500)
@@ -766,6 +786,23 @@ def main():
         box = page.inner_text('#kunde-box')
         check(page.is_visible('#kunde-box') and 'Geschenk' in box and a['nummer'] in box, 'Kasten „Kundenauftrag“ mit Wunsch sichtbar')
         check([f['color'] for f in ip['filaments']] == STANDARD, 'Intern: Farben des Auftrags (Standard) übernommen und änderbar')
+        # Farbe des Ständers (seit 3.0): Schwarz aus dem Auftrag, Umschalter in Schritt 3 zeigt es; umschalten und zurück
+        jsf = ('() => ({ c: window.__app.S.params.mount.feetColor, s: window.__app.S.params.slots.feet, '
+               'on: [...document.querySelectorAll(\'[data-seg="mount.feetColor"] button\')].filter((b) => b.classList.contains(\'on\')).map((b) => b.dataset.v), '
+               'vis: !document.querySelector(\'#feet-color\').classList.contains(\'hidden\'), '
+               'txt: document.querySelector(\'[data-seg="mount.feetColor"] button[data-v="schwarz"]\').textContent, '
+               'sel: document.querySelector(\'#slot-grid [data-p="slots.feet"]\').value })')
+        ifc = page.evaluate(jsf)
+        check(ifc['c'] == 'schwarz' and ifc['s'] == 3 and ifc['on'] == ['schwarz'] and ifc['vis'] and ifc['txt'] == 'Ständer schwarz',
+              f"Intern: Ständer schwarz aus dem Auftrag, Umschalter zeigt es ({ifc})")
+        page.locator('[data-seg="mount.feetColor"] button[data-v="weiss"]').dispatch_event('click')
+        page.wait_for_timeout(300)
+        ifw = page.evaluate(jsf)
+        page.locator('[data-seg="mount.feetColor"] button[data-v="schwarz"]').dispatch_event('click')
+        page.wait_for_timeout(300)
+        ifs = page.evaluate(jsf)
+        check(ifw['c'] == 'weiss' and ifw['s'] == 1 and ifw['on'] == ['weiss'] and ifs['c'] == 'schwarz' and ifs['s'] == 3,
+              f"Intern: Umschalter Weiß/Schwarz setzt das Filament des Ständers (weiß {ifw['s']}, schwarz {ifs['s']}, Auswahl in „Bauteile“ {ifw['sel']}/{ifs['sel']})")
         check(page.is_visible('#auftraglink') and page.is_visible('#heimlink'), 'Intern: Kopfzeile mit „Auftrag öffnen“ und Rücksprung')
         page.screenshot(path=f'{OUT}/k11_intern_karte_geladen.png')
         before, before_t = stats['overpass'], stats['terrain']

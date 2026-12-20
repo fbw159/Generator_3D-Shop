@@ -109,6 +109,13 @@
         <label class="chip"><input type="checkbox" data-p="mount.feet"><span id="feet-label">Zwei Standfüße</span></label>
       </div>
       <p class="hint" id="feet-hint"></p>
+      <div class="feet-on frame-on" id="feet-color">
+        <div class="seg" data-seg="mount.feetColor" role="group" aria-label="Farbe der Standfüße">
+          <button type="button" data-v="weiss">Füße weiß</button>
+          <button type="button" data-v="schwarz">Füße schwarz</button>
+        </div>
+        <input type="hidden" data-p="mount.feetColor">
+      </div>
       <details class="fine frame-on">
         <summary>Feineinstellungen</summary>
         <div class="field two">
@@ -234,7 +241,7 @@
       </label>
       <div id="fil-rows"></div>
       <div class="knoepfe-zeile"><button type="button" class="btn small quiet" id="btn-fil-add">Filament hinzufügen</button><button type="button" class="btn small quiet" id="btn-fil-del">Letztes entfernen</button></div>
-      <p class="hint">Welches Teil in welcher Farbe gedruckt wird (Standard: Weiß, Blau für Wasser, Schwarz für Straßen und Schrift, Grün für Grünflächen):</p>
+      <p class="hint">Welches Teil in welcher Farbe gedruckt wird (Standard: Weiß, Marineblau für Wasser, Schwarz für Straßen und Schrift, Grün für Grünflächen; Standfüße weiß oder schwarz – Umschalter bei „Zwei Standfüße“):</p>
       <div id="slot-grid" class="slotgrid"></div>
     </div>
   </details>

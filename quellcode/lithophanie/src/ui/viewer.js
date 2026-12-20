@@ -73,7 +73,7 @@ export class Viewer {
     this.light = { on: true, source: 'tealight', color: 'warm', exposure: 1 };
     this.lithoBasic = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
     this.lithoPlain = new THREE.MeshStandardMaterial({ color: PLA_WHITE, roughness: 0.82, metalness: 0 });
-    this.holderMat = new THREE.MeshStandardMaterial({ color: 0x0a2989, roughness: 0.55, metalness: 0 });
+    this.holderMat = new THREE.MeshStandardMaterial({ color: 0x0078bf, roughness: 0.55, metalness: 0 });
     this.tealightMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.6 });
     this.flameMat = new THREE.MeshBasicMaterial({ color: 0xffc46b, toneMapped: false });
     this.tex = null;
@@ -111,7 +111,7 @@ export class Viewer {
   /** Neues Modell anzeigen. keepCamera: Kamera nicht neu ausrichten */
   setModel(model, opts = {}) {
     this.model = model;
-    this.holderMat.color.set(model.p.holderColor || '#0A2989');
+    this.holderMat.color.set(model.p.holderColor || '#0078BF');
     this.dispose3(this.root);
     this.root.clear();
     for (const g of this.glows) this.scene.remove(g);

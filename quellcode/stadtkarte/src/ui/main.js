@@ -12,7 +12,7 @@ import {
   fmtNum, parseCoords, searchPlaces, osmFresh, singleHouses, maxSingleWidth, buildMap, modelReady, dropBuilt,
   make3mfBytes, makeStlZip, download, fileSafe, orderJson as packOrder, applyOrder, PlaceFollower,
 } from './engine.js';
-import { PRESETS, SLOT_ROWS, KINDS } from './vorlagen.js';
+import { PRESETS, SLOT_ROWS, KINDS, FEET_COLORS, feetSlot, feetColorOf } from './vorlagen.js';
 import { readOrderFile, bindOrderButton, pickupHandover, showCustomerBox, openInTool, bindOrderDrop } from '../../../gemeinsam/auftragsdatei.js';
 
 const $ = (s) => document.querySelector(s);
@@ -102,6 +102,12 @@ function updateVisibility() {
   for (const el of $$('.frame-sep')) el.classList.toggle('hidden', mode !== 'separate');
   for (const el of $$('.only-rect')) el.classList.toggle('hidden', p.shape !== 'rect');
   for (const el of $$('.not-circle')) el.classList.toggle('hidden', p.shape === 'circle');
+  for (const el of $$('.feet-on')) el.classList.toggle('hidden', mode === 'none' || !p.mount.feet);
+  // Farbe der Füße: nur Farben, die die Karte hat (Weiß bzw. Schwarz); der Ständer heißt beim Kreis anders
+  for (const b of $$('[data-seg="mount.feetColor"] button')) {
+    b.disabled = !feetSlot(p.filaments, b.dataset.v);
+    b.textContent = `${p.shape === 'circle' ? 'Ständer' : 'Füße'} ${(FEET_COLORS.find((x) => x[0] === b.dataset.v) || [])[1].toLowerCase()}`;
+  }
   const fh2 = mode === 'none' ? ''
     : p.shape === 'circle' ? (p.mount.feet ? 'Der Kreis steht in einem Ständer, dessen Nut dem runden Rand folgt. Der untere Text wird dafür kleiner und sitzt über der vorderen Kante des Ständers.' : 'Beim Kreis gibt es statt zweier Füße einen Ständer, dessen Nut dem runden Rand folgt.')
       : p.mount.feet ? 'Die beiden Füße links und rechts neben den unteren Text stellen, möglichst weit außen.' : '';
@@ -174,11 +180,20 @@ function renderSlots() {
   }
 }
 
+/** Farbe der Standfüße (Weiß/Schwarz) auf slots.feet übertragen – wenn die Karte die Farbe hat. */
+function applyFeetColor() {
+  const p = S.params;
+  const slot = feetSlot(p.filaments, p.mount.feetColor);
+  if (slot) p.slots.feet = slot;
+  else p.mount.feetColor = feetColorOf(p.filaments, p.slots.feet);
+}
+
 function applyPreset(key) {
   const pr = PRESETS[key];
   if (!pr) return;
   S.params.filaments = pr.filaments.map(([color, label, kind]) => ({ color, label, kind }));
   S.params.slots = { ...pr.slots };
+  applyFeetColor();
   writeForm();
   paramsChanged(false);
 }
@@ -532,8 +547,12 @@ function extraInfo(m) {
   if (m.credits && m.credits.length) out.push('Quellen: ' + m.credits.join(' · '));
   // Nutbreite nennen: Füße bzw. Ständer passen nur zu Karten mit derselben Rahmendicke (mit Gelände ist der Rahmen höher)
   const slot = m.heights && m.heights.footSlot ? ` Nut ${fmtNum(m.heights.footSlot, 1)} mm breit für den ${fmtNum(m.heights.frame, 1)} mm dicken Rahmen.` : '';
-  if (m.stand === 'cradle') out.push(`Ständer für den Kreis: Die Nut folgt dem runden Rand, die Karte steht 12° nach hinten geneigt.${slot}${m.text && m.text.bottom ? ` Vorne ist die Kante ${fmtNum(m.standFront, 0)} mm hoch; der untere Text sitzt darüber (Versalhöhe ${fmtNum(m.text.bottom, 1)} mm).` : ''}`);
-  if (m.stand === 'feet') out.push(`Standfüße:${slot} Die Füße links und rechts neben den unteren Text stellen.`);
+  // Farbe der Füße bzw. des Ständers (seit 3.0 wählbar: Weiß oder Schwarz)
+  const bp = S.builtParams || S.params;
+  const fc = ((bp.filaments || [])[((bp.slots && bp.slots.feet) || 1) - 1] || {}).label;
+  const farbe = fc ? ` Farbe: ${fc}.` : '';
+  if (m.stand === 'cradle') out.push(`Ständer für den Kreis: Die Nut folgt dem runden Rand, die Karte steht 12° nach hinten geneigt.${slot}${farbe}${m.text && m.text.bottom ? ` Vorne ist die Kante ${fmtNum(m.standFront, 0)} mm hoch; der untere Text sitzt darüber (Versalhöhe ${fmtNum(m.text.bottom, 1)} mm).` : ''}`);
+  if (m.stand === 'feet') out.push(`Standfüße:${slot}${farbe} Die Füße links und rechts neben den unteren Text stellen.`);
   return out.length ? `<p class="hint">${out.map(esc).join('<br>')}</p>` : '';
 }
 
@@ -761,6 +780,13 @@ function init() {
       if (m.lat != null && !markerInside(planGeometry(S.params), m)) { m.lat = null; m.lon = null; }
     }
     if (e.target.dataset.p && e.target.dataset.p.startsWith('filaments.')) { readForm(); renderSlots(); }
+    // Füße in der Liste „Bauteile“ umgestellt: Umschalter Weiß/Schwarz folgt (andere Farbe: keiner gewählt)
+    if (e.target.dataset.p === 'slots.feet' || (e.target.dataset.p && e.target.dataset.p.startsWith('filaments.'))) {
+      readForm();
+      S.params.mount.feetColor = feetColorOf(S.params.filaments, S.params.slots.feet);
+      $('[data-p="mount.feetColor"]').value = S.params.mount.feetColor;
+      syncSegs();
+    }
     paramsChanged(true, true);
   });
   $('#gw-range').addEventListener('input', (e) => {
@@ -772,6 +798,11 @@ function init() {
       for (const x of g.querySelectorAll('button')) x.classList.toggle('on', x === b);
       // Wer eine Form der Markierung wählt, will sie auch sehen
       if (g.dataset.seg === 'marker.kind') $('[data-p="marker.enabled"]').checked = true;
+      // Farbe der Standfüße: Slot der Füße mitziehen (Liste „Bauteile“)
+      if (g.dataset.seg === 'mount.feetColor') {
+        const slot = feetSlot(S.params.filaments, b.dataset.v);
+        if (slot) $('[data-p="slots.feet"]').value = String(slot);
+      }
       paramsChanged(true, true);
     });
   }
@@ -799,7 +830,7 @@ function init() {
   });
   $('#btn-fil-add').addEventListener('click', () => {
     if (S.params.filaments.length >= 4) { toast('Höchstens 4 Filamente (AMS).'); return; }
-    S.params.filaments.push({ color: '#8E9089', label: 'Grau', kind: 'PLA' });
+    S.params.filaments.push({ color: '#9B9EA0', label: 'Grau', kind: 'PLA-Matte' }); // Ash Gray aus der Standardpalette (seit 3.0)
     writeForm(); paramsChanged();
   });
   $('#btn-fil-del').addEventListener('click', () => {
