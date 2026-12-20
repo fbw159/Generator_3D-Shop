@@ -16,6 +16,10 @@ PNG = bytes.fromhex('89504e470d0a1a0a0000000d4948445200000001000000010806000000'
                     '1f15c4890000000d49444154789c63f8cfc0f01f0005040201a3c2a4ad0000000049454e44ae426082')
 NOMI = json.dumps([{"lat": "54.0887", "lon": "12.1405", "display_name": "Rostock, Mecklenburg-Vorpommern, Deutschland",
                     "name": "Rostock", "type": "city", "address": {"city": "Rostock", "state": "Mecklenburg-Vorpommern"}}])
+# Seit 3.0.2: Standfüße bzw. Ständer in der Produktansicht – aus dem Rechenprozess (n), aufgestellt (steht), als Netz in
+# der Szene (sichtbar)
+FUESSE_3D = """() => { const p = window.__app.preview; const f = p.data.meshes.filter(m => m.view === 'product' && m.key === 'foot');
+  return { n: f.length, steht: !!p._stand(), sichtbar: p.meshes.filter(m => f.some(q => q.positions === m.geometry.attributes.position.array)).length }; }"""
 
 
 def terrarium_tile(z, x, y):
@@ -136,6 +140,9 @@ def main():
         assert not page.evaluate('window.__app.S.built.meta.counts.paths'), 'über 1:8.000 keine Fuß- und Radwege'
         page.wait_for_timeout(800)
         page.screenshot(path=f'{OUT}/03_vorschau_produkt.png')
+        f3d = page.evaluate(FUESSE_3D)
+        print('3D-Vorschau (Produkt) mit Füßen:', f3d)
+        assert f3d['n'] == 2 and f3d['steht'] and f3d['sichtbar'] == 2, f3d
         page.click('#view-seg button[data-view="plates"]')
         page.wait_for_timeout(600)
         page.screenshot(path=f'{OUT}/04_vorschau_platten.png')
@@ -181,6 +188,9 @@ def main():
         page.wait_for_function("document.querySelector('#status').textContent.includes('Modell fertig')", timeout=240000)
         page.wait_for_timeout(600)
         page.screenshot(path=f'{OUT}/08_kreis_bilderrahmen.png')
+        f3d = page.evaluate(FUESSE_3D)
+        print('3D-Vorschau (Produkt) mit Ständer:', f3d)
+        assert f3d['n'] == 1 and f3d['steht'] and f3d['sichtbar'] == 1, f3d
         page.click('#view-seg button[data-view="plates"]')
         page.wait_for_timeout(600)
         page.screenshot(path=f'{OUT}/09_kreis_platten.png')

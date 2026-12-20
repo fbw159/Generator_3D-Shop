@@ -207,4 +207,32 @@ export function cradleSolid({ R, slotW, tilt = 12, depth = FOOT.depth, front = d
   return { m, length: Lb, height: bb.max[2], depth: bb.max[1] - bb.min[1], center: C, up: [0, u[0], u[1]], normal: [0, n[0], n[1]], front };
 }
 
+/**
+ * Aufgestellte Karte für die 3D-Ansicht (seit 3.0.2): Lage der Karte in ihren Standfüßen bzw. im Ständer und
+ * Lage der Füße, wie beim Hinstellen. Ändert keine Geometrie – nur die Anzeige.
+ * Welt: x quer (rechts), y nach hinten (Vorderkante der Füße y = 0), z nach oben (Tisch z = 0), wie die Netze
+ * von Ständer und Füßen (Fuß: Profil in x/y, Breite in z → aufgestellt). Die Karte steht um `tilt` nach hinten
+ * geneigt, der Rahmen (Dicke frameT) mittig in der Nut, eckig auf dem Nutgrund, rund mittig im Bogen (FOOT.clr).
+ * Die Füße stehen ganz außen auf der flachen Unterkante, 2 mm vor ihrem Ende (neben dem unteren Text) – wie in
+ * test_fuesse.mjs geprüft. footWidth = Breite des Fußnetzes.
+ * Rückgabe: 4 × 4-Matrizen, spaltenweise (wie three.js): map für die Teile der Karte (Koordinaten wie im Modell:
+ * x, y in der Kartenebene, z = Dicke ab der Rückseite), feet je Fuß bzw. Ständer (Koordinaten wie in seinem Netz).
+ */
+export function standPose({ shape, outerW, outerH, corner = 0, frameT, tilt = 12, footWidth }) {
+  const b = (tilt * Math.PI) / 180, s = Math.sin(b), c = Math.cos(b);
+  const circle = shape === 'circle';
+  // Mitte der Karte über dem Nutgrund, entlang der geneigten Nutachse
+  const t = (circle ? outerW / 2 : outerH / 2) + (circle ? FOOT.clr : 0);
+  const C = [0, FOOT.slotAt + s * t, FOOT.floor + c * t];
+  // Kartenachsen: x → (1, 0, 0), y (Kartenoben) → (0, s, c), z (zur Vorderseite) → (0, −c, s);
+  // der Kartenpunkt (0, 0, frameT / 2) – Rahmen mittig in der Nut – liegt auf C
+  const map = [1, 0, 0, 0, 0, s, c, 0, 0, -c, s, 0, C[0], C[1] + (c * frameT) / 2, C[2] - (s * frameT) / 2, 1];
+  if (circle) return { map, feet: [[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]] }; // Ständer steht schon so
+  const flat = shape === 'hex' ? outerW / 2 - 2 * corner : outerW - 2 * corner;
+  const x = flat / 2 - footWidth / 2 - 2;
+  // Fuß: Netz-x (Tiefe) → y, Netz-y (Höhe) → z, Netz-z (Breite) → x, mittig auf ±x
+  const feet = [-x, x].map((cx) => [0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, cx - footWidth / 2, 0, 0, 1]);
+  return { map, feet };
+}
+
 export { empty2 };

@@ -8,13 +8,15 @@
 //   D. Füße bzw. Ständer an die Karte gesetzt (Karte auf dem Nutgrund, mittig und an jeder Wand anliegend;
 //      Füße ganz außen und direkt neben dem unteren Text): keine Überschneidung mit einem Kartenteil
 //   E. Kippreserve nach hinten mit ganz zurückgelehnter Karte (12° + Spiel)
+//   F. 3D-Ansicht (seit 3.0.2): Karte und Füße so, wie standPose sie aufstellt – Füße auf dem Tisch, ganz außen;
+//      Karte auf dem Nutgrund (Kreis: mittig im Bogen), Rahmen mittig in der Nut; keine Überschneidung
 // Aufruf: node stadtkarte/tests/test_fuesse.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { setup, TESTS } from './lib.mjs';
 import { parseOverpass } from '../src/core/osm.js';
 import { buildModel, planGeometry } from '../src/core/model.js';
-import { FOOT, CRADLE_FRONT } from '../src/core/shapes.js';
+import { FOOT, CRADLE_FRONT, standPose } from '../src/core/shapes.js';
 import * as G from '../src/core/geo.js';
 import { synthDem } from './synth_dem.mjs';
 
@@ -157,6 +159,52 @@ for (const [label, pp] of CASES) {
     const gx = FOOT.slotAt + nl[0] * s + ul[0] * t, gy = FOOT.floor + nl[1] * s + ul[1] * t;
     const kipp = (Math.atan2(FOOT.length - 1.6 - gx, gy) * 180) / Math.PI;
     ok(kipp > 9, `E. Kippreserve bei ${r((lean * 180) / Math.PI, 1)}° Neigung${lean > b ? ' (ganz zurückgelehnt)' : ''}: ${r(kipp, 1)}° (Schwerpunkt ${r(gx - FOOT.slotAt, 1)} mm hinter der Nut, ${r(gy, 1)} mm hoch)`);
+  }
+
+  // F. 3D-Ansicht: Lage aus standPose (wie im Rechenprozess, worker.js) auf die Netze anwenden
+  {
+    const fb = fm.boundingBox();
+    const pose = standPose({ shape: p.shape, outerW: Wd, outerH: H, corner: p.corner, frameT: Zf, tilt: p.mount.tilt, footWidth: (fb.max[2] - fb.min[2]) * G.ZU });
+    const nFeet = circle ? 1 : 2;
+    ok(pose.feet.length === nFeet && feet.length === nFeet, `F. ${nFeet === 1 ? 'ein Ständer' : 'zwei Füße'} in der Ansicht (Modell: ${feet.length})`);
+    const place = (mesh, M) => G.track(mesh.warp((v) => {
+      const x = v[0], y = v[1], z = v[2] * G.ZU;
+      v[0] = M[0] * x + M[4] * y + M[8] * z + M[12];
+      v[1] = M[1] * x + M[5] * y + M[9] * z + M[13];
+      v[2] = (M[2] * x + M[6] * y + M[10] * z + M[14]) / G.ZU;
+    }));
+    const mapW = parts.map((q) => ({ ...q, mesh: place(q.mesh, pose.map) }));
+    const feetW = pose.feet.map((M) => place(fm, M));
+    // Füße bzw. Ständer stehen auf dem Tisch; eckig ganz außen (2 mm vor dem Ende der flachen Unterkante)
+    const fbs = feetW.map((f) => G.bbox3(f));
+    ok(fbs.every((q) => Math.abs(q[2]) < 0.01), `F. ${circle ? 'Ständer steht' : 'Füße stehen'} auf dem Tisch (Unterseite ${fbs.map((q) => r(q[2], 3)).join(' / ')} mm)`);
+    if (!circle) {
+      const flat = p.shape === 'hex' ? Wd / 2 - 2 * p.corner : Wd - 2 * p.corner;
+      ok(fbs.every((q) => Math.abs(Math.abs(q[0] + q[3]) / 2 + (q[3] - q[0]) / 2 + 2 - flat / 2) < 0.01) && fbs[0][3] < 0 && fbs[1][0] > 0,
+        `F. Füße links und rechts ganz außen: ${fbs.map((q) => `${r(q[0], 1)} bis ${r(q[3], 1)}`).join(' und ')} mm (flache Unterkante ±${r(flat / 2, 1)} mm)`);
+    }
+    // Rahmen in Nut-Koordinaten: unterste Punkte auf dem Nutgrund (Kreis: FOOT.clr darüber), Dicke mittig in der Nut
+    // (Rahmen im Bereich des rechten Fußes bzw. der Mitte des Ständers ausschneiden: lange gerade Kanten haben
+    // sonst dort keine Netzpunkte)
+    const fr = mapW.find((q) => q.key === 'frame');
+    const xr = circle ? [-5, 5] : [fbs[1][0], fbs[1][3]];
+    const A = G.meshArrays(G.inter3(fr.mesh, G.slab(G.rect2(xr[1] - xr[0], 2000, (xr[0] + xr[1]) / 2, 0), -100, 400))).positions;
+    let tMin = Infinity, sLo = Infinity, sHi = -Infinity;
+    for (let i = 0; i < A.length; i += 3) {
+      const px = A[i + 1] - FOOT.slotAt, py = A[i + 2] - FOOT.floor;
+      const s = px * n[0] + py * n[1], t = px * u[0] + py * u[1];
+      if (t < tMin) tMin = t;
+      if (t < 2) { sLo = Math.min(sLo, s); sHi = Math.max(sHi, s); }
+    }
+    const tWant = circle ? FOOT.clr : 0;
+    ok(Math.abs(tMin - tWant) < 0.02, `F. Karte ${circle ? 'mittig im Bogen' : 'auf dem Nutgrund'}: Rahmenunterkante ${r(tMin, 3)} mm über dem Nutgrund (soll ${tWant})`);
+    ok(Math.abs(sLo + Zf / 2) < 0.02 && Math.abs(sHi - Zf / 2) < 0.02, `F. Rahmen mittig in der Nut: ${r(sLo, 2)} bis ${r(sHi, 2)} mm (Nut ±${r(slotW / 2, 2)} mm)`);
+    let worstF = 0, whereF = '';
+    for (const f of feetW) for (const q of mapW) {
+      const v = G.vol3(G.inter3(f, q.mesh));
+      if (v > worstF) { worstF = v; whereF = q.name; }
+    }
+    ok(worstF < 0.001, `F. Karte auf ${circle ? 'dem Ständer' : 'den Füßen'} ohne Überschneidung${worstF >= 0.001 ? ` – ${r(worstF, 3)} mm³ mit ${whereF}` : ''}`);
   }
   G.freeAll();
 }

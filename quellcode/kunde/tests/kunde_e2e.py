@@ -32,6 +32,11 @@ NOMI = json.dumps([{"lat": "54.0887", "lon": "12.1405", "display_name": "Rostock
                     "name": "Rostock", "type": "city", "address": {"city": "Rostock", "state": "Mecklenburg-Vorpommern"}}])
 fails = []
 STANDARD = ['#FFFFFF', '#0078BF', '#000000', '#61C680']   # Weiß, Marineblau, Schwarz, Grün (Standardpalette, PLA Matte)
+# Seit 3.0.2: Standfüße bzw. Ständer in der 3D-Ansicht – aus dem Rechenprozess (n), aufgestellt (steht), als Netz in der
+# Szene (sichtbar) und in welcher Farbe
+FUESSE_3D = """() => { const p = window.__kunde.preview(); const f = p.data.meshes.filter(m => m.view === 'product' && m.key === 'foot');
+  const n3 = p.meshes.filter(m => f.some(q => q.positions === m.geometry.attributes.position.array)).length;
+  return { n: f.length, steht: !!p._stand(), sichtbar: n3, farbe: f.length ? p.colorFor(f[0].slot) : null }; }"""
 
 
 def check(ok, text):
@@ -205,6 +210,8 @@ def handy(br, route, base, foto, errors):
     mp.wait_for_function("window.__kunde.S.phase === 'ansehen' && window.__kunde.S.built && !window.__kunde.S.busy", timeout=240000)
     mp.wait_for_timeout(900)
     mp.screenshot(path=f'{OUT}/k15b_handy_karte_3d.png')
+    st3d = mp.evaluate(FUESSE_3D)
+    check(st3d['n'] == 2 and st3d['steht'] and st3d['sichtbar'] == 2, f"Handy: 3D-Ansicht zeigt die Karte auf zwei Standfüßen ({json.dumps(st3d)})")
     cam = "() => { const p = window.__kunde.preview(); const c = p.camera.position, t = p.controls.target; return { x: c.x, y: c.y, z: c.z, d: c.distanceTo(t) }; }"
     v = mp.locator('#view3d').bounding_box()
     k0 = mp.evaluate(cam)
@@ -564,6 +571,9 @@ def main():
         page.screenshot(path=f'{OUT}/k04_karte_3d.png')
         built = page.evaluate('() => ({ issues: window.__kunde.S.built.report.issues, warnings: window.__kunde.S.built.warnings, stand: window.__kunde.S.built.meta.stand, marker: window.__kunde.S.built.meta.marker })')
         check(not built['issues'] and built['stand'] == 'cradle' and built['marker'] is not None, f"Modell ohne Fehler, mit Ständer und Herz ({json.dumps(built['warnings'], ensure_ascii=False)})")
+        st3d = page.evaluate(FUESSE_3D)
+        check(st3d['n'] == 1 and st3d['steht'] and st3d['sichtbar'] == 1 and (st3d['farbe'] or '').upper() == STANDARD[2],
+              f"3D-Ansicht zeigt die Karte im Ständer, Ständer schwarz ({json.dumps(st3d)})")
         wege = page.evaluate('() => ({ on: window.__kunde.S.params.include.footways, paths: window.__kunde.S.built.meta.counts.paths, ratio: window.__kunde.S.built.meta.ratio })')
         check(wege['on'] and wege['paths'] > 0, f"Modell mit Fuß- und Radwegen ({wege['paths']} Wege bei 1:{wege['ratio']})")
         check('mit Fuß- und Radwegen' in page.inner_text('#zusammenfassung'), 'Zusammenfassung: mit Fuß- und Radwegen')

@@ -80,7 +80,7 @@ Links liegt die Bühne mit dem Umschalter *Karte · 3D-Vorschau · Prüfbericht*
 
 Unter *Weitere Einstellungen* liegen Höhen und Schichten, die Rückseite und *Auftrag und Daten*. Dann:
 
-- **Modell erzeugen:** Daten laden (Sekunden bis etwa eine Minute bei großen Ausschnitten), Modell rechnen. Danach 3D-Vorschau (*Produkt* oder *Druckplatten*) und Prüfbericht.
+- **Modell erzeugen:** Daten laden (Sekunden bis etwa eine Minute bei großen Ausschnitten), Modell rechnen. Danach 3D-Vorschau (*Produkt* oder *Druckplatten*) und Prüfbericht. Mit Standfüßen bzw. Ständer zeigt *Produkt* die Karte aufgestellt, wie sie dann steht (seit 3.0.2); *Draufsicht* blickt dann senkrecht auf die Karte.
 - **Herunterladen:** *Bambu-Projekt (.3mf)* zum Drucken; *Alles (.zip)* für die Auftragsablage (Projekt, STL-Teile, Vorschaubild, Prüfbericht, Auftragsdatei, LIESMICH mit Quellenangaben). Die Auftragsdatei im ZIP gehört immer zum erzeugten Modell.
 - **Auftrag speichern:** sichert die aktuellen Einstellungen samt Karten-, Höhen- und Laserscan-Daten (auch wenn danach noch nicht neu erzeugt wurde). Mit *Auftrag laden* lässt sich die Karte später exakt wieder erzeugen oder ändern, ohne neuen Datenabruf.
 - **Abbrechen:** Während die Kartendaten laden, bleibt das vorige Modell erhalten und lässt sich weiter herunterladen. Während der Berechnung beendet „Abbrechen“ den Rechenprozess samt vorigem Modell; die Downloads sind dann gesperrt, bis neu erzeugt ist.

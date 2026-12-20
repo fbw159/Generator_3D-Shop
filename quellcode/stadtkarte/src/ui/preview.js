@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 const BED = 256;
+// Blickrichtung auf die aufgestellte Karte (Grad): von vorn links, leicht von oben
+const STAND_VIEW = { azimuth: 30, elevation: 24 };
 
 export class Preview {
   constructor(canvas) {
@@ -18,13 +20,16 @@ export class Preview {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.12;
     this.controls.screenSpacePanning = true;
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9aa4, 1.15));
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x8a9aa4, 1.15);
+    this.scene.add(this.hemi);
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(-160, -260, 380);
     this.scene.add(sun);
     const fill = new THREE.DirectionalLight(0xffffff, 0.35);
     fill.position.set(220, 180, 160);
     this.scene.add(fill);
+    this.sun = sun;
+    this.fill = fill;
     this.root = new THREE.Group();
     this.scene.add(this.root);
     this.meshes = [];
@@ -116,7 +121,36 @@ export class Preview {
       for (const m of meshes) if (m.view === 'product') this._addMesh(m, m.offset);
       this.fit(this._bounds(), 'persp');
     }
+    this._light(this._stand());
     this._dirty = true;
+  }
+
+  /**
+   * Licht wie bisher. Steht die Karte auf ihren Füßen, fällt es so auf die Karte wie auf die liegende Karte
+   * (gleiche Helligkeit und Farben), nur von oben statt von unten: Himmel über der Karte, Sonne vorn links oben.
+   */
+  _light(st) {
+    if (!st) {
+      this.hemi.position.set(0, 1, 0); // wie three.js es anlegt
+      this.sun.position.set(-160, -260, 380);
+      this.fill.position.set(220, 180, 160);
+      return;
+    }
+    const w = (x, y, z) => new THREE.Vector3(x, 0, 0).addScaledVector(st.up, y).addScaledVector(st.normal, z);
+    this.hemi.position.copy(w(0, 1, 0));
+    this.sun.position.copy(w(-160, 260, 380));
+    this.fill.position.copy(w(220, 180, 160));
+  }
+
+  /**
+   * Steht die Karte in der Produktansicht auf ihren Füßen (seit 3.0.2)? Dann { normal, up } der Kartenebene
+   * (aus der Lage der Kartenteile, siehe standPose in core/shapes.js), sonst null.
+   */
+  _stand() {
+    if (this.view !== 'product' || !this.data) return null;
+    const m = this.data.meshes.find((q) => q.view === 'product' && q.pose && q.key !== 'foot');
+    if (!m) return null;
+    return { normal: new THREE.Vector3(m.pose[8], m.pose[9], m.pose[10]), up: new THREE.Vector3(m.pose[4], m.pose[5], m.pose[6]) };
   }
 
   _addMesh(m, off) {
@@ -127,6 +161,11 @@ export class Preview {
     const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(this.colorFor(m.slot)), roughness: 0.82, metalness: 0.0, flatShading: true });
     const mesh = new THREE.Mesh(g, mat);
     mesh.position.set(off[0], off[1], off[2]);
+    if (m.view === 'product' && m.pose) {
+      // aufgestellt: erst der Versatz im Rahmen, dann die Lage auf den Füßen
+      const M = new THREE.Matrix4().fromArray(m.pose).multiply(new THREE.Matrix4().makeTranslation(off[0], off[1], off[2]));
+      M.decompose(mesh.position, mesh.quaternion, mesh.scale);
+    }
     mesh.userData.slot = m.slot;
     this.root.add(mesh);
     this.meshes.push(mesh);
@@ -147,6 +186,8 @@ export class Preview {
 
   fit(box, mode = 'persp') {
     if (box.isEmpty()) return;
+    const st = this._stand();
+    if (st) { this._fitStand(box, mode, st); return; }
     const c = box.getCenter(new THREE.Vector3());
     const s = box.getSize(new THREE.Vector3());
     const r = Math.max(s.x, s.y) * 0.62 + s.z;
@@ -154,6 +195,33 @@ export class Preview {
     this.controls.target.copy(c);
     if (mode === 'top') this.camera.position.set(c.x, c.y - 0.001, c.z + d);
     else this.camera.position.set(c.x - d * 0.18, c.y - d * 0.62, c.z + d * 0.78);
+    this.camera.near = Math.max(0.5, d / 100);
+    this.camera.far = d * 10;
+    this.camera.updateProjectionMatrix();
+    this.controls.update();
+    this._dirty = true;
+  }
+
+  /**
+   * Aufgestellte Karte: „Schräg“ von vorn links leicht von oben, „Draufsicht“ senkrecht auf die Karte (sie steht
+   * jetzt, wie liegend von oben). Abstand so, dass der ganze Umrisskasten ins Bild passt (Breite wie Höhe gerechnet,
+   * wie bei der liegenden Karte; hochkant gleicht die Kundenversion selbst aus).
+   */
+  _fitStand(box, mode, st) {
+    const c = box.getCenter(new THREE.Vector3());
+    const az = (STAND_VIEW.azimuth * Math.PI) / 180, el = (STAND_VIEW.elevation * Math.PI) / 180;
+    const dir = mode === 'top' ? st.normal.clone().normalize() : new THREE.Vector3(-Math.sin(az) * Math.cos(el), -Math.cos(az) * Math.cos(el), Math.sin(el));
+    const right = new THREE.Vector3().crossVectors(dir.clone().negate(), this.camera.up).normalize();
+    const upC = new THREE.Vector3().crossVectors(right, dir.clone().negate()).normalize();
+    const tan = Math.tan((this.camera.fov * Math.PI) / 360);
+    let d = 0;
+    for (let i = 0; i < 8; i++) {
+      const v = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(c);
+      d = Math.max(d, v.dot(dir) + Math.max(Math.abs(v.dot(right)), Math.abs(v.dot(upC))) / tan);
+    }
+    d *= 1.25; // etwa so viel Rand wie bei der liegenden Karte
+    this.controls.target.copy(c);
+    this.camera.position.copy(c).addScaledVector(dir, d);
     this.camera.near = Math.max(0.5, d / 100);
     this.camera.far = d * 10;
     this.camera.updateProjectionMatrix();
