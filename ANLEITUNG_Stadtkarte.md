@@ -161,7 +161,7 @@ So liegen die Farbwechsel fast nur in den 4 bis 6 Schichten direkt über dem Soc
 | Rostock großräumig (OSM): Quadrat 200 mm, 6 km, Häuserblöcke | ca. 133 g | ca. 4 h 5 min | 10 |
 | Zwei Standfüße / Ständer für den Kreis | ca. 13 g / 35 g | 20 / 50 min | 0 |
 
-Die genauen Werte zeigt Bambu Studio nach dem Slicen.
+Die Tabelle stammt aus Versionen mit PLA Basic. Seit 3.0.1 rechnet der Generator mit der Dichte der gewählten Filamente – mit dem Standard PLA Matte (1,32 statt 1,26 g/cm³) sind es etwa 5 % mehr Gramm, Druckzeit und Wechsel bleiben gleich. Die genauen Werte zeigt Bambu Studio nach dem Slicen.
 
 ---
 

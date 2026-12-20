@@ -3,7 +3,21 @@
 
 export const BED = 256.0;
 export const EXCLUDE = [18.0, 28.0]; // P1S: gesperrte Ecke vorne links
-export const DENSITY = 1.26; // g/cm³ PLA
+export const DENSITY = 1.26; // g/cm³ PLA Basic (Grundwert)
+// Dichte je Filamentart in g/cm³ (filament_density der Bambu-Profile, Bambu Studio 2.9). Seit 3.0.1 rechnen Material,
+// Spülabfall und Reinigungsturm mit den Filamenten der Platte – Standard ist seit 3.0 PLA Matte (1,32 statt 1,26).
+export const DENSITY_BY_KIND = { PLA: 1.26, 'PLA-Matte': 1.32, 'PLA-Translucent': 1.22, 'PETG-HF': 1.28, PETG: 1.25 };
+export const densityOf = (kind) => DENSITY_BY_KIND[kind || 'PLA'] || DENSITY;
+/** Dichte einer Platte: nach Volumen je Filament gewichtet (weights: Slot -> mm³ oder 1 je benutztem Slot). */
+export function plateDensity(filaments, weights) {
+  let w = 0, m = 0;
+  for (const [slot, v] of Object.entries(weights || {})) {
+    const f = (filaments || [])[slot - 1];
+    if (!f || !(v > 0)) continue;
+    w += v; m += v * densityOf(f.kind);
+  }
+  return w > 0 ? m / w : DENSITY;
+}
 export const SWAP_SECONDS = 80;
 export const START_SECONDS = 7 * 60;
 

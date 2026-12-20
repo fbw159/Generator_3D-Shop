@@ -13,12 +13,12 @@ import { makeProjection, extractFeatures, detailForScale } from './features.js';
 import { coastWater } from './coast.js';
 import { textStraight, textArc, hasFont } from './text.js';
 import { shapeDims, shapePoints, outline, inset, ring, markerShape, keyholeProfile, KEYHOLE, footProfile, cradleSolid, CRADLE_FRONT, FOOT } from './shapes.js';
-import { layerFilaments, swapEstimate, towerEstimate, primeVolume, flushMatrix, BED, EXCLUDE, SWAP_SECONDS, TOWER } from './checks.js';
+import { layerFilaments, swapEstimate, towerEstimate, primeVolume, plateDensity, flushMatrix, BED, EXCLUDE, SWAP_SECONDS, TOWER } from './checks.js';
 import { buildBuildings, aggregation, csPerimeter, COL_GAP } from './buildings.js';
 import { terrainLevels, TERRAIN_BACK, TERRAIN_CREDIT } from './terrain.js';
 import { buildLod2, prepareLod2 } from './lod2.js';
 
-export const VERSION = '3.0';
+export const VERSION = '3.0.1';
 
 // Markierung über den Gebäuden daneben (seit 2.9.2): Umkreis um den Umriss und Überstand in mm
 export const MARKER = { near: 2, over: 1 };
@@ -1172,7 +1172,9 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     // Turmgröße wie Bambu Studio: Spülvolumen der Filamente, Filamente auf der Platte, Objekthöhe;
     // dazu der schmale Turm ohne Rippen für Platten, auf denen Bambus Turm nicht passt
     const height = Math.max(...pl.objects.map((o) => o.bbox[5] - o.bbox[2]));
-    const tOpts = { prime: primeVolume(p.filaments), nUsed: new Set(ps.map((q) => q.slot)).size, height, maxColors: sw.maxColorsInLayer };
+    const used = new Set(ps.map((q) => q.slot));
+    const tOpts = { prime: primeVolume(p.filaments), nUsed: used.size, height, maxColors: sw.maxColorsInLayer,
+      density: plateDensity(p.filaments, Object.fromEntries([...used].map((s) => [s, 1]))) };
     pl.layers = lf.map((s) => [...s]);
     pl.swaps = sw;
     pl.towerRib = multi ? towerEstimate(sw.perLayer, tOpts) : null;

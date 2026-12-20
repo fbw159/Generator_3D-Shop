@@ -1,7 +1,7 @@
 // export.js – Prüfbericht, STL-Einzelteile und Bambu-Projekt aus dem Bauergebnis.
 import { zipSync, strToU8 } from 'fflate';
 import * as G from './geo.js';
-import { meshCheck, flushMatrix, fixDegenerates, DENSITY, SWAP_SECONDS, START_SECONDS, TOWER } from './checks.js';
+import { meshCheck, flushMatrix, fixDegenerates, plateDensity, SWAP_SECONDS, START_SECONDS, TOWER } from './checks.js';
 import { writeSTL } from './stl.js';
 import { writeProject } from './b3mf.js';
 import { PRINT_SETTINGS } from './druck.js';
@@ -88,7 +88,10 @@ export function makeReport(result) {
     pr.layers = Math.ceil(height / 0.2 - 1e-6);
     pr.volumeByFilament_cm3 = Object.fromEntries(Object.entries(volByFil).map(([k, v]) => [k, Math.round(v / 10) / 100]));
     const flush = flushMatrix(fils.map((f) => f.color));
-    pr.purge_g = Math.round(pl.swaps.purgeMM3 * DENSITY * 1e-3 * 10) / 10;
+    // Dichte der Filamente auf dieser Platte (PLA Matte 1,32, PLA Basic 1,26 …), nach Volumen gewichtet
+    const dens = plateDensity(fils, volByFil);
+    pr.density = Math.round(dens * 1000) / 1000;
+    pr.purge_g = Math.round(pl.swaps.purgeMM3 * dens * 1e-3 * 10) / 10;
     // Richtwerte, kalibriert am PrusaSlicer-Testschnitt (p1s_pruefprofil.ini, 15 % Füllung):
     // Material = Dichte × (0,236 × Volumen + 0,554 mm × Oberfläche), Zeit aus Volumen, Oberfläche, Schichten
     let V = 0, SA = 0;
@@ -100,7 +103,7 @@ export function makeReport(result) {
       SA += Math.max(sa * 0.5, sa + o.parts.reduce((s2, q) => s2 + (q.saCorr || 0), 0));
     }
     pr.surface_mm2 = Math.round(SA);
-    pr.model_g = Math.round(DENSITY * 1e-3 * (0.2362 * V + 0.5535 * SA));
+    pr.model_g = Math.round(dens * 1e-3 * (0.2362 * V + 0.5535 * SA));
     pr.tower_g = pl.primeTower && pl.tower ? pl.tower.g : 0;
     pr.material_g = Math.round(pr.model_g + pr.purge_g + pr.tower_g);
     const printS = Math.max(0, -0.01443 * V + 0.1434 * SA + 5.27 * pr.layers);
