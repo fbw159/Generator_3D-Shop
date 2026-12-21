@@ -10,8 +10,10 @@ export const VERSION = '1.0';
 
 /**
  * Farben der Halterung: die Standardpalette des 3D-Druckservice (seit 3.0, 20.12.2026), alle Bambu PLA Matte –
- * Ivory White, Marine Blue, Charcoal, Grass Green, Scarlet Red, Ash Gray, Desert Tan, Caramel, Lemon Yellow, Ice Blue.
- * Die Lithophanie selbst bleibt weißes PLA Basic (Jade White), weil es mehr Licht durchlässt.
+ * Ivory White, Marine Blue, Charcoal, Grass Green, Scarlet Red, Ash Gray, Desert Tan, Caramel, Ice Blue.
+ * Nur Farben, die wir auf Vorrat haben (Liste: Allgemein/Filamente_Standardpalette.xlsx im Projektordner) –
+ * Gelb (Lemon Yellow) seit 3.0.3 nicht mehr (21.12.2026). Die Lithophanie selbst bleibt weißes PLA Basic
+ * (Jade White), weil es mehr Licht durchlässt.
  */
 export const COLORS = [
   { label: 'Marineblau', file: 'Marineblau', hex: '#0078BF' },
@@ -23,7 +25,6 @@ export const COLORS = [
   { label: 'Grau', file: 'Grau', hex: '#9B9EA0' },
   { label: 'Rot', file: 'Rot', hex: '#DE4343' },
   { label: 'Grün', file: 'Gruen', hex: '#61C680' },
-  { label: 'Gelb', file: 'Gelb', hex: '#F7D959' },
 ];
 
 const noop = () => {};

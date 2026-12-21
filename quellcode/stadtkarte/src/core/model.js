@@ -18,7 +18,7 @@ import { buildBuildings, aggregation, csPerimeter, COL_GAP } from './buildings.j
 import { terrainLevels, TERRAIN_BACK, TERRAIN_CREDIT } from './terrain.js';
 import { buildLod2, prepareLod2 } from './lod2.js';
 
-export const VERSION = '3.0.2';
+export const VERSION = '3.0.3';
 
 // Markierung über den Gebäuden daneben (seit 2.9.2): Umkreis um den Umriss und Überstand in mm
 export const MARKER = { near: 2, over: 1 };

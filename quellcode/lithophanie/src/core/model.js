@@ -24,10 +24,12 @@ export const HOLDERS = {
 export const DENSITY_PLA = 1.24;      // g/cm³
 export const DENSITY_MATTE = 1.32;    // g/cm³, Bambu PLA Matte (Halterungen seit 3.0)
 
-// Halterungsfarben bis 2.9.3 (PLA Basic, die Rollen haben wir nicht mehr) -> Farbe der Standardpalette (PLA Matte)
+// Halterungsfarben bis 2.9.3 (PLA Basic, die Rollen haben wir nicht mehr) -> Farbe der Standardpalette (PLA Matte).
+// Dazu Gelb (Lemon Yellow, 3.0 bis 3.0.2): seit 3.0.3 nicht mehr auf Vorrat -> Beige, der nächste Ton der Liste.
 const OLD_HOLDER = {
   '#0A2989': ['#0078BF', 'Marineblau'], '#161616': ['#000000', 'Schwarz'], '#9D6B3F': ['#AE835B', 'Braun'],
   '#E8DBB7': ['#E8DBB7', 'Beige'], '#00B1B7': ['#A3D8E1', 'Eisblau'], '#8E9089': ['#9B9EA0', 'Grau'], '#C12E1F': ['#DE4343', 'Rot'],
+  '#F7D959': ['#E8DBB7', 'Beige'],
 };
 export const BED = 256, MAX_H = 250;  // Bambu Lab P1S
 
