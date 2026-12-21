@@ -12,7 +12,7 @@
 //   node build.mjs                     -> interne Fassung nach .. und, falls der Ordner ../../3D-Shop_Kundenversion
 //                                         existiert, die Kundenversion dorthin
 //
-// Die Stadtkarte braucht zum Laden der Kartendaten Internet, die Lithophanie nicht.
+// Stadtkarte und Topografie brauchen zum Laden der Karten- und Höhendaten Internet, die Lithophanie nicht.
 import * as esbuild from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,6 +36,14 @@ const KVERSION = (kundeSrc.match(/export const KUNDEN_VERSION = '([^']+)'/) || [
 // interne Fassung: Version aus package.json ohne „.0“ am Ende (2.9.0 -> 2.9), wie die Kundenversion
 const IVERSION = pkg.version.replace(/\.0$/, '');
 
+// Eine Versionsnummer für alles: package.json, Kundenversion (kunde/auftrag.js) und die Rechenkerne von
+// Stadtkarte und Topografie (stehen in Prüfbericht, Auftragsdatei und LIESMICH). Weicht eine ab, bricht der Bau ab.
+for (const [wo, datei, muster] of [['Stadtkarte', 'stadtkarte/src/core/model.js', /export const VERSION = '([^']+)'/], ['Topografie', 'topografie/src/core/proj.js', /export const VERSION = '([^']+)'/]]) {
+  const v = (read(datei).match(muster) || [])[1];
+  if (v !== IVERSION) throw new Error(`build.mjs: Version ${v} in ${datei} (${wo}) passt nicht zu ${IVERSION} in package.json`);
+}
+if (KVERSION !== IVERSION) throw new Error(`build.mjs: KUNDEN_VERSION ${KVERSION} (kunde/auftrag.js) passt nicht zu ${IVERSION} in package.json`);
+
 /** Platzhalter ersetzen; fehlt einer, bricht der Bau ab. */
 function fill(html, pairs, what) {
   for (const [marker, content] of pairs) {
@@ -55,11 +63,19 @@ const ICON = 'data:image/svg+xml,' + encodeURIComponent(LOGO.replace(' aria-hidd
 const ORDNER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5V18a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 18V9.5A1.5 1.5 0 0 0 18.5 8h-7L9.6 5.5H5.5A1.5 1.5 0 0 0 4 7Z"/><path d="M12 11.2v5.3M9.6 13.6 12 11.2l2.4 2.4"/></svg>';
 
 /**
+ * Generatoren einer Fassung: intern alle, in der Kundenversion ohne die mit kunde.aktiv === false
+ * (ausgeblendet, weil noch nicht im Shop – produkte.js).
+ */
+const produkteFuer = (fassung) => (fassung === 'kunde' ? PRODUKTE.filter((p) => p.kunde.aktiv !== false) : PRODUKTE);
+/** „A, B und C“ bzw. „A, B oder C“. */
+const reihe = (teile, wort) => (teile.length < 2 ? teile.join('') : `${teile.slice(0, -1).join(', ')} ${wort} ${teile[teile.length - 1]}`);
+
+/**
  * Kopfzeile: Zeichen und Name (zur Startseite), Navigation zu allen Generatoren der Liste; intern
  * zusätzlich das Etikett „Intern“ und der Knopf „Auftrag öffnen“. aktiv: id der Seite (null = Startseite).
  */
 function kopf(fassung, aktiv) {
-  const nav = PRODUKTE.map((p) => `<a href="${p.datei}"${p.id === aktiv ? ' aria-current="page"' : ''}>${esc(p.name)}</a>`).join('');
+  const nav = produkteFuer(fassung).map((p) => `<a href="${p.datei}"${p.id === aktiv ? ' aria-current="page"' : ''}>${esc((fassung === 'kunde' && p.kunde.nav) || p.name)}</a>`).join('');
   const start = aktiv ? '' : ' aria-current="page"';
   if (fassung === 'kunde') {
     return `<header class="kopf">\n  <a class="marke" href="index.html"${start}>${LOGO}<b>${esc(SHOP)}</b></a>\n  <nav aria-label="Produkte">${nav}</nav>\n</header>`;
@@ -72,7 +88,7 @@ function kopf(fassung, aktiv) {
 
 /** Kacheln der Startseite aus der Liste der Generatoren. */
 function karten(fassung) {
-  return PRODUKTE.map((p) => {
+  return produkteFuer(fassung).map((p) => {
     const t = p[fassung];
     const etikett = t.etikett ? ` <span class="etikett">${esc(t.etikett)}</span>` : '';
     const punkte = t.punkte ? `<ul>${t.punkte.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
@@ -163,6 +179,26 @@ async function stadtPage(fassung, template, entry, extra = []) {
   return { html, info: `Rechenprozess ${kb(a.worker.length)}, Oberfläche ${kb(main.outputFiles[0].text.length)}, WASM ${kb(a.wasm.length)}, Draco ${kb(a.draco.length)}` };
 }
 
+let topoWorker = null;
+/**
+ * Topografie-Seite aus Vorlage und Oberfläche (topografie/src/ui/main.js intern, kunde/topografie.js).
+ * Rechenkern (WASM), Schriften und Leaflet sind dieselben wie bei der Stadtkarte; der Rechenprozess ist ein eigener.
+ */
+async function topoPage(fassung, template, entry, extra = []) {
+  const a = await stadtAssets();
+  if (!topoWorker) topoWorker = (await esbuild.build({ ...stadtCommon, entryPoints: [r('topografie/src/worker/worker.js')] })).outputFiles[0].text;
+  const main = await esbuild.build({ ...stadtCommon, entryPoints: [entry] });
+  const html = seite(template, fassung, 'topografie', [
+    ...extra,
+    ['/*LEAFLET_CSS*/', a.leafletCss],
+    ['/*WASM_B64*/', a.wasm],
+    ['/*FONTS_JSON*/', a.fontsJson],
+    ['/*WORKER_JS*/', safeJs(topoWorker)],
+    ['/*MAIN_JS*/', safeJs(main.outputFiles[0].text)],
+  ]);
+  return { html, info: `Rechenprozess ${kb(topoWorker.length)}, Oberfläche ${kb(main.outputFiles[0].text.length)}, WASM ${kb(a.wasm.length)}` };
+}
+
 let lithoCache = null;
 /** Lithophanie: Bibliotheken (three.js, Manifold) als VENDOR, WASM. */
 async function lithoAssets() {
@@ -227,10 +263,17 @@ const BAU = {
       [['/*APP_CSS*/', read('stadtkarte/src/ui/style.css')]]),
     kunde: () => stadtPage('kunde', r('kunde/stadtkarte.html'), r('kunde/stadtkarte.js')),
   },
+  topografie: {
+    // sieht aus wie die Stadtkarte: deren style.css, dazu das Wenige, was die Topografie zusätzlich braucht
+    intern: () => topoPage('intern', r('topografie/src/ui/index.html'), r('topografie/src/ui/main.js'),
+      [['/*APP_CSS*/', read('stadtkarte/src/ui/style.css') + '\n' + read('topografie/src/ui/style.css')]]),
+    kunde: () => topoPage('kunde', r('kunde/topografie.html'), r('kunde/topografie.js')),
+  },
 };
 
 for (const p of PRODUKTE) {
   if (!BAU[p.id] || !BAU[p.id].intern || !BAU[p.id].kunde) throw new Error(`build.mjs: für „${p.id}“ (produkte.js) fehlt der Eintrag in BAU (intern und kunde)`);
+  for (const k of ['mehrzahl', 'beschreibung', 'wahl']) if (!p.kunde || !p.kunde[k]) throw new Error(`build.mjs: für „${p.id}“ fehlt kunde.${k} in produkte.js (Texte der Kunden-Startseite)`);
 }
 
 const groesse = (html) => (html.length > 1e6 ? `${(html.length / 1e6).toFixed(2)} MB` : kb(html.length));
@@ -262,10 +305,21 @@ async function buildIntern(outDir) {
 // ---------------------------------------------------------------------------
 async function buildKunde(dir) {
   fs.mkdirSync(dir, { recursive: true });
-  const start = seite(r('kunde/index.html'), 'kunde', null, [['<!--__PRODUKTKARTEN__-->', karten('kunde')]]);
+  // Titel, Beschreibung und Ablauf der Startseite nennen genau die Generatoren, die es in der Kundenversion gibt
+  const da = produkteFuer('kunde').map((p) => p.kunde);
+  const start = seite(r('kunde/index.html'), 'kunde', null, [['<!--__PRODUKTKARTEN__-->', karten('kunde')]])
+    .replace(/__PRODUKTE_MEHRZAHL__/g, esc(reihe(da.map((k) => k.mehrzahl), 'und')))
+    .replace(/__PRODUKTE_BESCHREIBUNG__/g, esc(reihe(da.map((k) => k.beschreibung), 'oder')))
+    .replace(/__PRODUKTE_WAHL__/g, esc(reihe(da.map((k, i) => (i ? k.wahl : k.wahl[0].toUpperCase() + k.wahl.slice(1))), 'oder')));
   fs.writeFileSync(path.join(dir, 'index.html'), start);
   console.log(`Kunde ${'index.html'.padEnd(18)} ${groesse(start)} (Startseite)`);
   for (const p of PRODUKTE) {
+    if (p.kunde.aktiv === false) {
+      // ausgeblendet: Eine Seite aus einem früheren Bau darf nicht online stehen bleiben
+      fs.rmSync(path.join(dir, p.datei), { force: true });
+      console.log(`Kunde ${p.datei.padEnd(18)} ausgeblendet (kunde.aktiv: false in produkte.js)`);
+      continue;
+    }
     const { html, info } = await BAU[p.id].kunde();
     fs.writeFileSync(path.join(dir, p.datei), html);
     console.log(`Kunde ${p.datei.padEnd(18)} ${groesse(html)} (${info})`);

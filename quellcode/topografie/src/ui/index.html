@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<!-- Topografie – Generator 3D-Shop __VERSION__ (interne Fassung) · 3D-Druckservice Rostock. Grundlage: Topografie-Generator 4.0
+     von Lennart. Enthält manifold-3d (Apache-2.0), three.js (MIT), Leaflet (BSD-2-Clause), opentype.js (MIT), fflate (MIT)
+     und die Schriften Fira Sans, Archivo Black, Pacifico (SIL OFL 1.1) – Lizenztexte in LIZENZEN.txt.
+     Höhendaten: Terrain Tiles (Mapzen, AWS Open Data) und amtliche Geländemodelle; Gewässer © OpenStreetMap-Mitwirkende (ODbL)
+     bzw. Natural Earth – Quellen in DATENQUELLEN.md. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Topografie · Generator 3D-Shop</title>
+<meta name="description" content="3D-Reliefkarten aus freien Höhendaten für den Bambu Lab P1S erzeugen – Gebiet wählen, Reliefhöhe und Höhenfarben automatisch, Rahmen, Schrift und Strecke einstellen, Bambu-Studio-Projekt herunterladen.">
+<link rel="icon" href="__ICON__">
+<style>/*__FONTS__*/</style>
+<style>/*LEAFLET_CSS*/</style>
+<style>/*__DESIGN_CSS__*/</style>
+<style>/*__INTERN_CSS__*/</style>
+<style>/*APP_CSS*/</style>
+</head>
+<body class="intern">
+<!--__KOPF__-->
+
+<main class="werkstatt">
+<section class="buehne" id="stage" aria-label="Karte, 3D-Vorschau und Prüfbericht">
+  <nav class="umschalter tabs" role="tablist" aria-label="Ansicht">
+    <button type="button" data-tab="map" class="on" role="tab">Karte</button>
+    <button type="button" data-tab="preview" role="tab">3D-Vorschau</button>
+    <button type="button" data-tab="report" role="tab">Prüfbericht</button>
+  </nav>
+  <div id="tab-map" class="pane on">
+    <div id="map"></div>
+    <div class="mapinfo" id="mapinfo"></div>
+    <div class="banner hidden" id="file-banner">Die Seite ist direkt als Datei geöffnet. Die OpenStreetMap-Hintergrundkarte lädt so nicht (Zugriffsregel der OSM-Server); es wird die Karte von basemap.de genutzt (nur Deutschland). Für die OSM-Karte die Online-Fassung öffnen oder „Generator starten.bat“ verwenden.</div>
+  </div>
+  <div id="tab-preview" class="pane">
+    <canvas id="view3d" aria-label="3D-Vorschau: ziehen zum Drehen, Mausrad oder zwei Finger zum Zoomen"></canvas>
+    <div class="buehne-leiste viewbar">
+      <div class="seg" id="view-seg" role="group" aria-label="Ansicht">
+        <button type="button" data-view="product" class="on">Produkt</button>
+        <button type="button" data-view="plates">Druckplatten</button>
+      </div>
+      <button type="button" id="btn-top">Draufsicht</button>
+      <button type="button" id="btn-persp">Schräg</button>
+      <label class="check"><input type="checkbox" id="chk-colors" checked> Farben</label>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="empty" id="preview-empty">Noch kein Modell – rechts unten „Modell erzeugen“ wählen.</div>
+  </div>
+  <div id="tab-report" class="pane">
+    <div id="report" class="report"><p class="hint">Noch kein Modell erzeugt.</p></div>
+  </div>
+</section>
+
+<aside class="leiste" id="side" aria-label="Einstellungen">
+  <div class="leiste-inhalt">
+  <div id="kunde-box" hidden aria-live="polite"></div>
+  <form id="form" class="schritte" autocomplete="off" onsubmit="return false">
+
+  <details class="step" open>
+    <summary><i class="stepno" aria-hidden="true"></i><span class="ttl">Gebiet</span><span class="sum" data-sum="place"></span></summary>
+    <div class="body">
+      <div class="row search">
+        <input id="q" type="search" placeholder="Gebirge, Insel, Ort, Land oder „47.42, 10.99“" aria-label="Gebiet suchen" enterkeyhint="search">
+        <button type="button" class="btn small" id="btn-search">Suchen</button>
+      </div>
+      <ul id="results" class="results"></ul>
+      <div class="field">
+        <span class="lbl">Kartenbreite</span>
+        <div class="slider"><input type="range" id="gw-range" min="0" max="1000" step="1" aria-label="Kartenbreite"><label class="unit"><input type="number" id="gw-km" min="1" max="6000" step="any" aria-label="Kartenbreite in Kilometern"><span>km</span></label></div>
+        <div class="chips breiten" id="gw-chips" role="group" aria-label="Kartenbreite wählen">
+          <button type="button" class="chipbtn" data-km="15">Tal 15 km</button>
+          <button type="button" class="chipbtn" data-km="60">Gebirge 60 km</button>
+          <button type="button" class="chipbtn" data-km="250">Region 250 km</button>
+          <button type="button" class="chipbtn" data-km="900">Land 900 km</button>
+          <button type="button" class="chipbtn" data-km="4000">Europa 4.000 km</button>
+        </div>
+      </div>
+      <p class="hint" id="scale-info"></p>
+      <div class="knoepfe-zeile"><button type="button" class="btn small quiet" id="btn-center" title="Setzt den Ausschnitt auf die Mitte der angezeigten Karte">Ausschnitt hierher</button></div>
+      <p class="hint">Auf der Karte am ⊕ den Ausschnitt verschieben.</p>
+      <details class="fine" id="land-box">
+        <summary>Inseln und Küsten ausblenden</summary>
+        <div class="knoepfe-zeile">
+          <button type="button" class="btn small quiet" id="btn-land">Landmassen zeigen</button>
+          <button type="button" class="btn small quiet" id="btn-land-main">Nur die Landmasse in der Mitte</button>
+          <button type="button" class="btn small quiet" id="btn-land-all" hidden>Alle wieder zeigen</button>
+        </div>
+        <p class="hint" id="land-info"></p>
+      </details>
+    </div>
+  </details>
+
+  <details class="step" open>
+    <summary><i class="stepno" aria-hidden="true"></i><span class="ttl">Form und Größe</span><span class="sum" data-sum="shape"></span></summary>
+    <div class="body">
+      <div class="seg" id="shape-seg" role="group" aria-label="Form">
+        <button type="button" data-shape="square">Quadrat</button>
+        <button type="button" data-shape="rect">Rechteck</button>
+        <button type="button" data-shape="circle">Kreis</button>
+        <button type="button" data-shape="hex">Sechseck</button>
+      </div>
+      <input type="hidden" data-p="shape">
+      <div class="field two">
+        <label>Breite<span class="unit"><input type="number" data-p="width" min="60" max="236" step="1"><span>mm</span></span></label>
+        <label class="only-rect">Höhe<span class="unit"><input type="number" data-p="height" min="60" max="236" step="1"><span>mm</span></span></label>
+      </div>
+    </div>
+  </details>
+
+  <details class="step" open>
+    <summary><i class="stepno" aria-hidden="true"></i><span class="ttl">Relief und Höhenfarben</span><span class="sum" data-sum="relief"></span></summary>
+    <div class="body">
+      <div class="field regler">
+        <span class="lbl">Reliefhöhe <output id="adjust-out"></output></span>
+        <div class="slider beschriftet"><span>flacher</span><input type="range" data-p="relief.adjust" data-num min="-50" max="50" step="5" aria-label="Reliefhöhe anpassen in Prozent"><span>höher</span></div>
+        <p class="hint" id="relief-info">Die Höhe des Reliefs richtet sich automatisch nach dem Gelände. Mit dem Regler wird es bis zu 50 % flacher oder höher.</p>
+      </div>
+      <div class="chips">
+        <label class="chip"><input type="checkbox" data-p="zones.rock"><span>Fels grau</span></label>
+        <label class="chip"><input type="checkbox" data-p="zones.snow"><span>Schnee weiß</span></label>
+      </div>
+      <div class="field regler zones-on">
+        <span class="lbl">Fels und Schnee <output id="shift-out"></output></span>
+        <div class="slider beschriftet"><span>weniger</span><input type="range" data-p="zones.shift" data-num min="-50" max="50" step="5" aria-label="Fels und Schnee anpassen in Prozent"><span>mehr</span></div>
+        <p class="hint" id="zones-info">Ab welcher Höhe Fels und Schnee beginnen, ergibt sich aus dem Klima der Gegend und dem Maßstab. Der Regler schiebt beide Grenzen tiefer (mehr) oder höher (weniger).</p>
+      </div>
+      <div class="field zones-on">
+        <span class="lbl">Übergänge</span>
+        <div class="seg" data-seg="zones.natural" role="group" aria-label="Übergänge zwischen den Höhenfarben">
+          <button type="button" data-v="true">Natürlich</button>
+          <button type="button" data-v="false">Gerade</button>
+        </div>
+        <input type="hidden" data-p="zones.natural" data-bool>
+        <p class="hint" data-hint="zones.natural"></p>
+      </div>
+      <details class="fine">
+        <summary>Feineinstellungen</summary>
+        <div class="field two">
+          <label title="0 = Automatik. Sonst gilt genau diese Überhöhung, z. B. 1 für maßstabsgetreu.">Feste Überhöhung<span class="unit"><input type="number" data-p="relief.factor" min="0" max="500" step="0.1"><span>×</span></span></label>
+          <label>Sockel<span class="unit"><input type="number" data-p="relief.base" min="1.6" max="8" step="0.2"><span>mm</span></span></label>
+        </div>
+        <div class="field">
+          <span class="lbl">Glättung</span>
+          <div class="seg" data-seg="relief.smooth" role="group" aria-label="Glättung">
+            <button type="button" data-v="0">Aus</button>
+            <button type="button" data-v="1">Leicht</button>
+            <button type="button" data-v="2">Stark</button>
+          </div>
+          <input type="hidden" data-p="relief.smooth" data-num>
+        </div>
+        <label class="switch"><input type="checkbox" data-p="relief.official"><span>Amtliche Höhen aus dem Laserscan (bis 25 km Breite)</span></label>
+        <p class="hint" id="official-info"></p>
+      </details>
+    </div>
+  </details>
+
+  <details class="step">
+    <summary><i class="stepno" aria-hidden="true"></i><span class="ttl">Gewässer</span><span class="sum" data-sum="water"></span></summary>
+    <div class="body">
+      <div class="chips">
+        <label class="chip"><input type="checkbox" data-p="water.sea"><span>Meer</span></label>
+        <label class="chip"><input type="checkbox" data-p="water.lakes"><span>Seen</span></label>
+        <label class="chip osm-only"><input type="checkbox" data-p="water.streams"><span>Bäche</span></label>
+      </div>
+      <div class="field">
+        <span class="lbl">Flüsse</span>
+        <div class="seg" data-seg="water.rivers" role="group" aria-label="Flüsse">
+          <button type="button" data-v="color">Farbig</button>
+          <button type="button" data-v="carve">Eingetieft</button>
+          <button type="button" data-v="off">Aus</button>
+        </div>
+        <input type="hidden" data-p="water.rivers">
+        <p class="hint" data-hint="water.rivers"></p>
+      </div>
+      <details class="fine">
+        <summary>Feineinstellungen</summary>
+        <div class="field two">
+          <label>Flussbreite<span class="unit"><input type="number" data-p="water.riverWidth" min="0.6" max="3" step="0.1"><span>mm</span></span></label>
+        </div>
+        <label class="switch"><input type="checkbox" id="rivers-all"><span>Flüsse auch oberhalb des Rahmens farbig</span></label>
+        <p class="hint">Jede Schicht, in der Wasserfarbe liegt, kostet einen Farbwechsel. Ein Fluss, der bis ins Gebirge farbig ist, bringt schnell 20 und mehr Wechsel.</p>
+      </details>
+      <p class="hint" id="water-src"></p>
+    </div>
+  </details>
+
+  <details class="step">
+    <summary><i class="stepno" aria-hidden="true"></i><span class="ttl">Strecke</span><span class="sum" data-sum="gpx"></span></summary>
+    <div class="body">
+      <div class="knoepfe-zeile">
+        <button type="button" class="btn small" id="btn-gpx">GPX-Datei wählen</button>
+        <button type="button" class="btn small quiet gpx-on" id="btn-gpx-fit">Ausschnitt an Strecke anpassen</button>
+        <button type="button" class="btn small quiet gpx-on" id="btn-gpx-del">Entfernen</button>
+        <input type="file" id="file-gpx" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
+      </div>
+      <p class="hint" id="gpx-info">Wanderung, Radtour oder Skitour als GPX-Datei – die Datei bleibt im Browser.</p>
+      <div class="gpx-on">
+        <div class="seg" data-seg="gpx.style" role="group" aria-label="Darstellung der Strecke">
+          <button type="button" data-v="color">Rot</button>
+          <button type="button" data-v="relief">Erhaben</button>
+          <button type="button" data-v="carve">Eingetieft</button>
+        </div>
+        <input type="hidden" data-p="gpx.style">
+        <p class="hint" data-hint="gpx.style"></p>
+        <div class="chips">
+          <label class="chip"><input type="checkbox" data-p="gpx.markers"><span>Start und Ziel</span></label>
+        </div>
+        <details class="fine">
+          <summary>Feineinstellungen</summary>
+          <div class="field two">
+            <label>Breite<span class="unit"><input type="number" data-p="gpx.width" min="0.8" max="3" step="0.1"><span>mm</span></span></label>
+          </div>
+          <label class="full">Name der Tour (Rückseite)<input type="text" data-p="gpx.name" maxlength="60"></label>
+          <label class="full">Datum (Rückseite)<input type="text" data-p="gpx.date" maxlength="20"></label>
+          <div class="chips">
+            <label class="chip"><input type="checkbox" data-p="gpx.backStats.date"><span>Name und Datum</span></label>
+            <label class="chip"><input type="checkbox" data-p="gpx.backStats.dist"><span>Strecke</span></label>
+            <label class="chip"><input type="checkbox" data-p="gpx.backStats.elev"><span>Höhenmeter</span></label>
+            <label class="chip"><input type="checkbox" data-p="gpx.backStats.time"><span>Dauer und Tempo</span></label>
+          </div>
+        </details>
+      </div>
+    </div>
+  </details>
+
+  <details class="step">
+    <summary><i class="stepno" aria-hidden="true"></i><span class="ttl">Markierung</span><span class="sum" data-sum="mark"></span></summary>
+    <div class="body">
+      <label class="switch"><input type="checkbox" data-p="mark.enabled"><span>Markierung setzen</span></label>
+      <div class="seg" data-seg="mark.shape" role="group" aria-label="Form der Markierung">
+        <button type="button" data-v="heart">♥ Herz</button>
+        <button type="button" data-v="star">★ Stern</button>
+        <button type="button" data-v="dot">● Punkt</button>
+        <button type="button" data-v="pin">Pin</button>
+      </div>
+      <input type="hidden" data-p="mark.shape">
+      <p class="hint" id="mark-info"></p>
+      <p class="hint">Gedruckt als ebene Plattform mit farbiger Deckschicht: Auch am Hang liegt die Farbe nur in drei Schichten (wenige Farbwechsel). Am Steilhang sitzt sie etwas im Hang, höchstens 4 mm über dem tiefsten Punkt darunter.</p>
+      <div class="knoepfe-zeile"><button type="button" class="btn small quiet" id="btn-mark-center">Auf Kartenmitte</button><button type="button" class="btn small quiet" id="btn-mark-search">Auf Suchergebnis</button></div>
+      <details class="fine">
+        <summary>Feineinstellungen</summary>
+        <div class="field two">
+          <label>Größe<span class="unit"><input type="number" data-p="mark.size" min="4" max="30" step="0.5"><span>mm</span></span></label>
+        </div>
+      </details>
+    </div>
+  </details>
+
+  <details class="step">
+    <summary><i class="stepno" aria-hidden="true"></i><span class="ttl">Rahmen und Schrift</span><span class="sum" data-sum="frame"></span></summary>
+    <div class="body">
+      <label class="switch"><input type="checkbox" data-p="frame.enabled"><span>Rahmen</span></label>
+      <div class="frame-on">
+        <label class="full">Text oben<input type="text" data-p="text.top" maxlength="60"></label>
+        <label class="full">Text unten
+          <span class="inline"><input type="text" data-p="text.bottom" maxlength="80"><button type="button" class="btn small quiet" id="btn-coords" title="Koordinaten der Markierung bzw. der Kartenmitte einsetzen">Koordinaten</button></span>
+        </label>
+        <label class="full">Schrift<select data-p="text.font" id="font-select"></select></label>
+        <div class="chips">
+          <label class="chip"><input type="checkbox" data-p="mount.keyholes"><span>Schlüssellöcher für die Wand</span></label>
+          <label class="chip not-circle"><input type="checkbox" data-p="mount.feet"><span>Zwei Standfüße</span></label>
+        </div>
+        <p class="hint" id="mount-hint"></p>
+        <details class="fine">
+          <summary>Feineinstellungen</summary>
+          <div class="field three">
+            <label>Rahmenbreite<span class="unit"><input type="number" data-p="frame.width" min="6" max="40" step="0.5"><span>mm</span></span></label>
+            <label>Rahmenhöhe<span class="unit"><input type="number" data-p="frame.height" min="2.2" max="12" step="0.2"><span>mm</span></span></label>
+            <label title="0 = automatisch">Versalhöhe<span class="unit"><input type="number" data-p="text.cap" min="0" max="20" step="0.5"><span>mm</span></span></label>
+          </div>
+          <p class="hint">Der Meeresspiegel liegt immer gleich tief unter der Rahmenoberkante (Rahmenhöhe minus Sockel). Versalhöhe 0 bedeutet: so groß, wie der Rahmen es zulässt.</p>
+        </details>
+      </div>
+    </div>
+  </details>
+
+  <details class="step">
+    <summary><i class="stepno" aria-hidden="true"></i><span class="ttl">Farben</span><span class="sum" data-sum="colors"></span></summary>
+    <div class="body">
+      <label class="full">Vorlage
+        <select id="preset"></select>
+      </label>
+      <p class="hint" id="palette-info"></p>
+      <div id="fil-rows"></div>
+      <div class="knoepfe-zeile manual-on"><button type="button" class="btn small quiet" id="btn-fil-add">Filament hinzufügen</button><button type="button" class="btn small quiet" id="btn-fil-del">Letztes entfernen</button></div>
+      <div id="slot-grid" class="slotgrid"></div>
+    </div>
+  </details>
+
+  <h3 class="group">Weitere Einstellungen</h3>
+
+  <details class="step extra">
+    <summary><span class="ttl">Rückseite</span><span class="sum" data-sum="back"></span></summary>
+    <div class="body">
+      <label class="switch"><input type="checkbox" data-p="back.enabled"><span>Angaben und Quellen spiegelverkehrt einprägen</span></label>
+      <label class="full">Eigene Zeile (optional)<input type="text" data-p="back.custom" maxlength="60" placeholder="z. B. Shopname oder Datum"></label>
+      <p class="hint">Auf der Rückseite stehen Name, Koordinaten, Maßstab, Überhöhung und die Quellen der Höhendaten und Gewässer – die Lizenzen verlangen die Quellenangabe für verkaufte Karten.</p>
+    </div>
+  </details>
+
+  <details class="step extra">
+    <summary><span class="ttl">Auftrag und Daten</span><span class="sum" data-sum="order"></span></summary>
+    <div class="body">
+      <label class="full">Name des Auftrags<input type="text" data-p="name" maxlength="60"></label>
+      <div class="knoepfe-zeile">
+        <button type="button" class="btn small quiet" id="btn-save">Auftrag speichern</button>
+        <button type="button" class="btn small quiet" id="btn-load">Auftrag laden</button>
+        <input type="file" id="file-load" accept=".json,.zip,application/json,application/zip" hidden>
+      </div>
+      <label class="full">Datenquelle für Gewässer bis 60 km (Overpass-Server)<select id="server-select"></select></label>
+      <div class="knoepfe-zeile"><button type="button" class="btn small quiet" id="btn-refetch">Daten neu laden</button></div>
+      <p class="hint" id="data-info">Noch keine Daten geladen.</p>
+    </div>
+  </details>
+  </form>
+  </div>
+
+  <div class="leiste-fuss spalte actions">
+    <p class="status" id="status" aria-live="polite"></p>
+    <button type="button" class="btn primary big" id="btn-build">Modell erzeugen</button>
+    <div class="downloads" id="downloads">
+      <button type="button" class="btn small" id="dl-3mf" disabled>Bambu-Projekt (.3mf)</button>
+      <button type="button" class="btn small" id="dl-stl" disabled>STL-Teile (.zip)</button>
+      <button type="button" class="btn small" id="dl-all" disabled>Alles (.zip)</button>
+    </div>
+  </div>
+</aside>
+</main>
+
+<div id="busy" class="busy hidden" role="dialog" aria-modal="true" aria-labelledby="busy-title">
+  <div class="card">
+    <b id="busy-title">Bitte warten …</b>
+    <div class="bar"><i id="busy-bar"></i></div>
+    <span class="text" id="busy-text"></span>
+    <button type="button" class="btn small" id="busy-cancel">Abbrechen</button>
+  </div>
+</div>
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+<div class="drop" id="drop" hidden>Auftrag loslassen</div>
+
+<script id="wasm-b64" type="application/octet-stream">/*WASM_B64*/</script>
+<script id="fonts-data" type="application/json">/*FONTS_JSON*/</script>
+<script id="worker-src" type="text/plain">/*WORKER_JS*/</script>
+<script>/*MAIN_JS*/</script>
+</body>
+</html>

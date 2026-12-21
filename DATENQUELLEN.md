@@ -1,4 +1,4 @@
-# Datenquellen der Stadtkarte
+# Datenquellen der Stadtkarte und der Topografie
 
 Stand 11.12.2026. Alle Dienste werden direkt aus dem Browser abgerufen (kein eigener Server). Jeder unten genannte Dienst wurde an diesem Tag mit echten Daten von einer github.io-Seite aus geprüft. Ändert ein Anbieter seine Adresse, steht sie zentral in `quellcode/stadtkarte/src/core/laserdata.js` (Laserscan) bzw. `osm.js`/`terrain.js`.
 
@@ -36,6 +36,38 @@ Stand 11.12.2026. Alle Dienste werden direkt aus dem Browser abgerufen (kein eig
 | Japan | DEM 5 m (5A) | GSI-Kacheln `cyberjapandata.gsi.go.jp/xyz/dem5a_png/{z}/{x}/{y}.png` | GSI-Nutzungsbedingungen (Quellenangabe) | „Höhen: Geospatial Information Authority of Japan (GSI)“ |
 
 **So kombiniert der Generator die Quellen:** Zuerst die Quelle, die den Ort abdeckt. Löcher mitten in den Daten (im Geländemodell fehlen Gebäude und Wasser) werden aus der Umgebung gefüllt; am Rand der Daten (Ausland, offenes Meer) setzt er eine Quelle nur 30 m fort, dann folgt die nächste Quelle und zuletzt die freien Terrain Tiles. Der DGM5-Dienst liefert außerhalb Deutschlands Kacheln mit 0 m statt „keine Daten“ – diese Flächen und die zwei Pixel am Rand davon zählen als Lücke.
+
+## Topografie (seit Version 3.1, 21.12.2026)
+
+Die Topografie nutzt dieselben Wege wie die Stadtkarte, dazu Natural Earth. Adressen stehen in `quellcode/topografie/src/core/data.js`; die amtlichen Geländemodelle kommen über `quellcode/stadtkarte/src/core/laserdata.js`. Übernommen aus Lennarts Topografie-Generator 4.0. **Stand der Prüfung:** Die Dienste der Stadtkarte sind wie oben geprüft; Terrain Tiles und Natural Earth liefen in Lennarts Generator online, in der neuen Fassung bisher nur mit nachgebildeten Diensten – online nachprüfen.
+
+| Was | Dienst | Lizenz | Vermerk |
+|---|---|---|---|
+| Höhen (immer, wenn es nichts Genaueres gibt) | Terrain Tiles (Mapzen, AWS Open Data): `s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png` – weltweit | frei mit Quellenangabe; Übersicht: github.com/tilezen/joerd/blob/master/docs/attribution.md | Rückseite: „Höhen: Terrain Tiles (Mapzen) – EU-DEM (Copernicus), SRTM, GMTED2010 (USGS), ETOPO1 (NOAA) u. a.“; ins Angebot die Zeilen unten |
+| Höhen bis 25 km Kartenbreite | amtliche Geländemodelle wie in der Tabelle „Laserscan: Geländemodelle“ (DE, NL, CH, FR, ES, CZ, US, JP); Lücken füllen die Terrain Tiles | wie dort | wie dort, wird eingeprägt |
+| Gewässer bis 60 km Kartenbreite | OpenStreetMap über Overpass API: Seen, breite Flüsse als Fläche, Flüsse, Kanäle, Küstenlinie (ein Abruf je Karte) | ODbL 1.0 | „Gewässer © OpenStreetMap-Mitwirkende (ODbL)“; ins Angebot: „© OpenStreetMap-Mitwirkende, verfügbar unter der Open Database License (ODbL), openstreetmap.org/copyright“ |
+| Gewässer ab 60 km | Natural Earth 5.1.2 (Land, Seen, Flüsse; bis 900 km 1:10 Mio., in Europa mit den Europa-Dateien, darüber 1:50 Mio.) als GeoJSON aus `github.com/nvkelso/natural-earth-vector` über jsDelivr, ersatzweise raw.githubusercontent.com | gemeinfrei | nicht nötig; der Generator nennt „Gewässer: Natural Earth (gemeinfrei)“ |
+| Gebietssuche | Nominatim (OpenStreetMap), ersatzweise Photon (komoot) | ODbL, Nutzungsregeln der Dienste | – |
+| Hintergrundkarte zur Auswahl | OpenStreetMap-Kacheln, ersatzweise basemap.de | ODbL / CC BY 4.0 | – (wird nicht gedruckt) |
+
+**Terrain Tiles – ins Angebot und auf den Beileger** (die Zeilen der Länder, die auf der Karte liegen; „Mapzen“ immer):
+
+- Mapzen
+- Europe terrain data produced using Copernicus data and information funded by the European Union – EU-DEM layers
+- United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey
+- Global ETOPO1 terrain data: U.S. National Oceanic and Atmospheric Administration
+- Austria terrain data © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich
+- Norway terrain data © Kartverket
+- Canada terrain data contains information licensed under the Open Government Licence – Canada
+- Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017
+- Mexico terrain data source: INEGI, Continental relief, 2016
+- ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736
+
+**Vorsicht:** Für Großbritannien („© Environment Agency copyright and/or database right 2015. All rights reserved“) und Neuseeland („Crown copyright … All rights reserved“) nennt die Übersicht Vermerke mit „All rights reserved“ – vor einem Verkauf von Karten dieser Länder die Bedingungen prüfen. Liegt die Kartenmitte dort, warnt der Generator im Prüfbericht und in der `LIESMICH.txt` des Auftrags.
+
+**GPX-Strecken:** eigene Dateien der Kundin bzw. des Kunden. In der internen Fassung bleiben sie im Browser; mit „Auftrag speichern“ und im Auftragspaket der Kundenversion (`auftrag.json`) liegt die Strecke in der Datei – nur für den Auftrag verwenden, danach löschen, in der Datenschutzerklärung erwähnen. Fremde Routen aus Tourenportalen nicht als Motiv übernehmen.
+
+**Testdaten im Repository:** `quellcode/topografie/tests/fixtures/tirol.json` – Höhen aus Tirol, abgeleitet aus ALOS World 3D 30 m (AW3D30) © JAXA, auf 0,0025° gemittelt; nur für die automatischen Tests.
 
 ## Geprüft, aber nicht nutzbar (Stand 11.12.2026)
 

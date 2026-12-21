@@ -7,7 +7,7 @@
 <meta name="description" content="Fotos in Lithophanien umwandeln – flach, gebogen oder als Lampe, mit passender Halterung. Läuft offline im Browser.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2032%2032%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%230a2989%22%2F%3E%3Cpath%20d%3D%22M19.6%208.4%2028%205.6v6.4z%22%20fill%3D%22%23ffb44a%22%20opacity%3D%22.5%22%2F%3E%3Cpath%20d%3D%22M13.1%2012h5.8l1.7%2014H11.4z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M12.4%2017.6h7.2M11.9%2022h8.2%22%20stroke%3D%22%230a2989%22%20stroke-width%3D%221.7%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%228%22%20width%3D%226%22%20height%3D%223.6%22%20rx%3D%22.6%22%20fill%3D%22%23ffb44a%22%2F%3E%3Cpath%20d%3D%22M12.2%208%2016%205l3.8%203z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M7%2027.2h18%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
 <!--
-  Lithophanie – Generator 3D-Shop 3.0.3 (interne Fassung) · 3D-Druckservice Rostock
+  Lithophanie – Generator 3D-Shop 3.1 (interne Fassung) · 3D-Druckservice Rostock
   Eine Datei, läuft offline. Quellcode: Ordner quellcode/ (Aufbau: node build.mjs)
   Enthaltene Fremdsoftware:
    - three.js – MIT-Lizenz, Copyright © 2010–2026 three.js authors
@@ -538,7 +538,7 @@ label.full { margin: 12px 0; }
 <body class="intern lights-on">
 <header class="kopf">
   <a class="marke" id="heimlink" href="index.html" title="Zur Startseite"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0a2989"/><path d="M19.6 8.4 28 5.6v6.4z" fill="#ffb44a" opacity=".5"/><path d="M13.1 12h5.8l1.7 14H11.4z" fill="#fff"/><path d="M12.4 17.6h7.2M11.9 22h8.2" stroke="#0a2989" stroke-width="1.7"/><rect x="13" y="8" width="6" height="3.6" rx=".6" fill="#ffb44a"/><path d="M12.2 8 16 5l3.8 3z" fill="#fff"/><path d="M7 27.2h18" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/></svg><b>3D-Druckservice Rostock</b><span class="etikett">Intern</span></a>
-  <nav aria-label="Generatoren"><a href="lithophanie.html" aria-current="page">Lithophanie</a><a href="stadtkarte.html">Stadtkarte</a></nav>
+  <nav aria-label="Generatoren"><a href="lithophanie.html" aria-current="page">Lithophanie</a><a href="stadtkarte.html">Stadtkarte</a><a href="topografie.html">Topografie</a></nav>
   <button type="button" class="btn small" id="auftraglink" title="Kundenauftrag (ZIP aus der Kundenversion) oder gespeicherten Auftrag öffnen – der passende Generator wird gewählt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5V18a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 18V9.5A1.5 1.5 0 0 0 18.5 8h-7L9.6 5.5H5.5A1.5 1.5 0 0 0 4 7Z"/><path d="M12 11.2v5.3M9.6 13.6 12 11.2l2.4 2.4"/></svg><span>Auftrag öffnen</span></button><input type="file" id="auftraglink-datei" accept=".zip,.json,application/zip,application/json" hidden>
 </header>
 
@@ -9495,6 +9495,10 @@ three/build/three.module.js:
       // Kennung in auftrag.json / einstellungen.json
       erkennen: (j) => ["flach", "bogen", "zylinder"].includes(j.params.shape) || typeof j.image === "string",
       kunde: {
+        aktiv: true,
+        mehrzahl: "Lithophanien",
+        beschreibung: "Ihr Leuchtbild aus einem Foto",
+        wahl: "Foto",
         titel: "Lithophanie",
         text: "Ihr Foto als Leuchtbild – flach, gebogen oder als kleine Lampe. Im Gegenlicht erscheint das Motiv in feinen Graustufen.",
         knopf: "Lithophanie gestalten"
@@ -9531,8 +9535,12 @@ three/build/three.module.js:
       datei: "stadtkarte.html",
       kuerzel: "SK",
       app: "Stadtkarten-Generator",
-      erkennen: (j) => j.params.groundWidth != null || !!j.params.center,
+      erkennen: (j) => (j.params.groundWidth != null || !!j.params.center) && !j.params.relief && !j.params.zones,
       kunde: {
+        aktiv: true,
+        mehrzahl: "3D-Stadtkarten",
+        beschreibung: "eine 3D-Stadtkarte Ihres Lieblingsortes",
+        wahl: "Ort",
         titel: "3D-Stadtkarte",
         text: "Ihr Lieblingsort als Relief mit Rahmen und Beschriftung – vom Viertel bis zur ganzen Stadt, auf Wunsch mit Herz.",
         knopf: "Stadtkarte gestalten"
@@ -9566,6 +9574,56 @@ three/build/three.module.js:
     </g>
     <text x="0" y="-70.5" text-anchor="middle" font-family="Archivo Black, sans-serif" font-size="12" fill="#16191c" letter-spacing=".6">ROSTOCK</text>
     <text x="0" y="79" text-anchor="middle" font-family="Archivo Black, sans-serif" font-size="7.5" fill="#16191c" letter-spacing=".4">54°05′N 12°08′O</text>
+  </g>
+</svg>`
+    },
+    {
+      id: "topografie",
+      name: "Topografie",
+      datei: "topografie.html",
+      kuerzel: "TO",
+      app: "Topografie-Generator",
+      // auch gespeicherte Einstellungen aus Lennarts Topografie-Generator 4.0 (relief, snow, rock)
+      erkennen: (j) => !!j.params.relief && (!!j.params.zones || !!j.params.snow || !!j.params.water),
+      kunde: {
+        aktiv: true,
+        // false = in der Kundenversion ausgeblendet (Phase 2, siehe oben)
+        nav: "Reliefkarte",
+        // Navigation der Kundenversion (sonst name) – Kund:innen kennen sie als Reliefkarte
+        mehrzahl: "Reliefkarten",
+        beschreibung: "eine Reliefkarte Ihres Lieblingsgebirges",
+        wahl: "Gebiet",
+        titel: "3D-Reliefkarte",
+        text: "Ihr Lieblingsgebirge, Ihre Insel oder Ihr Urlaubsland als Relief zum Anfassen – mit Rahmen und Beschriftung, auf Wunsch mit Ihrer Tour.",
+        knopf: "Reliefkarte gestalten"
+      },
+      intern: {
+        titel: "Topografie",
+        etikett: "neu",
+        text: "Reliefkarten vom Tal bis zum Kontinent – Reliefhöhe und Höhenfarben stellt der Generator selbst ein.",
+        punkte: [
+          "Höhen weltweit aus freien Daten, bis 25 km Breite aus dem Laserscan, wo es ihn gibt",
+          "Fels und Schnee nach Klima und Maßstab, natürliche Übergänge mit wenigen Farbwechseln",
+          "Standardfarben Weiß, Marineblau, Grau und Grün (PLA Matte); eigene Strecke (GPX) in Rot"
+        ],
+        knopf: "Topografie erstellen"
+      },
+      bild: `<svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice">
+  <defs><clipPath id="topo-innen"><rect x="-66" y="-66" width="132" height="132"/></clipPath></defs>
+  <rect width="320" height="200" fill="#dfe8ee"/>
+  <g transform="translate(160 106) rotate(5)">
+    <rect x="-84" y="-84" width="168" height="168" rx="4" fill="#16202a" opacity=".16" transform="translate(5 9)"/>
+    <rect x="-84" y="-84" width="168" height="168" rx="4" fill="#ffffff"/>
+    <g clip-path="url(#topo-innen)">
+      <rect x="-66" y="-66" width="132" height="132" fill="#61c680"/>
+      <path d="M-70 38C-44 28-30 52-6 44S30 30 44 40s20 2 30-4V70H-70Z" fill="#0078bf"/>
+      <path d="M-66 8-42-24-30-10-12-40 6-14 16-26 40 2 52-8 70 14V30C52 22 40 34 24 28S-2 38-20 32-50 16-70 22Z" fill="#4fae6c"/>
+      <path d="M-52-12-42-24-34-14-26-24-12-40-2-26 6-14 16-26 30-10 22-6 14-12 6-2-4-12-14-4-24-12-34-2-44-10Z" fill="#9b9ea0"/>
+      <path d="M-18-32-12-40-6-32-10-28-14-31ZM12-22 16-26 21-21 17-18ZM-44-21-42-24-39-20-42-18Z" fill="#ffffff"/>
+      <path d="M-36 30c8-10 14-4 20-12s10-6 18-14" fill="none" stroke="#de4343" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="0.1 4.4"/>
+    </g>
+    <text x="0" y="-70.5" text-anchor="middle" font-family="Archivo Black, sans-serif" font-size="12" fill="#0078bf" letter-spacing=".6">ZUGSPITZE</text>
+    <text x="0" y="79" text-anchor="middle" font-family="Archivo Black, sans-serif" font-size="7.5" fill="#0078bf" letter-spacing=".4">47°25′N 10°59′O</text>
   </g>
 </svg>`
     }

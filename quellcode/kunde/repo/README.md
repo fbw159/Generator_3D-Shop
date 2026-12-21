@@ -1,17 +1,18 @@
 # 3D-Shop – Kundenversion
 
-Die Seiten, auf denen Kundinnen und Kunden des 3D-Druckservice Rostock ihr Stück selbst gestalten: eine **Lithophanie** aus einem eigenen Foto oder eine **3D-Stadtkarte** ihres Lieblingsortes – am Rechner, auf dem Tablet und auf dem Handy. Die Bedienung ist bewusst schlicht – nur das Nötigste, **ohne Farbauswahl** (Stadtkarte immer Weiß, Blau, Schwarz, Grün; bei der Lithophanie nur die Farbe der Halterung). Alles Weitere schreiben Kund:innen als Wunsch in das Kommentarfeld.
+Die Seiten, auf denen Kundinnen und Kunden des 3D-Druckservice Rostock ihr Stück selbst gestalten: eine **Lithophanie** aus einem eigenen Foto, eine **3D-Stadtkarte** ihres Lieblingsortes oder eine **3D-Reliefkarte** ihres Lieblingsgebirges, ihrer Insel oder ihrer Wanderung – am Rechner, auf dem Tablet und auf dem Handy. Die Bedienung ist bewusst schlicht – nur das Nötigste, **ohne Farbauswahl** (Stadtkarte immer Weiß, Blau, Schwarz, Grün; bei der Lithophanie nur die Farbe der Halterung). Alles Weitere schreiben Kund:innen als Wunsch in das Kommentarfeld.
 
 **Online:** https://fbw159.github.io/3D-Shop_Kundenversion/ (GitHub Pages, Branch `main`, Ordner `/ (root)`). Später wird diese Fassung in die Shop-Website eingebunden.
 
-**Version 3.0.3 · Stand 21.12.2026 · Testbetrieb** (Aufträge werden noch nicht übertragen, sondern heruntergeladen) – 3D-Ansicht der Stadtkarte auf ihren Standfüßen bzw. im Ständer, Farben aus der Standardpalette (Bambu PLA Matte), Standfüße der Stadtkarte weiß oder schwarz, Stadtkarte mit Reinigungsturm bei allen Größen, Ort und Überschrift folgen der gewählten Adresse, Stadtkarte mit Fuß- und Radwegen bei kleineren Ausschnitten, Markierung Herz, Stern oder Pin, Projektdateien beider Produkte mit allen Druckeinstellungen, Stadtkarte immer mit Gelände (Höhenrelief), mit genauen Dächern, größtem Ausschnitt je nach Größe und auf Wunsch größerem Ausschnitt bis 5 km, Hinweise bei zu wenig Arbeitsspeicher, Lithophanie-Projektdatei mit allen Druckeinstellungen für den P1S, Stadtkarte ohne Farbauswahl, Handy-Bedienung geprüft (Touch: Karte ziehen und mit zwei Fingern zoomen, 3D-Modell drehen, Bildausschnitt ziehen), gleiches Design wie die interne Fassung
+**Version 3.1 · Stand 21.12.2026 · Testbetrieb** (Aufträge werden noch nicht übertragen, sondern heruntergeladen) – neu: die 3D-Reliefkarte (Topografie) mit automatischer Reliefhöhe, Fels und Schnee nach der Höhe und eigener Strecke; außerdem 3D-Ansicht der Stadtkarte auf ihren Standfüßen bzw. im Ständer, Farben aus der Standardpalette (Bambu PLA Matte), Standfüße der Stadtkarte weiß oder schwarz, Stadtkarte mit Reinigungsturm bei allen Größen, Ort und Überschrift folgen der gewählten Adresse, Stadtkarte mit Fuß- und Radwegen bei kleineren Ausschnitten, Markierung Herz, Stern oder Pin, Projektdateien beider Produkte mit allen Druckeinstellungen, Stadtkarte immer mit Gelände (Höhenrelief), mit genauen Dächern, größtem Ausschnitt je nach Größe und auf Wunsch größerem Ausschnitt bis 5 km, Hinweise bei zu wenig Arbeitsspeicher, Lithophanie-Projektdatei mit allen Druckeinstellungen für den P1S, Stadtkarte ohne Farbauswahl, Handy-Bedienung geprüft (Touch: Karte ziehen und mit zwei Fingern zoomen, 3D-Modell drehen, Bildausschnitt ziehen), gleiches Design wie die interne Fassung
 
 <p><img src="bilder/startseite.png" width="49%" alt="Startseite der Kundenversion"> <img src="bilder/stadtkarte.png" width="49%" alt="Stadtkarte gestalten: die Karte unter dem Rahmen verschieben, die Beschriftung sieht man sofort"></p>
 <p><img src="bilder/stadtkarte_3d.png" width="49%" alt="3D-Ansicht der Stadtkarte mit Zusammenfassung, Wunschfeld und „Auftrag abschicken“"> <img src="bilder/lithophanie_3d.png" width="49%" alt="3D-Ansicht der Lithophanie im Licht: Herz auf dem Leuchtsockel mit drei Teelichtern"></p>
 <p><img src="bilder/lithophanie.png" width="49%" alt="Lithophanie gestalten: Foto, Form, Größe, Halterung"> <img src="bilder/fertig.png" width="49%" alt="Bestätigung nach „Auftrag abschicken“ mit Auftragsnummer und Zusammenfassung"></p>
-<p><img src="bilder/handy.png" width="24%" alt="3D-Ansicht der Stadtkarte auf dem Handy"> <img src="bilder/handy_karte.png" width="24%" alt="Stadtkarte gestalten auf dem Handy"> <img src="bilder/handy_lithophanie.png" width="24%" alt="Lithophanie in 3D auf dem Handy"></p>
+<p><img src="bilder/reliefkarte.png" width="49%" alt="Reliefkarte gestalten: Gebiet unter dem Rahmen verschieben, eigene Strecke als rote Linie"> <img src="bilder/reliefkarte_3d.png" width="49%" alt="3D-Ansicht der Reliefkarte mit dem Regler fürs Relief, Zusammenfassung und „Auftrag abschicken“"></p>
+<p><img src="bilder/handy.png" width="24%" alt="3D-Ansicht der Stadtkarte auf dem Handy"> <img src="bilder/handy_karte.png" width="24%" alt="Stadtkarte gestalten auf dem Handy"> <img src="bilder/handy_lithophanie.png" width="24%" alt="Lithophanie in 3D auf dem Handy"> <img src="bilder/handy_reliefkarte.png" width="24%" alt="Reliefkarte in 3D auf dem Handy"></p>
 
-Die Bildschirmfotos stammen aus dem automatischen Test (Kartenkacheln und Kartendaten dort nachgebildet).
+Die Bildschirmfotos stammen aus dem automatischen Test (Kartenkacheln und Kartendaten dort nachgebildet; das Relief aus echten Höhen von Tirol).
 
 ---
 
@@ -35,6 +36,22 @@ Die Bildschirmfotos stammen aus dem automatischen Test (Kartenkacheln und Karten
    **Fuß- und Radwege der Stadtkarte:** immer an (seit 2.7), gezeichnet aber nur bis Maßstab 1:8.000 – bei Quadrat und Kreis also Klein bis etwa 1 km, Mittel 1,2 km, Groß 1,5 km (Rechteck und Sechseck groß 1,6 km). Bei größeren Ausschnitten entfallen sie von selbst, sonst würden sie viel breiter als in Wirklichkeit und die Karte unruhig. Der Text unter dem Regler sagt „mit Fuß- und Radwegen“ bzw. bis zu welcher Breite es sie gibt; die Zusammenfassung nennt es auch.
 
    Alles andere bleibt auf den Standardwerten des Generators (Dicken, Rahmenbreite, Karteninhalte, Rückseite …). Amtliche 3D-Gebäude werden automatisch genutzt, wo es sie gibt.
+
+   **3D-Reliefkarte (seit 3.1):**
+
+   | | 3D-Reliefkarte |
+   |---|---|
+   | 1 | Gebiet suchen (Gebirge, Insel, Region, Ort); ein Treffer mit Umriss passt gleich ganz auf die Karte. Die Karte unter dem Rahmen verschieben und zoomen – von 1 km bis 6.000 km Breite. Bei großen Ausschnitten ist der Rahmen auf der Webkarte gebogen: Er zeigt genau, was gedruckt wird |
+   | 2 | Form: Quadrat, Rechteck, Kreis, Sechseck · Größe 15, 18 oder 21 cm (Rechteck und Sechseck groß 23 cm) · aufhängen (Schlüssellöcher) oder mit Standfüßen (den Kreis nur zum Aufhängen) |
+   | 3 | Beschriftung oben und unten (auch Koordinaten), drei Schriften |
+   | 4 | Markierung: Herz, Stern oder Pin, auf der Karte verschiebbar |
+   | 5 | Eigene Strecke: GPX-Datei von Uhr, Handy oder Tourenplaner – der Ausschnitt passt sich an, der Name der Tour wird zur Überschrift |
+
+   **Farben der Reliefkarte:** keine Auswahl – Weiß (Rahmen, Sockel, Schnee), Marineblau (Gewässer, Schrift, Markierung), Grün (Land), Grau (Fels); mit eigener Strecke Rot statt Grau. Alle Bambu PLA Matte.
+
+   **Relief:** Die Höhe stellt der Generator nach dem Gelände ein – ein Tal mit hohen Wänden bleibt maßstabsgetreu oder wird leicht gestaucht, flaches Land wird so weit überhöht, dass man die Hügel sieht und fühlt. Ab welcher Höhe Fels grau und Schnee weiß sind, ergibt sich aus dem Klima der Gegend und dem Maßstab; die Übergänge folgen dem Gelände. In der 3D-Ansicht gibt es **einen Regler**: Relief bis 50 % flacher oder höher (rechnet in Sekunden neu, die gedrehte Ansicht bleibt). Alles Weitere – mehr oder weniger Fels, eine Nachbarinsel weglassen – schreiben Kund:innen ins Wunschfeld; wir stellen es im internen Generator ein.
+
+   **Kosten im Blick:** Eine rote Strecke, die am Berg hinaufführt, braucht in jeder Schicht einen Farbwechsel (im Test 107 statt 32) – das steht mit im Auftrag (`LIESMICH.txt`, Abschnitt „Drucken“).
 2. **Weiter zur 3D-Ansicht** – das fertige Modell der gewählten Einstellungen als 3D-Ansicht: drehen (ziehen), zoomen (Mausrad, zwei Finger oder Knöpfe + und −), Ansicht zurücksetzen, bei der Lithophanie Licht an und aus. Daneben die Zusammenfassung und das Feld für Wünsche. Herunterladen lässt sich das Modell nicht.
 3. **Auftrag abschicken** – den Knopf gibt es erst in der 3D-Ansicht. Wer zurück zur Gestaltung geht und etwas ändert, sieht vor dem Abschicken zuerst das neue Modell.
 
@@ -45,19 +62,19 @@ Noch wird nichts übertragen. Der Browser lädt stattdessen **`Auftrag_<Nummer>.
 | Datei | Inhalt |
 |---|---|
 | `<Nummer>_….3mf` | druckfertiges Projekt für Bambu Studio (P1S, Filamente, Platten und alle Druckeinstellungen vorbelegt – in Bambu Studio nichts anpassen; Stadtkarte: Prozess „0.20mm Standard“, für alle Teile 0,20 mm und Wandgenerator Arachne) |
-| `auftrag.json` | alle Einstellungen und Daten (Stadtkarte mit Karten- und Laserscan-Daten, Lithophanie mit Foto) und die Kundenangaben |
+| `auftrag.json` | alle Einstellungen und Daten (Stadtkarte mit Karten- und Laserscan-Daten, Reliefkarte mit Höhendaten, Gewässern und Strecke, Lithophanie mit Foto) und die Kundenangaben |
 | `vorschau.png` | Ansicht des Produkts |
 | `LIESMICH.txt` | Zusammenfassung mit dem Wunsch der Kundin oder des Kunden, Abschnitt „Drucken“ (Einstellungen, Filamente, Reinigungsturm) und den Quellenangaben |
 
-Auftragsnummern: `SK-JJMMTT-XXXX` für Stadtkarten, `LI-JJMMTT-XXXX` für Lithophanien.
+Auftragsnummern: `SK-JJMMTT-XXXX` für Stadtkarten, `TO-JJMMTT-XXXX` für Reliefkarten (Topografie), `LI-JJMMTT-XXXX` für Lithophanien.
 
-**Weiterbearbeiten:** Im internen [Generator 3D-Shop](https://github.com/fbw159/Generator_3D-Shop) auf der Startseite oder oben links **„Auftrag öffnen“** wählen und die ZIP-Datei (oder `auftrag.json`) laden. Der passende Generator öffnet sich mit allen Einstellungen, der Wunsch steht in einem gelben Kasten oben in der Seitenleiste. Stadtkarten entstehen dort ohne neuen Datenabruf; alle Einstellungen lassen sich ändern.
+**Weiterbearbeiten:** Im internen [Generator 3D-Shop](https://github.com/fbw159/Generator_3D-Shop) auf der Startseite oder oben links **„Auftrag öffnen“** wählen und die ZIP-Datei (oder `auftrag.json`) laden. Der passende Generator öffnet sich mit allen Einstellungen, der Wunsch steht in einem gelben Kasten oben in der Seitenleiste. Stadtkarten und Reliefkarten entstehen dort ohne neuen Datenabruf; alle Einstellungen lassen sich ändern.
 
 ## Handy und Tablet
 
 Die Seiten sind für Touch gebaut und werden bei jedem Bauen automatisch auf dem Handy getestet (390 × 844, 360 × 740, 320 × 568, quer 844 × 390, Tablet 768 × 1024):
 
-- Karte mit einem Finger verschieben, mit zwei Fingern zoomen; 3D-Modell mit einem Finger drehen, mit zwei Fingern zoomen; Bildausschnitt der Lithophanie ziehen und mit zwei Fingern zoomen.
+- Karte mit einem Finger verschieben, mit zwei Fingern zoomen; 3D-Modell mit einem Finger drehen, mit zwei Fingern zoomen; Bildausschnitt der Lithophanie ziehen und mit zwei Fingern zoomen. Die Reliefkarte rechnet am Handy mit etwas gröberem Raster (400 statt 520 Punkte über die Breite), damit der Arbeitsspeicher reicht. Der Auftrag merkt sich das Raster – intern entsteht genau das Modell, das am Handy zu sehen war.
 - Kein seitliches Scrollen, Tippflächen mindestens 40 px hoch, Eingabefelder mit 16 px Schrift (sonst zoomt das iPhone beim Antippen hinein).
 - Hochkant: Karte bzw. Modell oben, Schritte darunter, „Weiter“ bzw. „Auftrag abschicken“ unten fest; quer: Bühne links, Schritte rechts.
 - Fotos vom Handy: Beim Auswählen aus der Fotomediathek liefert das iPhone in der Regel ein JPG. HEIC-Dateien, die der Browser nicht öffnen kann, lehnt die Seite mit einem Hinweis ab.
@@ -68,9 +85,10 @@ Noch offen: Test auf echten Geräten (iPhone/Safari, Android/Chrome) mit echten 
 
 ```
 3D-Shop_Kundenversion/
-├── index.html         Startseite (Lithophanie oder Stadtkarte)
+├── index.html         Startseite (Lithophanie, Stadtkarte, Reliefkarte)
 ├── lithophanie.html   Lithophanie gestalten (eine Datei, läuft ohne Internet)
 ├── stadtkarte.html    3D-Stadtkarte gestalten (eine Datei, lädt Kartendaten aus dem Internet)
+├── topografie.html    3D-Reliefkarte gestalten (eine Datei, lädt Höhendaten und Gewässer aus dem Internet)
 ├── LIZENZEN.txt       Lizenzen der eingebetteten Bibliotheken und Schriften
 ├── README.md
 └── bilder/            Bildschirmfotos für diese Übersicht
@@ -85,12 +103,14 @@ node build.mjs --kunde <Ordner dieses Repositorys>   # Kundenversion bauen
 node build.mjs /tmp/intern && node build.mjs --kunde /tmp/kunde
 python3 kunde/tests/kunde_e2e.py /tmp/kunde /tmp/intern   # Browser-Test: gestalten, 3D-Ansicht, abschicken, Handy (Touch), im internen Generator öffnen
 python3 kunde/tests/ort_e2e.py /tmp/kunde /tmp/intern     # Ort und Überschrift folgen der Adresse, Ladeanzeige
+python3 topografie/tests/e2e.py /tmp/kunde /tmp/intern    # Reliefkarte: gestalten, Strecke, Relief-Regler, abschicken, Handy, intern öffnen, Ausfall der Dienste
 ```
 
 Ohne Programmieren geht es auch: Claude im Projekt sagen, was geändert werden soll.
 
 ## Versionen
 
+- **3.1** (21.12.2026): Neu: **3D-Reliefkarte** (Topografie) – Gebiet von 1 km bis 6.000 km Breite, Form und Größe wie bei der Stadtkarte, Beschriftung, Markierung, eigene Strecke als GPX-Datei. Reliefhöhe und die Farben nach der Höhe (Fels grau, Schnee weiß, natürliche Übergänge) stellt eine Automatik ein; in der 3D-Ansicht ein Regler für flacher oder höher. Farben fest: Weiß, Marineblau, Grün, Grau – mit Strecke Rot statt Grau. Lithophanie und Stadtkarte unverändert.
 - **3.0.3** (21.12.2026): Lithophanie: Die Halterung gibt es in neun Farben – Gelb ist nicht mehr dabei, weil wir es nicht auf Vorrat haben. Gespeicherte Stände mit Gelb bekommen Beige.
 - **3.0.2** (20.12.2026): Stadtkarte zum Hinstellen: Die 3D-Ansicht zeigt die Karte so, wie sie dann steht – auf ihren zwei Standfüßen bzw. im Ständer, in der gewählten Farbe; das Vorschaubild des Auftrags ebenso. Karte, Druckdatei und Bedienung unverändert.
 - **3.0.1** (20.12.2026): Für Kund:innen unverändert – die interne Fassung rechnet das Material der Stadtkarte jetzt mit der Dichte von PLA Matte; die Kundenversion trägt dieselbe Nummer.
@@ -115,7 +135,9 @@ Ohne Programmieren geht es auch: Claude im Projekt sagen, was geändert werden s
 
 ## Vor dem echten Start
 
+- **Die Reliefkarte ist Phase 2** (Treffen vom 21.12.2026): Sie kommt erst nach dem Start in den Shop. Im Testbetrieb ist sie hier sichtbar. Soll sie zum Start noch fehlen: im Repository Generator_3D-Shop in `quellcode/gemeinsam/produkte.js` beim Eintrag `topografie` `kunde.aktiv: false` setzen und die Kundenversion neu bauen – Kachel, Navigation, Seite und die Nennung auf der Startseite entfallen dann.
 - Auftrag übertragen statt herunterladen (z. B. Warenkorb des Shops, E-Mail oder eigener Server) und Preise anzeigen.
-- Impressum, Datenschutzerklärung (das Foto wird übertragen; Kartendienste wie OpenStreetMap, Nominatim, Overpass und basemap.de sehen die IP-Adresse), AGB und Widerrufsbelehrung (Ausnahme für personalisierte Stücke, siehe Wissensspeicher Dokument 03).
+- Impressum, Datenschutzerklärung (das Foto und eine eigene GPX-Strecke werden mit dem Auftrag übertragen – die Strecke nur für den Auftrag verwenden und danach löschen; Kartendienste wie OpenStreetMap, Nominatim, Overpass, basemap.de, die Höhenkacheln bei Amazon (AWS) und jsDelivr sehen die IP-Adresse), AGB und Widerrufsbelehrung (Ausnahme für personalisierte Stücke, siehe Wissensspeicher Dokument 03).
+- Preise: Die Reliefkarte mit roter Strecke am Berg braucht deutlich mehr Farbwechsel, Zeit und Spülmaterial als ohne – beim Preis bedenken oder die Strecke in Landfarbe anbieten.
 - Nutzungsregeln der öffentlichen Kartendienste beachten: OSM-Kacheln, Nominatim und Overpass sind für geringe Last gedacht. Bei vielen Besuchen einen eigenen oder kommerziellen Dienst einbinden.
 - Quellenangaben gehören ins Angebot und auf den Beileger – sie stehen in `LIESMICH.txt` jedes Auftrags.

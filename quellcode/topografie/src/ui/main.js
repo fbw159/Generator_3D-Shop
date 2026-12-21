@@ -1,0 +1,934 @@
+// main.js – Oberfläche der Topografie (interne Fassung). Aufbau und Aussehen wie die Stadtkarte.
+import { zipSync, strToU8 } from 'fflate';
+import { DEFAULTS, withDefaults, planGeometry, applyPalette, fmtCoord, fmtInt, fmtFactor, fmtHeights, fmtKm, VERSION, OFFICIAL_MAX_M, OSM_MAX_M, GROUND_MIN, GROUND_MAX } from '../core/proj.js';
+import { OVERPASS_SERVERS } from '../core/data.js';
+import { reliefText, reliefWhy, zoneText, modelLines } from '../core/texte.js';
+import { ZONES } from '../core/relief.js';
+import { printLines, PRINT_PROCESS_LABEL } from '../../../stadtkarte/src/core/druck.js';
+import { Preview } from '../../../stadtkarte/src/ui/preview.js';
+import { MapView } from './mapview.js';
+import {
+  fmtNum, parseCoords, searchPlaces, widthForBbox, niceWidth, readGpx, fitToTrack, officialFor, buildTopo, landmasses, modelReady, dropBuilt,
+  make3mfBytes, makeStlZip, download, fileSafe, orderJson as packOrder, applyOrder,
+} from './engine.js';
+import { PRESETS, AUTO, SLOT_ROWS, KINDS } from './vorlagen.js';
+import { readOrderFile, bindOrderButton, pickupHandover, showCustomerBox, openInTool, bindOrderDrop } from '../../../gemeinsam/auftragsdatei.js';
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => Array.from(document.querySelectorAll(s));
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------------------------------------------------------------------------
+// Zustand
+// ---------------------------------------------------------------------------
+const S = {
+  params: withDefaults({}),
+  dem: null, demKey: null, demCellM: 0, demWarnings: [], // Höhendaten (engine.js, ensureDem)
+  water: null, waterNote: null, // Gewässer { source, bbox, sea, lakes, rivers … }
+  track: null, // Strecke aus einer GPX-Datei (gpx.js)
+  lands: null, // Landmassen auf der Karte { comps, mainId }
+  search: null,
+  worker: null,
+  built: null,
+  builtWorker: null, // Rechenprozess, der das letzte Modell hält (nur dann lässt es sich exportieren)
+  busy: false,
+  abort: null,
+  auftrag: null, // Angaben eines Kundenauftrags (Nummer, Eingang, Wunsch) – bleiben beim Speichern erhalten
+};
+
+function getPath(o, path) {
+  return path.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
+}
+function setPath(o, path, v) {
+  const ks = path.split('.');
+  let a = o;
+  for (let i = 0; i < ks.length - 1 && a != null; i++) a = a[ks[i]];
+  if (a != null) a[ks[ks.length - 1]] = v; // (eine Filamentzeile, die es nicht mehr gibt, wird übergangen)
+}
+
+// Kartenbreite: Regler logarithmisch von 1 km bis 6.000 km
+const KM_MIN = GROUND_MIN / 1000, KM_MAX = GROUND_MAX / 1000;
+const kmToRange = (km) => Math.round((Math.log(Math.max(KM_MIN, km) / KM_MIN) / Math.log(KM_MAX / KM_MIN)) * 1000);
+const rangeToKm = (v) => niceWidth(KM_MIN * (KM_MAX / KM_MIN) ** (v / 1000) * 1000) / 1000;
+const kmText = (m) => { const km = m / 1000; return km < 10 ? String(Math.round(km * 10) / 10) : String(Math.round(km)); };
+
+// ---------------------------------------------------------------------------
+// Formular <-> Parameter
+// ---------------------------------------------------------------------------
+function writeForm() {
+  const p = S.params;
+  for (const el of $$('[data-p]')) {
+    const v = getPath(p, el.dataset.p);
+    if (el.type === 'checkbox') el.checked = !!v;
+    else el.value = v == null ? '' : String(v);
+  }
+  $('#gw-km').value = kmText(p.groundWidth);
+  $('#gw-range').value = kmToRange(p.groundWidth / 1000);
+  $('#rivers-all').checked = p.water.rivers === 'colorAll';
+  for (const b of $$('#shape-seg button')) b.classList.toggle('on', b.dataset.shape === p.shape);
+  syncSegs();
+  renderColors();
+  updateVisibility();
+}
+
+/** Umschalter-Gruppen [data-seg] spiegeln den Wert ihres versteckten Feldes. */
+function syncSegs() {
+  for (const g of $$('[data-seg]')) {
+    let v = String(getPath(S.params, g.dataset.seg));
+    if (g.dataset.seg === 'water.rivers' && v === 'colorAll') v = 'color';
+    for (const b of g.querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === v);
+  }
+}
+
+function readForm() {
+  const p = S.params;
+  for (const el of $$('[data-p]')) {
+    const path = el.dataset.p;
+    let v;
+    if (el.type === 'checkbox') v = el.checked;
+    else if (el.type === 'number') { v = parseFloat(String(el.value).replace(',', '.')); if (!Number.isFinite(v)) v = getPath(DEFAULTS, path); }
+    else if (el.dataset.bool != null) v = el.value === 'true';
+    else if (el.dataset.num != null) v = parseInt(el.value, 10) || 0;
+    else v = el.value;
+    if (el.type === 'number') {
+      const mn = parseFloat(el.min), mx = parseFloat(el.max);
+      if (Number.isFinite(mn)) v = Math.max(mn, v);
+      if (Number.isFinite(mx)) v = Math.min(mx, v);
+    }
+    setPath(p, path, v);
+  }
+  // Flüsse: der Schalter „auch oberhalb des Rahmens farbig“ gehört zu „Farbig“
+  if (p.water.rivers === 'color' && $('#rivers-all').checked) p.water.rivers = 'colorAll';
+  const km = parseFloat(String($('#gw-km').value).replace(',', '.'));
+  if (Number.isFinite(km)) p.groundWidth = Math.min(GROUND_MAX, Math.max(GROUND_MIN, km * 1000));
+  // Farben: Standard folgt den Einstellungen (Fels an/aus, Strecke rot)
+  applyPalette(p);
+  return p;
+}
+
+const pct = (v) => (v > 0 ? `+${v} %` : v < 0 ? `−${Math.abs(v)} %` : 'Automatik');
+
+function updateVisibility() {
+  const p = S.params;
+  const gpxOn = !!(S.track && p.gpx.enabled);
+  for (const el of $$('.frame-on')) el.classList.toggle('hidden', !p.frame.enabled);
+  for (const el of $$('.only-rect')) el.classList.toggle('hidden', p.shape !== 'rect');
+  for (const el of $$('.not-circle')) el.classList.toggle('hidden', p.shape === 'circle');
+  for (const el of $$('.zones-on')) el.classList.toggle('hidden', !(p.zones.rock || p.zones.snow));
+  for (const el of $$('.gpx-on')) el.classList.toggle('hidden', !gpxOn);
+  for (const el of $$('.osm-only')) el.classList.toggle('hidden', p.groundWidth > OSM_MAX_M);
+  for (const el of $$('.manual-on')) el.classList.toggle('hidden', p.palette !== 'manual');
+  $('#adjust-out').textContent = p.relief.factor > 0 ? `fest ${fmtFactor(p.relief.factor)}` : pct(p.relief.adjust);
+  $('[data-p="relief.adjust"]').disabled = p.relief.factor > 0;
+  $('#shift-out').textContent = pct(p.zones.shift);
+  const nat = Math.round((2 * ZONES.BAND + ZONES.SKIN) / 0.2);
+  $('[data-hint="zones.natural"]').textContent = p.zones.natural
+    ? `Die Farbgrenze folgt dem Gelände: Schattenhänge und Mulden bekommen Schnee tiefer, Steilhänge werden früher zu Fels. Kostet je Grenze etwa ${nat} Farbwechsel.`
+    : 'Die Farbgrenze ist eine Höhenlinie: ein Farbwechsel je Grenze, dafür ein harter Rand.';
+  $('[data-hint="water.rivers"]').textContent = {
+    color: 'In Wasserfarbe, soweit sie nicht höher liegen als der Rahmen; weiter oben eingetieft in Landfarbe (spart Farbwechsel).',
+    colorAll: 'Überall in Wasserfarbe – am Hang ein Farbwechsel je Schicht.',
+    carve: 'Als Rinne in Landfarbe, ohne Farbwechsel.',
+    off: 'Flüsse werden nicht gezeichnet.',
+  }[p.water.rivers] || '';
+  $('[data-hint="gpx.style"]').textContent = {
+    color: 'Rot und erhaben. Rot nimmt den Platz von Grau: Das Felsband entfällt (höchstens vier Farben). Am Hang ein Farbwechsel je Schicht.',
+    relief: 'Erhaben in Landfarbe – ohne zusätzlichen Farbwechsel.',
+    carve: 'Als Rinne im Gelände – ohne zusätzlichen Farbwechsel.',
+  }[p.gpx.style] || '';
+  const mh = [];
+  if (p.mount.keyholes) mh.push(`Schlüssellöcher: Der Rahmen wird 7 mm dick${planGeometry(p).frameW > p.frame.width ? ` und ${fmtNum(planGeometry(p).frameW)} mm breit` : ''}, der Sockel wächst mit.`);
+  if (p.mount.feet && p.shape !== 'circle') mh.push('Standfüße: links und rechts neben den unteren Text stellen.');
+  if (p.shape === 'circle') mh.push('Standfüße gibt es nur für eckige Formen.');
+  $('#mount-hint').textContent = mh.join(' ');
+  const src = p.groundWidth <= OSM_MAX_M ? 'Bis 60 km Kartenbreite kommen die Gewässer aus OpenStreetMap, darüber aus Natural Earth.' : 'Gewässer aus Natural Earth (ab 60 km Kartenbreite): Meer, große Seen und Flüsse.';
+  $('#water-src').textContent = src;
+  for (const b of $$('#gw-chips button')) b.classList.toggle('on', Math.abs(+b.dataset.km * 1000 - p.groundWidth) < 1);
+  updateSummaries();
+}
+
+const shapeName = (s) => ({ square: 'Quadrat', rect: 'Rechteck', circle: 'Kreis', hex: 'Sechseck' }[s] || s);
+
+/** Kurzfassung der Einstellungen in den Kopfzeilen der Schritte. */
+function updateSummaries() {
+  const p = S.params;
+  const set = (k, html) => { const el = $(`[data-sum="${k}"]`); if (el) el.innerHTML = html; };
+  set('place', esc(`${p.name ? p.name + ', ' : ''}${fmtKm(p.groundWidth)}`));
+  const d = planGeometry(p).dims;
+  set('shape', esc(`${shapeName(p.shape)}, ${fmtNum(d.outerW)}${p.shape === 'rect' ? ' × ' + fmtNum(d.outerH) : ''} mm`));
+  const zs = [p.zones.rock && 'Fels', p.zones.snow && 'Schnee'].filter(Boolean).join(' und ');
+  set('relief', esc(`${p.relief.factor > 0 ? fmtFactor(p.relief.factor) : p.relief.adjust ? 'Relief ' + pct(p.relief.adjust) : 'Automatik'}${zs ? ', ' + zs : ''}`));
+  set('water', esc([p.water.sea && 'Meer', p.water.lakes && 'Seen', p.water.rivers !== 'off' && 'Flüsse'].filter(Boolean).join(', ') || 'ohne'));
+  set('gpx', esc(S.track && p.gpx.enabled ? `${p.gpx.name || 'Strecke'}` : 'keine'));
+  const mk = { heart: 'Herz', star: 'Stern', dot: 'Punkt', pin: 'Pin' }[p.mark.shape] || '';
+  set('mark', esc(p.mark.enabled ? `${mk}, ${p.mark.lat == null ? 'Kartenmitte' : 'eigener Punkt'}` : 'aus'));
+  set('frame', esc(p.frame.enabled ? [[p.text.top, p.text.bottom].filter(Boolean).join(' / ') || 'ohne Text', p.mount.keyholes && 'Wand', p.mount.feet && p.shape !== 'circle' && 'Füße'].filter(Boolean).join(', ') : 'ohne Rahmen'));
+  set('colors', p.filaments.map((f) => `<i class="dot" style="background:${esc(f.color)}"></i>`).join(''));
+  set('back', esc(p.back.enabled ? 'mit Quellen' : 'glatt'));
+  set('order', esc(S.dem ? 'Daten geladen' : 'keine Daten'));
+  const mi = $('#mark-info');
+  if (mi) mi.textContent = !p.mark.enabled ? '' : p.mark.lat == null ? 'Steht in der Kartenmitte und wandert mit, wenn der Ausschnitt verschoben wird.' : `Steht auf ${p.mark.lat.toFixed(5)}, ${p.mark.lon.toFixed(5)}. „Auf Kartenmitte“ setzt sie zurück.`;
+}
+
+// ---------------------------------------------------------------------------
+// Farben
+// ---------------------------------------------------------------------------
+function renderColors() {
+  const p = S.params, fils = p.filaments;
+  const sel = $('#preset');
+  sel.innerHTML = `<option value="${AUTO}">Standard – Weiß, Marineblau, Grau, Grün</option>`
+    + Object.entries(PRESETS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')
+    + (p.palette === 'manual' && !presetKey(p) ? '<option value="eigene">Eigene Farben</option>' : '');
+  sel.value = p.palette !== 'manual' ? AUTO : presetKey(p) || 'eigene';
+  $('#palette-info').textContent = p.palette !== 'manual'
+    ? 'Rahmen, Sockel und Schnee weiß, Gewässer, Schrift und Markierung marineblau, Fels grau, Land grün. Mit roter Strecke entfällt Grau, ohne Fels sind es drei Farben. So druckt auch die Kundenversion.'
+    : 'Eigene Zuordnung – jede Farbe aus unserer Palette (Bambu PLA Matte), höchstens vier.';
+  const box = $('#fil-rows');
+  box.innerHTML = '';
+  fils.forEach((f, i) => {
+    const row = document.createElement('div');
+    row.className = 'filrow';
+    row.innerHTML = `<span class="num">${i + 1}</span><input type="color" data-p="filaments.${i}.color" aria-label="Farbe ${i + 1}"><input type="text" data-p="filaments.${i}.label" aria-label="Name ${i + 1}"><select data-p="filaments.${i}.kind" aria-label="Material ${i + 1}">${KINDS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>`;
+    box.appendChild(row);
+    row.querySelector('[type=color]').value = f.color;
+    row.querySelector('[type=text]').value = f.label;
+    row.querySelector('select').value = f.kind || 'PLA';
+  });
+  const g = $('#slot-grid');
+  g.innerHTML = SLOT_ROWS.filter(([, , when]) => !when || when(p)).map(([k, label]) => {
+    const opts = fils.map((f, i) => `<option value="${i + 1}">${i + 1}: ${esc(f.label)}</option>`).join('');
+    const cur = Math.min(p.slots[k] || 1, fils.length);
+    const col = (fils[cur - 1] || {}).color || '#ccc';
+    return `<span data-slot="${k}"><i class="dot" style="background:${esc(col)}"></i><span class="t">${label}</span></span><select data-p="slots.${k}" data-num aria-label="Farbe für ${label}">${opts}</select>`;
+  }).join('');
+  for (const el of g.querySelectorAll('select')) el.value = String(Math.min(getPath(p, el.dataset.p) || 1, fils.length));
+  $('#fil-rows').parentElement.classList.toggle('auto', p.palette !== 'manual');
+}
+
+function presetKey(p) {
+  const sig = (fl, sl) => JSON.stringify([fl.map((f) => [f.color.toUpperCase(), f.kind]), Object.keys(sl).sort().map((k) => [k, sl[k]])]);
+  const cur = sig(p.filaments, p.slots);
+  return Object.keys(PRESETS).find((k) => sig(PRESETS[k].filaments, { ...p.slots, ...PRESETS[k].slots }) === cur) || null;
+}
+
+function applyPreset(key) {
+  const p = S.params;
+  if (key === AUTO) { p.palette = 'auto'; applyPalette(p); }
+  else if (PRESETS[key]) {
+    p.palette = 'manual';
+    p.filaments = PRESETS[key].filaments.map((f) => ({ ...f }));
+    p.slots = { ...p.slots, ...PRESETS[key].slots };
+  } else return;
+  writeForm();
+  paramsChanged(true, true);
+}
+
+// ---------------------------------------------------------------------------
+// Karte
+// ---------------------------------------------------------------------------
+let mapView, preview;
+
+function refreshSelection() {
+  const p = S.params;
+  const plan = planGeometry(p);
+  mapView.setSelection(plan, p);
+  const d = plan.dims;
+  $('#scale-info').innerHTML = `Maßstab <b>1:${fmtInt(plan.ratio)}</b> – 1 mm im Modell sind ${1 / plan.scale < 1000 ? fmtNum(1 / plan.scale) + ' m' : fmtNum(1 / plan.scale / 1000, 1) + ' km'}. Gelände ${fmtNum(d.innerW)} × ${fmtNum(d.innerH)} mm für ${fmtKm(plan.groundW)} × ${fmtKm(plan.groundH)}.`;
+  const have = S.dem && S.dem.bbox && S.dem.bbox[0] <= plan.bbox[0] && S.dem.bbox[1] <= plan.bbox[1] && S.dem.bbox[2] >= plan.bbox[2] && S.dem.bbox[3] >= plan.bbox[3];
+  $('#mapinfo').innerHTML = `<b>${esc(p.name || 'Topografie')}</b> · ${esc(shapeName(p.shape))} ${fmtNum(d.outerW)} × ${fmtNum(d.outerH)} mm<br>Maßstab 1:${fmtInt(plan.ratio)} · Mitte ${p.center.lat.toFixed(4)}, ${p.center.lon.toFixed(4)}<br>${have ? 'Höhendaten für diesen Ausschnitt sind geladen.' : 'Höhendaten und Gewässer werden beim Erzeugen geladen.'}`;
+  const off = officialFor(p, plan);
+  $('#official-info').textContent = !p.relief.official ? 'Aus: Höhen aus den freien Terrain Tiles (EU-DEM, SRTM u. a.).'
+    : p.groundWidth > OFFICIAL_MAX_M ? `Bei ${fmtKm(p.groundWidth)} Kartenbreite reichen die freien Höhendaten (Terrain Tiles) – amtliche Laserscan-Höhen gibt es bis 25 km.`
+      : off.length ? `Für diesen Ausschnitt: ${off.map((s) => s.label).join(' · ')}.` : 'Für diesen Ort gibt es keine amtlichen Laserscan-Höhen – es bleiben die freien Terrain Tiles.';
+  return plan;
+}
+
+let saveTimer = null;
+// commit: eine Eingabe ist abgeschlossen (nicht bei jedem Tastendruck) – erst dann wird die Markierung geprüft
+function paramsChanged(rebuildHint = true, commit = false) {
+  const before = S.params.filaments.map((f) => f.color).join() + JSON.stringify(S.params.slots);
+  readForm();
+  if (S.params.filaments.map((f) => f.color).join() + JSON.stringify(S.params.slots) !== before) renderColors();
+  updateVisibility();
+  const plan = refreshSelection();
+  if (commit) { checkMark(plan); checkLands(); }
+  renderSlotDots();
+  if (S.built && rebuildHint) setStatus('Einstellungen geändert – „Modell erzeugen“ aktualisiert die Vorschau.');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try { localStorage.setItem('topografie.params', JSON.stringify(S.params)); } catch (e) { /* ohne Speicher weiter */ }
+  }, 400);
+}
+
+function renderSlotDots() {
+  const fils = S.params.filaments;
+  for (const sel of $$('#slot-grid select')) {
+    const dot = sel.previousElementSibling.querySelector('.dot');
+    const f = fils[(parseInt(sel.value, 10) || 1) - 1];
+    if (dot && f) dot.style.background = f.color;
+  }
+}
+
+/** Liegt die Markierung (eigener Punkt) noch im Ausschnitt? Sonst zurück in die Mitte. */
+function markInside(plan, m) {
+  if (m.lat == null || m.lon == null) return true;
+  const [x, y] = plan.proj.toMM(m.lat, m.lon);
+  const d = plan.dims, r = (m.size || 10) / 2 + 0.8;
+  if (S.params.shape === 'circle') return Math.hypot(x, y) <= d.innerW / 2 - r;
+  if (S.params.shape === 'hex') {
+    const ap = d.innerH / 2 - r;
+    return [90, 30, -30].every((a) => Math.abs(x * Math.cos((a * Math.PI) / 180) + y * Math.sin((a * Math.PI) / 180)) <= ap);
+  }
+  return Math.abs(x) <= d.innerW / 2 - r && Math.abs(y) <= d.innerH / 2 - r;
+}
+
+function checkMark(plan) {
+  const m = S.params.mark;
+  if (!m.enabled || markInside(plan, m)) return;
+  m.lat = null;
+  m.lon = null;
+  refreshSelection();
+  updateSummaries();
+  toast('Die Markierung lag außerhalb des Ausschnitts und steht jetzt in der Kartenmitte.', 5000);
+}
+
+// ---------------------------------------------------------------------------
+// Suche (Nominatim, ersatzweise Photon) und Koordinaten-Eingabe
+// ---------------------------------------------------------------------------
+async function doSearch() {
+  const q = $('#q').value.trim();
+  if (!q) return;
+  const ul = $('#results');
+  const c = parseCoords(q);
+  if (c) {
+    pickResult({ lat: c.lat, lon: c.lon, name: `${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}`, short: '', bbox: null });
+    ul.innerHTML = '';
+    return;
+  }
+  ul.innerHTML = '<li>Suche …</li>';
+  let items = [];
+  try {
+    items = await searchPlaces(q);
+  } catch (e) {
+    ul.innerHTML = `<li>Suche nicht erreichbar (${esc(e.message)}). Koordinaten eingeben, z. B. „47.42, 10.99“.</li>`;
+    return;
+  }
+  if (!items.length) { ul.innerHTML = '<li>Nichts gefunden.</li>'; return; }
+  ul.innerHTML = items.map((it, i) => `<li data-i="${i}">${esc(it.name.split(',').slice(0, 2).join(','))}<small>${esc(it.name.split(',').slice(2).join(',').trim())}</small></li>`).join('');
+  ul.querySelectorAll('li').forEach((li) => li.addEventListener('click', () => {
+    ul.querySelectorAll('li').forEach((x) => x.classList.remove('on'));
+    li.classList.add('on');
+    pickResult(items[+li.dataset.i]);
+  }));
+}
+
+/** Suchtreffer übernehmen: Mitte, Name und Überschrift (bis sie von Hand geändert wurden), Breite aus dem Umriss. */
+function pickResult(it) {
+  const p = S.params;
+  S.search = it;
+  p.center = { lat: +it.lat.toFixed(5), lon: +it.lon.toFixed(5) };
+  p.mark.lat = null; p.mark.lon = null;
+  p.land = { drop: [], keepOnly: null, keep: [], keepWhole: true };
+  closeLands();
+  if (it.short) {
+    if (!p.nameManual) p.name = it.short;
+    if (!p.text.topManual) p.text.top = it.short.toUpperCase();
+  }
+  const w = widthForBbox(p, it.bbox);
+  if (w) p.groundWidth = w;
+  writeForm();
+  mapView.fitTo(refreshSelection());
+  paramsChanged(true, true);
+}
+
+// ---------------------------------------------------------------------------
+// Landmassen ausblenden (Inseln, fremde Küsten)
+// ---------------------------------------------------------------------------
+const areaKey = () => { const p = S.params; return [Math.round(p.groundWidth), p.shape, p.width, p.height, p.water.sea, p.center.lat, p.center.lon].join('|'); };
+
+function landInfo(text) {
+  const l = S.params.land;
+  const n = (l.drop || []).length, k = (l.keep || []).length;
+  const st = l.keepOnly ? `Nur die Landmasse in der Mitte und alle Inseln, die ganz auf der Karte liegen, bleiben${k ? ` (dazu ${k} weitere)` : ''}${n ? `; ${n} davon ausgeblendet` : ''}. Was der Kartenrand anschneidet, wird Meer.`
+    : n ? `${n} Landmasse${n > 1 ? 'n' : ''} ausgeblendet (wird zu Meer).` : '';
+  $('#land-info').textContent = text || [st, S.lands ? 'Antippen blendet eine Landmasse aus – sie wird zu Meer. Nochmal antippen holt sie zurück.' : 'Für Inseln und Küsten: fremdes Festland oder Nachbarinseln weglassen.'].filter(Boolean).join(' ');
+  $('#btn-land-all').hidden = !(l.keepOnly || n);
+}
+
+function closeLands(note) {
+  S.lands = null;
+  if (mapView) mapView.setLands(null);
+  $('#btn-land').textContent = 'Landmassen zeigen';
+  landInfo(note);
+}
+
+/** Ausschnitt verändert: Die gezeigten Landmassen passen nicht mehr. */
+function checkLands() {
+  if (S.lands && S.lands.key !== areaKey()) closeLands();
+}
+
+/** Auswahl aus dem Kartenzustand ableiten: Was vom Normalfall abweicht, wird als Punkt gemerkt. */
+function landFromState() {
+  const L0 = S.lands, l = S.params.land;
+  const main = L0.comps.find((c) => c.id === L0.mainId);
+  if (l.keepOnly && main && !main.dropped) {
+    // Normalfall: ganz auf der Karte = bleibt, angeschnitten = weg
+    l.keep = L0.comps.filter((c) => c.id !== L0.mainId && !c.dropped && !c.whole).map((c) => c.seed);
+    l.drop = L0.comps.filter((c) => c.id !== L0.mainId && c.dropped && c.whole).map((c) => c.seed);
+  } else {
+    l.keepOnly = null; l.keep = [];
+    l.drop = L0.comps.filter((c) => c.dropped).map((c) => c.seed);
+  }
+}
+
+async function showLands() {
+  if (S.busy) return;
+  const p = readForm();
+  if (!p.water.sea) { landInfo('Das Meer ist ausgeschaltet (Schritt Gewässer) – ohne Meer ist alles eine Landmasse.'); return; }
+  S.busy = true;
+  S.abort = new AbortController();
+  try {
+    const r = await landmasses(S, p, { signal: S.abort.signal, busy, server: $('#server-select').value });
+    S.lands = { comps: r.comps, mainId: r.keepComp >= 0 ? r.keepComp : r.centerComp, key: areaKey() };
+    $('#btn-land').textContent = 'Anzeige schließen';
+    showTab('map');
+    mapView.setLands(S.lands.comps);
+    landInfo(r.comps.length <= 1 ? 'Im Ausschnitt gibt es nur eine Landmasse.' : null);
+  } catch (e) {
+    if (e.name !== 'AbortError') toast(e.message || String(e), 8000);
+  } finally {
+    S.busy = false;
+    S.abort = null;
+    busy(null);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Strecke (GPX)
+// ---------------------------------------------------------------------------
+function gpxInfo() {
+  const p = S.params;
+  $('#gpx-info').textContent = S.track && p.gpx.enabled
+    ? `${p.gpx.name || 'Strecke'}: ${fmtNum(S.track.points)} Punkte${S.track.hasEle ? ', mit Höhen' : ''}${S.track.hasTime ? ' und Zeiten' : ''}. Die Datei bleibt im Browser.`
+    : 'Wanderung, Radtour oder Skitour als GPX-Datei – die Datei bleibt im Browser.';
+  mapView.setTrack(S.track && p.gpx.enabled ? S.track : null);
+}
+
+async function loadGpx(file) {
+  try {
+    S.track = await readGpx(file, S.params);
+    fitToTrack(S.params, S.track);
+    applyPalette(S.params);
+    writeForm();
+    gpxInfo();
+    mapView.fitTo(refreshSelection());
+    paramsChanged(true, true);
+  } catch (e) {
+    toast('GPX-Datei nicht lesbar: ' + e.message, 7000);
+  }
+}
+
+function removeGpx() {
+  S.track = null;
+  S.params.gpx.enabled = false;
+  applyPalette(S.params);
+  writeForm();
+  gpxInfo();
+  paramsChanged(true, true);
+}
+
+// ---------------------------------------------------------------------------
+// Datenstand
+// ---------------------------------------------------------------------------
+function dataInfo() {
+  const out = [];
+  if (S.dem) out.push(`Höhen: ${S.dem.label || (S.dem.kind === 'tiles' ? `Terrain Tiles, Zoomstufe ${S.dem.z}` : 'geladen')}.`);
+  if (S.water && S.water.source) {
+    const srv = OVERPASS_SERVERS.find((s) => s.url === S.water.server);
+    out.push(S.water.source === 'osm' ? `Gewässer: OpenStreetMap (${srv ? srv.name.replace(/ \(Standard\)$/, '') : 'Overpass'}), ${fmtNum(S.water.lakes.length)} Seen, ${fmtNum(S.water.rivers.length)} Flussabschnitte.` : `Gewässer: Natural Earth, ${fmtNum(S.water.lakes.length)} Seen, ${fmtNum(S.water.rivers.length)} Flüsse.`);
+  }
+  if (S.waterNote) out.push(`Gewässer fehlen (${S.waterNote}).`);
+  $('#data-info').textContent = out.join(' ') || 'Noch keine Daten geladen.';
+  updateSummaries();
+}
+
+// ---------------------------------------------------------------------------
+// Modell erzeugen
+// ---------------------------------------------------------------------------
+async function generate(forceFetch = false) {
+  if (S.busy) return;
+  const p = readForm();
+  S.busy = true;
+  S.abort = new AbortController();
+  $('#btn-build').disabled = true;
+  try {
+    if (forceFetch) { S.dem = null; S.water = null; }
+    const res = await buildTopo(S, p, { signal: S.abort.signal, busy, toast, onData: dataInfo, server: $('#server-select').value });
+    dataInfo();
+    const bp = S.builtParams;
+    preview.setData({ meshes: res.meshes, plates: res.plates, colors: bp.filaments.map((f) => f.color) });
+    $('#preview-empty').classList.add('hidden');
+    renderLegend();
+    renderReport(res);
+    resultInfo(res);
+    syncDownloads();
+    showTab('preview');
+    const n = res.report.issues.length, wn = res.warnings.length;
+    setStatus(`Modell fertig in ${fmtNum(res.meta.ms / 1000, 1)} s · ${reliefText(res.meta)} · ${res.report.plates[0].swaps} Farbwechsel · ${n ? n + ' Fehler' : 'Prüfung ohne Fehler'}${wn ? ' · ' + wn + (wn === 1 ? ' Hinweis' : ' Hinweise') : ''}`);
+    if (n) toast('Die Prüfung meldet Fehler – siehe Prüfbericht.', 6000);
+    else if (wn) toast(`Hinweis: ${res.warnings[0]}${wn > 1 ? ` (${wn - 1} weitere im Prüfbericht)` : ''}`, 9000);
+  } catch (e) {
+    if (e.name === 'AbortError') setStatus(abortText());
+    else { console.error(e); toast(e.message || String(e), 8000); setStatus('Fehler: ' + (e.message || e)); }
+  } finally {
+    S.busy = false;
+    $('#btn-build').disabled = false;
+    syncDownloads();
+    busy(null);
+  }
+}
+
+/** Was die Automatik ergeben hat, unter den beiden Reglern zeigen. */
+function resultInfo(res) {
+  const m = res.meta, bp = S.builtParams;
+  $('#relief-info').innerHTML = `<b>${esc(reliefText(m))}.</b> ${esc(reliefWhy(m))}`;
+  const z = m.zones || {};
+  const share = [z.rock && `Fels ${fmtNum(z.rock.share, 1)} %`, z.snow && `Schnee ${fmtNum(z.snow.share, 1)} %`].filter(Boolean).join(', ');
+  $('#zones-info').innerHTML = `<b>${esc(zoneText(m, bp))}.</b>${share ? ` Anteil der Landfläche: ${esc(share)}.` : ''}${z.layers ? ` Zwei Geländefarben in ${z.layers} Schichten.` : ''}`;
+}
+
+/** Downloads nur anbieten, wenn das Modell noch im Speicher des Rechenprozesses ist. */
+function syncDownloads() {
+  const ok = modelReady(S);
+  for (const b of $$('#downloads button')) b.disabled = !ok;
+}
+
+function abortText() {
+  return modelReady(S) ? 'Abgebrochen – das vorige Modell bleibt.' : 'Abgebrochen. „Modell erzeugen“ rechnet die Karte neu.';
+}
+
+/** Modell, Vorschau, Prüfbericht und Downloads verwerfen (z. B. nach dem Öffnen eines anderen Auftrags). */
+function dropModel() {
+  if (S.worker) { S.worker.terminate(); S.worker = null; }
+  dropBuilt(S);
+  preview.setData(null);
+  $('#preview-empty').classList.remove('hidden');
+  $('#legend').innerHTML = '';
+  $('#report').innerHTML = '<p class="hint">Noch kein Modell erzeugt.</p>';
+  syncDownloads();
+}
+
+function renderLegend() {
+  const p = S.builtParams || S.params;
+  const used = new Map();
+  for (const pl of S.built.plates) for (const o of pl.objects) for (const q of o.parts) {
+    if (!used.has(q.slot)) used.set(q.slot, new Set());
+    used.get(q.slot).add(q.name);
+  }
+  $('#legend').innerHTML = [...used.entries()].sort((a, b) => a[0] - b[0]).map(([slot, names]) => {
+    const f = p.filaments[slot - 1] || {};
+    return `<div><i class="dot" style="background:${esc(f.color || '#ccc')}"></i><b>${slot}</b> ${esc(f.label || '')} – ${esc([...names].join(', '))}</div>`;
+  }).join('');
+}
+
+// ---------------------------------------------------------------------------
+// Prüfbericht
+// ---------------------------------------------------------------------------
+function fmtTime(s) {
+  s = Math.round(s / 300) * 300;
+  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+  return h ? `${h} h ${String(m).padStart(2, '0')} min` : `${m} min`;
+}
+
+function renderReport(res) {
+  const r = res.report, m = res.meta, p = S.builtParams;
+  const totalG = r.plates.reduce((s, x) => s + x.material_g, 0);
+  const totalT = r.plates.reduce((s, x) => s + x.time_s, 0);
+  const issues = r.issues.length ? r.issues.map((x) => `<div class="msg bad">${esc(x)}</div>`).join('') : '<div class="msg ok">Alle Netze geschlossen und richtig orientiert, keine Überschneidung der Farbteile, alles innerhalb der Druckplatte.</div>';
+  const warns = res.warnings.map((x) => `<div class="msg warn">${esc(x)}</div>`).join('');
+  const plates = r.plates.map((pl) => {
+    const rows = pl.objects.flatMap((o) => o.parts.map((q) => {
+      const f = p.filaments[q.filament - 1] || {};
+      return `<tr><td>${esc(o.name)}</td><td>${esc(q.name)}</td><td><i class="dot" style="background:${esc(f.color || '#ccc')}"></i>${q.filament} ${esc(f.label || '')}</td><td class="n">${fmtNum(q.volume_cm3, 2)} cm³</td><td class="n">${fmtNum(q.triangles)}</td><td class="n">${q.bodies}</td><td>${q.openEdges || q.dupEdges || q.invertedBodies ? '✗' : '✓'}</td></tr>`;
+    })).join('');
+    const tower = pl.primeTower && pl.tower ? `Reinigungsturm${pl.tower.narrow ? ' schmal ohne Rippen' : ''} mit Rand ${fmtNum(pl.tower.footW, 1)} × ${fmtNum(pl.tower.footD, 1)} mm bis ${fmtNum(pl.tower.height, 1)} mm Höhe, ~${fmtNum(pl.tower.g, 1)} g, ${fmtNum(pl.towerGap, 1)} mm Abstand zur Karte`
+      : pl.towerBlocked ? `<b>Reinigungsturm aus</b> – er bräuchte mit Rand ${fmtNum(pl.tower.footW, 1)} × ${fmtNum(pl.tower.footD, 1)} mm und passt nicht mit auf die Platte; beim Druck auf die Farbwechsel achten (oder kleiner drucken)`
+        : 'kein Reinigungsturm nötig';
+    return `<h3>Platte ${pl.index}: ${esc(pl.name)}</h3>
+      <div class="sum">
+        <div class="kpi"><span>Größe</span><b>${pl.objects.map((o) => o.size.slice(0, 2).map((v) => fmtNum(v)).join(' × ')).join(' + ')}</b> mm, Höhe ${fmtNum(pl.height, 1)} mm</div>
+        <div class="kpi"><span>Filamentwechsel</span><b>${pl.swaps}</b> · max. ${pl.maxColorsInLayer} Farben je Schicht</div>
+        <div class="kpi"><span>Material (Richtwert)</span><b>~${fmtNum(pl.material_g)} g</b> inkl. ${fmtNum(pl.purge_g, 1)} g Spülabfall</div>
+        <div class="kpi"><span>Druckzeit (Richtwert)</span><b>~${fmtTime(pl.time_s)}</b></div>
+      </div>
+      <p class="hint">${tower}. Position auf der Platte: ${pl.objects.map((o) => `${esc(o.name)} bei x ${fmtNum(o.pos[0])} / y ${fmtNum(o.pos[1])} mm`).join('; ')}.</p>
+      <table><thead><tr><th>Objekt</th><th>Teil</th><th>Filament</th><th>Volumen</th><th>Dreiecke</th><th>Körper</th><th>Netz</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }).join('');
+  $('#report').innerHTML = `
+    <h2>Prüfbericht – ${esc(p.name || 'Topografie')}</h2>
+    <p class="hint">Maßstab 1:${fmtInt(m.ratio)} · Ausschnitt ${esc(fmtKm(m.groundW))} × ${esc(fmtKm(m.groundH))} · Außenmaß ${fmtNum(m.dims.outerW, 1)} × ${fmtNum(m.dims.outerH, 1)} mm · Gelände ${fmtInt(m.lo)}–${fmtInt(m.hi)} m · ${m.lakes ? fmtNum(m.lakes) + (m.lakes === 1 ? ' See' : ' Seen') : 'keine Seen'}${m.sea ? ', Meer' : ''}${m.rivers ? ', Flüsse' : ''}</p>
+    <div class="sum">
+      <div class="kpi"><span>Material gesamt (Richtwert)</span><b>~${fmtNum(totalG)} g</b></div>
+      <div class="kpi"><span>Druckzeit gesamt (Richtwert)</span><b>~${fmtTime(totalT)}</b></div>
+      <div class="kpi"><span>Relief</span><b>${fmtNum(m.reliefMM, 1)} mm</b> ${esc(fmtHeights(m.exaggeration).replace(/^Höhen /, ''))}</div>
+      <div class="kpi"><span>Rechenzeit</span><b>${fmtNum(m.ms / 1000, 1)} s</b></div>
+    </div>
+    ${issues}${warns}
+    ${extraInfo(m, p)}
+    ${plates}
+    <h3>So geht es weiter</h3>
+    <ol>
+      <li>„Bambu-Projekt (.3mf)“ herunterladen und in Bambu Studio mit <b>Datei → Projekt öffnen</b> laden (nicht importieren). Die Druckeinstellungen sind hinterlegt: Prozess „${esc(PRINT_PROCESS_LABEL)}“, für alle Teile 0,20 mm und Wandgenerator Arachne – nichts anpassen.</li>
+      <li>Unter <b>Projekt-Filamente</b> die Farben prüfen bzw. mit dem AMS abgleichen.</li>
+      <li>Platte slicen, in der Vorschau Farbwechsel und Zeit kontrollieren, drucken.</li>
+    </ol>
+    <p class="hint">Material und Zeit sind Richtwerte (Formel der Stadtkarte, für Reliefkarten noch nicht geeicht). Verbindlich sind die Werte von Bambu Studio nach dem Slicen. ${esc((m.credits || []).join(' · '))}${m.credits && m.credits.length ? '. ' : ''}Die Quellenangaben gehören ins Angebot und auf den Beileger.</p>`;
+}
+
+function extraInfo(m, p) {
+  const out = [];
+  out.push(`${reliefText(m)}. ${reliefWhy(m)}`);
+  const z = m.zones || {};
+  out.push(`Höhenfarben: ${zoneText(m, p)}${z.rock || z.snow ? ` – ${z.band ? `natürliche Übergänge (Grenze ±${fmtNum(z.band, 1)} mm), zwei Geländefarben in ${z.layers} Schichten` : 'gerade Grenzen'}` : ''}.`);
+  out.push(`Aufbau: Sockel bis ${fmtNum(m.heights.sole, 1)} mm, Meeresspiegel bei ${fmtNum(m.heights.base, 1)} mm${m.heights.frame ? `, Rahmen ${fmtNum(m.heights.frame, 1)} mm dick und ${fmtNum(m.frameW, 1)} mm breit` : ''}, höchster Punkt ${fmtNum(m.heights.top, 1)} mm.`);
+  if (m.demLabel) out.push(`Höhen: ${m.demLabel}.`);
+  if (m.riverColor) out.push(`Flüsse: ${m.riverColor.colored} % ihrer Fläche in Wasserfarbe (bis zur Rahmenhöhe), der Rest eingetieft in Landfarbe.`);
+  if (m.land && m.land.dropped) out.push(`${m.land.dropped} von ${m.land.total} Landmassen ausgeblendet (Meer).`);
+  if (m.gpx) out.push(`Strecke: ${fmtNum(m.gpx.distKm, 1)} km${m.gpx.up != null ? `, ${fmtInt(m.gpx.up)} m bergauf, ${fmtInt(m.gpx.down)} m bergab` : ''}${m.gpx.eleFrom === 'gelaende' ? ' (Höhen aus dem Geländemodell)' : ''}.`);
+  if (m.keyholes) out.push('Zwei Schlüssellöcher auf der Rückseite zum Aufhängen.');
+  if (m.stand === 'feet') out.push(`Standfüße: Nut ${fmtNum(m.feet.slotW, 1)} mm breit für den ${fmtNum(m.heights.frame, 1)} mm dicken Rahmen. Die Füße links und rechts neben den unteren Text stellen.`);
+  return `<p class="hint">${out.map(esc).join('<br>')}</p>`;
+}
+
+// ---------------------------------------------------------------------------
+// Herunterladen
+// ---------------------------------------------------------------------------
+function baseName() {
+  const n = (S.builtParams && S.builtParams.name) || 'Topografie';
+  return 'Topografie_' + (fileSafe(n) || 'Karte');
+}
+
+async function get3mf() {
+  return make3mfBytes(S, preview, busy);
+}
+
+async function dl3mf() {
+  try { download(await get3mf(), baseName() + '.3mf', 'model/3mf'); } catch (e) { toast(e.message, 6000); } finally { busy(null); }
+}
+
+async function dlStl() {
+  try {
+    busy('STL-Dateien schreiben …', 0.5);
+    download(await makeStlZip(S), baseName() + '_STL_Einzelteile.zip', 'application/zip');
+  } catch (e) { toast(e.message, 6000); } finally { busy(null); }
+}
+
+/** Auftragsdatei: p = Einstellungen (beim Speichern die aktuellen, im ZIP die des erzeugten Modells). */
+function orderJson(p, withData = true) {
+  return packOrder(S, p, withData, S.auftrag);
+}
+
+async function dlAll() {
+  try {
+    const mf = await get3mf();
+    busy('STL-Dateien schreiben …', 0.7);
+    const stl = await makeStlZip(S);
+    busy('Vorschaubild …', 0.85);
+    const png = await preview.snapshot('product', 1400, 1050, null, 'persp', 0xf1f4f6);
+    const name = baseName();
+    const rep = { ...S.built.report, warnings: S.built.warnings };
+    const files = {
+      [`${name}.3mf`]: [mf, { level: 0 }],
+      [`${name}_STL_Einzelteile.zip`]: [stl, { level: 0 }],
+      'vorschau.png': [png, { level: 0 }],
+      'pruefbericht.json': strToU8(JSON.stringify(rep, null, 1)),
+      'auftrag.json': strToU8(orderJson(S.builtParams, true)),
+      'LIESMICH.txt': strToU8(readme()),
+    };
+    busy('ZIP packen …', 0.95);
+    const zip = zipSync(files, { level: 6 });
+    const d = new Date();
+    download(zip, `${name}_${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.zip`, 'application/zip');
+  } catch (e) { toast(e.message, 6000); } finally { busy(null); }
+}
+
+function readme() {
+  const p = S.builtParams, m = S.built.meta;
+  return [
+    `Topografie ${p.name} – erzeugt mit dem Topografie-Generator ${VERSION} (Generator 3D-Shop)`,
+    `Erstellt: ${new Date().toLocaleString('de-DE')}`,
+    ...modelLines(m, p),
+    '',
+    'Inhalt:',
+    '  *.3mf                  Projekt für Bambu Studio (P1S, Filamente, Platten und Druckeinstellungen vorbelegt)',
+    '  *_STL_Einzelteile.zip  Jedes Teil als STL (Farbe im Dateinamen) + einfarbige Komplettdatei',
+    '  vorschau.png           Ansicht des fertigen Produkts',
+    '  pruefbericht.json      Netzprüfung, Filamentwechsel, Richtwerte',
+    '  auftrag.json           Alle Einstellungen und die Daten – im Generator oben links mit „Auftrag öffnen“ wieder laden',
+    '',
+    'Drucken:',
+    ...printLines(S.built.report, p).map((l) => '  ' + l),
+    '',
+    'Quellen (auch ins Angebot und auf den Beileger):',
+    ...(m.credits || []).map((c) => '  ' + c),
+  ].join('\r\n');
+}
+
+function saveOrder() {
+  const p = readForm();
+  const name = 'Auftrag_' + (fileSafe(p.name) || 'Topografie');
+  download(new Blob([orderJson(p, true)], { type: 'application/json' }), name + '.json', 'application/json');
+}
+
+async function loadOrder(file) {
+  try {
+    const order = await readOrderFile(file);
+    // Auftrag eines anderen Generators (z. B. Stadtkarte): dort öffnen
+    if (order.produkt !== 'topografie') { await openInTool(order); return; }
+    openOrder(order.json);
+  } catch (e) {
+    toast('Laden fehlgeschlagen: ' + e.message, 6000);
+  }
+}
+
+/** Auftrag (geparste Auftragsdatei) übernehmen: Einstellungen, Daten, Kundenangaben. */
+function openOrder(j) {
+  try {
+    const r = applyOrder(S, j);
+    // Vorschau, Prüfbericht und Downloads gehörten zum bisherigen Modell, nicht zu diesem Auftrag
+    dropModel();
+    closeLands();
+    setStatus('Auftrag geladen – „Modell erzeugen“ rechnet die Karte.');
+    S.auftrag = r.auftrag;
+    showCustomerBox(S.auftrag);
+    writeForm();
+    gpxInfo();
+    const plan = refreshSelection();
+    mapView.fitTo(plan);
+    // beim Öffnen direkt nach dem Seitenstart steht die Kartengröße evtl. noch nicht fest
+    mapView.invalidate();
+    setTimeout(() => mapView.fitTo(plan), 80);
+    dataInfo();
+    $('#relief-info').textContent = 'Die Höhe des Reliefs richtet sich automatisch nach dem Gelände. Mit dem Regler wird es bis zu 50 % flacher oder höher.';
+    toast((r.auftrag ? `Kundenauftrag ${r.auftrag.nummer || ''} geladen` : 'Auftrag geladen') + (r.withData ? ' (mit Höhendaten und Gewässern – kein neuer Abruf nötig).' : '.'), r.auftrag ? 6000 : 3500);
+  } catch (e) {
+    toast('Laden fehlgeschlagen: ' + e.message, 6000);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Kleinkram
+// ---------------------------------------------------------------------------
+function busy(text, frac) {
+  const el = $('#busy');
+  if (text == null) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  $('#busy-text').textContent = text;
+  if (frac != null) $('#busy-bar').style.width = Math.round(frac * 100) + '%';
+}
+
+function setStatus(t) {
+  $('#status').textContent = t;
+}
+
+let toastTimer = null;
+function toast(t, ms = 3500) {
+  const el = $('#toast');
+  el.textContent = t;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), ms);
+}
+
+function showTab(name) {
+  for (const b of $$('.tabs button')) b.classList.toggle('on', b.dataset.tab === name);
+  for (const p of $$('.pane')) p.classList.toggle('on', p.id === 'tab-' + name);
+  if (name === 'map') mapView.invalidate();
+  if (name === 'preview') preview.resize();
+}
+
+// ---------------------------------------------------------------------------
+// Start
+// ---------------------------------------------------------------------------
+function init() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('topografie.params') || 'null');
+    if (saved) {
+      S.params = withDefaults(saved);
+      S.params.gpx.enabled = false; // die Strecke selbst wird nicht gespeichert
+      applyPalette(S.params);
+    }
+  } catch (e) { /* Standardwerte */ }
+  const fonts = JSON.parse($('#fonts-data').textContent).fonts;
+  // Überschriften in derselben Schrift wie die Rahmenbeschriftung (Fira Sans Bold)
+  try {
+    const f = fonts.find((x) => x.id === 'fira-b');
+    if (f && 'FontFace' in window) {
+      const bin = atob(f.b64);
+      const u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      new FontFace('Fira Sans UI', u.buffer, { weight: '700' }).load().then((ff) => document.fonts.add(ff)).catch(() => {});
+    }
+  } catch (e) { /* Systemschrift */ }
+  $('#font-select').innerHTML = fonts.filter((f) => f.id !== 'fira-b').map((f) => `<option value="${f.id}">${esc(f.label)}</option>`).join('');
+  $('#server-select').innerHTML = OVERPASS_SERVERS.map((s) => `<option value="${s.url}">${esc(s.name)}</option>`).join('');
+
+  mapView = new MapView($('#map'), {
+    center: S.params.center,
+    onCenter: (ll, done) => {
+      S.params.center = { lat: +ll.lat.toFixed(5), lon: +ll.lng.toFixed(5) };
+      refreshSelection();
+      if (done) paramsChanged(true, true);
+    },
+    onMark: (ll, done) => {
+      S.params.mark.lat = +ll.lat.toFixed(5);
+      S.params.mark.lon = +ll.lng.toFixed(5);
+      if (done) paramsChanged(true, true);
+    },
+    onLand: (c) => {
+      c.dropped = !c.dropped;
+      landFromState();
+      mapView.setLands(S.lands.comps);
+      landInfo();
+      paramsChanged(true, false);
+    },
+  });
+  preview = new Preview($('#view3d'));
+  if (location.protocol === 'file:') $('#file-banner').classList.remove('hidden');
+
+  writeForm();
+  gpxInfo();
+  landInfo();
+  mapView.fitTo(refreshSelection());
+
+  $('#form').addEventListener('input', (e) => {
+    const t = e.target;
+    if (t.id === 'q') return;
+    if (t.id === 'gw-range') $('#gw-km').value = String(rangeToKm(+t.value));
+    if (t.id === 'gw-km') { const km = parseFloat(String(t.value).replace(',', '.')); if (Number.isFinite(km)) $('#gw-range').value = kmToRange(km); }
+    // von Hand eingegeben: bleibt bei neuen Suchtreffern stehen; geleert: wieder automatisch
+    if (t.dataset.p === 'text.top') S.params.text.topManual = t.value.trim() !== '';
+    if (t.dataset.p === 'name') S.params.nameManual = t.value.trim() !== '';
+    paramsChanged();
+  });
+  $('#form').addEventListener('change', (e) => {
+    const t = e.target, path = t.dataset.p || '';
+    if (t.id === 'preset') { applyPreset(t.value); return; }
+    if (path === 'mark.enabled' && t.checked) {
+      const m = S.params.mark;
+      readForm();
+      if (m.lat != null && !markInside(planGeometry(S.params), m)) { m.lat = null; m.lon = null; }
+    }
+    // Farben oder Zuordnung von Hand geändert: ab jetzt gilt die eigene Wahl
+    if (path.startsWith('filaments.') || path.startsWith('slots.')) {
+      S.params.palette = 'manual';
+      readForm();
+      renderColors();
+    }
+    paramsChanged(true, true);
+    if (path.startsWith('filaments.') && preview && S.built) preview.recolor(S.params.filaments.map((f) => f.color), $('#chk-colors').checked);
+  });
+  for (const b of $$('#gw-chips button')) b.addEventListener('click', () => {
+    $('#gw-km').value = b.dataset.km;
+    $('#gw-range').value = kmToRange(+b.dataset.km);
+    paramsChanged(true, true);
+    mapView.fitTo(refreshSelection());
+  });
+  $('#gw-range').addEventListener('change', () => mapView.fitTo(refreshSelection()));
+  $('#gw-km').addEventListener('change', () => mapView.fitTo(refreshSelection()));
+  for (const g of $$('[data-seg]')) {
+    for (const b of g.querySelectorAll('button')) b.addEventListener('click', () => {
+      $(`[data-p="${g.dataset.seg}"]`).value = b.dataset.v;
+      for (const x of g.querySelectorAll('button')) x.classList.toggle('on', x === b);
+      // Wer eine Form der Markierung wählt, will sie auch sehen
+      if (g.dataset.seg === 'mark.shape') $('[data-p="mark.enabled"]').checked = true;
+      paramsChanged(true, true);
+      if (g.dataset.seg === 'gpx.style') { renderColors(); updateVisibility(); }
+    });
+  }
+  for (const b of $$('#shape-seg button')) b.addEventListener('click', () => {
+    $('[data-p="shape"]').value = b.dataset.shape;
+    for (const x of $$('#shape-seg button')) x.classList.toggle('on', x === b);
+    paramsChanged(true, true);
+    mapView.fitTo(refreshSelection());
+  });
+  $('#rivers-all').addEventListener('change', () => paramsChanged(true, true));
+  $('#btn-search').addEventListener('click', doSearch);
+  $('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doSearch(); } });
+  $('#btn-center').addEventListener('click', () => { const c = mapView.viewCenter(); S.params.center = { lat: +c.lat.toFixed(5), lon: +c.lon.toFixed(5) }; refreshSelection(); paramsChanged(true, true); });
+  $('#btn-coords').addEventListener('click', () => {
+    const m = S.params.mark;
+    const lat = m.enabled && m.lat != null ? m.lat : S.params.center.lat;
+    const lon = m.enabled && m.lon != null ? m.lon : S.params.center.lon;
+    $('[data-p="text.bottom"]').value = fmtCoord(lat, lon);
+    paramsChanged();
+  });
+  $('#btn-mark-center').addEventListener('click', () => { S.params.mark.lat = null; S.params.mark.lon = null; S.params.mark.enabled = true; writeForm(); paramsChanged(true, true); });
+  $('#btn-mark-search').addEventListener('click', () => {
+    if (!S.search) { toast('Erst ein Gebiet suchen.'); return; }
+    S.params.mark.lat = S.search.lat; S.params.mark.lon = S.search.lon; S.params.mark.enabled = true; writeForm(); paramsChanged(true, true);
+  });
+  $('#btn-land').addEventListener('click', () => { if (S.lands) closeLands(); else showLands(); });
+  $('#btn-land-main').addEventListener('click', () => {
+    const p = S.params;
+    p.land = { drop: [], keepOnly: { lat: p.center.lat, lon: p.center.lon }, keep: [], keepWhole: true };
+    paramsChanged(true, false);
+    showLands();
+  });
+  $('#btn-land-all').addEventListener('click', () => {
+    S.params.land = { drop: [], keepOnly: null, keep: [], keepWhole: true };
+    if (S.lands) { for (const c of S.lands.comps) c.dropped = false; mapView.setLands(S.lands.comps); }
+    landInfo();
+    paramsChanged(true, false);
+  });
+  $('#btn-gpx').addEventListener('click', () => $('#file-gpx').click());
+  $('#file-gpx').addEventListener('change', (e) => { if (e.target.files[0]) loadGpx(e.target.files[0]); e.target.value = ''; });
+  $('#btn-gpx-fit').addEventListener('click', () => { if (!S.track) return; fitToTrack(S.params, S.track); writeForm(); mapView.fitTo(refreshSelection()); paramsChanged(true, true); });
+  $('#btn-gpx-del').addEventListener('click', removeGpx);
+  $('#btn-fil-add').addEventListener('click', () => {
+    if (S.params.filaments.length >= 4) { toast('Höchstens 4 Filamente (AMS).'); return; }
+    S.params.filaments.push({ color: '#9B9EA0', label: 'Grau', kind: 'PLA-Matte' });
+    writeForm(); paramsChanged();
+  });
+  $('#btn-fil-del').addEventListener('click', () => {
+    if (S.params.filaments.length <= 1) return;
+    S.params.filaments.pop();
+    const n = S.params.filaments.length;
+    for (const k of Object.keys(S.params.slots)) S.params.slots[k] = Math.min(S.params.slots[k], n);
+    writeForm(); paramsChanged();
+  });
+  $('#btn-build').addEventListener('click', () => generate(false));
+  $('#btn-refetch').addEventListener('click', () => { if (S.busy) return; S.dem = null; S.water = null; dataInfo(); generate(true); });
+  $('#busy-cancel').addEventListener('click', () => {
+    if (S.abort) S.abort.abort();
+    // Nur die laufende Berechnung beenden; beim Abbruch während des Datenabrufs bleibt das vorige Modell
+    if (S.worker && S.worker !== S.builtWorker) { S.worker.terminate(); S.worker = null; }
+    S.busy = false;
+    $('#btn-build').disabled = false;
+    syncDownloads();
+    busy(null);
+    setStatus(abortText());
+  });
+  $('#dl-3mf').addEventListener('click', dl3mf);
+  $('#dl-stl').addEventListener('click', dlStl);
+  $('#dl-all').addEventListener('click', dlAll);
+  $('#btn-save').addEventListener('click', saveOrder);
+  $('#btn-load').addEventListener('click', () => $('#file-load').click());
+  $('#file-load').addEventListener('change', (e) => { if (e.target.files[0]) loadOrder(e.target.files[0]); e.target.value = ''; });
+  // Knopf „Auftrag öffnen“ oben links und Übergabe von der Startseite (#auftrag)
+  bindOrderButton('topografie', (json) => { showTab('map'); openOrder(json); }, (t) => toast(t, 7000));
+  bindOrderDrop('topografie', (json) => { showTab('map'); openOrder(json); }, (t) => toast(t, 7000), $('#drop'), (f) => { if (/\.gpx$/i.test(f.name || '')) loadGpx(f); else toast(`»${f.name}« ist keine Auftragsdatei (.zip oder .json) und keine GPX-Datei.`, 6000); });
+  pickupHandover('topografie').then((h) => { if (h) openOrder(h.json); }).catch((e) => toast('Übergabe des Auftrags fehlgeschlagen: ' + e.message, 7000));
+  for (const b of $$('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
+  for (const b of $$('#view-seg button')) b.addEventListener('click', () => {
+    for (const x of $$('#view-seg button')) x.classList.toggle('on', x === b);
+    preview.show(b.dataset.view, true);
+  });
+  $('#btn-top').addEventListener('click', () => preview.top());
+  $('#btn-persp').addEventListener('click', () => preview.persp());
+  $('#chk-colors').addEventListener('change', (e) => preview.recolor((S.builtParams || S.params).filaments.map((f) => f.color), e.target.checked));
+  setStatus('Bereit. Gebiet suchen, Ausschnitt einstellen, „Modell erzeugen“.');
+  window.__app = { S, generate, planGeometry, preview, mapView, showTab, writeForm, paramsChanged, openOrder, loadGpx, showLands };
+}
+
+document.addEventListener('DOMContentLoaded', init);

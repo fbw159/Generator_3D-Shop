@@ -1,15 +1,17 @@
-# Generator 3D-Shop – interne Fassung (Lithophanien und 3D-Stadtkarten für den Bambu Lab P1S)
+# Generator 3D-Shop – interne Fassung (Lithophanien, 3D-Stadtkarten und Reliefkarten für den Bambu Lab P1S)
 
-<p><img src="bilder/startseite.png" width="70%" alt="Startseite der internen Fassung: Kundenauftrag öffnen, Lithophanie oder Stadtkarte"></p>
+<p><img src="bilder/startseite.png" width="70%" alt="Startseite der internen Fassung: Kundenauftrag öffnen, Lithophanie, Stadtkarte oder Topografie"></p>
 
 Das Programm des 3D-Druckservice Rostock für uns: alle Einstellungen, Druckdateien und das Bearbeiten von Kundenaufträgen. Auf der Startseite wählt man, was entstehen soll:
 
 - **[Lithophanie](ANLEITUNG_Lithophanie.md)** – aus einem Foto eine Lithophanie (flach, gebogen oder als Lampe) samt passender Halterung.
 - **[Stadtkarte](ANLEITUNG_Stadtkarte.md)** – 3D-Stadtkarte eines frei wählbaren Ortes mit Rahmen, Beschriftung und Markierung, **wahlweise mit Laserscan**: amtliche 3D-Gebäude mit echten Dachformen und genaues Gelände, wo es diese Daten gibt (Deutschland, Schweiz, Niederlande, Frankreich; Gelände auch Spanien, Tschechien, USA, Japan). Standardfarben: **Weiß, Marineblau, Schwarz, Grün** (Bambu PLA Matte, Standardpalette).
 
-Beide liefern eine Projektdatei für Bambu Studio (P1S, Filamente, Platten und alle Druckeinstellungen vorbelegt – in Bambu Studio nichts anpassen) und STL-Dateien. Alles läuft im Browser; nichts muss installiert werden.
+- **[Topografie](ANLEITUNG_Topografie.md)** – 3D-Reliefkarte von 1 km bis 6.000 km Breite (Tal, Gebirge, Insel, Land, Europa) mit Meer, Seen, Flüssen, eigener Strecke (GPX), Rahmen und Beschriftung. Reliefhöhe und Höhenfarben stellt eine **Automatik** ein – je ein Regler zum Nachstellen. Standardfarben: **Weiß, Marineblau, Grau, Grün**; eine farbige Strecke ist Rot.
 
-**Version 3.0.3 · Stand 21.12.2026** – interne Fassung und Kundenversion tragen dieselbe Nummer und bleiben auf demselben Stand: Jede Änderung der Kundenversion kommt auch hier an. Neu in 3.0.3: Die Halterung der Lithophanie gibt es nur noch in Farben, die wir auf Vorrat haben – neun statt zehn, Gelb (Lemon Yellow) ist nicht mehr dabei (Liste: `Allgemein/Filamente_Standardpalette.xlsx` im Projektordner); gespeicherte Einstellungen und Aufträge mit Gelb bekommen beim Öffnen Beige. Neu in 3.0.2: Mit Standfüßen bzw. Ständer zeigt die 3D-Ansicht der Stadtkarte (intern: 3D-Vorschau *Produkt*) die Karte so, wie sie dann steht – auf ihren Füßen bzw. im Ständer, in deren Farbe; das Vorschaubild ebenso. Karte, Füße und Projektdateien sind unverändert, die Druckplatten-Ansicht auch. Neu in 3.0.1: Material, Spülabfall und Reinigungsturm der Stadtkarte rechnen mit der Dichte der gewählten Filamente (PLA Matte 1,32 g/cm³, PLA Basic 1,26 g/cm³, Werte aus den Bambu-Profilen) – mit dem Standard PLA Matte zeigt der Generator also etwa 5 % mehr Gramm als in 3.0; Geometrie, Farbwechsel, Druckzeit und Projektdateien sind unverändert. Neu in 3.0: Alle Farben kommen aus der Standardpalette des 3D-Druckservice (Bambu PLA Matte; Liste mit Bestelllinks `Allgemein/Filamente_Standardpalette.xlsx` im Projektordner). Stadtkarte: Standard Weiß, Marineblau (Wasser, statt Blau #0086D6), Schwarz, Grün (Grass Green), Profil PLA Matte; Standfüße bzw. Ständer in beiden Fassungen wahlweise weiß oder schwarz; alle Vorlagen aus der Palette; gespeicherte Stände und Aufträge mit den alten Standardfarben bekommen die neuen. Lithophanie: zehn Halterungsfarben aus der Palette in PLA Matte, die Lithophanie selbst bleibt PLA Basic Jade White. Neu in 2.9.3: Standfüße und Ständer der Stadtkarte passen – die Nut ist 0,6 mm breiter als der Rahmen dick ist (vorher 0,3 mm: zwei gedruckte Karten gingen nicht in ihre Füße), und die vordere Nutwand endet 1 mm unter der Karte, damit hohe Häuser am unteren Rand nicht auf ihr aufsitzen. Karte und Rahmen sind unverändert. Neu in 2.9.2: Die Markierung (Pin, Herz, Stern, Punkt) ist nie niedriger als die Gebäude direkt daneben – was sie berührt oder höchstens 2 mm daneben steht, überragt sie um 1 mm; vorher stand ein Pin auf einem hohen Haus wie in einem Loch. Neu in 2.9.1: Der Reinigungsturm steht mindestens 15 mm vom Plattenrand – näher lässt Bambu Studio ihn nicht stehen, bis 2.9 sprang er beim Verschieben in die Karte. Beim Kreis und Sechseck kommt er in eine freie Ecke, beim 21-cm-Quadrat ist er schmal und ohne Rippen (Rippenwand aus, 22 mm breit), damit er neben die Karte passt; so hat jetzt auch PLA Matte bei 21 cm einen Turm. Neu in 2.9: Der Reinigungsturm passt jetzt bei allen Größen der Kundenversion mit auf die Platte und ist in der Projektdatei an; seine Größe rechnet der Generator wie Bambu Studio 2.9. Ort und Überschrift folgen immer der gewählten Adresse, auch nach dem Neuladen der Seite, nach dem Verschieben der Karte in einen anderen Ort und bei Koordinaten; was man selbst eintippt, bleibt. Die Kundenversion zeigt beim Laden nur noch „Kartendaten laden …“ (ausgelastete Kartenserver meldet sie weiter). Neu in 2.8.1: Das Wunschfeld der Kundenversion nennt als Beispiel nur noch „Den Pin bitte genau auf unser Haus“ – kein Farbwunsch mehr, die Farben sind fest. Neu in 2.8: Im Loch des Pin-Kopfs ragt nichts mehr aus der Karte – keine Gebäude (auch keine amtlichen 3D-Gebäude), keine Straßen, kein Grün; man sieht dort nur den Untergrund (Land, im Wasser das Wasser). Neu in 2.7: Fuß- und Radwege sind in beiden Fassungen Standard (hier in Schritt 6 abschaltbar), gezeichnet aber nur bis Maßstab 1:8.000 – bei größeren Ausschnitten entfallen sie von selbst, mit ihnen Parkplatzgassen und Grundstückszufahrten; die Kundenversion sagt unter dem Regler, bis zu welcher Breite sie dabei sind. Neu in 2.6: In der Kundenversion heißt die dritte Markierung „Pin“ statt „Punkt“ – wie hier (intern gibt es weiter Herz, Stern, Punkt und Pin). Neu in 2.5: Die Projektdatei der Stadtkarte enthält die Druckeinstellungen (Prozess „0.20mm Standard“, für alle Teile 0,20 mm und Wandgenerator Arachne); `LIESMICH.txt` von Kundenaufträgen und „Alles (.zip)“ haben einen Abschnitt „Drucken“, der auch sagt, wenn der Reinigungsturm nicht neben die Karte passt; Gelände ist jetzt auch hier Standard (abschaltbar). Kundenversion 2.4: Stadtkarte immer mit Gelände (Höhenrelief, Laserscan-Höhen wo vorhanden). Kundenversion 2.3: Haken „Größeren Ausschnitt erlauben“ (bis 5 km, Häuser als Blöcke) und verständliche Meldungen, wenn der Arbeitsspeicher eines Geräts nicht reicht. Version 2.2: alle Dachflächen der amtlichen 3D-Gebäude mit genauer Neigung (keine Fehler mehr an Eckhäusern), schneller; Kundenversion mit größtem Ausschnitt je nach Größe (Maßstab höchstens 1:10.000). Version 2.1: die Lithophanie-Projektdatei enthält alle Druckeinstellungen für den P1S (Bambus Prozess „0.12mm High Quality“, nur Wände, Rand, langsamer mit der Höhe; Halterung 0,20 mm im Standard-Tempo) – in Bambu Studio muss nichts mehr angepasst werden. Seit 2.0: gleiches Design wie die Kundenversion (Kopfzeile mit beiden Generatoren und „Auftrag öffnen“, links die Bühne, rechts die Schritte), Standardfarben der Stadtkarte Weiß, Blau, Schwarz und Grün, Aufträge auch per Ziehen und Ablegen, eine zentrale Liste der Generatoren für weitere Generatoren (siehe unten). Einzelheiten in [Liste_naechste_Version.md](Liste_naechste_Version.md).
+Alle drei liefern eine Projektdatei für Bambu Studio (P1S, Filamente, Platten und alle Druckeinstellungen vorbelegt – in Bambu Studio nichts anpassen) und STL-Dateien. Alles läuft im Browser; nichts muss installiert werden.
+
+**Version 3.1 · Stand 21.12.2026** – interne Fassung und Kundenversion tragen dieselbe Nummer und bleiben auf demselben Stand: Jede Änderung der Kundenversion kommt auch hier an. **Neu in 3.1: die Topografie** – Lennarts Topografie-Generator 4.0 als dritter Generator in beiden Fassungen, im gemeinsamen Design und mit „Auftrag öffnen“. Dabei neu: Automatik für die Reliefhöhe (richtet sich nach dem Gelände statt nur nach der Kartenbreite) und für Fels und Schnee (Klima, Gelände, Maßstab) mit je einem Regler ±50 %, natürliche Übergänge zwischen den Höhenfarben, weißer Rahmen, Markierung als ebene Plattform (wenige Farbwechsel auch am Hang); Gipfel, Orte und Skilifte sind entfallen. Lithophanie und Stadtkarte sind unverändert (der Code für die Plattenbelegung der Stadtkarte liegt jetzt in einer eigenen Datei, die auch die Topografie nutzt). Neu in 3.0.3: Die Halterung der Lithophanie gibt es nur noch in Farben, die wir auf Vorrat haben – neun statt zehn, Gelb (Lemon Yellow) ist nicht mehr dabei (Liste: `Allgemein/Filamente_Standardpalette.xlsx` im Projektordner); gespeicherte Einstellungen und Aufträge mit Gelb bekommen beim Öffnen Beige. Neu in 3.0.2: Mit Standfüßen bzw. Ständer zeigt die 3D-Ansicht der Stadtkarte (intern: 3D-Vorschau *Produkt*) die Karte so, wie sie dann steht – auf ihren Füßen bzw. im Ständer, in deren Farbe; das Vorschaubild ebenso. Karte, Füße und Projektdateien sind unverändert, die Druckplatten-Ansicht auch. Neu in 3.0.1: Material, Spülabfall und Reinigungsturm der Stadtkarte rechnen mit der Dichte der gewählten Filamente (PLA Matte 1,32 g/cm³, PLA Basic 1,26 g/cm³, Werte aus den Bambu-Profilen) – mit dem Standard PLA Matte zeigt der Generator also etwa 5 % mehr Gramm als in 3.0; Geometrie, Farbwechsel, Druckzeit und Projektdateien sind unverändert. Neu in 3.0: Alle Farben kommen aus der Standardpalette des 3D-Druckservice (Bambu PLA Matte; Liste mit Bestelllinks `Allgemein/Filamente_Standardpalette.xlsx` im Projektordner). Stadtkarte: Standard Weiß, Marineblau (Wasser, statt Blau #0086D6), Schwarz, Grün (Grass Green), Profil PLA Matte; Standfüße bzw. Ständer in beiden Fassungen wahlweise weiß oder schwarz; alle Vorlagen aus der Palette; gespeicherte Stände und Aufträge mit den alten Standardfarben bekommen die neuen. Lithophanie: zehn Halterungsfarben aus der Palette in PLA Matte, die Lithophanie selbst bleibt PLA Basic Jade White. Neu in 2.9.3: Standfüße und Ständer der Stadtkarte passen – die Nut ist 0,6 mm breiter als der Rahmen dick ist (vorher 0,3 mm: zwei gedruckte Karten gingen nicht in ihre Füße), und die vordere Nutwand endet 1 mm unter der Karte, damit hohe Häuser am unteren Rand nicht auf ihr aufsitzen. Karte und Rahmen sind unverändert. Neu in 2.9.2: Die Markierung (Pin, Herz, Stern, Punkt) ist nie niedriger als die Gebäude direkt daneben – was sie berührt oder höchstens 2 mm daneben steht, überragt sie um 1 mm; vorher stand ein Pin auf einem hohen Haus wie in einem Loch. Neu in 2.9.1: Der Reinigungsturm steht mindestens 15 mm vom Plattenrand – näher lässt Bambu Studio ihn nicht stehen, bis 2.9 sprang er beim Verschieben in die Karte. Beim Kreis und Sechseck kommt er in eine freie Ecke, beim 21-cm-Quadrat ist er schmal und ohne Rippen (Rippenwand aus, 22 mm breit), damit er neben die Karte passt; so hat jetzt auch PLA Matte bei 21 cm einen Turm. Neu in 2.9: Der Reinigungsturm passt jetzt bei allen Größen der Kundenversion mit auf die Platte und ist in der Projektdatei an; seine Größe rechnet der Generator wie Bambu Studio 2.9. Ort und Überschrift folgen immer der gewählten Adresse, auch nach dem Neuladen der Seite, nach dem Verschieben der Karte in einen anderen Ort und bei Koordinaten; was man selbst eintippt, bleibt. Die Kundenversion zeigt beim Laden nur noch „Kartendaten laden …“ (ausgelastete Kartenserver meldet sie weiter). Neu in 2.8.1: Das Wunschfeld der Kundenversion nennt als Beispiel nur noch „Den Pin bitte genau auf unser Haus“ – kein Farbwunsch mehr, die Farben sind fest. Neu in 2.8: Im Loch des Pin-Kopfs ragt nichts mehr aus der Karte – keine Gebäude (auch keine amtlichen 3D-Gebäude), keine Straßen, kein Grün; man sieht dort nur den Untergrund (Land, im Wasser das Wasser). Neu in 2.7: Fuß- und Radwege sind in beiden Fassungen Standard (hier in Schritt 6 abschaltbar), gezeichnet aber nur bis Maßstab 1:8.000 – bei größeren Ausschnitten entfallen sie von selbst, mit ihnen Parkplatzgassen und Grundstückszufahrten; die Kundenversion sagt unter dem Regler, bis zu welcher Breite sie dabei sind. Neu in 2.6: In der Kundenversion heißt die dritte Markierung „Pin“ statt „Punkt“ – wie hier (intern gibt es weiter Herz, Stern, Punkt und Pin). Neu in 2.5: Die Projektdatei der Stadtkarte enthält die Druckeinstellungen (Prozess „0.20mm Standard“, für alle Teile 0,20 mm und Wandgenerator Arachne); `LIESMICH.txt` von Kundenaufträgen und „Alles (.zip)“ haben einen Abschnitt „Drucken“, der auch sagt, wenn der Reinigungsturm nicht neben die Karte passt; Gelände ist jetzt auch hier Standard (abschaltbar). Kundenversion 2.4: Stadtkarte immer mit Gelände (Höhenrelief, Laserscan-Höhen wo vorhanden). Kundenversion 2.3: Haken „Größeren Ausschnitt erlauben“ (bis 5 km, Häuser als Blöcke) und verständliche Meldungen, wenn der Arbeitsspeicher eines Geräts nicht reicht. Version 2.2: alle Dachflächen der amtlichen 3D-Gebäude mit genauer Neigung (keine Fehler mehr an Eckhäusern), schneller; Kundenversion mit größtem Ausschnitt je nach Größe (Maßstab höchstens 1:10.000). Version 2.1: die Lithophanie-Projektdatei enthält alle Druckeinstellungen für den P1S (Bambus Prozess „0.12mm High Quality“, nur Wände, Rand, langsamer mit der Höhe; Halterung 0,20 mm im Standard-Tempo) – in Bambu Studio muss nichts mehr angepasst werden. Seit 2.0: gleiches Design wie die Kundenversion (Kopfzeile mit beiden Generatoren und „Auftrag öffnen“, links die Bühne, rechts die Schritte), Standardfarben der Stadtkarte Weiß, Blau, Schwarz und Grün, Aufträge auch per Ziehen und Ablegen, eine zentrale Liste der Generatoren für weitere Generatoren (siehe unten). Einzelheiten in [Liste_naechste_Version.md](Liste_naechste_Version.md).
 
 **Die drei GitHub-Projekte des 3D-Druckservice:**
 
@@ -27,9 +29,9 @@ Beide liefern eine Projektdatei für Bambu Studio (P1S, Filamente, Platten und a
 |---|---|---|
 | **Online** (der normale Weg) | **https://fbw159.github.io/Generator_3D-Shop/** öffnen | nichts installieren, läuft auf jedem Rechner mit aktuellem Browser (GitHub Pages: Branch `main`, Ordner `/ (root)`). |
 | **Ohne Internetseite** | Repository herunterladen (Code → Download ZIP), dann **`Generator starten.bat`** doppelklicken | startet einen kleinen Webserver nur für diesen Rechner und öffnet die Startseite. Das schwarze Fenster offen lassen, schließen beendet das Programm. |
-| **Notlösung** | `index.html` direkt öffnen | Lithophanie läuft vollständig; bei der Stadtkarte bleibt die OpenStreetMap-Hintergrundkarte leer (dann zeigt sie die Karte von basemap.de, nur Deutschland). |
+| **Notlösung** | `index.html` direkt öffnen | Lithophanie läuft vollständig; bei Stadtkarte und Topografie bleibt die OpenStreetMap-Hintergrundkarte leer (dann zeigen sie die Karte von basemap.de, nur Deutschland). |
 
-Die Lithophanie braucht kein Internet, Fotos bleiben auf dem Rechner. Die Stadtkarte lädt Karten- und Laserscan-Daten live und braucht Internet. Getestet mit Chrome.
+Die Lithophanie braucht kein Internet, Fotos bleiben auf dem Rechner. Die Stadtkarte lädt Karten- und Laserscan-Daten live, die Topografie Höhendaten und Gewässer – beide brauchen Internet. Getestet mit Chrome.
 
 ---
 
@@ -39,10 +41,14 @@ Die Lithophanie braucht kein Internet, Fotos bleiben auf dem Rechner. Die Stadtk
 
 Für Kundinnen und Kunden gibt es eine eigene, schlichte Fassung im gleichen Design: **[3D-Shop_Kundenversion](https://github.com/fbw159/3D-Shop_Kundenversion)** (online unter https://fbw159.github.io/3D-Shop_Kundenversion/, auch auf dem Handy). Sie bietet nur das Nötigste – bei der Stadtkarte Ort, Form und Größe, Beschriftung und Markierung (**keine Farbauswahl**: immer Weiß, Marineblau, Schwarz, Grün – nur die Standfüße weiß oder schwarz), bei der Lithophanie Foto, Form, Größe, Halterung samt **Farbe der Halterung** und Anzahl der Teelichter. Danach kommt eine **3D-Ansicht** des fertigen Modells (drehen, zoomen, nicht herunterladbar) mit Zusammenfassung und Feld für Wünsche; erst dort gibt es **„Auftrag abschicken“**. Das lädt im Testbetrieb die Datei `Auftrag_<Nummer>.zip` herunter: druckfertige 3MF, `auftrag.json` mit allen Einstellungen und Daten, `vorschau.png` und `LIESMICH.txt` mit dem Wunsch.
 
+Seit 3.1 gibt es dort auch die **3D-Reliefkarte** (Topografie): Gebiet, Form und Größe, Beschriftung, Markierung und auf Wunsch die eigene Strecke als GPX-Datei – ohne Farbauswahl und ohne Einstellungen zum Relief. In der 3D-Ansicht gibt es genau einen Regler: Relief flacher oder höher. Auftragsnummern beginnen mit `TO-`.
+
+**Phase 2:** Laut Treffen vom 21.12.2026 kommt die Reliefkarte erst in Phase 2 in den Shop. In der Kundenversion (Testbetrieb) ist sie zum Ausprobieren sichtbar; zum echten Start lässt sie sich mit einer Zeile ausblenden: in `quellcode/gemeinsam/produkte.js` beim Eintrag `topografie` `kunde.aktiv: false` setzen und die Kundenversion neu bauen – Kachel, Navigation, Seite und die Nennung auf der Startseite entfallen dann dort, intern bleibt alles.
+
 **Auftrag öffnen** – auf der Startseite im Kasten „Kundenauftrag öffnen“, oben rechts in der Kopfzeile jeder Seite oder einfach die Datei ins Fenster ziehen:
 
 - nimmt die ZIP aus der Kundenversion, „Alles (.zip)“ beider Werkzeuge und die gespeicherten JSON-Dateien („Auftrag speichern“, „Einstellungen sichern“);
-- erkennt Stadtkarte oder Lithophanie und öffnet den passenden Generator mit allen Einstellungen (Stadtkarten mit Karten- und Laserscan-Daten, also ohne neuen Abruf; Lithophanien mit Foto);
+- erkennt Stadtkarte, Topografie oder Lithophanie und öffnet den passenden Generator mit allen Einstellungen (Stadtkarten mit Karten- und Laserscan-Daten, Reliefkarten mit Höhendaten, Gewässern und Strecke – also ohne neuen Abruf; Lithophanien mit Foto);
 - zeigt oben in der Leiste einen gelben Kasten mit Auftragsnummer, Eingang und dem **Wunsch** der Kundin oder des Kunden (z. B. „Schrift lieber in Gold“);
 - danach lässt sich alles wie gewohnt ändern – auch Farben und alles, was die Kundenversion nicht anbietet; beim Speichern bleiben die Kundenangaben im Auftrag.
 
@@ -73,18 +79,34 @@ Alles Weitere: [ANLEITUNG_Stadtkarte.md](ANLEITUNG_Stadtkarte.md) · Dienste, Li
 
 ---
 
+## Topografie – das Wichtigste
+
+<p><img src="bilder/topografie/uebersicht.png" width="70%" alt="Topografie: Tirol um Innsbruck als Relief, daneben die Regler der Automatik"></p>
+
+- **Automatik statt Probieren:** Die Reliefhöhe richtet sich nach dem Gelände (2 bis 8,5 % der Geländebreite, sehr steiles Gelände höchstens 15 %), Fels und Schnee nach Klima, Gelände und Maßstab. Je ein Regler stellt nach: Relief bis 50 % flacher oder höher, Fels und Schnee weniger oder mehr.
+- **Natürliche Übergänge** zwischen Grün, Grau und Weiß – die Grenze folgt Schattenhängen, Mulden und Steilhängen und kostet je Grenze nur sieben Schichten mit zwei Farben.
+- **Farben:** Rahmen, Sockel und Schnee weiß, Gewässer, Schrift und Markierung marineblau, Land grün, Fels grau. Eine farbige Strecke ist rot und ersetzt Grau (höchstens vier Farben).
+- **Farbwechsel:** typisch 25–50. Eine rote Strecke am Berg kostet einen Wechsel je Schicht (Beispiel: 107 statt 32) – „Erhaben“ oder „Eingetieft“ kosten nichts.
+- **Kundenversion:** nur Gebiet, Form, Größe, Beschriftung, Markierung, Strecke; ein Regler fürs Relief.
+
+Alles Weitere: [ANLEITUNG_Topografie.md](ANLEITUNG_Topografie.md).
+
+---
+
 ## Ordner
 
 ```
 Generator_3D-Shop/
-├── index.html                  Startseite (Kundenauftrag öffnen, Lithophanie, Stadtkarte)
+├── index.html                  Startseite (Kundenauftrag öffnen, Lithophanie, Stadtkarte, Topografie)
 ├── lithophanie.html            Lithophanie (eine Datei, läuft offline)
 ├── stadtkarte.html             Stadtkarte mit Laserscan (eine Datei)
+├── topografie.html             Topografie – Reliefkarten (eine Datei)
 ├── Generator starten.bat       Start unter Windows ohne Internetseite (mit server.ps1)
 ├── server.ps1
 ├── README.md                   diese Übersicht
 ├── ANLEITUNG_Lithophanie.md    Bedienung, Formen, Halterungen, Druck
 ├── ANLEITUNG_Stadtkarte.md     Bedienung, Laserscan, Bauformen, Farben, Druck, Recht
+├── ANLEITUNG_Topografie.md     Automatik für Relief und Höhenfarben, Schritte, Farbwechsel, Druck, Recht
 ├── DATENQUELLEN.md             alle Datendienste mit Lizenz und Quellenvermerk
 ├── LIZENZEN.txt                Lizenzen der eingebetteten Bibliotheken und Schriften
 ├── Liste_naechste_Version.md   Wünsche für die nächste Version
@@ -96,7 +118,8 @@ Generator_3D-Shop/
     ├── start/                  Startseite der internen Fassung, Startskript
     ├── lithophanie/            src/ (core: Rechenkern, ui: interne Oberfläche; werkzeug.js auch für die Kundenversion) und tests/
     ├── stadtkarte/             src/ (core: Rechenkern, ui: interne Oberfläche – engine.js und vorlagen.js auch für die Kundenversion, worker) und tests/
-    └── kunde/                  Kundenversion: Startseite, je Generator eine Oberfläche (Stadtkarte mit „Sucher“), Auftragspaket, Tests, Dateien fürs Repository
+    ├── topografie/             src/ (core: Rechenkern – relief.js ist die Automatik –, ui: interne Oberfläche, engine.js auch für die Kundenversion, worker) und tests/
+    └── kunde/                  Kundenversion: Startseite, je Generator eine Oberfläche (Stadtkarte und Reliefkarte mit „Sucher“), Auftragspaket, Tests, Dateien fürs Repository
 ```
 
 Die HTML-Dateien enthalten jeweils alles (Programm, Rechenkern als WebAssembly, Schriften, Dekoder); sie werden aus `quellcode/` gebaut und sind deshalb mit im Repository. Die Kundenversion wird in ihr eigenes Repository gebaut.
@@ -105,10 +128,10 @@ Die HTML-Dateien enthalten jeweils alles (Programm, Rechenkern als WebAssembly, 
 
 ## Neuen Generator hinzufügen
 
-Die Liste `quellcode/gemeinsam/produkte.js` bestimmt für beide Fassungen die Kacheln der Startseiten, die Navigation in der Kopfzeile, das Kürzel der Auftragsnummer und welcher Generator eine Auftragsdatei öffnet. So kommt ein weiterer Generator (z. B. der Topografie-Generator) dazu:
+Die Liste `quellcode/gemeinsam/produkte.js` bestimmt für beide Fassungen die Kacheln der Startseiten, die Navigation in der Kopfzeile, das Kürzel der Auftragsnummer und welcher Generator eine Auftragsdatei öffnet. So kommt ein weiterer Generator dazu (zuletzt am 21.12.2026 die Topografie):
 
 1. Rechenkern und interne Oberfläche in `quellcode/<id>/` anlegen (Aufbau wie `stadtkarte/` oder `lithophanie/`, Vorlage mit den Platzhaltern `<!--__KOPF__-->`, `/*__FONTS__*/`, `/*__DESIGN_CSS__*/`, `/*__INTERN_CSS__*/`), Kundenoberfläche als `quellcode/kunde/<id>.html` und `.js` (Bausteine aus `kunde/auftrag.js`: Auftragsnummer, Auftragspaket, Bestätigung).
-2. In `produkte.js` einen Eintrag ergänzen: `id`, `name`, `datei`, `kuerzel` (für die Auftragsnummer), `app` (Kennung in der Auftragsdatei), `erkennen`, Texte und Bild für beide Startseiten.
+2. In `produkte.js` einen Eintrag ergänzen: `id`, `name`, `datei`, `kuerzel` (für die Auftragsnummer), `app` (Kennung in der Auftragsdatei), `erkennen`, Texte und Bild für beide Startseiten. Für die Kunden-Startseite zusätzlich `kunde.mehrzahl`, `kunde.beschreibung` und `kunde.wahl` (Titel, Beschreibung und Ablauf nennen genau die Generatoren der Liste); `kunde.aktiv: false` blendet einen Generator in der Kundenversion aus.
 3. In `build.mjs` unter `BAU.<id>` angeben, wie die interne Seite und die Kundenseite gebaut werden.
 4. `node build.mjs …` – Startseiten, Kopfzeilen und „Auftrag öffnen“ kennen den neuen Generator dann automatisch.
 
@@ -117,13 +140,20 @@ Die Liste `quellcode/gemeinsam/produkte.js` bestimmt für beide Fassungen die Ka
 ```
 cd quellcode
 npm install                                       # einmalig
-node build.mjs ..                                 # interne Fassung (index.html, lithophanie.html, stadtkarte.html) hierher
+node build.mjs ..                                 # interne Fassung (index.html, lithophanie.html, stadtkarte.html, topografie.html) hierher
 node build.mjs --kunde ../../3D-Shop_Kundenversion   # Kundenversion in ihr Repository (Ordnername anpassen)
-npm test                                          # Stadtkarten-Varianten, Reinigungsturm, Laserscan-Tests, Dächer, Wege, Markierung, Lithophanie-Geometrie und -Druckeinstellungen
+npm test                                          # Stadtkarten-Varianten, Reinigungsturm, Laserscan-Tests, Dächer, Wege, Markierung, Lithophanie-Geometrie und -Druckeinstellungen, Topografie (Automatik, Modellvarianten, Größen)
 
 node build.mjs /tmp/intern && node build.mjs --kunde /tmp/kunde
 python3 kunde/tests/kunde_e2e.py /tmp/kunde /tmp/intern   # Kundenversion am Rechner und auf dem Handy (Touch), abschicken, hier öffnen
 python3 kunde/tests/ort_e2e.py /tmp/kunde /tmp/intern     # Ort und Überschrift (Suche, Neuladen, Verschieben, Koordinaten), Ladeanzeige
+python3 topografie/tests/e2e.py /tmp/kunde /tmp/intern    # Topografie in beiden Fassungen: Kundenversion (Rechner, Handy), Auftrag hier öffnen, Regler, Downloads, Landmassen, Ausfall der Dienste
+
+node topografie/tests/test_relief.mjs             # Automatik: Reliefhöhe, Klimagrenzen, Regler, natürliche Übergänge
+node topografie/tests/test_modell.mjs             # 18 Reliefkarten aus echten Höhen (Tirol) und einer künstlichen Insel: Netze, Farbschichten, Farbwechsel
+python3 topografie/tests/pruefe_dateien.py        # deren Projektdateien und STL mit verify3mf, lib3mf und Schichtenprüfung
+node topografie/tests/test_groessen.mjs           # alle Größen der Kundenversion mit Reinigungsturm, Markierung am Hang
+node topografie/tests/labor.mjs <DEM-Ordner> <Ausgabe>   # Labor der Automatik mit eigenen Höhendaten (Bilder: labor_bilder.py)
 
 node stadtkarte/tests/test_laserscan.mjs          # Laserscan: Koordinaten, GeoTIFF, Dächer, echte Kacheln, Modell
 node stadtkarte/tests/test_daecher.mjs            # Dächer an Eckhäusern: 2.900 Dachflächen, Höhe gegen die Ebenen
@@ -142,10 +172,10 @@ node lithophanie/tests/test_export.mjs /tmp/litho 0.4 \
 python3 -m lib.bambu_optionen v02.08.02.61        # (in stadtkarte/tests/pylib) Liste der Objekt-Einstellungen aus dem Bambu-Studio-Quellcode erneuern
 ```
 
-Die Browser-Tests brauchen Playwright und Chrome und bilden das Netz nach (keine echten Abrufe). Die Laserscan-Tests arbeiten mit echten, mitgelieferten basemap.de-Kacheln vom Campus Südstadt Rostock.
+Die Browser-Tests brauchen Playwright und Chrome und bilden das Netz nach (keine echten Abrufe). Die Laserscan-Tests arbeiten mit echten, mitgelieferten basemap.de-Kacheln vom Campus Südstadt Rostock, die Topografie-Tests mit echten Höhen aus Tirol (`topografie/tests/fixtures/tirol.json`, abgeleitet aus ALOS World 3D 30 m © JAXA).
 
 Ohne Programmieren geht es auch: Claude im Projekt sagen, was geändert werden soll – Claude baut, testet und pusht beide Repositories.
 
 ## Woher es kommt
 
-Zusammengeführt aus dem früheren Lithophanie-Generator und dem früheren Stadtkarten-Generator (eigene Repositories bis 15.12.2026, jetzt vollständig hier enthalten) sowie dem Laserscan-Experiment „Campus AUF Rostock“ vom 11.12.2026. Programm: eigene Entwicklung (3D-Druckservice Rostock). Eingebettete Fremdsoftware und Schriften: [LIZENZEN.txt](LIZENZEN.txt).
+Zusammengeführt aus dem früheren Lithophanie-Generator und dem früheren Stadtkarten-Generator (eigene Repositories bis 15.12.2026, jetzt vollständig hier enthalten) sowie dem Laserscan-Experiment „Campus AUF Rostock“ vom 11.12.2026. Die Topografie stammt aus Lennarts Topografie-Generator 4.0 (github.com/lennartbrokate-hue/Topographie-Generator-, dort unverändert auf dem Stand 4.0) und ist am 21.12.2026 mit Version 3.1 hierher umgezogen – weitergebaut und getestet wird sie seitdem hier (Treffen vom 21.12.2026). Programm: eigene Entwicklung (3D-Druckservice Rostock). Eingebettete Fremdsoftware und Schriften: [LIZENZEN.txt](LIZENZEN.txt).

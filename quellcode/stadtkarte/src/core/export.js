@@ -39,8 +39,11 @@ export function meshesOf(result) {
   return cache;
 }
 
-/** Prüfbericht: Netze, Überschneidungen, Filamente, Platten, Richtwerte. */
-export function makeReport(result) {
+/**
+ * Prüfbericht: Netze, Überschneidungen, Filamente, Platten, Richtwerte.
+ * opt.generator: Name im Bericht (Standard Stadtkarten-Generator; die Topografie nutzt denselben Bericht).
+ */
+export function makeReport(result, opt = {}) {
   meshesOf(result);
   const p = result.params;
   const fils = p.filaments;
@@ -112,7 +115,7 @@ export function makeReport(result) {
     plates.push(pr);
   }
   return {
-    generator: 'Stadtkarten-Generator', version: result.meta.version, created: new Date().toISOString(),
+    generator: opt.generator || 'Stadtkarten-Generator', version: result.meta.version, created: new Date().toISOString(),
     title: p.name, scale: `1:${result.meta.ratio}`, meta: result.meta,
     filaments: fils.map((f, i) => ({ slot: i + 1, color: f.color, label: f.label, kind: f.kind || 'PLA' })),
     plates, warnings: result.warnings, issues,
@@ -160,8 +163,11 @@ export function zipFiles(files, level = 6) {
   return zipSync(z, { level });
 }
 
-/** Bambu-Studio-Projekt. thumbs: [[png512, png128]] je Platte oder null. */
-export function make3mf(result, thumbs = null) {
+/**
+ * Bambu-Studio-Projekt. thumbs: [[png512, png128]] je Platte oder null.
+ * opt.title, opt.description: Titel und Beschreibung im Projekt (Standard: Stadtkarte …).
+ */
+export function make3mf(result, thumbs = null, opt = {}) {
   meshesOf(result);
   const p = result.params;
   // Zusammenbau-Ansicht von Bambu Studio: Teile der weiteren Platten an die Karte setzen – den Rahmen um die
@@ -194,8 +200,8 @@ export function make3mf(result, thumbs = null) {
   const narrow = result.plates.some((pl) => pl.primeTower && pl.tower && pl.tower.narrow);
   const process = { enable_prime_tower: anyTower ? '1' : '0' };
   if (narrow) Object.assign(process, { prime_tower_rib_wall: '0', prime_tower_width: String(TOWER.narrow) });
-  const title = `Stadtkarte ${p.name || ''}`.trim();
-  const desc = `3D-Stadtkarte ${p.name || ''} – Maßstab 1:${result.meta.ratio}, Kartendaten © OpenStreetMap-Mitwirkende (ODbL)${result.meta.credit ? `, ${result.meta.credit}` : ''}`;
+  const title = opt.title || `Stadtkarte ${p.name || ''}`.trim();
+  const desc = opt.description || `3D-Stadtkarte ${p.name || ''} – Maßstab 1:${result.meta.ratio}, Kartendaten © OpenStreetMap-Mitwirkende (ODbL)${result.meta.credit ? `, ${result.meta.credit}` : ''}`;
   return writeProject({
     title, plates, thumbs, description: desc,
     filaments: p.filaments.map((f) => ({ color: f.color, label: f.label, kind: f.kind || 'PLA' })),

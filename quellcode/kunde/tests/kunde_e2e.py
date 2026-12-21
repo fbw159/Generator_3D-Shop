@@ -451,7 +451,7 @@ def main():
         check(page.locator('h1').inner_text().startswith('Was dürfen wir'), 'Startseite: Überschrift')
         karten = page.evaluate("[...document.querySelectorAll('.produkt')].map(a => a.getAttribute('href'))")
         nav = page.evaluate("[...document.querySelectorAll('.kopf nav a')].map(a => a.getAttribute('href'))")
-        check(karten == ['lithophanie.html', 'stadtkarte.html'] and nav == karten, f'Kacheln und Kopfzeile aus der Generator-Liste ({karten})')
+        check(karten == ['lithophanie.html', 'stadtkarte.html', 'topografie.html'] and nav == karten, f'Kacheln und Kopfzeile aus der Generator-Liste ({karten})')
 
         # ---------------------------------------------------------------- 2. Stadtkarte
         page.goto(f'{base}/kunde/stadtkarte.html')

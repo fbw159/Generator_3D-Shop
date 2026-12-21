@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>3D-Reliefkarte gestalten · __SHOP__</title>
+<meta name="description" content="Ihr Lieblingsgebirge, Ihre Insel oder Ihre Wanderung als 3D-Reliefkarte: Gebiet wählen, Form und Beschriftung festlegen, in 3D ansehen und den Auftrag abschicken.">
+<!-- Kundenversion __KVERSION__ des Generators 3D-Shop. Enthält manifold-3d (Apache-2.0), three.js (MIT), Leaflet (BSD-2-Clause),
+     opentype.js (MIT), fflate (MIT) und die Schriften Fira Sans, Archivo Black, Pacifico (SIL OFL 1.1) – Lizenztexte in LIZENZEN.txt.
+     Höhendaten: Terrain Tiles (Mapzen/AWS) und amtliche Geländemodelle, Gewässer © OpenStreetMap-Mitwirkende (ODbL) und Natural Earth.
+     Quellcode: github.com/fbw159/Generator_3D-Shop, Ordner quellcode/kunde und quellcode/topografie. -->
+<link rel="icon" href="__ICON__">
+<style>/*__FONTS__*/</style>
+<style>/*LEAFLET_CSS*/</style>
+<style>/*__DESIGN_CSS__*/</style>
+<style>
+#pane-karte, #pane-3d { position: absolute; inset: 0; }
+.karte { position: absolute; inset: 0; background: #dfe6eb; }
+svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
+.schleier { fill: rgba(239, 243, 245, .8); }
+.kante { fill: none; stroke: rgba(22, 32, 42, .4); stroke-width: 1; }
+.mk { width: 32px; height: 32px; display: grid; place-items: center; font-size: 27px; line-height: 1; cursor: grab; text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 1px 4px rgba(0, 0, 0, .45); }
+.mk svg { width: 23px; height: 32px; fill: currentColor; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 1px 3px rgba(0, 0, 0, .45)); }
+.opt .pin-ico { width: .72em; height: 1em; vertical-align: -.14em; fill: currentColor; stroke: none; }
+.leaflet-container { font: 12px/1.4 var(--font); }
+.leaflet-control-attribution { font-size: 11px; }
+#view3d { display: block; width: 100%; height: 100%; touch-action: none; }
+.treffer { list-style: none; margin: 6px 0 4px; padding: 0; }
+.treffer li { padding: 7px 10px; border-radius: 8px; cursor: pointer; line-height: 1.3; }
+.treffer li:hover, .treffer li.on { background: var(--marine-t); }
+.treffer li small { display: block; color: var(--ink-3); font-size: 12.5px; }
+.treffer li.leer { cursor: default; color: var(--ink-2); }
+.treffer li.leer:hover { background: none; }
+#s-ort .slider { margin-top: 12px; }
+.info .spulen { flex: none; }
+.probe { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 17px; line-height: 1.35; padding: 2px 0; }
+.form-ico { width: 34px; height: 30px; }
+/* Regler „Relief“ in der 3D-Ansicht: Beschriftung an beiden Enden, Wert in der Überschrift */
+.slider.enden { gap: 10px; }
+.slider.enden span { flex: none; font-size: 13px; color: var(--ink-3); }
+#s-relief > h2 small { color: var(--marine); font-weight: 600; font-size: 14px; }
+#relief-info b { color: var(--ink); font-weight: 600; }
+/* Eigene Strecke */
+.strecke { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: var(--paper); font-size: 14px; }
+.strecke i { flex: none; width: 26px; height: 4px; border-radius: 2px; background: #de4343; }
+.strecke b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strecke span { color: var(--ink-2); white-space: nowrap; }
+.row.umbruch { flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<!--__KOPF__-->
+
+<main class="werkstatt">
+  <section class="buehne" id="buehne" aria-label="Kartenausschnitt und 3D-Ansicht">
+    <div id="pane-karte"></div>
+    <div id="pane-3d" hidden>
+      <canvas id="view3d" aria-label="3D-Ansicht der Reliefkarte: ziehen zum Drehen, Mausrad oder zwei Finger zum Zoomen"></canvas>
+      <div class="buehne-werkzeug" role="group" aria-label="Ansicht">
+        <button type="button" id="zoom-rein" title="Näher heran" aria-label="Näher heran"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button type="button" id="zoom-raus" title="Weiter weg" aria-label="Weiter weg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+        <button type="button" id="ansicht-reset" title="Ansicht zurücksetzen" aria-label="Ansicht zurücksetzen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/></svg></button>
+      </div>
+    </div>
+    <p class="buehne-hinweis" id="hinweis"><span class="lang">Karte verschieben und zoomen – was im Rahmen liegt, wird gedruckt.</span><span class="kurz">Karte verschieben und zoomen</span></p>
+  </section>
+
+  <aside class="leiste" aria-label="Gestaltung">
+    <div class="leiste-inhalt" id="gestalten">
+      <h1>Ihre 3D-Reliefkarte</h1>
+      <p class="unter">Berge, Täler, Inseln und Küsten zum Anfassen – ein Gebiet Ihrer Wahl als Relief, mit Rahmen und Beschriftung.</p>
+      <p class="info" id="farb-info"><span class="spulen" id="farb-spulen" aria-hidden="true"></span><span id="farb-text"></span></p>
+
+      <section class="step" id="s-ort">
+        <h2><span class="no">1</span>Gebiet und Ausschnitt</h2>
+        <form class="row" id="suche" role="search" onsubmit="return false">
+          <input class="input" id="q" type="search" placeholder="Gebirge, Insel, Region oder Ort" aria-label="Gebiet suchen" enterkeyhint="search" autocomplete="off">
+          <button class="btn" id="btn-suche" type="submit">Suchen</button>
+        </form>
+        <ul class="treffer" id="treffer"></ul>
+        <div class="slider"><input type="range" id="gw" min="0" max="1000" step="1" aria-label="Größe des Ausschnitts"><output id="gw-out" for="gw"></output></div>
+        <p class="hint" id="massstab"></p>
+      </section>
+
+      <section class="step" id="s-form">
+        <h2><span class="no">2</span>Form und Größe</h2>
+        <div class="opts" id="formen" style="--n:4">
+          <button type="button" class="opt" data-v="square"><svg class="form-ico" viewBox="0 0 34 30"><rect x="5" y="3" width="24" height="24" rx="2"/></svg>Quadrat</button>
+          <button type="button" class="opt" data-v="rect"><svg class="form-ico" viewBox="0 0 34 30"><rect x="2" y="6" width="30" height="20" rx="2"/></svg>Rechteck</button>
+          <button type="button" class="opt" data-v="circle"><svg class="form-ico" viewBox="0 0 34 30"><circle cx="17" cy="15" r="12.5"/></svg>Kreis</button>
+          <button type="button" class="opt" data-v="hex"><svg class="form-ico" viewBox="0 0 34 30"><path d="M3 15 10 3h14l7 12-7 12H10Z"/></svg>Sechseck</button>
+        </div>
+        <div class="opts" id="groessen" style="--n:3"></div>
+        <div class="opts" id="halt" style="--n:2">
+          <button type="button" class="opt" data-v="wand">Zum Aufhängen<small>Schlüssellöcher hinten</small></button>
+          <button type="button" class="opt" data-v="stehen">Mit Standfüßen<small id="stehen-klein">zum Hinstellen</small></button>
+        </div>
+      </section>
+
+      <section class="step" id="s-text">
+        <h2><span class="no">3</span>Beschriftung</h2>
+        <label class="field"><span>Oben</span><input class="input" id="t-oben" maxlength="40" autocomplete="off"></label>
+        <div class="field">
+          <label for="t-unten"><span class="sublabel">Unten <small>(optional)</small></span></label>
+          <div class="row"><input class="input" id="t-unten" maxlength="50" autocomplete="off" placeholder="z. B. ein Datum oder die Höhe"><button class="btn small" id="btn-koord" type="button" title="Koordinaten der Markierung bzw. der Kartenmitte einsetzen">Koordinaten</button></div>
+        </div>
+        <div class="sublabel">Schrift</div>
+        <div class="opts" id="schriften" style="--n:3"></div>
+      </section>
+
+      <section class="step" id="s-mark">
+        <h2><span class="no">4</span>Markierung<small>optional</small></h2>
+        <div class="opts" id="markierung" style="--n:4">
+          <button type="button" class="opt" data-v="">Ohne</button>
+          <button type="button" class="opt" data-v="heart">♥ Herz</button>
+          <button type="button" class="opt" data-v="star">★ Stern</button>
+          <button type="button" class="opt" data-v="pin"><span><svg class="pin-ico" viewBox="0 0 22 31" aria-hidden="true"><path fill-rule="evenodd" d="M11 30L2.5 16.26A10 10 0 1 1 19.5 16.26ZM15.2 11A4.2 4.2 0 1 0 6.8 11A4.2 4.2 0 1 0 15.2 11Z"/></svg> Pin</span></button>
+        </div>
+        <p class="hint" id="mk-hinweis"></p>
+      </section>
+
+      <section class="step" id="s-strecke">
+        <h2><span class="no">5</span>Eigene Strecke<small>optional</small></h2>
+        <p class="strecke" id="strecke-info" hidden><i aria-hidden="true"></i><b id="strecke-name"></b><span id="strecke-laenge"></span></p>
+        <div class="row umbruch">
+          <button class="btn" id="btn-gpx" type="button">GPX-Datei wählen</button>
+          <button class="btn small" id="btn-gpx-passt" type="button" hidden title="Ausschnitt so legen, dass die ganze Strecke auf die Karte passt">Ausschnitt anpassen</button>
+          <button class="btn small quiet" id="btn-gpx-weg" type="button" hidden>Entfernen</button>
+        </div>
+        <input type="file" id="gpx-datei" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
+        <p class="hint" id="strecke-hinweis"></p>
+      </section>
+
+      <p class="testbetrieb">Wenn alles passt: „Weiter zur 3D-Ansicht“. Dort sehen Sie Ihre Karte als 3D-Modell und schicken den Auftrag ab.</p>
+    </div>
+
+    <div class="leiste-inhalt" id="pruefen" hidden>
+      <button type="button" class="zurueck" id="zurueck-oben"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Zurück zur Gestaltung</button>
+      <h1>Ihre Karte in 3D</h1>
+      <p class="ansehen-tipp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 1 9-9"/><path d="M21 6v6h-6"/></svg><span>So wird Ihre Karte gedruckt. Drehen Sie das Modell mit der Maus oder dem Finger und zoomen Sie hinein. Passt alles, schicken Sie den Auftrag ab.</span></p>
+      <section class="step" id="s-relief">
+        <h2>Relief<small id="relief-wert"></small></h2>
+        <div class="slider enden"><span>flacher</span><input type="range" id="relief" min="-50" max="50" step="10" value="0" aria-label="Relief flacher oder höher, in Prozent"><span>höher</span></div>
+        <p class="hint" id="relief-info"></p>
+      </section>
+      <dl class="zusammenfassung" id="zusammenfassung"></dl>
+      <section class="step" id="s-wunsch">
+        <h2>Ihre Wünsche<small>optional</small></h2>
+        <label class="field"><span>Was sollen wir noch beachten? <span class="count" id="wunsch-n"></span></span>
+          <textarea class="input" id="wunsch" maxlength="1000" rows="4" placeholder="z. B. „Bitte ohne die Nachbarinsel“ oder „Den Stern genau auf die Hütte“"></textarea></label>
+      </section>
+      <p class="testbetrieb">Die Farben können am Bildschirm etwas anders wirken als das Filament. Höhendaten: Terrain Tiles und wo vorhanden amtliche Geländemodelle der Vermessung, Gewässer © OpenStreetMap-Mitwirkende bzw. Natural Earth. Testbetrieb: Aufträge werden noch nicht übertragen, sondern als Datei gespeichert.</p>
+    </div>
+    <div class="leiste-fuss">
+      <div class="was"><b id="fuss-was"></b><span id="fuss-wo"></span></div>
+      <button class="btn big" id="btn-zurueck" type="button" hidden>Zurück</button>
+      <button class="btn primary big" id="btn-weiter" type="button">Weiter zur 3D-Ansicht</button>
+    </div>
+  </aside>
+</main>
+
+<div class="busy" id="busy" hidden role="dialog" aria-modal="true" aria-labelledby="busy-title"><div class="card"><b id="busy-title"></b><div class="bar"><i id="busy-bar"></i></div><span class="text" id="busy-text"></span><button class="btn small" id="busy-cancel" type="button">Abbrechen</button></div></div>
+<div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
+<dialog class="fertig" id="fertig" aria-label="Auftrag abgeschickt"></dialog>
+
+<script id="wasm-b64" type="application/octet-stream">/*WASM_B64*/</script>
+<script id="fonts-data" type="application/json">/*FONTS_JSON*/</script>
+<script id="worker-src" type="text/plain">/*WORKER_JS*/</script>
+<script>/*MAIN_JS*/</script>
+</body>
+</html>

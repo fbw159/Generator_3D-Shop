@@ -58,6 +58,7 @@ export class Sucher {
     this.p = null;
     this.look = null;
     this.gw = 1500;
+    this.gwMin = GW_MIN;                // kleinster Ausschnitt (die Reliefkarte setzt ihren eigenen, topo_sucher.js)
     this.gwMax = maxGroundWidth(152);   // bis setParams die echte Größe kennt
     this.center = null;
     const mapEl = document.createElement('div');
@@ -111,7 +112,7 @@ export class Sucher {
     const top = 64, bottom = 54, side = Math.max(16, Math.min(40, w * 0.05));
     const availW = Math.max(80, w - 2 * side), availH = Math.max(80, h - top - bottom);
     const s = Math.min(availW / d.outerW, availH / d.outerH);
-    this.L = { w, h, d, fw, s, cx: w / 2, cy: top + availH / 2 };
+    this.L = { w, h, d, fw, s, cx: w / 2, cy: top + availH / 2, availW, availH };
     return this.L;
   }
 
@@ -128,7 +129,7 @@ export class Sucher {
 
   _limits(lat) {
     this.map.setMinZoom(this._zoomFor(this.gwMax, lat));
-    this.map.setMaxZoom(Math.min(21, this._zoomFor(GW_MIN, lat)));
+    this.map.setMaxZoom(Math.min(21, this._zoomFor(this.gwMin, lat)));
   }
 
   /** Mitte des Ausschnitts (unter der Suchermitte). */
@@ -145,7 +146,7 @@ export class Sucher {
   /** Ausschnitt setzen: Mitte und Kartenbreite in Metern. */
   setSection(center, gw) {
     this.center = { lat: center.lat, lon: center.lon };
-    this.gw = Math.max(GW_MIN, Math.min(this.gwMax, gw));
+    this.gw = Math.max(this.gwMin, Math.min(this.gwMax, gw));
     if (this._hidden()) return;          // wird beim nächsten Einblenden gesetzt
     this._layout();
     this._limits(center.lat);

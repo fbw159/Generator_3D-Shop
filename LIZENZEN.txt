@@ -2,29 +2,32 @@ Generator 3D-Shop – Lizenzen der eingebetteten Bibliotheken und Schriften
 =========================================================================
 
 Programm: eigene Entwicklung für den 3D-Druckservice Rostock (Quellcode in quellcode/).
-Die Dateien lithophanie.html, stadtkarte.html und index.html enthalten (verkleinert) die
+Die Dateien lithophanie.html, stadtkarte.html, topografie.html und index.html enthalten (verkleinert) die
 folgenden Bibliotheken und Schriften. Ihre Lizenzen erlauben die Nutzung, auch gewerblich,
 wenn diese Hinweise mitgegeben werden.
 
   Bibliothek / Schrift      wofür                                   Lizenz          in
-  manifold-3d 3.5.5, 4.0.0  Geometriekern (WebAssembly)             Apache-2.0      Stadtkarte, Lithophanie
-  three.js 0.187.0          3D-Vorschau                             MIT             beide
-  Leaflet 1.9.4             Kartenansicht                           BSD-2-Clause    Stadtkarte
-  opentype.js 1.3.4         Schriftumrisse                          MIT             Stadtkarte
-  fflate 0.8.2              ZIP/3MF-Kompression                     MIT             beide
+  manifold-3d 3.5.5, 4.0.0  Geometriekern (WebAssembly)             Apache-2.0      Stadtkarte und Topografie (3.5.5), Lithophanie (4.0.0)
+  three.js 0.187.0          3D-Vorschau                             MIT             alle
+  Leaflet 1.9.4             Kartenansicht                           BSD-2-Clause    Stadtkarte, Topografie
+  opentype.js 1.3.4         Schriftumrisse                          MIT             Stadtkarte, Topografie
+  fflate 0.8.2              ZIP/3MF-Kompression                     MIT             alle
   earcut 3.2.4              Triangulierung von Polygonen            ISC             Lithophanie
   Draco-Dekoder (glTF)      komprimierte 3D-Kacheln (Schweiz)       Apache-2.0      Stadtkarte
   meshoptimizer-Dekoder     komprimierte 3D-Kacheln (Niederlande)   MIT             Stadtkarte
   Fira Sans                 Schrift der Oberfläche                  SIL OFL 1.1     alle
   Archivo Black             Überschriften, Schrift der Karte        SIL OFL 1.1     alle
-  Pacifico                  Schrift auf der Stadtkarte              SIL OFL 1.1     Stadtkarte
+  Pacifico                  Schrift auf Stadtkarte und Reliefkarte  SIL OFL 1.1     Stadtkarte, Topografie
 
-Die Daten, die der Stadtkarten-Generator lädt (OpenStreetMap, Höhendaten, amtliche
-3D-Gebäude und Geländemodelle), haben eigene Lizenzen und verlangen eine Quellenangabe –
-siehe DATENQUELLEN.md.
+Die Daten, die Stadtkarte und Topografie laden (OpenStreetMap, Höhendaten, amtliche
+3D-Gebäude und Geländemodelle, Natural Earth), haben eigene Lizenzen und verlangen meist
+eine Quellenangabe – siehe DATENQUELLEN.md.
+
+Die Topografie beruht auf dem Topografie-Generator 4.0 von Lennart (eigene Entwicklung,
+github.com/lennartbrokate-hue/Topographie-Generator-).
 
 ------------------------------------------------------------------------------
-manifold-3d 3.5.5 (Stadtkarte) und 4.0.0 (Lithophanie) – Geometriekern (WebAssembly) – Lizenz: Apache-2.0
+manifold-3d 3.5.5 (Stadtkarte, Topografie) und 4.0.0 (Lithophanie) – Geometriekern (WebAssembly) – Lizenz: Apache-2.0
 Quelle: https://github.com/elalish/manifold#readme
 ------------------------------------------------------------------------------
 

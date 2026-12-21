@@ -1,0 +1,116 @@
+# Bilder für ANLEITUNG_Topografie.md und README.md (Ordner bilder/topografie im Repository): die interne Seite mit
+# einem Relief aus den Testdaten (echte Höhen aus Tirol), dazu die Regler der Automatik und die Übergänge im Vergleich.
+# Das Netz ist nachgebildet wie im Browser-Test (pylib/netz.py; Gewässer ungefähr nachgezeichnet).
+# Aufruf (im Ordner quellcode): node build.mjs /tmp/intern && python3 topografie/tests/anleitung_bilder.py /tmp/intern [Ziel]
+import base64, io, os, shutil, sys, tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+Q = os.path.abspath(os.path.join(HERE, '..', '..'))
+sys.path.insert(0, os.path.join(HERE, 'pylib'))
+import netz  # noqa: E402
+from PIL import Image, ImageDraw, ImageFont  # noqa: E402
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+INTERN = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else '/tmp/intern')
+ZIEL = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else os.path.join(Q, '..', 'bilder', 'topografie'))
+os.makedirs(ZIEL, exist_ok=True)
+FONT = os.path.join(Q, 'stadtkarte', 'src', 'fonts', 'fira-b.ttf')
+BG = (241, 244, 246)
+
+SET = """([p, v]) => { const e = document.querySelector(p); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }"""
+SNAP = """async ([w, h, mode]) => { const png = await window.__app.preview.snapshot('product', w, h, null, mode, 0xf1f4f6); let s = ''; for (let i = 0; i < png.length; i += 0x8000) s += String.fromCharCode.apply(null, png.subarray(i, i + 0x8000)); return btoa(s); }"""
+
+
+def reihe(bilder, texte, pfad, breite=1500):
+    """Bilder nebeneinander mit Unterschrift."""
+    n = len(bilder)
+    w = (breite - 12 * (n - 1)) // n
+    klein = [b.resize((w, round(b.height * w / b.width)), Image.LANCZOS) for b in bilder]
+    h = klein[0].height
+    out = Image.new('RGB', (breite, h + 46), (255, 255, 255))
+    f = ImageFont.truetype(FONT, 21)
+    d = ImageDraw.Draw(out)
+    for i, (b, t) in enumerate(zip(klein, texte)):
+        x = i * (w + 12)
+        out.paste(b, (x, 0))
+        d.text((x + w / 2, h + 23), t, font=f, fill=(22, 32, 42), anchor='mm')
+    out.save(pfad)
+    print(os.path.basename(pfad), out.size)
+
+
+def main():
+    root = tempfile.mkdtemp(prefix='topo_bilder_')
+    shutil.copytree(INTERN, os.path.join(root, 'intern'))
+    httpd = netz.serve(root)
+    base = f'http://127.0.0.1:{httpd.server_address[1]}'
+    with sync_playwright() as pw:
+        br = pw.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+        ctx = br.new_context(viewport={'width': 1440, 'height': 900}, device_scale_factor=1)
+        netz.routen(ctx, base)
+        page = ctx.new_page()
+        # Startseite der internen Fassung (bilder/startseite.png im README)
+        page.goto(f'{base}/intern/index.html')
+        page.wait_for_timeout(500)
+        page.screenshot(path=os.path.join(ZIEL, '..', 'startseite.png'))
+        page.goto(f'{base}/intern/topografie.html')
+        page.wait_for_function('window.__app !== undefined', timeout=30000)
+        page.evaluate("""() => { const p = window.__app.S.params; p.center = { lat: 47.27, lon: 11.45 }; p.groundWidth = 45000; p.name = 'Innsbruck'; p.text.top = 'INNSBRUCK'; p.text.bottom = 'TIROL';
+          window.__app.writeForm(); window.__app.paramsChanged(true, true); }""")
+
+        def bauen(warte):
+            page.click('#btn-build')
+            page.wait_for_function('!window.__app.S.busy && window.__app.S.built && (' + warte + ')', timeout=300000)
+            page.wait_for_timeout(600)
+            return page.evaluate('window.__app.S.built.meta')
+
+        def bild(w=900, h=675, mode='persp'):
+            return Image.open(io.BytesIO(base64.b64decode(page.evaluate(SNAP, [w, h, mode])))).convert('RGB')
+
+        de = lambda v: f'{v:.1f}'.replace('.', ',')
+        tsd = lambda v: f'{round(v / 10) * 10:,}'.replace(',', '.')
+
+        # ---- Übersicht: interne Seite mit 3D-Vorschau, Schritt 3 offen
+        m0 = bauen("window.__app.S.built.params.name === 'Innsbruck'")
+        page.evaluate("""() => { document.querySelectorAll('details.step').forEach((d, i) => { d.open = i === 2; }); document.querySelector('[data-p="relief.adjust"]').scrollIntoView({ block: 'center' }); }""")
+        page.wait_for_timeout(900)
+        page.screenshot(path=os.path.join(ZIEL, 'uebersicht.png'))
+        print('uebersicht.png', de(m0['reliefMM']), m0['exaggeration'], m0['zones']['rock'], m0['zones']['snow'])
+        auto = bild()
+
+        # ---- Regler Reliefhöhe
+        bilder, texte = [], []
+        for v in (-50, 0, 50):
+            page.evaluate(SET, ['[data-p="relief.adjust"]', v])
+            m = bauen(f'window.__app.S.built.meta.relief.adjust === {v}') if v else m0
+            bilder.append(bild() if v else auto)
+            texte.append(('Automatik' if not v else f'Regler {"+" if v > 0 else "–"}{abs(v)} %') + f': {de(m["reliefMM"])} mm hoch')
+        reihe(bilder, texte, os.path.join(ZIEL, 'relief_regler.png'))
+        page.evaluate(SET, ['[data-p="relief.adjust"]', 0])
+
+        # ---- Regler Fels und Schnee
+        bilder, texte = [], []
+        for v in (-50, 0, 50):
+            page.evaluate(SET, ['[data-p="zones.shift"]', v])
+            m = bauen(f'window.__app.S.built.meta.zones.shift === {v} && window.__app.S.built.meta.relief.adjust === 0')
+            z = m['zones']
+            bilder.append(bild(900, 675, 'top'))
+            was = ', '.join(t for t in [z['rock'] and f"Fels ab {tsd(z['rock']['m'])} m", z['snow'] and f"Schnee ab {tsd(z['snow']['m'])} m"] if t) or 'alles grün'
+            texte.append(('Automatik' if not v else ('weniger' if v < 0 else 'mehr') + f' ({"+" if v > 0 else "–"}{abs(v)} %)') + f': {was}')
+        reihe(bilder, texte, os.path.join(ZIEL, 'fels_regler.png'))
+        page.evaluate(SET, ['[data-p="zones.shift"]', 0])
+
+        # ---- Übergänge: natürlich und gerade, Ausschnitt von oben
+        bilder = []
+        for nat in ('true', 'false'):
+            page.locator(f'[data-seg="zones.natural"] button[data-v="{nat}"]').dispatch_event('click')
+            bauen(f'window.__app.S.built.meta.zones.natural === {nat} && window.__app.S.built.meta.zones.shift === 0')
+            b = bild(1800, 1350, 'top')
+            bilder.append(b.crop((560, 250, 1160, 700)))
+        page.locator('[data-seg="zones.natural"] button[data-v="true"]').dispatch_event('click')
+        reihe(bilder, ['Natürlich: 7 Schichten mit zwei Farben je Grenze', 'Gerade: 1 Schicht je Grenze'], os.path.join(ZIEL, 'uebergaenge.png'), 1200)
+        br.close()
+    httpd.shutdown()
+
+
+if __name__ == '__main__':
+    main()

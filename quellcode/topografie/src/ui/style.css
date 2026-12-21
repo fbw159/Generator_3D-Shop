@@ -1,0 +1,24 @@
+/* style.css – was die Topografie (interne Fassung) über die Stadtkarte hinaus braucht. Die Seite bindet davor
+   gemeinsam/design.css, gemeinsam/intern.css und stadtkarte/src/ui/style.css ein (Bühne, Karte, Vorschau,
+   Prüfbericht, Suche, Farben sehen aus wie dort). */
+
+/* Kartenbreite: Schnellwahl unter dem Regler */
+.breiten { margin-top: 8px; }
+.chipbtn { min-height: 30px; padding: 0 11px; border: 1.5px solid var(--line); border-radius: 15px; background: var(--sheet); color: var(--ink); font-size: 13px; white-space: nowrap; touch-action: manipulation; }
+.chipbtn:hover { border-color: var(--marine); color: var(--marine); }
+.chipbtn.on { border-color: var(--marine); background: var(--marine-t); color: var(--marine); }
+
+/* Regler mit Beschriftung an beiden Enden und dem Wert in der Überschrift */
+.regler .lbl { display: flex; justify-content: space-between; align-items: baseline; }
+.regler output { font-weight: 600; color: var(--marine); font-variant-numeric: tabular-nums; }
+.slider.beschriftet { gap: 10px; }
+.slider.beschriftet span { flex: none; font-size: 12.5px; color: var(--ink-3); }
+.regler .hint b { color: var(--ink); font-weight: 600; }
+
+/* Markierung, Strecke und Landmassen auf der Karte */
+.mhandle { color: var(--marine); }
+.landTip { font: 12.5px/1.3 var(--font); }
+#land-info b { color: var(--ink); }
+
+/* Farben: bei „Automatisch“ sind die Zeilen nur Anzeige */
+.auto .filrow input, .auto .filrow select, .auto .slotgrid select { pointer-events: none; background: var(--paper); color: var(--ink-2); }

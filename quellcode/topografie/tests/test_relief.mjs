@@ -1,0 +1,121 @@
+// Prüft die Automatik (relief.js): Reliefhöhe, Regler, Klimagrenzen, Farbzonen und ihre Regeln.
+// Aufruf: node topografie/tests/test_relief.mjs
+import { ok, done } from './lib.mjs';
+import { autoRelief, terrainStats, targetRelief, niceFactor, climateLines, zoneLines, naturalOffsets, zoneMask, smoothNoise, RELIEF, ZONES } from '../src/core/relief.js';
+
+console.log('Reliefhöhe');
+{
+  const W = 176;
+  const st = (lo, hi, slope = 0) => ({ n: 1000, lo, hi, hiR: hi, delta: hi - lo, slopeQ: slope });
+  const mm = (a) => +a.reliefMM.toFixed(1);
+  // Hochgebirge 60 km: leicht überhöht, etwa 13 mm
+  const alp = autoRelief(st(500, 3000), W / 60000, W);
+  ok(alp.rule === 'ziel' && alp.exag >= 1.5 && alp.exag <= 2 && mm(alp) > 11 && mm(alp) < 15, `Alpen 60 km: ${mm(alp)} mm, ${alp.exag}-fach`) && ok(alp.exag === 1.7, 'Überhöhung ist eine runde Zahl');
+  // dieselben Berge, kleiner Ausschnitt: maßstabsgetreu
+  const tal = autoRelief(st(600, 2600), W / 25000, W);
+  ok(tal.rule === 'real' && tal.exag === 1, `Tal 25 km: maßstabsgetreu, ${mm(tal)} mm`);
+  // sehr kleiner Ausschnitt mit viel Höhe: gestaucht, höchstens 15 % der Breite
+  const eng = autoRelief(st(1600, 4400), W / 6000, W);
+  ok(eng.rule === 'gestaucht' && eng.exag < 1 && eng.reliefMM <= RELIEF.CAP * W * 1.2, `Gipfel 6 km: gestaucht auf ${mm(eng)} mm (${eng.exag}-fach)`);
+  // Mittelgebirge: deutlich überhöht, aber niedriger als Hochgebirge
+  const harz = autoRelief(st(120, 1140), W / 60000, W);
+  ok(harz.exag >= 2.5 && mm(harz) > 7 && mm(harz) < mm(alp), `Harz 60 km: ${mm(harz)} mm, ${harz.exag}-fach`);
+  // flaches Land: sichtbar, aber Rauschen bleibt klein
+  const flach = autoRelief(st(0, 40), W / 30000, W);
+  ok(flach.limit === 'rauschen' && mm(flach) >= 1 && mm(flach) <= 2.2, `Küste 30 km, 40 m Höhenunterschied: ${mm(flach)} mm`);
+  // Länderkarte: stark überhöht, ähnliche Höhe wie die Alpenkarte
+  const land = autoRelief(st(0, 2900, 600), W / 900000, W);
+  ok(land.exag >= 15 && land.exag <= 40 && mm(land) > 9 && mm(land) < 16, `Land 900 km: ${mm(land)} mm, ${land.exag}-fach`);
+  // Steilheit begrenzt: sehr steiles Gelände auf einer Europakarte
+  const eu = autoRelief(st(0, 4000, 6000), W / 4000000, W);
+  ok(eu.limit === 'steil' && eu.k * 6000 <= RELIEF.SLOPE_MAX * 1.25, `Europa mit steilem Gebirge: begrenzt auf ${mm(eu)} mm (${eu.exag}-fach)`);
+  // Regler ±50 %
+  const plus = autoRelief(st(500, 3000), W / 60000, W, { adjust: 50 }), minus = autoRelief(st(500, 3000), W / 60000, W, { adjust: -50 });
+  ok(Math.abs(plus.reliefMM / alp.reliefMM - 1.5) < 1e-6 && Math.abs(minus.reliefMM / alp.reliefMM - 0.5) < 1e-6, `Regler: +50 % = ${mm(plus)} mm, −50 % = ${mm(minus)} mm`);
+  // feste Überhöhung schlägt die Automatik
+  const fest = autoRelief(st(500, 3000), W / 60000, W, { factor: 3 });
+  ok(fest.rule === 'fest' && Math.abs(fest.exag - 3) < 1e-9, 'feste Überhöhung 3-fach');
+  // äußerste Grenze
+  const hoch = autoRelief(st(0, 8000), W / 20000, W, { factor: 5 });
+  ok(hoch.limit === 'hoch' && hoch.reliefMM <= RELIEF.H_ABS + 1e-6, `Grenze: ${mm(hoch)} mm`);
+  ok(targetRelief(0, W) < targetRelief(500, W) && targetRelief(500, W) < targetRelief(3000, W) && targetRelief(8000, W) < RELIEF.G_MAX * W + 1e-9, 'Ziel wächst mit dem Höhenunterschied und sättigt');
+  ok(niceFactor(1.62) === 1.7 && niceFactor(0.93) === 0.95 && niceFactor(27) === 25, 'runde Überhöhungen');
+}
+
+console.log('Klimagrenzen');
+{
+  const a = climateLines(46.5), n = climateLines(61), s = climateLines(-43.5), h = climateLines(28), q = climateLines(0);
+  ok(a.snow > 2700 && a.snow < 3000 && a.tree > 1800 && a.tree < 2200 && a.rock > a.tree && a.rock < a.snow, `Alpen: Baum ${Math.round(a.tree)}, Fels ${Math.round(a.rock)}, Schnee ${Math.round(a.snow)} m`);
+  ok(n.snow > 1400 && n.snow < 1900 && n.tree < 1200, `Norwegen 61°: Schnee ${Math.round(n.snow)} m`);
+  ok(s.snow < 2200 && s.snow < climateLines(43.5).snow - 800, `Neuseeland: Schnee ${Math.round(s.snow)} m (Südhalbkugel tiefer)`);
+  ok(h.snow > 5000 && q.snow > 4500, `Himalaya ${Math.round(h.snow)} m, Äquator ${Math.round(q.snow)} m`);
+  let mono = true;
+  for (let la = 46; la < 80; la += 2) if (climateLines(la + 2).snow > climateLines(la).snow) mono = false;
+  ok(mono, 'nach Norden sinkt die Schneegrenze');
+}
+
+console.log('Farbzonen');
+{
+  // Kegelberg 0 … 3.200 m auf 200 × 200 Knoten
+  const nx = 200, ny = 200, c = 0.4, N = nx * ny;
+  const g = { nx, ny, c, x0: 0, y0: 0 };
+  const elev = new Float64Array(N), land = new Uint8Array(N).fill(1), Z = new Float64Array(N);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const r = Math.hypot(i - 100, j - 100) / 100;
+    elev[j * nx + i] = Math.max(0, 3200 * (1 - r)) + 40 * Math.sin(i / 7) * Math.cos(j / 9);
+    Z[j * nx + i] = 2.4 + elev[j * nx + i] * 0.005;
+  }
+  const zl = zoneLines(elev, land, g, 46.5, 100, 30, {});
+  const cl = climateLines(46.5);
+  ok(Math.abs(zl.rock - cl.rock) < 40 && Math.abs(zl.snow - cl.snow) < 40, `feines Raster: Grenzen wie das Klima (Fels ${Math.round(zl.rock)}, Schnee ${Math.round(zl.snow)} m)`);
+  const grob = zoneLines(elev, land, g, 46.5, 6000, 6000, {});
+  ok(grob.rock < zl.rock - 30 && grob.snow < zl.snow - 30 && grob.rock > zl.rock - ZONES.GEN_MAX - 1, `grobes Raster (6 km): Grenzen tiefer (Fels ${Math.round(grob.rock)}, Schnee ${Math.round(grob.snow)} m)`);
+  const mehr = zoneLines(elev, land, g, 46.5, 100, 30, { shift: 50 }), weniger = zoneLines(elev, land, g, 46.5, 100, 30, { shift: -50 });
+  ok(mehr.rock < zl.rock && weniger.rock > zl.rock && Math.abs(mehr.rock - zl.rock * (1 - ZONES.SHIFT)) < 60, `Regler: +50 % ab ${Math.round(mehr.rock)} m, −50 % ab ${Math.round(weniger.rock)} m`);
+  const ohne = zoneLines(elev, land, g, 46.5, 100, 30, { rock: false });
+  ok(ohne.rock === null && ohne.snow != null, 'Fels abschaltbar');
+  const flach = zoneLines(elev.map((v) => v * 0.3), land, g, 46.5, 100, 30, {});
+  ok(flach.rock === null && flach.snow === null, 'Mittelgebirge (960 m): keine Zonen');
+  // Breitengrad je Knoten: Norden der Karte bekommt tiefere Grenzen, die gemeinsame Höhe liegt dazwischen
+  const weit = zoneLines(elev, land, g, (q) => 44 + 10 * (Math.floor(q / nx) / ny), 100, 30, {});
+  ok(weit.snow < climateLines(44).snow && weit.snow > climateLines(54).snow, `Karte über 10 Breitengrade: gemeinsame Schneegrenze ${Math.round(weit.snow)} m`);
+
+  // Versatz: im Band, ausgewogen
+  const band = 0.5;
+  const off = naturalOffsets(Z, g, band, land, false);
+  let mx = 0, sum = 0;
+  for (let q = 0; q < N; q++) { mx = Math.max(mx, Math.abs(off.snow[q]), Math.abs(off.rock[q])); sum += off.rock[q]; }
+  ok(mx <= band + 1e-6 && Math.abs(sum / N) < 0.15 * band, `Versatz bleibt im Band (größter ${mx.toFixed(2)} mm) und ist ausgewogen`);
+  // Schattenseite: Nordhang (j größer = Norden) bekommt Schnee tiefer als der Südhang
+  let north = 0, south = 0, nn = 0;
+  for (let i = 80; i < 120; i++) { north += off.snow[150 * nx + i]; south += off.snow[50 * nx + i]; nn++; }
+  ok(north / nn > south / nn + 0.05, `Schnee reicht am Nordhang tiefer (Versatz Nord ${(north / nn).toFixed(2)}, Süd ${(south / nn).toFixed(2)} mm)`);
+  const offS = naturalOffsets(Z, g, band, land, true);
+  let n2 = 0, s2 = 0;
+  for (let i = 80; i < 120; i++) { n2 += offS.snow[150 * nx + i]; s2 += offS.snow[50 * nx + i]; }
+  ok(s2 > n2, 'Südhalbkugel: Schattenseite ist der Südhang');
+
+  // Zonenmaske: nichts unter z − band, alles über z + band (auch kleine Spitzen), kleine Flecken im Band weg
+  const zr = 2.4 + 2400 * 0.005;
+  const Zs = Float64Array.from(Z);
+  Zs[20 * nx + 20] = zr + 2; // Nadel weit über dem Band
+  Zs[30 * nx + 170] = zr + 0.2; // einzelner Knoten knapp über der Grenze
+  const M = zoneMask(Zs, off.rock, g, land, zr, band);
+  let low = 0, high = 0;
+  for (let q = 0; q < N; q++) { if (M.on[q] && Zs[q] < zr - band - 1e-9) low++; if (!M.on[q] && Zs[q] >= zr + band) high++; }
+  ok(low === 0 && high === 0, 'Zone: nichts unter dem Band, alles über dem Band gehört dazu');
+  // dieselbe Regel ohne Versatz geprüft (dann hängt nichts vom Muster ab)
+  const R = zoneMask(Zs, null, g, land, zr, band);
+  ok(R.on[20 * nx + 20] === 1 && R.on[30 * nx + 170] === 0 && R.specks >= 1, 'Nadel über dem Band bleibt in der Zone, Fleck im Band entfällt');
+  const hart = zoneMask(Zs, null, g, land, zr, 0);
+  let diff = 0;
+  for (let q = 0; q < N; q++) if (hart.on[q] !== M.on[q]) diff++;
+  ok(diff > 200, `natürliche Grenze weicht von der Höhenlinie ab (${diff} Knoten)`);
+  const s1 = smoothNoise(64, 64, 8, 3), s2b = smoothNoise(64, 64, 8, 3);
+  ok(s1.every((v, i) => v === s2b[i] && Math.abs(v) <= 1), 'Zufallsmuster ist fest (kein Zufall je Lauf)');
+
+  // Kennzahlen des Geländes
+  const st = terrainStats(elev, land, g, false);
+  ok(st.n === N && st.hi > 3100 && st.lo >= -41 && st.delta > 0.85 * (st.hi - st.lo) && st.slopeQ > 0, `Kennzahlen: ${Math.round(st.lo)}–${Math.round(st.hi)} m, Steilheit ${st.slopeQ.toFixed(0)} m/mm`);
+}
+done('test_relief');
