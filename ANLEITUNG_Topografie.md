@@ -4,7 +4,7 @@
 
 Gebiet suchen, Breite wählen (1 km bis 6.000 km – vom Tal bis Europa), Form und Größe einstellen, „Modell erzeugen“. Der Generator lädt Höhendaten und Gewässer und baut daraus eine druckfertige Reliefkarte mit Rahmen, Beschriftung und Rückseite. Heraus kommt eine Projektdatei für Bambu Studio (P1S, Filamente, Platten und Druckeinstellungen vorbelegt), dazu STL-Einzelteile, Vorschaubild und Prüfbericht.
 
-**Generator 3D-Shop 3.1 · Stand 21.12.2026** · Teil des Generator 3D-Shop (Startseite → *Topografie erstellen*), Kundenversion: *3D-Reliefkarte*. Grundlage ist der Topografie-Generator 4.0 von Lennart ([github.com/lennartbrokate-hue/Topographie-Generator-](https://github.com/lennartbrokate-hue/Topographie-Generator-), dort unverändert); seit dem Treffen vom 21.12.2026 wird er hier weitergebaut. Rechenkern für Flächen und Körper, Projektdatei, Prüfungen, Plattenbelegung, Schlüssellöcher und Standfüße teilt sie sich mit der Stadtkarte. Bisher mit echten Höhendaten aus Tirol, echten Küstenlinien und nachgebildeten Diensten getestet – noch ohne Bambu Studio und ohne Probedruck.
+**Generator 3D-Shop 3.1 · Stand 21.12.2026** · Teil des Generator 3D-Shop (Startseite → *Topografie erstellen*), Kundenversion: *3D-Reliefkarte*. Grundlage ist der Topografie-Generator 4.0 von Lennart ([github.com/lennartbrokate-hue/Topographie-Generator-](https://github.com/lennartbrokate-hue/Topographie-Generator-), dort unverändert); seit dem Treffen vom 21.12.2026 wird er hier weitergebaut. Rechenkern für Flächen und Körper, Projektdatei, Prüfungen, Plattenbelegung, Schlüssellöcher und Standfüße teilt sie sich mit der Stadtkarte. Mit nachgebildeten Diensten und online mit echten Daten getestet (siehe „Stand der Prüfung“) – noch ohne Bambu Studio und ohne Probedruck.
 
 **Standardfarben** (Bambu PLA Matte, Standardpalette): **Weiß** für Rahmen, Sockel und Schnee, **Marineblau** für Gewässer, Schrift und Markierung, **Grün** fürs Land, **Grau** für Fels. Eine farbige Strecke (GPX) ist **Rot** und nimmt den Platz von Grau – mehr als vier Farben fasst ein AMS nicht.
 
@@ -43,19 +43,21 @@ Früher hing die Überhöhung nur an der Kartenbreite – ein flaches und ein ge
 
 Der Faktor wird auf runde Stufen gelegt (1,3-fach, 2-fach, 30-fach …) und steht nach dem Erzeugen unter dem Regler, im Prüfbericht und auf der Rückseite. Der **Regler** macht das Relief bis zu 50 % flacher oder höher. Wer eine bestimmte Überhöhung will: *Feineinstellungen → Feste Überhöhung* (0 = Automatik).
 
-Beispiele aus echten Höhendaten, Karte 200 mm (Gelände 176 mm):
+Beispiele mit echten Höhendaten, Karte 200 mm (Gelände 176 mm) – online gemessen am 21.12.2026, die Tiroler Werte aus den Testdaten:
 
 | Gebiet | Breite | Relief | Überhöhung |
 |---|---|---|---|
-| Tal in Tirol | 12 km | 24 mm | 0,85-fach (gestaucht) |
+| Garmisch (amtliches Geländemodell) | 12 km | 25 mm | 0,75-fach (gestaucht) |
 | Inntal | 30 km | 14 mm | maßstabsgetreu |
+| Zugspitze | 40 km | 13 mm | 1,3-fach |
 | Tirol um Innsbruck | 45 km | 13,5 mm | 1,3-fach |
-| Tirol | 60 km | 13,5 mm | 2-fach |
-| Luxemburg | 70 km | 6 mm | 6-fach |
-| Deutschland | 900 km | 12,5 mm | 30-fach |
-| Europa | 4.000 km | 14 mm | 120-fach |
+| Jotunheimen (Norwegen) | 60 km | 13,5 mm | 2-fach |
+| Mecklenburg | 60 km | 5 mm | 12-fach |
+| Rügen | 75 km | 4,5 mm | 12-fach |
+| Deutschland | 900 km | 16 mm | 30-fach |
+| Europa | 4.000 km | 10 mm | 80-fach |
 
-Die Werte für Deutschland und Europa stammen aus gröberen Höhendaten als im Generator – online mit echten Daten prüfen (siehe „Stand der Prüfung“).
+Bei Deutschland zählt für die Zielhöhe der Höhenunterschied ohne die wenigen höchsten Gipfel – die Alpen am Kartenrand ragen deshalb darüber hinaus, die Mittelgebirge bleiben unter etwa 9 mm. Bei Europa greift die Bremse für zu steile Hänge.
 
 ### Fels und Schnee
 
@@ -66,6 +68,7 @@ Die Werte für Deutschland und Europa stammen aus gröberen Höhendaten als im G
 - **Kleine Flecken** unter 1,5 mm² und Zonen unter 12 mm² entfallen. Reicht nichts hoch genug, bleibt alles grün; die Seite nennt dann, ab welcher Höhe es Fels und Schnee gäbe.
 - Der **Regler** schiebt beide Grenzen tiefer („mehr“) oder höher („weniger“) – ganz rechts um 35 % der Höhe über dem tiefsten Punkt. **Fels grau** und **Schnee weiß** lassen sich einzeln abschalten.
 - Bei Karten über 150 km Breite gilt der Breitengrad jedes Punktes (in Europa liegt die Schneegrenze in Norwegen tiefer als in den Alpen).
+- **Grenze der Automatik:** Die Tabelle kennt nur den Breitengrad. Im Binnenland Skandinaviens liegt die echte Schneegrenze höher als an der Küste – Jotunheimen (60 km) wird mit Schnee ab 1.570 m zu 30 % weiß und mit Fels ab 1.100 m zur Hälfte grau. Wirkt das zu winterlich: Regler auf „weniger“.
 
 ### Natürliche Übergänge
 
@@ -126,6 +129,7 @@ Jede Schicht, in der zwei Farben liegen, kostet einen Farbwechsel (etwa 80 s und
 | Fels, Schnee | je 7 | mit natürlichen Übergängen; gerade je 1 |
 | Meer, Seen, Flüsse im Tal | 0–12 | liegen meist in Schichten, die schon zwei Farben haben |
 | Markierung | 0–4 | ebene Plattform: Farbe nur in drei Schichten, auch am Hang (dem Gelände folgend wären es am Berg 30–40) |
+| **Seen in vielen Höhen** | +1 je Schicht mit Wasserfarbe über dem Rahmen | Seenreiches Gebirge: Jotunheimen 60 km mit 128 Seen 85 statt 49 Farbwechsel (etwa 55 min mehr). Der Hinweis nennt die Zahl der Schichten; Abhilfe: Relief flacher oder Seen aus |
 | Flüsse überall farbig | +1 je Schicht bis zur Quelle | deshalb Standard: nur bis zur Rahmenhöhe |
 | **Rote Strecke am Berg** | **+1 je Schicht, über die sie steigt** | Testtour an der Nordkette (1.300 Höhenmeter, Karte 11 km breit, 18 cm): 107 statt 32 Farbwechsel, nach Richtwert etwa 1¾ Stunden und 40 g Spülmaterial mehr. Abhilfe: Strecke „Erhaben“ oder „Eingetieft“ (kein zusätzlicher Wechsel), Relief flacher (mit −50 % noch 65) |
 
@@ -150,6 +154,7 @@ Typisch ohne Strecke: 25–50 Farbwechsel. Die Markierung sitzt am Steilhang etw
 - **Rechenkern (Node, in `npm test`):** Automatik (`test_relief.mjs`), 18 Modellvarianten aus echten Höhen (Tirol) und einer künstlichen Insel – alle Formen, Schlüssellöcher, Standfüße, Strecke rot und eingetieft, beide Regler an den Anschlägen, gerade Grenzen, Landmassen (auch vom Kartenrand angeschnitten), ein- und zweifarbig: Netze geschlossen, keine Überschneidung der Farbteile, Projektdateien mit `verify3mf` und lib3mf ohne Fehler (`test_modell.mjs`, `pruefe_dateien.py`). Dazu alle Größen der Kundenversion mit Reinigungsturm und die Markierung am Hang (`test_groessen.mjs`).
 - **Große Karten mit echten Küsten und Flüssen** (Natural Earth, Höhen aus ETOPO): Deutschland, Europa mit „Nur die Landmasse in der Mitte“, Rügen, Island, Skandinavien, Italien, Alpen, Neuseeland (mit Lizenz-Hinweis), Mittelmeer 6.000 km – ohne Fehler, 26–60 Farbwechsel.
 - **Browser (Chrome, Netz nachgebildet):** Kundenversion am Rechner und am Handy (Touch), Auftrag in der internen Fassung öffnen (auch der vom Handy: dasselbe Modell ohne neuen Abruf), beide Regler, Downloads, Landmassen, Ausfall der Gewässer-Dienste – 116 Prüfungen ohne Fehler. Die Tests von Stadtkarte, Lithophanie und Kundenversion laufen unverändert durch.
-- **Offen:** echte Daten online (Alpen, eine Insel, Deutschland, Europa, Norwegen – die Grenzwerte der Automatik für große Karten daran nachstellen), echte Handys, Bambu Studio, Probedruck (Stand auf den Füßen, Schlüssellöcher, Lesbarkeit der Rückseite, Plattform der Markierung).
+- **Online mit echten Daten** (21.12.2026 abends, Chrome am Rechner, beide Seiten auf GitHub Pages): interne Fassung – Zugspitze 40 km (13,2 mm, Fels ab 2.125 m auf 6 % der Fläche, 13 Seen, 42 Farbwechsel), Garmisch 12 km mit amtlichem DGM5 (25 mm, 50 Wechsel), Rügen 75 km mit „Nur die Landmasse in der Mitte“ (Festland wird Meer, Hiddensee bleibt, 25 Wechsel), Mecklenburg 60 km (97 Seen, 31 Wechsel), Deutschland 900 km (41 Wechsel), Europa 4.000 km (Afrika wird Meer, 42 Wechsel), Jotunheimen 60 km (85 Wechsel, siehe oben). Kundenversion – Suche „Watzmann“, Herz, 3D-Ansicht (11,6 mm, 49 Wechsel), Regler +30 % (15 mm). Alle Prüfberichte ohne Fehler; Rechnen 10–18 s, mit Laden der Daten 40–100 s.
+- **Offen:** echte Handys, Bambu Studio, Probedruck (Stand auf den Füßen, Schlüssellöcher, Lesbarkeit der Rückseite, Plattform der Markierung); eine eigene GPX-Tour und der Auftragsweg bis „Auftrag öffnen“ mit echten Daten; die Höhen für Fels und Schnee im Binnenland Skandinaviens.
 
 Wünsche für die nächste Version stehen in [Liste_naechste_Version.md](Liste_naechste_Version.md) – darunter der Rahmen als eigenes Teil und die Strecke als Einlage (beides von Lennart).

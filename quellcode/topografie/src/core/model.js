@@ -896,9 +896,19 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   }
   const sw0 = plates[0].swaps;
   if (sw0.swaps > 60) {
-    const why = [p.water.rivers === 'colorAll' && !riverCS.isEmpty() && colorWater && 'Flüsse', overlays.some((O) => O.key === 'track' && O.mesh) && 'die Strecke', zoneInfo.band > 0 && zoneInfo.layers > 2 && 'natürliche Übergänge'].filter(Boolean);
-    const tips = { 'Flüsse': 'Flüsse nur bis zur Rahmenhöhe farbig', 'die Strecke': 'Strecke eingetieft oder in Landfarbe', 'natürliche Übergänge': 'Übergänge „gerade“' };
-    warnings.push(`${sw0.swaps} Farbwechsel (je etwa ${SWAP_SECONDS} s und etwas Spülmaterial)${why.length ? ` – weniger Wechsel: ${why.map((w) => tips[w]).join(', ')}` : ''}.`);
+    // Ursachen messen statt raten: In wie vielen Schichten oberhalb von Rahmen und Schrift liegt Wasserfarbe?
+    // (Dort lägen sonst nur die Geländefarben – jede Schicht mit Wasserfarbe kostet einen Wechsel mehr.)
+    const lay = plates[0].layers || [];
+    const i0 = Math.round((p.frame.enabled ? Zf + (textM ? TEXT_T : 0) : base + LIFT + 2) / 0.2);
+    const waterOwn = ![p.slots.land, p.slots.rock, p.slots.snow].includes(p.slots.water);
+    const nWater = colorWater && waterOwn && !waterCS.isEmpty() ? lay.reduce((n, sl, i) => n + (i >= i0 && sl.includes(p.slots.water) ? 1 : 0), 0) : 0;
+    const why = [], tips = [];
+    if (overlays.some((O) => O.key === 'track' && O.mesh && O.slot !== p.slots.land)) { why.push('die farbige Strecke'); tips.push('Strecke eingetieft oder in Landfarbe'); }
+    if (p.water.rivers === 'colorAll' && !riverCS.isEmpty() && colorWater) { why.push('Flüsse bis zur Quelle farbig'); tips.push('Flüsse nur bis zur Rahmenhöhe farbig'); }
+    else if (nWater >= 8) { why.push(`Seen in vielen Höhen (Wasserfarbe in ${nWater} Schichten über dem Rahmen)`); tips.push('Seen aus'); }
+    if (zoneInfo.band > 0 && zoneInfo.layers > 2) { why.push('natürliche Übergänge'); tips.push('Übergänge „gerade“'); }
+    tips.push('Relief flacher');
+    warnings.push(`${sw0.swaps} Farbwechsel (je etwa ${SWAP_SECONDS} s und etwas Spülmaterial)${why.length ? ` – vor allem durch ${why.join(', ')}` : ''}. Weniger Wechsel: ${tips.join(', ')}.`);
   }
 
   // Zusammenbau für die Vorschau (Produkt): die Karte, wie sie ist
