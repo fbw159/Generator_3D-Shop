@@ -23,7 +23,7 @@ import { placeOne, layoutPlate, towerRange, PLACE, PURGE } from './platte.js';
 // Plattenbelegung (seit 3.1 in platte.js, auch für die Topografie)
 export { placeOne, towerRange, PLACE, PURGE };
 
-export const VERSION = '3.1';
+export const VERSION = '3.2';
 
 // Markierung über den Gebäuden daneben (seit 2.9.2): Umkreis um den Umriss und Überstand in mm
 export const MARKER = { near: 2, over: 1 };

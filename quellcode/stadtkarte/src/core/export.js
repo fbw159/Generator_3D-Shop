@@ -75,8 +75,16 @@ export function makeReport(result, opt = {}) {
         // fasst Teile, deren Hüllquader sich nur berühren (Sockel, Land, Rahmen …), ungeprüft zusammen
         // und verlor dabei in einer echten Karte (Rostock, 15.12.2026) 0,8 mm³ – das meldete der
         // Prüfbericht fälschlich als Überschneidung. Nacheinander stimmt das Volumen (und ist schneller).
-        const u = o.parts.map((q) => q.mesh).filter((m) => !m.isEmpty()).sort((a, b) => a.numTri() - b.numTri())
-          .reduce((acc, m) => (acc ? G.track(acc.add(m)) : m), null) || G.empty3();
+        // Seit 3.2 wird jeder Schritt sofort ausgerechnet (numTri): Sonst macht Manifold am Ende doch wieder
+        // eine Sammelvereinigung daraus (Innsbruck, 22.12.2026: ein Hausteil von 0,75 mm³ fehlte).
+        const list = o.parts.map((q) => q.mesh).filter((m) => !m.isEmpty()).sort((a, b) => a.numTri() - b.numTri());
+        let u = list[0] || G.empty3();
+        for (const m of list.slice(1)) {
+          const next = G.track(u.add(m));
+          next.numTri();
+          if (u !== list[0]) G.free(u);
+          u = next;
+        }
         const uv = G.vol3(u);
         o.union = u;
         orep.volume_cm3 = Math.round(uv / 10) / 100;

@@ -196,7 +196,7 @@ def main():
         # ------------------------------------------------------------ 5. Ladeanzeige
         page.evaluate("""() => { window.__busy = []; const el = document.querySelector('#busy-text');
           new MutationObserver(() => window.__busy.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true }); }""")
-        ueberlastet['n'] = 3   # alle drei Server antworten zuerst mit 429
+        ueberlastet['n'] = 3   # beide Server antworten zuerst mit 429, nach der Pause der erste noch einmal
         t0 = time.time()
         page.click('#btn-weiter')
         page.wait_for_function("window.__kunde.S.phase === 'ansehen' && window.__kunde.S.built && !window.__kunde.S.busy", timeout=240000)
