@@ -649,13 +649,17 @@ export async function loadArcgis(src, bbox, cellM, ctx) {
   const res = Math.max(src.res, cellM / 1.5);
   const k = Math.max(1, Math.max(wM, hM) / res / 2000);
   const sx = Math.max(16, Math.round(wM / res / k)), sy = Math.max(16, Math.round(hM / res / k));
-  const url = `${src.url}?bbox=${bbox[1]},${bbox[0]},${bbox[3]},${bbox[2]}&bboxSR=4326&imageSR=4326&size=${sx},${sy}`
+  // adjustAspectRatio=false: Sonst dehnt der Dienst den Ausschnitt nach Norden und Süden, bis die Bildpunkte in
+  // Grad quadratisch sind (in Prag um 55 %, in New York um 32 %) – bis 3.1 lag das Gelände dort deshalb falsch
+  const url = `${src.url}?bbox=${bbox[1]},${bbox[0]},${bbox[3]},${bbox[2]}&bboxSR=4326&imageSR=4326&size=${sx},${sy}&adjustAspectRatio=false`
     + '&format=tiff&pixelType=F32&noDataInterpretation=esriNoDataMatchAny&interpolation=RSP_BilinearInterpolation&compression=None&f=image';
   if (ctx.onProgress) ctx.onProgress(`Gelände (${src.country}) laden …${src.slow ? ' (der Dienst braucht etwas)' : ''}`, 0.22);
   const buf = await getBuffer(url, { ...ctx, timeout: 120000 });
   const t = readGeoTiff(buf, { epsg: 4326 });
-  // Die Antwort ist auf den angefragten Ausschnitt bezogen; Georeferenz sicherheitshalber aus der Anfrage
-  return { kind: 'grid', epsg: 4326, x0: bbox[1], y1: bbox[2], dx: (bbox[3] - bbox[1]) / t.width, dy: (bbox[2] - bbox[0]) / t.height, nx: t.width, ny: t.height, data: t.data };
+  // Lage aus der Datei; ohne Angabe darin gilt der angefragte Ausschnitt
+  const own = t.epsg === 4326 && t.dx < 0.1 && t.dy < 0.1 && t.x0 !== 0;
+  const at = own ? t : { x0: bbox[1], y1: bbox[2], dx: (bbox[3] - bbox[1]) / t.width, dy: (bbox[2] - bbox[0]) / t.height };
+  return { kind: 'grid', epsg: 4326, x0: at.x0, y1: at.y1, dx: at.dx, dy: at.dy, nx: t.width, ny: t.height, data: t.data };
 }
 
 /** WMS mit Rohdaten (BIL, Float32) in WGS84 (Frankreich). */
