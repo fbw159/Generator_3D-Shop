@@ -185,10 +185,11 @@ export function georef(t, opts = {}) {
 export function tiffPart(arrayBuffer) {
   const u = new Uint8Array(arrayBuffer);
   if (u[0] !== 0x2d || u[1] !== 0x2d) return arrayBuffer; // beginnt nicht mit „--“
-  for (let i = 0; i + 8 < u.length; i++) {
-    if (u[i] !== 13 || u[i + 1] !== 10 || u[i + 2] !== 13 || u[i + 3] !== 10) continue; // Leerzeile vor dem Inhalt
-    const a = u[i + 4], b = u[i + 5], c = u[i + 6], d = u[i + 7];
-    if ((a === 0x49 && b === 0x49 && (c === 42 || c === 43) && d === 0) || (a === 0x4d && b === 0x4d && c === 0 && (d === 42 || d === 43))) return arrayBuffer.slice(i + 4);
+  for (let i = 0; i + 6 < u.length; i++) {
+    // Leerzeile vor dem Inhalt eines Teils (\r\n\r\n oder, bei MapServer, \n\n), dahinter der Anfang eines TIFF
+    if (u[i] !== 10 || (u[i + 1] !== 10 && (u[i + 1] !== 13 || u[i + 2] !== 10))) continue;
+    const o = i + (u[i + 1] === 10 ? 2 : 3), a = u[o], b = u[o + 1], c = u[o + 2], d = u[o + 3];
+    if ((a === 0x49 && b === 0x49 && (c === 42 || c === 43) && d === 0) || (a === 0x4d && b === 0x4d && c === 0 && (d === 42 || d === 43))) return arrayBuffer.slice(o);
   }
   return arrayBuffer;
 }

@@ -114,15 +114,6 @@ export const SURFACE_SOURCES = [
     credit: 'Enthält Daten unter Open Government Licence – Canada (NRCan)',
     license: 'Open Government Licence – Canada 2.0 (Natural Resources Canada, HRDEM)',
   },
-  {
-    id: 'fema-structures', country: 'USA', flag: 'US', res: 1, heightsOnly: true,
-    area: [[24.3, -125, 24.3, -66.5, 49.6, -66.5, 49.6, -125], [18.8, -160.6, 18.8, -154.6, 22.4, -154.6, 22.4, -160.6], [51, -170, 51, -129.5, 71.6, -129.5, 71.6, -170], [17.6, -67.4, 17.6, -64.4, 18.6, -64.4, 18.6, -67.4]],
-    label: 'Gebäudehöhen USA Structures (FEMA, ORNL)',
-    dsm: { kind: 'esri-heights', url: 'https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/USA_Structures_View/FeatureServer/0/query', field: 'HEIGHT' },
-    dtm: null,
-    credit: 'Gebäudehöhen: ORNL, FEMA (USA Structures), CC BY 4.0',
-    license: 'CC BY 4.0 (Oak Ridge National Laboratory; FEMA Geospatial Response Office)',
-  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -278,50 +269,11 @@ async function loadScotland(d, box, cell, ctx) {
   return mosaic(grids);
 }
 
-/** USA: Umrisse mit einer Höhe je Haus als Raster (Höhe über dem Boden). */
-async function loadEsriHeights(d, box, cell, ctx) {
-  const lat = (box[0] + box[2]) / 2, dx = cell / (111320 * Math.cos(lat * D2R)), dy = cell / 110574;
-  const nx = Math.ceil((box[3] - box[1]) / dx), ny = Math.ceil((box[2] - box[0]) / dy);
-  const data = new Float32Array(nx * ny).fill(NaN);
-  let n = 0;
-  for (let page = 0; page < 20; page++) {
-    const q = new URLSearchParams({ f: 'geojson', where: `${d.field}>0`, geometry: [box[1], box[0], box[3], box[2]].map((v) => v.toFixed(7)).join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: d.field, orderByFields: 'OBJECTID', geometryPrecision: '7', resultOffset: String(page * 2000), resultRecordCount: '2000' });
-    const j = await getJson(`${d.url}?${q}`, ctx);
-    const fs = j.features || [];
-    for (const f of fs) {
-      const h = +(f.properties || {})[d.field];
-      if (!(h > 0) || !f.geometry) continue;
-      for (const poly of f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : []) {
-        fillPolygon(poly.map((r) => r.map(([lo, la]) => [(lo - box[1]) / dx, (box[2] - la) / dy])), nx, ny, (k) => { data[k] = Number.isFinite(data[k]) ? Math.max(data[k], h) : h; });
-        n++;
-      }
-    }
-    if (fs.length < 2000) break;
-  }
-  return n ? { kind: 'grid', epsg: 4326, x0: box[1], y1: box[2], dx, dy, nx, ny, data } : null;
-}
-
-/** Zellen (Mitten) in einem Vieleck mit Löchern, Koordinaten in Zellen (gerade/ungerade Regel). */
-export function fillPolygon(rings, nx, ny, fn) {
-  let y0 = Infinity, y1 = -Infinity;
-  for (const r of rings) for (const p of r) { if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
-  for (let j = Math.max(0, Math.ceil(y0 - 0.5)); j <= Math.min(ny - 1, Math.floor(y1 - 0.5)); j++) {
-    const y = j + 0.5, xs = [];
-    for (const r of rings) for (let i = 0, m = r.length, k = m - 1; i < m; k = i++) {
-      const a = r[i], b = r[k];
-      if ((a[1] > y) !== (b[1] > y)) xs.push(a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1]));
-    }
-    xs.sort((a, b) => a - b);
-    for (let q = 0; q + 1 < xs.length; q += 2) for (let i = Math.max(0, Math.ceil(xs[q] - 0.5)); i <= Math.min(nx - 1, Math.floor(xs[q + 1] - 0.5)); i++) fn(j * nx + i);
-  }
-}
-
 const LOADERS = {
   'cog-raster': loadCogRaster,
   cog: (d, box, cell, ctx) => cogWindow(d.url, d, box, cell, ctx),
   'stac-hrdem': loadHrdem,
   's3-osgb': loadScotland,
-  'esri-heights': loadEsriHeights,
   // die Lader der Geländedienste rechnen mit „Rasterweite im Modell / 1,5“
   wcs2: (d, box, cell, ctx) => loadWcs2({ ...d, res: cell }, box, cell * 1.5, ctx),
   'arcgis-image': (d, box, cell, ctx) => loadArcgis({ ...d, res: cell }, box, cell * 1.5, ctx),
