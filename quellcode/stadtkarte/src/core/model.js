@@ -17,6 +17,7 @@ import { layerFilaments, swapEstimate, towerEstimate, primeVolume, plateDensity,
 import { buildBuildings, aggregation, csPerimeter, COL_GAP } from './buildings.js';
 import { terrainLevels, TERRAIN_BACK, TERRAIN_CREDIT } from './terrain.js';
 import { buildLod2, prepareLod2 } from './lod2.js';
+import { surfaceField, findShift, measureHouses } from './hausform.js';
 import { placeOne, layoutPlate, towerRange, PLACE, PURGE } from './platte.js';
 
 // Plattenbelegung (seit 3.1 in platte.js, auch für die Topografie)
@@ -421,6 +422,8 @@ function backText(lines, region, warnings) {
  *                   Sie ersetzen die OSM-Gebäude; OSM-Gebäude, die im LoD2 fehlen (Neubauten), kommen
  *                   mit ihrer OSM-Höhe dazu. Nur bei Einzelhäusern (bis etwa 1:11.000).
  *        { lod2Fill(ringMM) -> { p50, p90, n } } – Laserhöhen (m) für diese ergänzten Gebäude (optional).
+ *        { surface } – Oberflächenmodelle aus oberflaeche.js: Damit werden die OSM-Gebäude vermessen (Höhe und
+ *                      Dachform, hausform.js), bei Einzelhäusern bis etwa 1:11.000.
  */
 export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
   const t0 = Date.now();
@@ -605,6 +608,27 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
   let fillInfo = null;
   let B_all = G.empty2();
   const lodData = extra.lod2 && extra.lod2.buildings && extra.lod2.buildings.length ? extra.lod2 : null;
+  // Häuser aus OpenStreetMap mit dem Laserscan vermessen (Länder ohne amtliche 3D-Gebäude, seit 3.2)
+  const surf = extra.surface && extra.surface.layers && extra.surface.layers.length ? extra.surface : null;
+  let mess = null;
+  if (surf && F && F.buildings.length && !agg && p.include.buildings !== false) {
+    progress('Häuser vermessen', 0.17);
+    const fld = surfaceField(surf, proj, [maB[0] - 6, maB[1] - 6, maB[2] + 6, maB[3] + 6]);
+    const shift = findShift(F.buildings.filter((b) => !b.part), fld, Math.max(...surf.layers.map((l) => l.shift || 2.5)));
+    mess = measureHouses(F.buildings, fld, { scale, vz: scale * Lr.bldScale, bldMin: Lr.bldMin, bldMax: Lr.bldMax, minF, roofs: p.roofs });
+    mess.shift = shift;
+    mess.cell = fld.cM;
+    // Gebäudeteile (building:part) in vermessenen Gebäuden entfallen: Das gemessene Dach enthält sie schon
+    const done = F.buildings.filter((b) => !b.part && b.mess).map((b) => ({ b, bb: ringsBox(b.outer) }));
+    F.buildings = F.buildings.filter((b) => {
+      if (!b.part) return true;
+      const q = ringsBox(b.outer), x = (q[0] + q[2]) / 2, y = (q[1] + q[3]) / 2;
+      return !done.some((d) => x >= d.bb[0] && x <= d.bb[2] && y >= d.bb[1] && y <= d.bb[3] && d.b.outer.some((r) => pointInRing(r, x, y)));
+    });
+    counts.buildings = F.buildings.length;
+    counts.estHeights = F.buildings.filter((b) => b.est).length;
+    counts.measured = F.buildings.filter((b) => b.laser).length;
+  }
   if (lodData && agg && p.include.buildings !== false) {
     warnings.push(`Laserscan: Bei 1:${fmtInt(plan.ratio)} werden Häuser zu Blöcken zusammengefasst – dafür nimmt der Generator die OpenStreetMap-Gebäude. Die amtlichen 3D-Gebäude gibt es bis etwa 1:11.000.`);
   }
@@ -644,7 +668,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
           if (ok) { h = Math.max(2.0, top); src = 'height'; laser++; }
         }
         const c0 = proj.toLatLon(b.outer[0][0][0], b.outer[0][0][1]);
-        fillInfo.push({ lat: +c0[0].toFixed(6), lon: +c0[1].toFixed(6), m2: Math.round(a / (scale * scale)), osmH: b.h, osmSrc: b.src, laserP50: hl ? +hl.p50.toFixed(1) : null, laserP90: hl ? +hl.p90.toFixed(1) : null, h: +h.toFixed(1), from: h !== b.h ? 'Laserscan' : 'OSM' });
+        fillInfo.push({ lat: +c0[0].toFixed(6), lon: +c0[1].toFixed(6), m2: Math.round(a / (scale * scale)), osmH: b.h, osmSrc: b.src, laserP50: hl ? +hl.p50.toFixed(1) : null, laserP90: hl ? +hl.p90.toFixed(1) : null, h: +h.toFixed(1), from: h !== b.h || b.laser ? 'Laserscan' : 'OSM' });
         fill.push({ ...b, h, est: src === 'default', src, wall: null });
       }
       if (fill.length) {
@@ -653,7 +677,8 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
         bld = buildBuildings(fill, { scale, layers: Lr, MA, M: G.union2([MF, cover]), minF, roofs: p.roofs, agg, cutters: agg ? cutters : null, baseLevel, uniformLevel, inside });
         B_all = G.union2([lod.all, bld.all]);
         counts.buildingsOsm = fill.length;
-        counts.osmLaserHeights = laser;
+        counts.osmLaserHeights = laser + fill.filter((b) => b.laser).length;
+        if (mess) counts.measured = fill.filter((b) => b.laser).length;
         counts.buildings += fill.length;
         counts.estHeights = fill.filter((b) => b.est).length;
       }
@@ -719,19 +744,25 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
   // ---- Quellenangaben (Rückseite, Projektdatei) ----
   // Amtliche Daten: je Stelle eine Zeile („Gebäude und Gelände: © …“). Gelände aus den Terrain Tiles
   // (auch als Lückenfüller): die bisherige Zeile TERRAIN_BACK.
-  const creditList = []; // { what: [], text }
-  const addCredit = (what, text) => {
-    if (!text) return;
+  const creditList = []; // { what: [], text, full }
+  const addCredit = (what, credit) => {
+    if (!credit) return;
+    const text = credit.kurz || credit; // Quelle mit kurzer und ausführlicher Fassung (mapterhorn.js) oder ein Text
     const c = creditList.find((x) => x.text === text);
-    if (c) { if (!c.what.includes(what)) c.what.push(what); } else creditList.push({ what: [what], text });
+    if (c) { if (!c.what.includes(what)) c.what.push(what); } else creditList.push({ what: [what], text, full: credit.lang || null });
   };
   if (lod) for (const c of lodData.credits || [lodData.credit]) addCredit('Gebäude', c);
+  // vermessene Häuser: nur Quellen, die zu dieser Karte wirklich etwas beigetragen haben
+  if (mess && counts.measured) surf.layers.forEach((l, k) => { if (mess.layers[k]) addCredit('Gebäudehöhen', l.credit); });
   let tilesUsed = false;
   if (terrain) {
     const dc = extra.dem && extra.dem.credits;
     if (dc && dc.length) { for (const c of dc) { if (c) addCredit('Gelände', c); else tilesUsed = true; } } else tilesUsed = true;
   }
   const credits = creditList.map((c) => `${c.what.join(' und ')}: ${c.text}`);
+  // Prüfbericht und LIESMICH.txt nennen manche Quellen ausführlicher als die Rückseite der Karte
+  const fullCredit = new Map(creditList.filter((c) => c.full).map((c) => [`${c.what.join(' und ')}: ${c.text}`, `${c.what.join(' und ')}: ${c.full}`]));
+  fullCredit.set(TERRAIN_BACK, TERRAIN_CREDIT);
   if (tilesUsed) credits.push(TERRAIN_BACK);
 
   // ---- Rückseitentext ----
@@ -1042,10 +1073,12 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     stand: feet.length && p.shape === 'circle' ? 'cradle' : feet.length ? 'feet' : null,
     lod2: lod ? { ...lod.stats, sources: lodData.sources || null, label: lodData.label || null } : null,
     lod2Fill: fillInfo,
+    // vermessene Häuser (hausform.js): Quellen, Zahl je Form, Versatz zwischen Grundrissen und Laserscan
+    surface: mess ? { ...mess, sources: surf.sources, label: surf.layers.filter((l, k) => mess.layers[k]).map((l) => l.label).join(' · ') || surf.label } : null,
     demSource: terrain && extra.dem ? (extra.dem.source || 'terrain-tiles') : null,
     demLabel: terrain && extra.dem ? (extra.dem.label || null) : null,
-    credits: credits.map((c) => (c === TERRAIN_BACK ? TERRAIN_CREDIT : c)),
-    credit: credits.map((c) => (c === TERRAIN_BACK ? TERRAIN_CREDIT : c)).join(' · ') || null,
+    credits: credits.map((c) => fullCredit.get(c) || c),
+    credit: credits.map((c) => fullCredit.get(c) || c).join(' · ') || null,
     standFront: feet.length ? footFront : null,
   };
   return { plates, assembled, meta, warnings, params: p, plan: { bbox: plan.bbox } };
@@ -1126,6 +1159,13 @@ function ringIndex(rings, cell) {
     }
     return out;
   };
+}
+
+/** Umrisskasten mehrerer Ringe. */
+function ringsBox(rings) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const r of rings) for (const q of r) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; }
+  return [x0, y0, x1, y1];
 }
 
 /** Punkt in Polygon (gerade/ungerade Regel). */

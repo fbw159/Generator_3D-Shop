@@ -14,7 +14,7 @@
 import { collectContents, parseContent } from './tiles3d.js';
 import { ecefToGeo, projector } from './geodesy.js';
 import { mergeRoofFaces } from './roofs.js';
-import { readGeoTiff } from './tiff.js';
+import { readGeoTiff, tiffPart } from './tiff.js';
 
 const YEAR = new Date().getFullYear();
 const D2R = Math.PI / 180;
@@ -134,7 +134,7 @@ export const TERRAIN_SOURCES = [
 // ---------------------------------------------------------------------------
 // Hilfen
 // ---------------------------------------------------------------------------
-const overlaps = (a, b) => !(a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]);
+export const overlaps = (a, b) => !(a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]);
 
 /** Quellen, deren Gebiet den Ausschnitt berührt (vor der genauen Prüfung). */
 export function candidates(bbox) {
@@ -150,7 +150,7 @@ function abortable(signal) {
   if (signal && signal.aborted) throw new DOMException('Abgebrochen', 'AbortError');
 }
 
-async function fetchOk(url, { signal, timeout = 60000, init } = {}) {
+export async function fetchOk(url, { signal, timeout = 60000, init } = {}) {
   abortable(signal);
   const ctl = new AbortController();
   const onAbort = () => ctl.abort();
@@ -187,7 +187,7 @@ export function getJson(url, ctx = {}) {
   return memo.get(url);
 }
 
-async function getBuffer(url, ctx = {}) {
+export async function getBuffer(url, ctx = {}) {
   const r = await fetchOk(url, ctx);
   const len = +r.headers.get('content-length') || 0;
   if (!r.body || !ctx.onBytes) {
@@ -211,8 +211,26 @@ async function getBuffer(url, ctx = {}) {
   return out.buffer;
 }
 
+/** Stück einer Datei (HTTP-Range). Liefert der Server die ganze Datei, wird abgebrochen (mehrere GB). */
+export async function getRange(url, from, len, ctx = {}) {
+  const ctl = new AbortController();
+  const stop = () => ctl.abort();
+  abortable(ctx.signal);
+  if (ctx.signal) ctx.signal.addEventListener('abort', stop, { once: true });
+  try {
+    const r = await fetchOk(url, { ...ctx, signal: ctl.signal, init: { headers: { Range: `bytes=${from}-${from + len - 1}` } } });
+    if (r.status !== 206) { ctl.abort(); throw new Error(`${new URL(url).host} liefert keine Teilstücke`); }
+    return await r.arrayBuffer();
+  } catch (e) {
+    if (ctx.signal && ctx.signal.aborted) throw new DOMException('Abgebrochen', 'AbortError');
+    throw e;
+  } finally {
+    if (ctx.signal) ctx.signal.removeEventListener('abort', stop);
+  }
+}
+
 /** Aufgaben mit begrenzter Parallelität abarbeiten. */
-async function pool(items, n, fn) {
+export async function pool(items, n, fn) {
   const out = new Array(items.length);
   let next = 0;
   const run = async () => {
@@ -225,7 +243,7 @@ async function pool(items, n, fn) {
   return out;
 }
 
-const yieldUi = () => new Promise((r) => setTimeout(r, 0));
+export const yieldUi = () => new Promise((r) => setTimeout(r, 0));
 
 // ---------------------------------------------------------------------------
 // Dekoder für komprimierte 3D-Kacheln (werden erst geladen, wenn nötig)
@@ -236,7 +254,7 @@ export function setDecoders(d) { decoders = d; }
 // ---------------------------------------------------------------------------
 // Gebäude
 // ---------------------------------------------------------------------------
-function expand(b, m) {
+export function expand(b, m) {
   const dLat = m / 111000, dLon = m / (111000 * Math.cos(((b[0] + b[2]) / 2) * D2R));
   return [b[0] - dLat, b[1] - dLon, b[2] + dLat, b[3] + dLon];
 }
@@ -457,11 +475,11 @@ async function loadWfsLod1(src, box, all, stats, ctx) {
 // ---------------------------------------------------------------------------
 // Gelände
 // ---------------------------------------------------------------------------
-const lon2tile = (lon, z) => ((lon + 180) / 360) * 2 ** z;
-const lat2tile = (lat, z) => { const r = lat * D2R; return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z; };
+export const lon2tile = (lon, z) => ((lon + 180) / 360) * 2 ** z;
+export const lat2tile = (lat, z) => { const r = lat * D2R; return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z; };
 
 /** Bild (PNG) zu RGBA-Pixeln (Browser: createImageBitmap + Canvas; Tests: ctx.decodePng). */
-async function rgba(buf, ctx) {
+export async function rgba(buf, ctx) {
   if (ctx.decodePng) return ctx.decodePng(buf);
   const bmp = await createImageBitmap(new Blob([buf]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(bmp.width, bmp.height) : Object.assign(document.createElement('canvas'), { width: bmp.width, height: bmp.height });
@@ -470,7 +488,7 @@ async function rgba(buf, ctx) {
   return { w: bmp.width, h: bmp.height, data: c2.getImageData(0, 0, bmp.width, bmp.height).data };
 }
 
-function decodePixel(enc, R, G, B, A) {
+export function decodePixel(enc, R, G, B, A) {
   if (enc === 'mapbox') {
     if (A === 0) return NaN;
     const v = -10000 + (R * 65536 + G * 256 + B) * 0.1;
@@ -558,7 +576,7 @@ function erodeData(data, w, h, r) {
   }
 }
 
-function projBox(epsg, bbox) {
+export function projBox(epsg, bbox) {
   const fwd = projector(epsg);
   const pts = [];
   for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) pts.push(fwd(bbox[0] + ((bbox[2] - bbox[0]) * i) / 4, bbox[1] + ((bbox[3] - bbox[1]) * j) / 4));
@@ -570,18 +588,20 @@ function gridFromTiff(t, epsg) {
 }
 
 /** WCS 2.0 GetCoverage (GeoTIFF) im Landeskoordinatensystem. */
-async function loadWcs2(src, bbox, cellM, ctx) {
+export async function loadWcs2(src, bbox, cellM, ctx) {
   const [x0, y0, x1, y1] = projBox(src.epsg, bbox);
   const res = Math.max(src.res, cellM / 1.5);
   let sx = Math.ceil((x1 - x0) / res), sy = Math.ceil((y1 - y0) / res);
   const k = Math.max(1, Math.max(sx, sy) / 2500);
   sx = Math.max(16, Math.round(sx / k)); sy = Math.max(16, Math.round(sy / k));
   const [ax, ay] = src.axes || ['x', 'y'];
+  // GeoServer benennt die Bildachsen i und j und kann die Antwort packen (etwa halbe Größe)
+  const size = src.server === 'geoserver' ? `i(${sx}),j(${sy})&COMPRESSION=DEFLATE` : `${ax}(${sx}),${ay}(${sy})`;
   const url = `${src.url}?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID=${src.coverage}&FORMAT=image/tiff`
-    + `&SUBSET=${ax}(${x0.toFixed(2)},${x1.toFixed(2)})&SUBSET=${ay}(${y0.toFixed(2)},${y1.toFixed(2)})&SCALESIZE=${ax}(${sx}),${ay}(${sy})`;
+    + `&SUBSET=${ax}(${x0.toFixed(2)},${x1.toFixed(2)})&SUBSET=${ay}(${y0.toFixed(2)},${y1.toFixed(2)})&SCALESIZE=${size}`;
   if (ctx.onProgress) ctx.onProgress(`Gelände (${src.country}) laden …`, 0.22);
   const buf = await getBuffer(url, { ...ctx, timeout: 90000 });
-  return gridFromTiff(readGeoTiff(buf, { epsg: src.epsg }), src.epsg);
+  return gridFromTiff(readGeoTiff(tiffPart(buf), { epsg: src.epsg }), src.epsg);
 }
 
 /** Schweiz: 1-km-Kacheln (Cloud-Optimized GeoTIFF) über die STAC-Suche, zu einem Raster zusammengesetzt. */
@@ -623,7 +643,7 @@ async function loadStacCog(src, bbox, cellM, ctx) {
 }
 
 /** ArcGIS ImageServer exportImage in WGS84 (Tschechien, USA). */
-async function loadArcgis(src, bbox, cellM, ctx) {
+export async function loadArcgis(src, bbox, cellM, ctx) {
   const lat = (bbox[0] + bbox[2]) / 2;
   const wM = (bbox[3] - bbox[1]) * 111320 * Math.cos(lat * D2R), hM = (bbox[2] - bbox[0]) * 110574;
   const res = Math.max(src.res, cellM / 1.5);
@@ -757,9 +777,10 @@ const EDGE_M = 30; // so weit wird eine Quelle über ihren Rand hinaus fortgeset
 /**
  * Laserscan-Gelände für den Ausschnitt. cellM: Rasterweite des Geländes im Modell (m).
  * makeSampler: aus terrain.js (für die Abdeckungsprüfung). fallback: async () => DEM der Terrain Tiles.
+ * more: optional async (bbox, cellM, genutzte Quellen, ctx) => DEM oder null – weitere Quelle für Lücken.
  * Rückgabe: DEM (ein Raster oder ein Stapel mit Terrain Tiles als Lückenfüller) oder null.
  */
-export async function loadTerrain(bbox, cellM, { makeSampler, fallback, ...ctx } = {}) {
+export async function loadTerrain(bbox, cellM, { makeSampler, fallback, more, ...ctx } = {}) {
   const box = expand(bbox, Math.max(20, cellM * 4));
   const layers = [], used = [];
   for (const src of candidates(bbox).terrain) {
@@ -780,9 +801,21 @@ export async function loadTerrain(bbox, cellM, { makeSampler, fallback, ...ctx }
       if (ctx.onWarn) ctx.onWarn(`${src.label}: ${e.message}`);
     }
   }
-  if (!layers.length) return null;
+  const covered = () => coverage(null, bbox, (la, lo) => { for (const d of layers) { const v = makeSampler(d)(la, lo); if (Number.isFinite(v)) return v; } return NaN; });
   const credits = used.map((s) => s.credit);
-  const covAll = coverage(null, bbox, (la, lo) => { for (const d of layers) { const v = makeSampler(d)(la, lo); if (Number.isFinite(v)) return v; } return NaN; });
+  // Stadtkarte seit 3.2: Wo kein amtlicher Dienst (oder nur für einen Teil) etwas liefert, die gesammelten
+  // Geländemodelle weiterer Länder (mapterhorn.js). Die Topografie übergibt „more“ nicht.
+  if (more && (!layers.length || covered() < 0.999)) {
+    try {
+      const dem = await more(box, cellM, used, ctx);
+      if (dem) { layers.push(dem); used.push(dem); credits.push(...dem.credits); }
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      if (ctx.onWarn) ctx.onWarn(`Geländemodelle (Mapterhorn): ${e.message}`);
+    }
+  }
+  if (!layers.length) return null;
+  const covAll = covered();
   if (covAll < 0.999 && fallback) {
     // Lücken (Ausland, Meer ohne Laserdaten) mit den freien Terrain Tiles füllen
     try {
@@ -794,8 +827,9 @@ export async function loadTerrain(bbox, cellM, { makeSampler, fallback, ...ctx }
     }
   }
   const dem = layers.length === 1 ? layers[0] : { kind: 'stack', layers, bbox };
-  dem.source = used.map((s) => s.id).join('+');
-  dem.label = used.map((s) => s.label).join(' · ');
+  const ids = used.map((s) => s.id || s.source), labels = used.map((s) => s.label);
+  dem.source = ids.join('+');
+  dem.label = labels.join(' · ');
   dem.credits = credits; // null = Terrain Tiles (Lückenfüller)
   dem.bbox = bbox;
   return dem;

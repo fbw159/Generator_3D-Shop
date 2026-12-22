@@ -1,7 +1,7 @@
 // engine.js – gemeinsamer Ablauf der Stadtkarte für die interne Fassung (main.js) und die
 // Kundenversion (quellcode/kunde/stadtkarte.js): Ort suchen, Kartendaten (Overpass) und Höhendaten
 // laden, Laserscan-Daten, Rechenprozess starten, Projektdatei schreiben, Auftragsdatei packen und lesen.
-// Die Oberflächen zeigen nur an. Der Zustand liegt in einem Objekt S (osm, dem, lod2, ldem, worker,
+// Die Oberflächen zeigen nur an. Der Zustand liegt in einem Objekt S (osm, dem, lod2, surf, ldem, worker,
 // built, builtParams, builtWorker …), das die Oberfläche anlegt und hierher übergibt.
 import { planGeometry, bboxCovers, withDefaults, VERSION } from '../core/model.js';
 import { buildQuery, OVERPASS_SERVERS } from '../core/osm.js';
@@ -9,6 +9,8 @@ import { DETAIL_RANK } from '../core/features.js';
 import { fetchDem, chooseZoom, makeSampler } from '../core/terrain.js';
 import { aggregation } from '../core/buildings.js';
 import { candidates, loadBuildings, loadTerrain } from '../core/laserdata.js';
+import { surfaceCandidates, loadSurface } from '../core/oberflaeche.js';
+import { loadMapterhorn } from '../core/mapterhorn.js';
 import { loadDecoder } from '../core/decoders.js';
 
 export const fmtNum = (v, d = 0) => Number(v).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -244,13 +246,26 @@ export async function ensureLod2(S, plan, signal, busy = noop) {
   return data;
 }
 
+/**
+ * Oberflächenmodelle laden bzw. aus dem Zwischenspeicher nehmen (seit 3.2): damit werden die Häuser aus
+ * OpenStreetMap vermessen, wo es keine amtlichen 3D-Gebäude gibt. Ergebnis: Daten oder null.
+ */
+export async function ensureSurface(S, plan, signal, busy = noop) {
+  if (S.surf && bboxCovers(S.surf.bbox, plan.bbox)) return S.surf.data;
+  busy('Gebäudehöhen aus dem Laserscan suchen …', 0.12, 'load');
+  const bbox = expandBbox(plan.bbox, 0.04);
+  const data = await loadSurface(bbox, laserCtx(signal, 0.12, busy));
+  S.surf = { bbox, fetched: new Date().toISOString(), data };
+  return data;
+}
+
 /** Laserscan-Gelände laden (Lücken mit Terrain Tiles gefüllt) bzw. aus dem Zwischenspeicher. */
 export async function ensureLaserDem(S, plan, signal, busy = noop) {
   const cellM = terrainCellM(plan);
   if (S.ldem && bboxCovers(S.ldem.bbox, plan.bbox) && S.ldem.cellM <= cellM * 1.05) return S.ldem.dem;
   busy('Gelände aus dem Laserscan laden …', 0.2, 'load');
   const bbox = expandBbox(plan.bbox, 0.05);
-  const dem = await loadTerrain(bbox, cellM, { ...laserCtx(signal, 0.2, busy), makeSampler, fallback: () => fetchDem(bbox, { signal }) });
+  const dem = await loadTerrain(bbox, cellM, { ...laserCtx(signal, 0.2, busy), makeSampler, more: loadMapterhorn, fallback: () => fetchDem(bbox, { signal }) });
   S.ldem = { bbox, cellM, fetched: new Date().toISOString(), dem };
   return dem;
 }
@@ -271,6 +286,12 @@ function demForWorker(dem, transfer) {
   const data = dem.data.slice();
   transfer.push(data.buffer);
   return { ...dem, data };
+}
+
+/** Kopie der Oberflächenmodelle für den Rechenprozess. */
+function surfaceForWorker(surf, transfer) {
+  if (!surf) return null;
+  return { ...surf, layers: surf.layers.map((l) => ({ ...l, dsm: demForWorker(l.dsm, transfer), dtm: demForWorker(l.dtm, transfer) })) };
 }
 
 // ---------------------------------------------------------------------------
@@ -381,10 +402,19 @@ export async function buildMap(S, p, { signal, forceFetch = false, busy = noop, 
       toast('Amtliche 3D-Gebäude konnten nicht geladen werden (' + e.message + ') – die Gebäude kommen aus OpenStreetMap.', 8000);
     }
   }
+  let surface = null;
+  if (laser && singleHouses(plan) && p.include.buildings !== false && surfaceCandidates(plan.bbox).length) {
+    try {
+      surface = await ensureSurface(S, plan, signal, busy);
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      toast('Gebäudehöhen aus dem Laserscan konnten nicht geladen werden (' + e.message + ') – Höhen aus OpenStreetMap.', 8000);
+    }
+  }
   let dem = null;
   if (p.terrain && p.terrain.enabled) {
     try {
-      if (laser && candidates(plan.bbox).terrain.length) {
+      if (laser) {
         try {
           dem = await ensureLaserDem(S, plan, signal, busy);
         } catch (e) {
@@ -405,7 +435,7 @@ export async function buildMap(S, p, { signal, forceFetch = false, busy = noop, 
   const w = await newWorker(S, busy);
   const transfer = [];
   const demMsg = demForWorker(dem, transfer);
-  const res = await w.call({ type: 'build', osmText: S.osm.text, params: JSON.parse(JSON.stringify(p)), dem: demMsg, lod2: lod2 || null }, transfer, 'build');
+  const res = await w.call({ type: 'build', osmText: S.osm.text, params: JSON.parse(JSON.stringify(p)), dem: demMsg, lod2: lod2 || null, surface: surfaceForWorker(surface, transfer) }, transfer, 'build');
   S.built = res;
   S.builtParams = JSON.parse(JSON.stringify(p));
   S.builtWorker = w;
@@ -485,12 +515,34 @@ export function f32ToB64(f) {
   return btoa(s);
 }
 
-export function b64ToF32(b) {
+export function b64ToF32(b, raw = false) {
   const bin = atob(b);
   const u = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-  return new Float32Array(u.buffer);
+  return raw ? u.buffer : new Float32Array(u.buffer);
 }
+
+/** Höhenraster als 16-Bit-Zahlen (Schritt 5 cm, bei über 3.200 m Spanne 10 cm): halb so groß wie Float32. */
+export function packHeights(f) {
+  let lo = Infinity, hi = -Infinity;
+  for (const v of f) if (v === v) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  if (!(hi >= lo)) { lo = 0; hi = 0; }
+  const step = hi - lo < 3200 ? 0.05 : 0.1, off = (lo + hi) / 2;
+  const a = new Int16Array(f.length);
+  for (let i = 0; i < a.length; i++) a[i] = f[i] === f[i] ? Math.round((f[i] - off) / step) : -32768;
+  return { __i16: f32ToB64(a), step, off };
+}
+
+function unpackHeights(o) {
+  const a = new Int16Array(b64ToF32(o.__i16, true)), f = new Float32Array(a.length);
+  for (let i = 0; i < a.length; i++) f[i] = a[i] === -32768 ? NaN : a[i] * o.step + o.off;
+  return f;
+}
+
+const packSurface = (s) => (s && s.data ? {
+  ...s,
+  data: { ...s.data, layers: s.data.layers.map((l) => ({ ...l, dsm: { ...l.dsm, data: packHeights(l.dsm.data) }, dtm: l.dtm ? { ...l.dtm, data: packHeights(l.dtm.data) } : null })) },
+} : s || undefined);
 
 // Zahlenfelder als Base64
 const packReplacer = (k, v) => (v instanceof Float32Array ? { __f32: f32ToB64(v) } : v);
@@ -498,6 +550,7 @@ const unpack = (o) => {
   if (Array.isArray(o)) return o.map(unpack);
   if (o && typeof o === 'object') {
     if (typeof o.__f32 === 'string') return b64ToF32(o.__f32);
+    if (typeof o.__i16 === 'string') return unpackHeights(o);
     const r = {};
     for (const [k, v] of Object.entries(o)) r[k] = unpack(v);
     return r;
@@ -517,10 +570,16 @@ export function orderJson(S, p, withData = true, auftrag = null) {
     params: p,
     osm: S.osm ? { bbox: S.osm.bbox, server: S.osm.server, fetched: S.osm.fetched, timestamp: S.osm.timestamp, bytes: S.osm.bytes, detail: S.osm.detail || 'full', text: withData ? S.osm.text : undefined } : null,
     dem: S.dem && withData && terrainOn ? { ...S.dem, data: f32ToB64(S.dem.data) } : undefined,
-    // Laserscan: amtliche 3D-Gebäude und Gelände, damit dieselbe Karte ohne neuen Abruf entsteht
-    laser: laser && withData ? { lod2: S.lod2 || undefined, dem: terrainOn && S.ldem ? S.ldem : undefined } : undefined,
+    // Laserscan: amtliche 3D-Gebäude, Oberflächenmodelle und Gelände, damit dieselbe Karte ohne neuen Abruf entsteht
+    laser: laser && withData ? { lod2: S.lod2 || undefined, surface: packSurface(S.surf), dem: terrainOn && S.ldem ? S.ldem : undefined } : undefined,
     auftrag: auftrag || undefined,
   }, packReplacer);
+}
+
+/** Ist die Version v („3.1“, „2.9.3“) älter als a.b? */
+function before(v, a, b) {
+  const [x, y] = String(v || '0').split('.').map((n) => parseInt(n, 10) || 0);
+  return x < a || (x === a && (y || 0) < b);
 }
 
 /**
@@ -536,6 +595,14 @@ export function applyOrder(S, j) {
   if (j.osm && j.osm.text) S.osm = { detail: 'full', ...j.osm };
   S.dem = j.dem && j.dem.data ? { ...j.dem, data: b64ToF32(j.dem.data) } : null;
   S.lod2 = j.laser && j.laser.lod2 ? unpack(j.laser.lod2) : null;
+  S.surf = j.laser && j.laser.surface ? unpack(j.laser.surface) : null;
   S.ldem = j.laser && j.laser.dem ? unpack(j.laser.dem) : null;
-  return { withOsm: !!(j.osm && j.osm.text), withLaser: !!S.lod2, auftrag: j.auftrag && typeof j.auftrag === 'object' ? j.auftrag : null };
+  // Aufträge bis 3.1 kennen weder Oberflächenmodelle noch die Geländemodelle über Mapterhorn: Mit ihren
+  // gespeicherten Kartendaten entstehen sie wie damals (neu laden holt die neuen Daten)
+  if (before(j.version, 3, 2) && S.osm && S.params.laser.enabled) {
+    const none = { bbox: S.osm.bbox, fetched: null };
+    if (!S.surf) S.surf = { ...none, data: null };
+    if (!S.ldem) S.ldem = { ...none, cellM: 0, dem: null };
+  }
+  return { withOsm: !!(j.osm && j.osm.text), withLaser: !!(S.lod2 || S.surf), auftrag: j.auftrag && typeof j.auftrag === 'object' ? j.auftrag : null };
 }

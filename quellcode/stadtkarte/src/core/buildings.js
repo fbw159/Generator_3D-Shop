@@ -180,13 +180,14 @@ export function roofPlan(b, mode, box) {
  *   scale (mm je m), layers (bldScale, bldMin, bldMax), MA (Kartenfläche), M (Markierung),
  *   minF, roofs ('auto'|'osm'|'off'), agg ({ enlarge, close } oder null), cutters (CrossSection oder null),
  *   baseLevel(b) -> Geländestufe unter dem Gebäude in Schichten (0 ohne Gelände).
+ * Vermessene Gebäude (b.mess aus hausform.js, seit 3.2) bekommen ihre gemessene Dachform statt der angenommenen.
  * Ergebnis: { columns: [{ cs, k }], all: CrossSection, stats }
  */
 export function buildBuildings(bl, ctx) {
   const { scale, layers: Lr, MA, M, minF } = ctx;
   const vz = scale * Lr.bldScale; // mm Modellhöhe je m
   const clampTop = (mm) => Math.min(Lr.bldMax, Math.max(Lr.bldMin, mm));
-  const stats = { buildings: 0, roofs: 0, roofsStepped: 0, roofsSolid: 0, partsCut: 0 };
+  const stats = { buildings: 0, roofs: 0, roofsStepped: 0, roofsSolid: 0, partsCut: 0, measuredSteps: 0 };
   const agg = ctx.agg;
   const hullCands = [];
   const markerBox = M && !M.isEmpty() ? G.bounds2(M) : null;
@@ -266,8 +267,23 @@ export function buildBuildings(bl, ctx) {
     const bb = bboxOf(outer.flat());
     const kb = ctx.baseLevel ? ctx.baseLevel(b, bb) : 0;
     stats.buildings++;
+    // Vom Laserscan vermessen (hausform.js): Dach in Stufen, die direkt den gemessenen Höhen folgen
+    const mess = !agg && b.mess ? b.mess : null;
+    if (mess && mess.type === 'stufen') {
+      const L = lev(kb + mess.kE);
+      for (const r of outer) L.raw.push(r);
+      for (const r of inner) L.raw.push(r);
+      const foot = G.poly2(outer.concat(inner), 'NonZero');
+      for (const reg of mess.regions) {
+        const c = G.poly2(reg.rings, 'Positive'), q = G.inter2(foot, c);
+        if (c !== q) G.free(c);
+        if (!q.isEmpty()) lev(kb + reg.k).cs.push(q);
+      }
+      stats.measuredSteps++;
+      continue;
+    }
     // Umriss, der von Gebäudeteilen überdeckt wird: nur der Rest, flach
-    if (!b.part && P && hitsPart(bb)) {
+    if (!b.part && !mess && P && hitsPart(bb)) {
       const cs = G.diff2(G.poly2(outer.concat(inner), 'NonZero'), P);
       if (!cs.isEmpty()) {
         const kT = Math.max(1, Math.round(clampTop(b.h * vz) / G.LAYER));
@@ -276,12 +292,20 @@ export function buildBuildings(bl, ctx) {
       stats.partsCut++;
       continue;
     }
-    const box = outer.length === 1 && !inner.length ? mabr(outer[0]) : mabr(outer.flat());
+    let box = outer.length === 1 && !inner.length ? mabr(outer[0]) : mabr(outer.flat());
     // Dächer nur, wo man sie sieht: Haus mindestens 1 mm breit, keine Blockbildung (kleiner Maßstab)
-    const plan = !agg && box && box.short >= ROOF_MIN_MM ? roofPlan(b, ctx.roofs || 'auto', box) : null;
+    let plan = !agg && box && box.short >= ROOF_MIN_MM && !mess ? roofPlan(b, ctx.roofs || 'auto', box) : null;
     let kT = Math.max(1, Math.round(clampTop(b.h * vz) / G.LAYER));
     let kE = kT, n = 0, hw = 0;
-    if (plan && box) {
+    if (mess && mess.ridge && box) {
+      // gemessene Traufe und gemessener First; turn: First quer zur Längsseite
+      if (mess.turn) box = { ...box, ax: -box.ay, ay: box.ax, long: box.short, short: box.long };
+      const k = Math.min(vz, Lr.bldMax / mess.ridge); // sehr hohe Häuser im Ganzen stauchen
+      const kR = Math.max(1, Math.round(clampTop(mess.ridge * k) / G.LAYER));
+      const kW = Math.max(1, Math.round(clampTop(mess.eave * k) / G.LAYER));
+      const n2 = Math.min(kR - kW, Math.floor(box.short / 2 / 0.06));
+      if (n2 >= 2) { plan = { type: mess.type }; kE = kW; kT = kW + n2; n = n2; }
+    } else if (plan && box) {
       hw = box.short / 2; // halbe Breite in mm
       const hwM = hw / scale;
       let roofH = plan.height || hwM * Math.tan((plan.pitch * Math.PI) / 180);

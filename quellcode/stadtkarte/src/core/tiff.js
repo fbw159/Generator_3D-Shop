@@ -5,6 +5,7 @@
 // (Gleitkomma), Ganzzahlen 8/16/32 Bit mit und ohne Vorzeichen, Gleitkomma 32/64 Bit.
 // Georeferenz aus ModelTiepoint/ModelPixelScale bzw. ModelTransformation, EPSG aus den GeoKeys,
 // NoData aus dem GDAL-Tag. NoData und unsinnige Werte werden zu NaN.
+// Ausschnitte aus sehr großen Dateien (Cloud-Optimized GeoTIFF, mehrere GB) liest cog.js.
 import { unzlibSync, inflateSync } from 'fflate';
 
 const TYPE_SIZE = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 16: 8, 17: 8, 18: 8 };
@@ -56,50 +57,39 @@ function readValues(dv, le, o, type, cnt) {
 
 /** TIFF-LZW (MSB zuerst, 9–12 Bit, „early change“). */
 export function lzwDecode(input, expected) {
+  // Jeder Tabelleneintrag ist ein Stück, das schon in der Ausgabe steht (Anfang und Länge): Statt Ketten
+  // rückwärts aufzulösen, wird es dort abgeschrieben. Codes kommen aus einem Bitpuffer (seit 3.2, etwa
+  // doppelt so schnell wie vorher – hilft bei den großen Höhenrastern).
   const out = new Uint8Array(expected);
-  let op = 0;
-  const prefix = new Int32Array(4096), suffix = new Uint8Array(4096), len = new Uint16Array(4096);
-  for (let i = 0; i < 256; i++) { prefix[i] = -1; suffix[i] = i; len[i] = 1; }
-  let next = 258, width = 9, prev = -1, bitPos = 0;
-  const nbits = input.length * 8;
-  const stack = new Uint8Array(4096);
-  const readCode = () => {
-    if (bitPos + width > nbits) return 257;
-    let c = 0;
-    for (let i = 0; i < width; i++) {
-      const bp = bitPos + i;
-      c = (c << 1) | ((input[bp >> 3] >> (7 - (bp & 7))) & 1);
-    }
-    bitPos += width;
-    return c;
-  };
-  const emit = (code) => {
-    let n = 0, c = code;
-    while (c >= 0 && n < 4096) { stack[n++] = suffix[c]; c = prefix[c]; }
-    for (let i = n - 1; i >= 0 && op < expected; i--) out[op++] = stack[i];
-    return stack[n - 1]; // erstes Byte
-  };
-  for (;;) {
-    const code = readCode();
+  const at = new Int32Array(4097), len = new Uint16Array(4097);
+  let op = 0, ip = 0, acc = 0, nb = 0;
+  let next = 258, width = 9, prevAt = -1, prevLen = 0;
+  const n = input.length;
+  while (op < expected) {
+    while (nb < width && ip < n) { acc = ((acc << 8) | input[ip++]) & 0xffffff; nb += 8; }
+    if (nb < width) break;
+    const code = (acc >> (nb - width)) & ((1 << width) - 1);
+    nb -= width;
     if (code === 257) break;
-    if (code === 256) { next = 258; width = 9; prev = -1; continue; }
-    if (prev < 0) { emit(code); prev = code; continue; }
-    let first;
-    if (code < next) {
-      first = emit(code);
-      if (next < 4096) { prefix[next] = prev; suffix[next] = first; len[next] = len[prev] + 1; next++; }
+    if (code === 256) { next = 258; width = 9; prevAt = -1; continue; }
+    const start = op;
+    let l;
+    if (code < 256) { out[op++] = code; l = 1; }
+    else if (code < next) {
+      let s = at[code];
+      l = len[code];
+      for (let e = Math.min(expected, op + l); op < e;) out[op++] = out[s++];
     } else {
-      // KwKwK: Code ist der gerade entstehende Eintrag
-      let c = prev;
-      while (prefix[c] >= 0) c = prefix[c];
-      first = suffix[c];
-      if (next >= 4096) break;
-      prefix[next] = prev; suffix[next] = first; len[next] = len[prev] + 1; next++;
-      emit(next - 1);
+      // KwKwK: Code ist der gerade entstehende Eintrag (voriges Stück und dessen erstes Byte)
+      if (prevAt < 0) break;
+      let s = prevAt;
+      l = prevLen + 1;
+      for (let e = Math.min(expected, op + prevLen); op < e;) out[op++] = out[s++];
+      if (op < expected) out[op++] = out[prevAt];
     }
-    prev = code;
+    if (prevAt >= 0 && next < 4096) { at[next] = prevAt; len[next] = prevLen + 1; next++; }
+    prevAt = start; prevLen = l;
     if (next + 1 >= (1 << width) && width < 12) width++;
-    if (op >= expected) break;
   }
   return out;
 }
@@ -149,6 +139,60 @@ function unpredict(buf, w, h, bps, pred, le, fmt) {
   }
 }
 
+/** Kompressionen, die decodeBlock kann (1 ohne, 5 LZW, 8 und 32946 Deflate, 32773 PackBits). */
+export const TIFF_COMP = [1, 5, 8, 32946, 32773];
+
+/** Einen Block (Kachel oder Streifen) entpacken und den Prädiktor rückgängig machen. */
+export function decodeBlock(raw, { comp, pred, bw, rows, pixBytes, le, fmt }) {
+  const expected = bw * rows * pixBytes;
+  let buf;
+  if (comp === 1) buf = raw.slice(0, expected);
+  else if (comp === 5) buf = lzwDecode(raw, expected);
+  else if (comp === 32773) buf = packBits(raw, expected);
+  else buf = inflate(raw);
+  if (buf.length < expected) { const b2 = new Uint8Array(expected); b2.set(buf); buf = b2; }
+  if (pred > 1) unpredict(buf, bw, rows, pixBytes, pred, le, fmt);
+  return buf;
+}
+
+/** Eckpunkt, Pixelgröße und EPSG-Code aus den TIFF-Angaben (t: Tag -> Werte). */
+export function georef(t, opts = {}) {
+  let x0 = 0, y1 = 0, dx = 1, dy = 1;
+  const keys = t[34735] || [];
+  let epsg = null, pixelIsPoint = false;
+  for (let i = 4; i + 3 < keys.length; i += 4) {
+    const id = keys[i], loc = keys[i + 1], val = keys[i + 3];
+    if (loc !== 0) continue;
+    if (id === 3072 || (id === 2048 && !epsg)) epsg = val;
+    if (id === 1025) pixelIsPoint = val === 2;
+  }
+  if (t[34264]) {
+    const m = t[34264];
+    dx = m[0]; dy = -m[5]; x0 = m[3]; y1 = m[7];
+  } else if (t[33922] && t[33550]) {
+    const tp = t[33922], sc = t[33550];
+    dx = sc[0]; dy = sc[1];
+    x0 = tp[3] - tp[0] * dx; y1 = tp[4] + tp[1] * dy;
+  }
+  if (pixelIsPoint && !opts.ignorePixelIsPoint) { x0 -= dx / 2; y1 += dy / 2; }
+  return { x0, y1, dx, dy, epsg: epsg && epsg !== 32767 ? epsg : (opts.epsg || null) };
+}
+
+/**
+ * TIFF aus einer mehrteiligen WCS-Antwort (multipart/related: Beschreibung in XML, dann das Bild) herausholen.
+ * Eine einfache Antwort kommt unverändert zurück.
+ */
+export function tiffPart(arrayBuffer) {
+  const u = new Uint8Array(arrayBuffer);
+  if (u[0] !== 0x2d || u[1] !== 0x2d) return arrayBuffer; // beginnt nicht mit „--“
+  for (let i = 0; i + 8 < u.length; i++) {
+    if (u[i] !== 13 || u[i + 1] !== 10 || u[i + 2] !== 13 || u[i + 3] !== 10) continue; // Leerzeile vor dem Inhalt
+    const a = u[i + 4], b = u[i + 5], c = u[i + 6], d = u[i + 7];
+    if ((a === 0x49 && b === 0x49 && (c === 42 || c === 43) && d === 0) || (a === 0x4d && b === 0x4d && c === 0 && (d === 42 || d === 43))) return arrayBuffer.slice(i + 4);
+  }
+  return arrayBuffer;
+}
+
 /**
  * GeoTIFF lesen. Rückgabe { width, height, data: Float32Array (Zeilen von oben), nodata,
  *   x0, y1 (linke obere Ecke des Rasters), dx, dy (Pixelgröße, positiv), epsg }.
@@ -167,7 +211,7 @@ export function readGeoTiff(arrayBuffer, opts = {}) {
   const W = t[256][0], H = t[257][0];
   const bits = (t[258] || [8])[0], spp = (t[277] || [1])[0], fmt = (t[339] || [1])[0];
   const comp = (t[259] || [1])[0], pred = (t[317] || [1])[0], planar = (t[284] || [1])[0];
-  if (![1, 5, 8, 32946, 32773].includes(comp)) throw new Error(`TIFF-Kompression ${comp} wird nicht unterstützt`);
+  if (!TIFF_COMP.includes(comp)) throw new Error(`TIFF-Kompression ${comp} wird nicht unterstützt`);
   const bps = bits / 8;
   const pixBytes = planar === 1 ? bps * spp : bps;
   const tiled = !!t[322];
@@ -188,15 +232,7 @@ export function readGeoTiff(arrayBuffer, opts = {}) {
     if (!cnt) continue;
     const bx = (bi % across) * bw, by = Math.floor(bi / across) * bh;
     const rows = tiled ? bh : Math.min(bh, H - by);
-    const expected = bw * rows * pixBytes;
-    let raw = u8.subarray(off, off + cnt);
-    let buf;
-    if (comp === 1) buf = raw.slice(0, expected);
-    else if (comp === 5) buf = lzwDecode(raw, expected);
-    else if (comp === 32773) buf = packBits(raw, expected);
-    else buf = inflate(raw);
-    if (buf.length < expected) { const b2 = new Uint8Array(expected); b2.set(buf); buf = b2; }
-    if (pred > 1) unpredict(buf, bw, rows, pixBytes, pred, le, fmt);
+    const buf = decodeBlock(u8.subarray(off, off + cnt), { comp, pred, bw, rows, pixBytes, le, fmt });
     const bdv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
     for (let y = 0; y < rows; y++) {
       const gy = by + y;
@@ -210,24 +246,5 @@ export function readGeoTiff(arrayBuffer, opts = {}) {
       }
     }
   }
-  // Georeferenz
-  let x0 = 0, y1 = 0, dx = 1, dy = 1;
-  const keys = t[34735] || [];
-  let epsg = null, pixelIsPoint = false;
-  for (let i = 4; i + 3 < keys.length; i += 4) {
-    const id = keys[i], loc = keys[i + 1], val = keys[i + 3];
-    if (loc !== 0) continue;
-    if (id === 3072 || (id === 2048 && !epsg)) epsg = val;
-    if (id === 1025) pixelIsPoint = val === 2;
-  }
-  if (t[34264]) {
-    const m = t[34264];
-    dx = m[0]; dy = -m[5]; x0 = m[3]; y1 = m[7];
-  } else if (t[33922] && t[33550]) {
-    const tp = t[33922], sc = t[33550];
-    dx = sc[0]; dy = sc[1];
-    x0 = tp[3] - tp[0] * dx; y1 = tp[4] + tp[1] * dy;
-  }
-  if (pixelIsPoint && !opts.ignorePixelIsPoint) { x0 -= dx / 2; y1 += dy / 2; }
-  return { width: W, height: H, data, nodata, x0, y1, dx, dy, epsg: epsg && epsg !== 32767 ? epsg : (opts.epsg || null) };
+  return { width: W, height: H, data, nodata, ...georef(t, opts) };
 }

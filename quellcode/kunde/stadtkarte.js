@@ -42,7 +42,7 @@ const MARKS = { heart: 'Herz', star: 'Stern', pin: 'Pin' };
 const S = {
   params: withDefaults({}),
   size: 'M',
-  osm: null, dem: null, lod2: null, ldem: null,
+  osm: null, dem: null, lod2: null, surf: null, ldem: null,
   worker: null, built: null, builtParams: null, builtWorker: null, builtKey: null,
   busy: false, abort: null, search: null,
   follower: null, // Ort der Kartenmitte (Rückwärtssuche), siehe engine.js PlaceFollower
