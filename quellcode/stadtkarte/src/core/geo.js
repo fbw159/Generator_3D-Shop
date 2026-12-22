@@ -280,7 +280,33 @@ export function compose3(list) {
   const l = list.filter((m) => m && !m.isEmpty());
   if (!l.length) return empty3();
   if (l.length === 1) return l[0];
-  return track(wasm().Manifold.compose(l));
+  return (l.length >= 20 && joinMeshes(l)) || track(wasm().Manifold.compose(l));
+}
+
+/**
+ * Netze aneinanderhängen und als ein Netz einlesen (seit 3.2). Manifold.compose braucht bei Hunderten verschachtelter
+ * Körper sehr lange (850 Säulen einer Altstadt mit 350.000 Dreiecken: 23 s statt 0,6 s) – das war bei dicht
+ * bebauten Karten der längste Schritt. Rückgabe null, wenn das Netz nicht einwandfrei eingelesen wird.
+ */
+function joinMeshes(list) {
+  const W = wasm();
+  const ms = list.map((m) => m.getMesh());
+  let nv = 0, nt = 0, nm = 0;
+  for (const m of ms) { nv += m.vertProperties.length / m.numProp; nt += m.triVerts.length; if (m.mergeFromVert) nm += m.mergeFromVert.length; }
+  const vertProperties = new Float32Array(nv * 3), triVerts = new Uint32Array(nt), mergeFromVert = new Uint32Array(nm), mergeToVert = new Uint32Array(nm);
+  let v = 0, t = 0, k = 0;
+  for (const m of ms) {
+    const np = m.numProp, n = m.vertProperties.length / np;
+    if (np === 3) vertProperties.set(m.vertProperties, v * 3);
+    else for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) vertProperties[(v + i) * 3 + c] = m.vertProperties[i * np + c];
+    for (let i = 0; i < m.triVerts.length; i++) triVerts[t + i] = m.triVerts[i] + v;
+    if (m.mergeFromVert) for (let i = 0; i < m.mergeFromVert.length; i++, k++) { mergeFromVert[k] = m.mergeFromVert[i] + v; mergeToVert[k] = m.mergeToVert[i] + v; }
+    v += n; t += m.triVerts.length;
+  }
+  let out = null;
+  try { out = track(new W.Manifold(new W.Mesh({ numProp: 3, vertProperties, triVerts, mergeFromVert, mergeToVert }))); } catch (e) { return null; }
+  if (out.status() !== 'NoError' || out.isEmpty()) { free(out); return null; }
+  return out;
 }
 
 export function diff3(a, b) {

@@ -21,6 +21,8 @@ import { mabr, ROOF_MIN_MM } from './buildings.js';
 import { LAYER } from './geo.js';
 
 const LOW = 1.8; // m: niedriger ist dort (noch) kein Haus
+// Größere Gebäude lassen sich nie mit wenigen Ebenen beschreiben (0 von 104 in Prag und Bozen)
+const PLANES_MAX_M2 = 2000;
 
 // ---------------------------------------------------------------------------
 // Raster in Kartenkoordinaten
@@ -48,7 +50,8 @@ function sample(g, x, y, nearest) {
  */
 export function surfaceField(surf, proj, box) {
   const scale = proj.scale;
-  const cM = Math.max(0.5, Math.min(...surf.layers.map((l) => l.cell)), Math.max(box[2] - box[0], box[3] - box[1]) / scale / 2400);
+  // feiner als 0,1 mm auf der Karte zeigt es kein Druck
+  const cM = Math.max(0.5, Math.min(...surf.layers.map((l) => l.cell)), 0.1 / scale, Math.max(box[2] - box[0], box[3] - box[1]) / scale / 2400);
   const c = cM * scale;
   const nx = Math.ceil((box[2] - box[0]) / c), ny = Math.ceil((box[3] - box[1]) / c);
   const z = new Float32Array(nx * ny).fill(NaN), g = new Float32Array(nx * ny), src = new Uint8Array(nx * ny).fill(255);
@@ -275,9 +278,11 @@ function measureOne(b, F, opt) {
   const solid = !b.inner.length && b.outer.length === 1;
   const rect = areaM2 / Math.max(1e-6, shortM * longM);
   const big = areaM2 * sc * sc; // mm² im Modell
-  const n = core.length;
+  // für große Häuser reicht dabei eine gleichmäßige Auswahl von rund 600 Zellen
+  const thin = Math.floor(core.length / 600), pick = thin < 2 ? core : core.filter((c) => (c[0] + 3 * c[1]) % thin === 0);
+  const n = pick.length;
   const h = new Float64Array(n), U = new Float64Array(n), V = new Float64Array(n);
-  core.forEach((c, k) => {
+  pick.forEach((c, k) => {
     const x = X(c[0]) - box.cx, y = Y(c[1]) - box.cy;
     h[k] = c[2]; U[k] = (x * box.ax + y * box.ay) / sc; V[k] = (-x * box.ay + y * box.ax) / sc;
   });
@@ -306,7 +311,7 @@ function measureOne(b, F, opt) {
   const fits = (m, tol) => m.fit < Math.max(tol, 0.6 * layerM) && share(m.res, far) <= lim;
   const range = quant(hs, 0.95) - quant(hs, 0.05);
   // Stufen lohnen nur, wenn man sie im Druck sieht: anderthalb Schichten Unterschied, Haus nicht winzig
-  const canStep = big >= 3 && n >= 16 && layers(range) >= 1.5;
+  const canStep = big >= 3 && core.length >= 16 && layers(range) >= 1.5;
   const roof = () => {
     const ridge = Math.min(best.m.a, p90 + 1.5);
     const eave = Math.max(0.3 * ridge, 1.5, best.m.a - best.m.b * best.half);
@@ -318,7 +323,7 @@ function measureOne(b, F, opt) {
   // Ebenen aus dem Laserscan: wenn sie das Dach deutlich besser treffen als die einfache Form
   const win = canStep ? window(cells, inset) : null;
   if (win) {
-    const e = roofPlanes(win, layerM);
+    const e = areaM2 <= PLANES_MAX_M2 ? roofPlanes(win, layerM) : null;
     const simpleFit = best ? best.m.fit : f0.fit;
     if (e && e.err < Math.max(0.4, 0.5 * layerM) && e.odd(far) <= Math.max(lim, 0.1) && (e.err < 0.8 * simpleFit || !(best ? well : fits(f0, 0.45)))) {
       // Ebenen in Kartenkoordinaten (mm): h = a·x + b·y + c über dem Boden
@@ -461,7 +466,7 @@ function steps({ H, inside, w, hh, i0, j0 }, F, opt, lay) {
   smooth(H, w, hh, F.cM);
   flatten(H, w, hh, F.cM);
   // bis über den Rand fortsetzen: Wände stehen auf dem Grundriss, nicht einen Meter dahinter
-  spread(H, w, hh);
+  spread(H, w, hh, inside);
   let n = 0;
   const vals = [];
   for (let q = 0; q < N; q++) if (inside[q]) { n++; vals.push(H[q]); }
@@ -480,8 +485,9 @@ function steps({ H, inside, w, hh, i0, j0 }, F, opt, lay) {
   const field = new Float32Array(N), tol = Math.max(0.45, 0.07 / F.c); // Kanten auf 0,07 mm genau: feiner druckt es nicht
   for (let kk = kTop; kk >= kMin; kk--) {
     const t = ((kk - 0.5) * LAYER) / k;
-    let c = 0;
-    for (const v of vals) if (v >= t) c++;
+    let lo = 0, hi = n; // Zahl der Zellen ab dieser Höhe (vals ist sortiert)
+    while (lo < hi) { const m = (lo + hi) >> 1; if (vals[m] >= t) hi = m; else lo = m + 1; }
+    const c = n - lo;
     if (c >= 0.985 * n) { kE = kk; break; }
     if (c < 2 || c - last < Math.max(1, 0.004 * n)) continue; // gleiche Fläche wie die Stufe darüber: senkrechte Wand
     last = c;
@@ -549,11 +555,24 @@ function flatten(H, w, hh, cM) {
   }
 }
 
-/** Leere Zellen von den gefüllten her auffüllen (Mittel der Nachbarn, Welle für Welle). */
-function spread(H, w, hh) {
+/**
+ * Leere Zellen von den gefüllten her auffüllen (Mittel der Nachbarn, Welle für Welle): alle Zellen im Haus und
+ * zwei Reihen darum. Was weiter weg liegt, wird 0 – dort schneidet der Grundriss das Haus ohnehin ab.
+ */
+function spread(H, w, hh, inside) {
   const N = w * hh;
-  let todo = [];
-  for (let q = 0; q < N; q++) if (H[q] !== H[q]) todo.push(q);
+  let want = inside;
+  for (let round = 0; round < 2; round++) {
+    const a = want, b = a.slice();
+    for (let q = 0; q < N; q++) {
+      if (!a[q]) continue;
+      const x = q % w, y = (q - x) / w;
+      for (let Y = Math.max(0, y - 1); Y <= Math.min(hh - 1, y + 1); Y++) for (let X = Math.max(0, x - 1); X <= Math.min(w - 1, x + 1); X++) b[Y * w + X] = 1;
+    }
+    want = b;
+  }
+  let todo = [], all = false;
+  for (let q = 0; q < N; q++) if (want[q] && H[q] !== H[q]) todo.push(q);
   while (todo.length) {
     const set = [], rest = [];
     for (const q of todo) {
@@ -567,10 +586,18 @@ function spread(H, w, hh) {
       }
       if (n) set.push([q, s / n]); else rest.push(q);
     }
-    if (!set.length) break;
+    if (!set.length) {
+      if (all) break;
+      // Teil ohne eigene Messung (Haus aus mehreren Grundrissen): über die Lücke hinweg auffüllen
+      all = true;
+      todo = [];
+      for (let q = 0; q < N; q++) if (H[q] !== H[q]) todo.push(q);
+      continue;
+    }
     for (const [q, v] of set) H[q] = v;
     todo = rest;
   }
+  for (let q = 0; q < N; q++) if (H[q] !== H[q]) H[q] = 0;
 }
 
 /** Geschlossenen Ring vereinfachen (Douglas-Peucker von den zwei entferntesten Punkten aus). */
