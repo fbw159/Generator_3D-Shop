@@ -10,6 +10,39 @@ export const OVERPASS_SERVERS = [
   { name: 'overpass-api.de', url: 'https://overpass-api.de/api/interpreter' },
 ];
 
+/**
+ * Pausen in Sekunden vor der 2., 3. … Runde über alle Server (Stadtkarte und Topografie). Seit 3.2 fünf statt zwei
+ * Wiederholungen: Am 22.12.2026 waren beide Server stundenlang nur zeitweise da, nach ein, zwei Minuten kam meist
+ * doch eine Antwort.
+ */
+export const PAUSEN = [5, 10, 15, 20, 30];
+
+/**
+ * Zeitgrenze (ms) bis zum Beginn der Antwort: Ein überlasteter Server lässt Anfragen manchmal minutenlang warten –
+ * nach einer Minute (in den Wiederholungen nach 30 s) den nächsten fragen. Der letzte darf so lange brauchen wie
+ * die Abfrage (0 = keine Grenze).
+ */
+export const patience = (last, round) => (last ? 0 : round ? 30000 : 60000);
+
+/** fetch mit Zeitgrenze bis zum Beginn der Antwort (ms, 0 = keine); das Laden danach darf dauern. */
+export async function fetchStart(url, init, signal, ms) {
+  const ctl = new AbortController();
+  let late = false;
+  if (signal) {
+    if (signal.aborted) throw new DOMException('Abgebrochen', 'AbortError');
+    signal.addEventListener('abort', () => ctl.abort(), { once: true });
+  }
+  const timer = ms ? setTimeout(() => { late = true; ctl.abort(); }, ms) : null;
+  try {
+    return await fetch(url, { ...init, signal: ctl.signal });
+  } catch (e) {
+    if (late && !(signal && signal.aborted)) throw new Error('antwortet nicht');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const HW_MAJOR = 'motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link';
 const HW_MINOR = 'residential|unclassified|living_street|road|busway|pedestrian';
 

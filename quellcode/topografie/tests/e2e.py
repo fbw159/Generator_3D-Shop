@@ -543,7 +543,7 @@ def ausfall(br, base, errors):
     page.click('#btn-weiter')
     page.wait_for_function("document.querySelector('#busy-text').textContent.includes('ausgelastet')", timeout=60000)
     check(True, f"Ausfall Kunde: Wartehinweis „{page.inner_text('#busy-text')[:60]}“")
-    page.wait_for_function('!window.__kunde.S.busy', timeout=120000)
+    page.wait_for_function('!window.__kunde.S.busy', timeout=240000)
     page.wait_for_timeout(300)
     t = page.inner_text('#toast')
     check('nicht erreichbar' in t and page.evaluate("window.__kunde.S.phase") == 'gestalten' and page.evaluate('window.__kunde.S.built') is None, f'Ausfall Kunde: kein Modell ohne Gewässer, verständliche Meldung („{t[:60]}“)')
@@ -554,7 +554,7 @@ def ausfall(br, base, errors):
     page.wait_for_function(FERTIG, timeout=300000)
     w = page.evaluate('window.__app.S.built ? window.__app.S.built.warnings : null')
     check('Modell fertig' in page.inner_text('#status') and w and 'Gewässer fehlen' in w[0], f'Ausfall intern: Modell ohne Gewässer mit deutlichem Hinweis ({(w or [""])[0][:70]})')
-    check(z.get('overpass', 0) >= 9, f"Ausfall: drei Runden über alle Server ({z.get('overpass', 0)} Versuche)")
+    check(z.get('overpass', 0) == 24, f"Ausfall: je sechs Runden über beide Server ({z.get('overpass', 0)} Versuche)")
     ctx.close()
 
 

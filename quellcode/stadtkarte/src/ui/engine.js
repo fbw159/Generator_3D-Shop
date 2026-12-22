@@ -4,7 +4,7 @@
 // Die Oberflächen zeigen nur an. Der Zustand liegt in einem Objekt S (osm, dem, lod2, surf, ldem, worker,
 // built, builtParams, builtWorker …), das die Oberfläche anlegt und hierher übergibt.
 import { planGeometry, bboxCovers, withDefaults, VERSION } from '../core/model.js';
-import { buildQuery, OVERPASS_SERVERS } from '../core/osm.js';
+import { buildQuery, OVERPASS_SERVERS, PAUSEN, patience, fetchStart } from '../core/osm.js';
 import { DETAIL_RANK } from '../core/features.js';
 import { fetchDem, chooseZoom, makeSampler } from '../core/terrain.js';
 import { aggregation } from '../core/buildings.js';
@@ -163,33 +163,12 @@ export function osmFresh(S, plan) {
   return !!(S.osm && bboxCovers(S.osm.bbox, plan.bbox) && DETAIL_RANK[S.osm.detail || 'full'] >= DETAIL_RANK[plan.detail]);
 }
 
-/** fetch mit Zeitgrenze bis zum Beginn der Antwort (ms, 0 = keine); das Laden danach darf dauern. */
-async function fetchStart(url, init, signal, ms) {
-  const ctl = new AbortController();
-  let late = false;
-  if (signal) {
-    if (signal.aborted) throw new DOMException('Abgebrochen', 'AbortError');
-    signal.addEventListener('abort', () => ctl.abort(), { once: true });
-  }
-  const timer = ms ? setTimeout(() => { late = true; ctl.abort(); }, ms) : null;
-  try {
-    return await fetch(url, { ...init, signal: ctl.signal });
-  } catch (e) {
-    if (late && !(signal && signal.aborted)) throw new Error('antwortet nicht');
-    throw e;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 /**
  * Kartendaten laden. opts.server: bevorzugter Overpass-Server (URL), opts.busy(text, frac, art): Fortschritt
  * (art 'load' beim Laden, 'wait' beim Warten auf ausgelastete Server).
  * Die öffentlichen Overpass-Server sind oft kurz ausgelastet: alle Server der Reihe nach, dann nach einer
- * Pause wieder von vorn (PAUSEN). Seit 3.2 fünf statt zwei Wiederholungen: Am 22.12.2026 waren beide Server
- * stundenlang nur zeitweise da, nach ein, zwei Minuten kam meist doch eine Antwort.
+ * Pause wieder von vorn (PAUSEN in osm.js).
  */
-const PAUSEN = [5, 10, 15, 20, 30]; // Sekunden vor der 2., 3. … Runde
 export async function fetchOsm(bbox, signal, detail = 'full', opts = {}) {
   const busy = opts.busy || noop;
   const q = buildQuery(bbox, { detail });
@@ -208,9 +187,7 @@ export async function fetchOsm(bbox, signal, detail = 'full', opts = {}) {
     for (const srv of order) {
       try {
         busy(`Kartendaten laden (${srv.name}) …`, 0.02, 'load');
-        // Ein überlasteter Server lässt Anfragen manchmal minutenlang warten: nach einer Minute ohne Antwort (in
-        // den Wiederholungen nach 30 s) den nächsten fragen. Der letzte darf so lange brauchen wie die Abfrage
-        const r = await fetchStart(srv.url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, signal, srv === order[order.length - 1] ? 0 : round ? 30000 : 60000);
+        const r = await fetchStart(srv.url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, signal, patience(srv === order[order.length - 1], round));
         if (!r.ok) throw new Error(`antwortet mit ${r.status}${r.status === 429 ? ' (zu viele Anfragen)' : r.status === 504 || r.status === 502 ? ' (ausgelastet)' : ''}`);
         const reader = r.body.getReader();
         const chunks = [];

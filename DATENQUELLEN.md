@@ -40,7 +40,7 @@ Diese Länder haben keine frei abrufbaren 3D-Gebäude, aber ein **Oberflächenmo
 | Flandern mit Brüssel | 1 m | DHM Vlaanderen II, WCS `geo.api.vlaanderen.be/DHMV/wcs` | Modellicentie Gratis Hergebruik | „Quelle: Digitaal Vlaanderen, DHM Vlaanderen II“ |
 | Spanien mit Balearen und Kanaren | 2,5 m | IGN/CNIG, fertige Gebäudehöhen (ohne Bäume), WCS `wcs-mds.idee.es/mds`, Coverage `mdsn_e025` | CC BY 4.0 | „MDSn © Instituto Geográfico Nacional (scne.es), CC BY 4.0“ |
 | Estland | 5 m, nur Höhen | Maa- ja Ruumiamet, WCS `teenus.maaamet.ee/ows/wcs-dsm`, Coverage `ndsm-5` | Open-Data-Lizenz des Amtes | „© Maa- ja Ruumiamet 2026 (Estland)“ |
-| Kanada (wo beflogen) | 1–2 m | NRCan HRDEM-Mosaik, STAC `datacube.services.geo.ca/stac/api` und Cloud-Optimized GeoTIFF | Open Government Licence – Canada | „Enthält Daten unter Open Government Licence – Canada (NRCan)“ |
+| Kanada (wo beflogen, Umriss ohne die USA) | 1–2 m | NRCan HRDEM-Mosaik, STAC `datacube.services.geo.ca/stac/api` und Cloud-Optimized GeoTIFF | Open Government Licence – Canada | „Enthält Daten unter Open Government Licence – Canada (NRCan)“ |
 
 **Genauigkeit:** Campus Südstadt Rostock mit einem aus den amtlichen 3D-Gebäuden gerechneten Oberflächenmodell: mittlerer Fehler der Haushöhe 0,16 m statt 1,93 m aus OpenStreetMap. Gegen bekannte Bauwerke gemessen (22.12.2026, gemessen / wirklich): Stephansdom 131 / 136 m, Dom Bozen 65 / 62 m, Big Ben 88 / 96 m, Scott Monument Edinburgh 57 / 61 m, Belfried Brügge 81 / 83 m, Kathedrale Antwerpen 117 / 123 m, CN Tower Toronto 531 / 553 m; sehr schlanke Spitzen fehlen, weil das Raster zu grob ist. Estland liefert nur ungefähre Höhen je Haus.
 
