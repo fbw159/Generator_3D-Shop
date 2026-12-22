@@ -75,7 +75,7 @@ export const PRODUKTE = [
       text: '3D-Karten von Städten und Orten – Ausschnitt, Form, Rahmen, Schrift und Farben frei wählbar.',
       punkte: [
         'Straßen, Wasser und Grün aus OpenStreetMap (weltweit)',
-        'Laserscan: amtliche 3D-Gebäude in Deutschland, der Schweiz, den Niederlanden und Frankreich, genaues Gelände dort und in Spanien, Tschechien, den USA und Japan',
+        'Laserscan: amtliche 3D-Gebäude in Deutschland, der Schweiz, den Niederlanden und Frankreich, vermessene Häuser z. B. in Österreich, Südtirol, Tschechien, Norwegen, Großbritannien und Spanien',
         'Standardfarben Weiß, Marineblau, Schwarz und Grün (PLA Matte)',
       ],
       knopf: 'Stadtkarte erstellen',

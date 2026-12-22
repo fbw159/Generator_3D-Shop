@@ -180,13 +180,14 @@ export function roofPlan(b, mode, box) {
  *   scale (mm je m), layers (bldScale, bldMin, bldMax), MA (Kartenfläche), M (Markierung),
  *   minF, roofs ('auto'|'osm'|'off'), agg ({ enlarge, close } oder null), cutters (CrossSection oder null),
  *   baseLevel(b) -> Geländestufe unter dem Gebäude in Schichten (0 ohne Gelände).
+ * Vermessene Gebäude (b.mess aus hausform.js, seit 3.2) bekommen ihre gemessene Dachform statt der angenommenen.
  * Ergebnis: { columns: [{ cs, k }], all: CrossSection, stats }
  */
 export function buildBuildings(bl, ctx) {
   const { scale, layers: Lr, MA, M, minF } = ctx;
   const vz = scale * Lr.bldScale; // mm Modellhöhe je m
   const clampTop = (mm) => Math.min(Lr.bldMax, Math.max(Lr.bldMin, mm));
-  const stats = { buildings: 0, roofs: 0, roofsStepped: 0, roofsSolid: 0, partsCut: 0 };
+  const stats = { buildings: 0, roofs: 0, roofsStepped: 0, roofsSolid: 0, partsCut: 0, measuredSteps: 0, measuredPlanes: 0 };
   const agg = ctx.agg;
   const hullCands = [];
   const markerBox = M && !M.isEmpty() ? G.bounds2(M) : null;
@@ -260,14 +261,68 @@ export function buildBuildings(bl, ctx) {
     }
   }
 
+  // Dach aus Ebenen (untere Hülle) als Stufen: je Schicht der Teil des Grundrisses, über dem alle Ebenen höher
+  // liegen. Für Häuser, die kein eigener Körper werden können (Geländestufe, Kartenrand, Überlappung).
+  function stepPlanes(h, kb) {
+    const lo = Math.min(...h.rings.flat().map((q) => planeZ(h.planes, q)));
+    const kE = Math.max(1, Math.round(Math.max(Lr.bldMin, lo) / G.LAYER)), kM = Math.round(Lr.bldMax / G.LAYER);
+    const L0 = lev(kb + kE);
+    for (const r of h.rings) L0.raw.push(r);
+    const [x0, y0, x1, y1] = h.bb;
+    let foot = null;
+    for (let k = kE + 1; k <= kM; k++) {
+      const t = (k - 0.5) * G.LAYER;
+      let q = h.ring || [[x0 - 1, y0 - 1], [x1 + 1, y0 - 1], [x1 + 1, y1 + 1], [x0 - 1, y1 + 1]];
+      for (const [A, B, C] of h.planes) {
+        if (Math.hypot(A, B) < 1e-9) { if (C < t) q = []; } else q = clipHalf(q, A, B, t - C);
+        if (q.length < 3) break;
+      }
+      if (q.length < 3 || Math.abs(signedArea(q)) < 0.02) break;
+      if (h.ring) { lev(kb + k).raw.push(q); continue; }
+      foot = foot || G.poly2(h.rings, 'NonZero');
+      const c = G.poly2([orient(q, true)]), r = G.inter2(foot, c);
+      if (c !== r) G.free(c);
+      if (r.isEmpty()) break;
+      lev(kb + k).cs.push(r);
+    }
+  }
+
   for (const b of bl) {
     const outer = b.outer.map((r) => orient(r, true));
     const inner = b.inner.map((r) => orient(r, false));
     const bb = bboxOf(outer.flat());
     const kb = ctx.baseLevel ? ctx.baseLevel(b, bb) : 0;
     stats.buildings++;
+    // Vom Laserscan vermessen (hausform.js)
+    const mess = !agg && b.mess ? b.mess : null;
+    if (mess && mess.type === 'stufen') {
+      // Dach in Stufen, die direkt den gemessenen Höhen folgen
+      const L = lev(kb + mess.kE);
+      for (const r of outer) L.raw.push(r);
+      for (const r of inner) L.raw.push(r);
+      const foot = G.poly2(outer.concat(inner), 'NonZero');
+      for (const reg of mess.regions) {
+        const c = G.poly2(reg.rings, 'Positive'), q = G.inter2(foot, c);
+        if (c !== q) G.free(c);
+        if (!q.isEmpty()) lev(kb + reg.k).cs.push(q);
+      }
+      stats.measuredSteps++;
+      continue;
+    }
+    if (mess && mess.type === 'ebenen') {
+      // Dachflächen als Ebenen (mm über dem Boden); sehr hohe Bauten im Ganzen stauchen
+      const k = Math.min(vz, Lr.bldMax / mess.top);
+      const h = { rings: outer.concat(inner), ring: outer.length === 1 && !inner.length && isConvex(outer[0]) ? outer[0] : null, planes: mess.planes.map(([A, B, C]) => [A * k, B * k, C * k]), bb, kb: 0 };
+      stats.roofs++;
+      stats.measuredPlanes++;
+      const kU = ctx.baseLevel ? (ctx.uniformLevel ? ctx.uniformLevel(bb) : null) : 0;
+      const low = Math.min(...outer.flat().map((q) => planeZ(h.planes, q)));
+      if (kU != null && outer.length === 1 && low >= Lr.bldMin && (!ctx.inside || outer[0].every((q) => ctx.inside(q[0], q[1]))) && !(markerBox && boxHit(bb, markerBox, 0.3))) hullCands.push({ ...h, kb: kU });
+      else stepPlanes(h, kb);
+      continue;
+    }
     // Umriss, der von Gebäudeteilen überdeckt wird: nur der Rest, flach
-    if (!b.part && P && hitsPart(bb)) {
+    if (!b.part && !mess && P && hitsPart(bb)) {
       const cs = G.diff2(G.poly2(outer.concat(inner), 'NonZero'), P);
       if (!cs.isEmpty()) {
         const kT = Math.max(1, Math.round(clampTop(b.h * vz) / G.LAYER));
@@ -276,12 +331,20 @@ export function buildBuildings(bl, ctx) {
       stats.partsCut++;
       continue;
     }
-    const box = outer.length === 1 && !inner.length ? mabr(outer[0]) : mabr(outer.flat());
+    let box = outer.length === 1 && !inner.length ? mabr(outer[0]) : mabr(outer.flat());
     // Dächer nur, wo man sie sieht: Haus mindestens 1 mm breit, keine Blockbildung (kleiner Maßstab)
-    const plan = !agg && box && box.short >= ROOF_MIN_MM ? roofPlan(b, ctx.roofs || 'auto', box) : null;
+    let plan = !agg && box && box.short >= ROOF_MIN_MM && !mess ? roofPlan(b, ctx.roofs || 'auto', box) : null;
     let kT = Math.max(1, Math.round(clampTop(b.h * vz) / G.LAYER));
     let kE = kT, n = 0, hw = 0;
-    if (plan && box) {
+    if (mess && mess.ridge && box) {
+      // gemessene Traufe und gemessener First; turn: First quer zur Längsseite
+      if (mess.turn) box = { ...box, ax: -box.ay, ay: box.ax, long: box.short, short: box.long };
+      const k = Math.min(vz, Lr.bldMax / mess.ridge); // sehr hohe Häuser im Ganzen stauchen
+      const kR = Math.max(1, Math.round(clampTop(mess.ridge * k) / G.LAYER));
+      const kW = Math.max(1, Math.round(clampTop(mess.eave * k) / G.LAYER));
+      const n2 = Math.min(kR - kW, Math.floor(box.short / 2 / 0.06));
+      if (n2 >= 2) { plan = { type: mess.type }; kE = kW; kT = kW + n2; n = n2; }
+    } else if (plan && box) {
       hw = box.short / 2; // halbe Breite in mm
       const hwM = hw / scale;
       let roofH = plan.height || hwM * Math.tan((plan.pitch * Math.PI) / 180);
@@ -342,19 +405,26 @@ export function buildBuildings(bl, ctx) {
         for (let b2 = a + 1; b2 < list.length; b2++) {
           const A = hullCands[list[a]], B = hullCands[list[b2]];
           if (!boxHit(A.bb, B.bb, 0)) continue;
-          if (convexOverlap(A.ring, B.ring) > 0.01) { bad.add(list[a]); bad.add(list[b2]); }
+          const over = A.ring && B.ring ? convexOverlap(A.ring, B.ring) : footOverlap(A, B);
+          if (over > 0.01) { bad.add(list[a]); bad.add(list[b2]); }
         }
       }
     }
     hullCands.forEach((h, idx) => {
       if (bad.has(idx)) {
         // Überlappende Grundrisse: als Stufendach rechnen (Säulen vertragen Überlappung)
-        stepRoof(h.ring, [], h.box, h.kE, h.kT, h.type, h.kb);
+        if (h.planes) stepPlanes(h, h.kb); else stepRoof(h.ring, [], h.box, h.kE, h.kT, h.type, h.kb);
         stats.roofsStepped++;
         return;
       }
-      const ring = insetConvex(h.ring, COL_GAP / 2) || h.ring;
-      solids.push({ ring, ridge: ridgeOf(ring, h.box, h.type), kE: h.kE, kT: h.kT, kb: h.kb, foot: h.ring });
+      if (h.planes) {
+        const cs = G.offset2(footOf(h), -COL_GAP / 2, 'Miter');
+        if (cs.isEmpty()) return;
+        solids.push({ cs, planes: h.planes, kb: h.kb, foot: h.rings });
+      } else {
+        const ring = insetConvex(h.ring, COL_GAP / 2) || h.ring;
+        solids.push({ ring, ridge: ridgeOf(ring, h.box, h.type), kE: h.kE, kT: h.kT, kb: h.kb, foot: [h.ring] });
+      }
       stats.roofsSolid++;
     });
   }
@@ -362,13 +432,15 @@ export function buildBuildings(bl, ctx) {
   // ---- Stufen aufbereiten ----
   const ks = [...levels.keys()].sort((a, b) => b - a); // von oben nach unten
   const proc = new Map();
+  // Vermessene Häuser behalten gerade Kanten und scharfe Ecken (weniger Dreiecke, sieht nach Haus aus)
+  const joint = agg || stats.measuredSteps || stats.measuredPlanes ? 'Miter' : 'Round';
   // Bearbeitet eine Fläche; gibt Zwischenstände frei, die Eingabe bleibt erhalten.
   const tidy = (cs) => {
     let c = G.inter2(cs, MA);
     if (M && !M.isEmpty()) c = step(c, G.diff2(c, M), cs);
     if (agg && ctx.cutters && !ctx.cutters.isEmpty()) c = step(c, G.diff2(c, ctx.cutters), cs);
     // Blöcke (kleiner Maßstab): eckige Verbindungen – rechtwinklig wie Häuser und viel schneller
-    c = step(c, G.opened(c, minF, 12, agg ? 'Miter' : 'Round'), cs);
+    c = step(c, G.opened(c, minF, 12, joint), cs);
     c = step(c, G.clean2(c, 0.3), cs);
     return c;
   };
@@ -412,7 +484,7 @@ export function buildBuildings(bl, ctx) {
 
   // ---- Säulen: höhere Stufen gewinnen, Fuge 0,01 mm; Häuser mit Dachkörper sind schon belegt ----
   const columns = [];
-  const footCS = solids.length ? G.poly2(solids.map((h) => h.foot), 'NonZero') : null;
+  const footCS = solids.length ? G.poly2(solids.flatMap((h) => h.foot), 'NonZero') : null;
   let covered = footCS ? G.offset2(footCS, COL_GAP / 2, 'Miter') : null;
   let coveredCols = null; // nur Säulen, für die Oberflächen-Schätzung
   let trueLateral = 0;
@@ -463,6 +535,22 @@ export function buildBuildings(bl, ctx) {
   const allCS = G.union2(all);
   stats.levels = ks.length;
   return { columns, solids, all: allCS, trueLateral, stats };
+}
+
+/** Höhe der unteren Hülle mehrerer Ebenen an einem Punkt. */
+export function planeZ(planes, q) {
+  let z = Infinity;
+  for (const [A, B, C] of planes) z = Math.min(z, A * q[0] + B * q[1] + C);
+  return z;
+}
+
+const footOf = (h) => h.cs || (h.cs = G.poly2(h.rings || [h.ring], 'NonZero'));
+
+/** Überlappungsfläche zweier beliebiger Grundrisse. */
+function footOverlap(A, B) {
+  const q = G.inter2(footOf(A), footOf(B)), a = q.area();
+  if (q !== A.cs && q !== B.cs) G.free(q);
+  return a;
 }
 
 function boxHit(a, b, m = 0) {

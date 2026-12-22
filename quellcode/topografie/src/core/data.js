@@ -1,7 +1,7 @@
 // data.js – Datenabruf der Topografie im Browser: Höhendaten (Terrain Tiles), Gewässer aus OpenStreetMap
 // (Overpass) bis 60 km Kartenbreite, darüber aus Natural Earth. Alle Punkte als [lon, lat].
 // Aus Lennarts Topografie-Generator 4.0 (data.js); Gipfel, Orte und Skilifte gibt es hier nicht mehr.
-import { OVERPASS_SERVERS } from '../../../stadtkarte/src/core/osm.js';
+import { OVERPASS_SERVERS, PAUSEN, patience, fetchStart } from '../../../stadtkarte/src/core/osm.js';
 
 const D2R = Math.PI / 180;
 export const TERRAIN_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
@@ -134,15 +134,16 @@ function overpassError(text) {
 }
 
 /**
- * Overpass-Abfrage: alle Server der Reihe nach, dann nach einer Pause noch zweimal (8 s, 16 s).
+ * Overpass-Abfrage: alle Server der Reihe nach, dann nach einer Pause wieder von vorn (wie bei der Stadtkarte, osm.js).
  * busy(text, art): art 'load' beim Laden, 'wait' beim Warten auf ausgelastete Server. server: bevorzugter Server (URL).
  */
 export async function fetchOverpass(query, { signal, busy = noop, what = 'Gewässer', server = null } = {}) {
   const order = [OVERPASS_SERVERS.find((s) => s.url === server), ...OVERPASS_SERVERS.filter((s) => s.url !== server)].filter(Boolean);
   let errors = [];
-  for (let round = 0; round < 3; round++) {
+  for (let round = 0; round <= PAUSEN.length; round++) {
     if (round > 0) {
-      for (let sec = 8 * round; sec > 0; sec--) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) break; // Gerät ohne Internet: nicht warten
+      for (let sec = PAUSEN[round - 1]; sec > 0; sec--) {
         busy(`Die Kartenserver sind gerade ausgelastet – neuer Versuch in ${sec} s …`, 'wait');
         await sleep(1000, signal);
       }
@@ -152,7 +153,7 @@ export async function fetchOverpass(query, { signal, busy = noop, what = 'Gewäs
       const name = srv.name.replace(/ \(Standard\)$/, '');
       try {
         busy(`${what} laden (${name}) …`, 'load');
-        const r = await fetch(srv.url, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal });
+        const r = await fetchStart(srv.url, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, signal, patience(srv === order[order.length - 1], round));
         if (!r.ok) throw new Error(`antwortet mit ${r.status}${r.status === 429 ? ' (zu viele Anfragen)' : r.status >= 502 ? ' (ausgelastet)' : ''}`);
         const text = await r.text();
         if (!text.trim().startsWith('{')) throw new Error(overpassError(text));

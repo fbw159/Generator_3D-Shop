@@ -361,7 +361,7 @@ def intern(br, base, z, errors, zk, a, mk):
     an = alles.namelist()
     check({'vorschau.png', 'pruefbericht.json', 'auftrag.json', 'LIESMICH.txt'} <= set(an) and any(n.endswith('.3mf') for n in an) and any(n.endswith('_STL_Einzelteile.zip') for n in an), f'Intern: „Alles (.zip)“ vollständig ({an})')
     lies = alles.read('LIESMICH.txt').decode('utf-8')
-    check(all(t in lies for t in ['Topografie-Generator 3.1', 'Relief', 'Höhenfarben', 'Drucken:', 'Quellen']), 'Intern: LIESMICH mit Relief, Höhenfarben, Drucken und Quellen')
+    check(all(t in lies for t in ['Topografie-Generator 3.2', 'Relief', 'Höhenfarben', 'Drucken:', 'Quellen']), 'Intern: LIESMICH mit Relief, Höhenfarben, Drucken und Quellen')
     ja = json.loads(alles.read('auftrag.json'))
     check(ja['auftrag']['nummer'] == a['nummer'] and ja['params']['zones']['natural'] is False, 'Intern: Auftragsdatei im Paket gehört zum erzeugten Modell und behält die Kundenangaben')
     with page.expect_download(timeout=60000) as d:
@@ -531,7 +531,7 @@ def intern_handy(br, base, z, errors, zh, mh):
 
 
 def ausfall(br, base, errors):
-    """Die Gewässer-Dienste antworten nicht (alle drei Overpass-Server ausgelastet)."""
+    """Die Gewässer-Dienste antworten nicht (beide Overpass-Server ausgelastet)."""
     z = netz.Zaehler()
     ctx = br.new_context(viewport={'width': 1280, 'height': 860})
     netz.routen(ctx, base, z, gewaesser=False)
@@ -543,7 +543,7 @@ def ausfall(br, base, errors):
     page.click('#btn-weiter')
     page.wait_for_function("document.querySelector('#busy-text').textContent.includes('ausgelastet')", timeout=60000)
     check(True, f"Ausfall Kunde: Wartehinweis „{page.inner_text('#busy-text')[:60]}“")
-    page.wait_for_function('!window.__kunde.S.busy', timeout=120000)
+    page.wait_for_function('!window.__kunde.S.busy', timeout=240000)
     page.wait_for_timeout(300)
     t = page.inner_text('#toast')
     check('nicht erreichbar' in t and page.evaluate("window.__kunde.S.phase") == 'gestalten' and page.evaluate('window.__kunde.S.built') is None, f'Ausfall Kunde: kein Modell ohne Gewässer, verständliche Meldung („{t[:60]}“)')
@@ -554,7 +554,7 @@ def ausfall(br, base, errors):
     page.wait_for_function(FERTIG, timeout=300000)
     w = page.evaluate('window.__app.S.built ? window.__app.S.built.warnings : null')
     check('Modell fertig' in page.inner_text('#status') and w and 'Gewässer fehlen' in w[0], f'Ausfall intern: Modell ohne Gewässer mit deutlichem Hinweis ({(w or [""])[0][:70]})')
-    check(z.get('overpass', 0) >= 9, f"Ausfall: drei Runden über alle Server ({z.get('overpass', 0)} Versuche)")
+    check(z.get('overpass', 0) == 24, f"Ausfall: je sechs Runden über beide Server ({z.get('overpass', 0)} Versuche)")
     ctx.close()
 
 

@@ -14,15 +14,19 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 2. **Bäume aus dem Laserscan** (zurückgestellt am 11.12.2026: sah im Experiment seltsam aus)
    - Im Experiment „Campus AUF“ entstanden Bäume aus Oberflächen- minus Geländemodell. Erst wieder aufnehmen, wenn eine Darstellung gefunden ist, die im Druck gut wirkt (z. B. nur große Baumgruppen, eigene Farbe).
 
-3. **Weitere Länder für den Laserscan** (Stand 11.12.2026)
-   - England (EA LIDAR DTM) und Norwegen (Kartverket DTM): Die Dienste geben die Daten nicht für Abrufe aus dem Browser frei (CORS). Möglich wäre ein kleiner eigener Zwischenserver – dann aber mit Betrieb und Kosten.
-   - Spanien: Kanaren fehlen (andere Projektion, Coverage `Elevacion4083_5`).
-   - Japan: PLATEAU bietet 3D-Gebäude für rund 200 Städte als 3D Tiles; je Stadt eine eigene Adresse, bräuchte einen Katalog.
+3. **Weitere Länder für den Laserscan** (Stand 22.12.2026, nach Version 3.2)
+   - **Topografie:** Die neuen Höhendaten (Mapterhorn) nutzt bisher nur die Stadtkarte. Auf Finns Go in `quellcode/topografie/src/ui/engine.js` beim Aufruf von `loadTerrain` `more: loadMapterhorn` übergeben; Quellenvermerke, Anzeige in der Leiste, Anleitung und Tests nachziehen.
+   - **Japan:** PLATEAU bietet 3D-Gebäude (LoD2) für rund 300 Städte als 3D Tiles; je Stadt eine eigene Adresse, bräuchte den Katalog.
+   - **Frankreich:** Gebäudehöhen aus dem LiDAR HD (IGN) statt der flachen Dächer; Dienst noch nicht geprüft.
+   - **Neuseeland:** Oberflächenmodell ist da, braucht einen Dekoder für die Kompression LERC.
+   - Was sonst geprüft und nicht nutzbar ist: `DATENQUELLEN.md`, letzter Abschnitt.
 
 4. **Kundenversion: vom Testbetrieb zum echten Shop** (Stand 11.12.2026)
    - „Auftrag abschicken“ überträgt den Auftrag (Warenkorb im Shop, E-Mail oder eigener Server) statt ihn herunterzuladen; Preise anzeigen.
    - Impressum, Datenschutzerklärung (Foto, Kartendienste), AGB und Widerrufsbelehrung (Ausnahme für personalisierte Stücke) verlinken.
    - Last auf den öffentlichen Kartendiensten (OSM-Kacheln, Nominatim, Overpass) im Blick behalten; bei vielen Besuchen eigenen oder kommerziellen Dienst nutzen.
+   - **Eigener Webspace statt GitHub Pages** (Finn, 22.12.2026): GitHub Pages erlaubt keine Online-Shops. Shopseite und Kundenversion gehören vor dem Start auf normalen Webspace.
+   - **Kartendaten auf dem eigenen Server** (Idee Finn, 22.12.2026, noch nicht entschieden): die OpenStreetMap-Daten für Deutschland als eine Datei mit auf den Webspace legen; der Browser liest daraus nur den gewählten Ausschnitt. Dann hängen deutsche Karten nicht mehr an fremden Kartenservern – am 22.12.2026 waren beide stundenweise nicht zu erreichen. Bis dahin bleibt es beim Abruf wie jetzt.
    - Größen der Kundenversion: „Groß“ ist bei Quadrat und Kreis 21 cm, weil darüber der Reinigungsturm nicht mehr mit auf die Platte passt (beim Quadrat steht die Karte seit 2.9 dafür am Rand, seit 2.9.1 mit schmalem Turm ohne Rippen daneben). Größere Karten nur einfarbig/zweifarbig oder intern.
 
 5. **Lithophanie: Foto-Ausschnitt selbst aufziehen statt zoomen** (gewünscht am 13.12.2026)
@@ -34,6 +38,7 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - **Rote Strecke am Berg** – kostet einen Farbwechsel je Schicht, über die sie steigt (Zugspitze durchs Reintal: 162 statt 52 Farbwechsel, laut Prüfbericht 2¾ Stunden und 66 g mehr). Die Kundenversion druckt Strecken immer rot. Zu entscheiden: Aufpreis, Wahl „in Landfarbe“ für Kund:innen oder die Strecke als Einlage (unten).
    - **Fels und Schnee im Binnenland Skandinaviens** – Die Klimatabelle (`SNOW_N`, `TREE_N` in `quellcode/topografie/src/core/relief.js`) kennt nur den Breitengrad und passt zur norwegischen Küste. Jotunheimen (60 km) wird damit zu 30 % weiß und zur Hälfte grau; die echte Schneegrenze liegt dort einige hundert Meter höher. Idee: Schneegrenze mit dem Abstand zur Küste anheben oder den Anteil von Fels und Schnee begrenzen (Vorsicht: Aletsch und Island sind zu Recht sehr weiß). Bis dahin: Regler „Fels und Schnee“ auf „weniger“.
    - **Seen in vielen Höhen** – In seenreichen Gebirgen liegt in fast jeder Schicht Wasserfarbe (Jotunheimen: 85 statt 49 Farbwechsel). Idee: Seen farbig nur bis zur Rahmenhöhe oder nur die großen, wie bei den Flüssen; heute nennt der Hinweis die Ursache, Abhilfe ist „Relief flacher“ oder „Seen aus“.
+   - **Unterirdische Bäche weglassen** (gesehen am 22.12.2026 in San Francisco, 18 km) – Die Reliefkarte zeichnet auch verrohrte Bäche und Flüsse, die man vor Ort nicht sieht (`tunnel=culvert`); die Stadtkarte lässt sie weg. Ansatz: dieselbe Regel wie in `quellcode/stadtkarte/src/core/features.js` beim Einlesen in `quellcode/topografie/src/core/data.js`.
    - **Probedruck** – Projektdatei in Bambu Studio öffnen; Stand auf den Füßen, Schlüssellöcher, Lesbarkeit der Rückseite, Plattform der Markierung, natürliche Übergänge im Druck. Danach **Material- und Zeitformel für Reliefkarten eichen** (heute Formel der Stadtkarte).
    - **Rahmen als eigenes Teil** (Wunsch Lennart, 20.12.2026) – Rahmen in jeder Farbe ohne die 14 Farbwechsel, auch in anderem Material. Vorlage ist der „Bilderrahmen“ der Stadtkarte. Vorher klären: wie die Karte hält (eingedrückt, eingelegt, geklebt), ob einteilig als Wahl bleibt, wohin Schrift, Schlüssellöcher und Standfüße kommen.
    - **Strecke als Einlage** (Wunsch Lennart, 21.12.2026) – GPX-Strecke separat drucken und in eine Rinne legen: jede Farbe ohne Farbwechsel in der Karte (eine rote Strecke am Berg kostet heute einen Wechsel je Schicht, im Test 107 statt 32). Idee: Leiste mit ebener Unterseite und geländefolgender Oberseite, Rinne mit 0,2–0,3 mm Spiel je Seite, lange Touren in Abschnitte teilen; Passung mit einer Probe drucken.
@@ -50,6 +55,12 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 
 ## Erledigt
 
+- **22.12.2026:** Version 3.2 (interne Fassung und Kundenversion) – **Daten weiterer Länder in der Stadtkarte** (Punkt 3 der Liste, Auftrag von Finn):
+  - **Häuser vermessen** (`core/hausform.js`, `core/oberflaeche.js`): Grundrisse aus OpenStreetMap, Höhe und Dachform aus dem Laserscan (Oberfläche minus Gelände) – Österreich, Südtirol, Tschechien, Norwegen, England, Wales, Schottland, Flandern, Spanien, Estland, Kanada. Neue Leser für sehr große GeoTIFF-Dateien in Teilstücken (`core/cog.js`) und PMTiles (`core/pmtiles.js`), sechs neue Koordinatensysteme (`core/geodesy.js`).
+  - **Gelände weiterer Länder** über Mapterhorn (`core/mapterhorn.js`), nur in der Stadtkarte. In Deutschland wird der Dienst nicht gefragt.
+  - **Kartenserver:** private.coffee zuerst, overpass-api.de als Reserve, maps.mail.ru entfällt – in Stadtkarte und Topografie; fünf statt zwei Wiederholungen, und ein hängender Server wird nach einer Minute übersprungen (`core/osm.js`).
+  - **Fehler behoben:** Lage des Geländes in Tschechien und den USA (`loadArcgis`, auch in der Topografie); falsche Meldung „Teile überschneiden sich“ (Vereinigung im Prüfbericht wird Schritt für Schritt ausgerechnet); große Häuser mit eigenem Dachkörper prüfen die Geländestufe jetzt auf ihrer ganzen Fläche.
+  - **Schneller:** Säulen werden als ein Netz eingelesen statt mit `Manifold.compose` zusammengefasst (Palma: 4 statt 30–40 s für diesen Schritt).
 - **21.12.2026:** Version 3.1 (interne Fassung und Kundenversion) – **Topografie als dritter Generator** (Punkt 6 der Liste, „Weitere Generatoren in beide Fassungen“; Auftrag vom 21.12.2026): Lennarts Topografie-Generator 4.0 liegt jetzt als `quellcode/topografie/` im Generator 3D-Shop – interne Seite `topografie.html` im gemeinsamen Design (acht Schritte wie bei der Stadtkarte, „Auftrag öffnen“, Kasten „Kundenauftrag“), Kundenseite „3D-Reliefkarte“ (`quellcode/kunde/topografie.js`, Rahmen-Sucher `topo_sucher.js`), Auftragsnummern `TO-…`. Plattenbelegung, Reinigungsturm, Projektdatei, Prüfbericht, Schlüssellöcher, Standfüße, Schrift und amtliche Höhen kommen aus dem Code der Stadtkarte (dafür `core/platte.js` aus `core/model.js` herausgelöst, `makeReport` und `make3mf` nehmen Name und Titel entgegen – Stadtkarten-Dateien unverändert, alle bisherigen Tests bestanden).
   - **Automatik Reliefhöhe** (`core/relief.js`, `autoRelief`): Ziel 2–8,5 % der Geländebreite je nach Höhenunterschied; darunter überhöhen (höchstens 0,04 mm je Höhenmeter, 99,5 % der Hänge unter 76°), bis 11 % maßstabsgetreu, darüber gestaucht bis höchstens 15 %. Regler −50 … +50 %, feste Überhöhung bleibt möglich.
   - **Automatik Fels und Schnee** (`zoneLines`): Schnee- und Baumgrenze nach Breitengrad (Nord- und Südhalbkugel), Fels ab einem Viertel dazwischen, bei kleinem Maßstab so viel tiefer, dass der Anteil stimmt; Regler −50 … +50 % (bis 35 % der Höhe über dem tiefsten Punkt). **Natürliche Übergänge** (`naturalOffsets`, `zoneMask`): Grenze ±0,5 mm nach Schatten, Mulden, Steilheit – sieben Schichten mit zwei Farben je Grenze statt einer.

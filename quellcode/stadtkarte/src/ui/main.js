@@ -5,6 +5,8 @@ import { OVERPASS_SERVERS } from '../core/osm.js';
 import { FOOTWAY_MPMM } from '../core/features.js';
 import { printLines, PRINT_PROCESS_LABEL } from '../core/druck.js';
 import { candidates, probeBuildings, BUILDING_SOURCES } from '../core/laserdata.js';
+import { surfaceCandidates } from '../core/oberflaeche.js';
+import { mapterhornSources, mapterhornLabel } from '../core/mapterhorn.js';
 import { setDracoSource } from '../core/decoders.js';
 import { MapView } from './mapview.js';
 import { Preview } from './preview.js';
@@ -28,6 +30,7 @@ const S = {
   osm: null, // { bbox, text, server, fetched, timestamp, bytes, detail }
   dem: null, // Höhendaten { bbox, z, tx0, ty0, w, h, data }
   lod2: null, // Laserscan: amtliche 3D-Gebäude { bbox, fetched, data (laserdata.loadBuildings oder null) }
+  surf: null, // Laserscan: Oberflächenmodelle zum Vermessen der Häuser { bbox, fetched, data (oberflaeche.loadSurface oder null) }
   ldem: null, // Laserscan: Gelände { bbox, cellM, fetched, dem (laserdata.loadTerrain oder null) }
   search: null,
   worker: null,
@@ -346,6 +349,7 @@ function dataInfo() {
   const srv = OVERPASS_SERVERS.find((s) => s.url === S.osm.server);
   let t = `Geladen: ${fmtNum(S.osm.bytes / 1e6, 1)} MB von ${srv ? srv.name : S.osm.server}, Datenstand ${S.osm.timestamp ? S.osm.timestamp.replace('T', ' ').replace('Z', ' UTC') : 'unbekannt'}.`;
   if (S.lod2 && S.lod2.data) t += ` Laserscan: ${fmtNum(S.lod2.data.buildings.length)} amtliche 3D-Gebäude (${S.lod2.data.label}).`;
+  if (S.surf && S.surf.data) t += ` Gebäudehöhen: ${S.surf.data.label}.`;
   if (S.ldem && S.ldem.dem) t += ` Gelände: ${S.ldem.dem.label}.`;
   el.textContent = t;
   mapView.setDataBox(S.osm.bbox);
@@ -378,29 +382,51 @@ async function probeLaser() {
   const plan = planGeometry(p);
   const seq = ++probeSeq;
   const c = candidates(plan.bbox);
+  const surf = surfaceCandidates(plan.bbox);
   const single = singleHouses(plan);
-  const rows = [];
-  if (p.include.buildings === false) rows.push(laserRow('no', 'Gebäude sind ausgeschaltet.'));
-  else if (!c.buildings.length) rows.push(laserRow('no', 'Keine amtlichen 3D-Gebäude für diesen Ort – Gebäude aus OpenStreetMap.'));
-  else if (!single) rows.push(laserRow('warn', `Bei 1:${fmtNum(plan.ratio)} werden Häuser zu Blöcken zusammengefasst – dafür Gebäude aus OpenStreetMap. Amtliche 3D-Gebäude bis etwa 1:11.000 (hier bis ${fmtKm(maxSingleWidth(plan))} Kartenbreite).`));
-  else rows.push(null);
-  const tRow = c.terrain.length
-    ? laserRow('ok', `Gelände: ${c.terrain.map((t) => esc(t.label)).join(' · ')}`, p.terrain && p.terrain.enabled ? '' : '(wird genutzt, wenn „Gelände als Höhenrelief“ an ist)')
-    : laserRow('no', 'Kein Laserscan-Gelände für diesen Ort – Höhen aus EU-DEM/SRTM (Terrain Tiles).');
-  const render = (bRow) => { el.innerHTML = (bRow || '') + rows.filter(Boolean).join('') + tRow; };
-  if (rows[0] !== null) { render(''); return; }
-  render(laserRow('busy', 'Prüfe amtliche 3D-Gebäude …'));
-  const found = [];
-  for (const src of c.buildings) {
-    try {
-      const r = await probeBuildings(src, plan.bbox);
-      if (r.tiles) found.push(src);
-    } catch (e) { /* Dienst gerade nicht erreichbar: unten als Hinweis */ }
-    if (seq !== probeSeq) return;
+  const names = (l) => l.map((x) => esc(x.label)).join(' · ');
+  const ground = (text, ok = true) => (ok ? laserRow('ok', `Gelände: ${text}`, p.terrain && p.terrain.enabled ? '' : '(wird genutzt, wenn „Gelände als Höhenrelief“ an ist)')
+    : laserRow('no', 'Kein Laserscan-Gelände für diesen Ort – Höhen aus EU-DEM/SRTM (Terrain Tiles).'));
+  // Häuser: amtliche 3D-Gebäude, sonst vermessene OSM-Grundrisse, sonst OSM
+  const measured = surf.length ? laserRow('ok', `Häuser vermessen: ${names(surf)}`, `${surf.every((x) => x.heightsOnly) ? 'gemessene Gebäudehöhen' : 'gemessene Höhen und Dachformen'}, Grundrisse aus OpenStreetMap${surf.some((x) => x.partial) ? '; noch nicht überall beflogen' : ''}`) : '';
+  const scaleRow = laserRow('warn', `Bei 1:${fmtNum(plan.ratio)} werden Häuser zu Blöcken zusammengefasst – dafür Gebäude aus OpenStreetMap. Gemessene Häuser bis etwa 1:11.000 (hier bis ${fmtKm(maxSingleWidth(plan))} Kartenbreite).`);
+  let bRow;
+  if (p.include.buildings === false) bRow = laserRow('no', 'Gebäude sind ausgeschaltet.');
+  else if (!c.buildings.length && !surf.length) bRow = laserRow('no', 'Keine Laserscan-Daten für Gebäude an diesem Ort – Gebäude aus OpenStreetMap.');
+  else if (!single) bRow = scaleRow;
+  else bRow = c.buildings.length ? laserRow('busy', 'Prüfe amtliche 3D-Gebäude …') : measured;
+  let tRow = c.terrain.length ? ground(names(c.terrain)) : laserRow('busy', 'Prüfe Geländemodelle …');
+  const render = () => { if (seq === probeSeq) el.innerHTML = bRow + tRow; };
+  render();
+  const jobs = [];
+  if (single && p.include.buildings !== false && c.buildings.length) {
+    jobs.push((async () => {
+      const found = [];
+      for (const src of c.buildings) {
+        try {
+          const r = await probeBuildings(src, plan.bbox);
+          if (r.tiles) found.push(src);
+        } catch (e) { /* Dienst gerade nicht erreichbar: unten als Hinweis */ }
+        if (seq !== probeSeq) return;
+      }
+      bRow = found.length
+        ? laserRow('ok', `3D-Gebäude: ${names(found)}`, `${flatRoofsOnly(found) ? 'gemessene Gebäudehöhen (flache Dächer)' : 'echte Dachformen und gemessene Höhen'}; fehlende Gebäude aus OpenStreetMap`) + measured
+        : measured || laserRow('no', 'Für diesen Ausschnitt liefern die Dienste keine 3D-Gebäude – Gebäude aus OpenStreetMap.');
+      render();
+    })());
   }
-  render(found.length
-    ? laserRow('ok', `3D-Gebäude: ${found.map((f) => esc(f.label)).join(' · ')}`, `${flatRoofsOnly(found) ? 'gemessene Gebäudehöhen (flache Dächer)' : 'echte Dachformen und gemessene Höhen'}; fehlende Gebäude aus OpenStreetMap`)
-    : laserRow('no', 'Für diesen Ausschnitt liefern die Dienste keine 3D-Gebäude – Gebäude aus OpenStreetMap.'));
+  // Gelände weiterer Länder (Mapterhorn). Die Gebiete der direkten Dienste sind grob: Liegt der Ausschnitt in
+  // einem anderen Land, kommt das Gelände von dort – darum auch neben ihnen anzeigen.
+  jobs.push((async () => {
+    // langsame Dienste (USA) kommen erst dran, wenn die gesammelten Modelle dort nichts haben (loadTerrain)
+    const direct = c.terrain.filter((s) => !s.slow);
+    let label = null;
+    try { label = mapterhornLabel(await mapterhornSources(plan.bbox), direct); } catch (e) { /* nicht erreichbar */ }
+    const list = label ? direct : c.terrain;
+    tRow = label ? ground(list.length ? `${names(list)} · ${esc(label)}` : esc(label)) : ground(names(list), list.length > 0);
+    render();
+  })());
+  await Promise.all(jobs);
 }
 
 /** Nur Quellen mit Gebäudehöhe ohne Dachform (LoD1, z. B. Frankreich)? */
@@ -535,11 +561,15 @@ function extraInfo(m) {
   const c = m.counts || {};
   if (m.lod2) {
     out.push(`${m.lod2.label || 'Amtliche 3D-Gebäude'}: ${fmtNum(c.lod2 || 0)} Gebäude mit ${flatRoofsOnly(m.lod2.sources || []) ? 'gemessenen Höhen (flache Dächer)' : 'echten Dachformen und gemessenen Höhen'}.${c.buildingsOsm ? ` ${fmtNum(c.buildingsOsm)} Gebäude, die dort fehlen (z. B. Neubauten), kommen aus OpenStreetMap${c.estHeights ? `, ${fmtNum(c.estHeights)} davon mit angenommener Höhe` : ''}.` : ''}`);
-  } else if (S.builtParams && S.builtParams.laser && S.builtParams.laser.enabled && m.lod && !m.lod.blocks) {
+  } else if (!m.surface && S.builtParams && S.builtParams.laser && S.builtParams.laser.enabled && m.lod && !m.lod.blocks) {
     out.push(`Laserscan: ${S.laserNote || 'Für diesen Ausschnitt gibt es keine amtlichen 3D-Gebäude'} – die Gebäude kommen aus OpenStreetMap.`);
   }
+  if (m.surface) {
+    const q = m.surface, own = (q.steps || 0) + (q.planes || 0), roofs = (q.gabled || 0) + (q.hipped || 0) + own;
+    out.push(`Häuser mit dem Laserscan vermessen (${q.label}): ${fmtNum(c.measured || 0)} von ${fmtNum(m.lod2 ? c.buildingsOsm || 0 : c.buildings || 0)} Gebäuden aus OpenStreetMap${roofs ? `, ${fmtNum(q.gabled || 0)} Satteldächer, ${fmtNum(q.hipped || 0)} Walmdächer, ${fmtNum(own)} Dächer mit eigener Form` : ''}.${q.low + q.trees > 0 ? ` ${fmtNum(q.low + q.trees)} waren nicht messbar (Neubau, Baumkronen) und behalten ihre Höhe aus OpenStreetMap.` : ''}${q.shift && (q.shift.dx || q.shift.dy) ? ` Lage des Laserscans um ${fmtNum(Math.hypot(q.shift.dx, q.shift.dy), 1)} m an die Grundrisse angepasst.` : ''}`);
+  }
   if (m.lod2 && m.lod2.smallParts) out.push(`Sehr genaue Dächer: ${fmtNum(m.lod2.smallParts)} Dachflächen von Kaminen, Dachfenstern und kleinen Gauben (schmaler als 0,5 mm) gehen in der umgebenden Dachfläche auf – drucken ließen sie sich nicht. Alle anderen behalten ihre genaue Neigung.`);
-  if (m.terrain && m.demLabel) out.push(`Gelände aus dem Laserscan: ${m.demLabel}.`);
+  if (m.terrain && m.demLabel) out.push(`Geländedaten: ${m.demLabel}.`);
   if (m.heights && m.heights.markerLift) out.push(`Markierung ${fmtNum(m.heights.markerTop, 1)} mm hoch statt ${fmtNum(m.heights.markerLift.from, 1)} mm – die Gebäude daneben reichen bis ${fmtNum(m.heights.markerLift.buildings, 1)} mm, die Markierung steht 1 mm darüber.`);
   if (m.roofs) out.push(`${fmtNum(m.roofs)} Gebäude mit Sattel- oder Walmdach.`);
   if (m.lod && m.lod.blocks) out.push(`Maßstab 1:${fmtNum(m.ratio)}: Häuser zu Blöcken zusammengefasst, Nebenstraßen ausgedünnt${m.counts && m.counts.builtUp ? ', Siedlungsflächen statt Einzelgebäuden' : ''}.`);
@@ -628,6 +658,8 @@ function readme() {
     'Kartendaten © OpenStreetMap-Mitwirkende, Lizenz ODbL (openstreetmap.org/copyright).',
     ...(m.credits || []),
     ...(m.lod2 ? [`Gebäude: amtliche 3D-Gebäude (${m.lod2.label}); fehlende Gebäude aus OpenStreetMap.`] : []),
+    ...(m.surface ? [`Gebäude: Grundrisse aus OpenStreetMap, Höhen und Dachformen vermessen (${m.surface.label}).`] : []),
+    'Alle Daten wurden für das Modell vereinfacht, Gebäude und Gelände überhöht.',
     'Die Quellenangabe gehört ins Angebot, auf den Beileger und (eingeprägt) auf die Rückseite.',
   ].join('\r\n');
 }
@@ -841,7 +873,7 @@ function init() {
     writeForm(); paramsChanged();
   });
   $('#btn-build').addEventListener('click', () => generate(false));
-  $('#btn-refetch').addEventListener('click', () => { if (S.busy) return; S.osm = null; S.lod2 = null; S.ldem = null; S.dem = null; dataInfo(); generate(true); });
+  $('#btn-refetch').addEventListener('click', () => { if (S.busy) return; S.osm = null; S.lod2 = null; S.surf = null; S.ldem = null; S.dem = null; dataInfo(); generate(true); });
   $('#busy-cancel').addEventListener('click', () => {
     if (S.abort) S.abort.abort();
     // Nur die laufende Berechnung beenden; beim Abbruch während des Datenabrufs bleibt das vorige Modell
