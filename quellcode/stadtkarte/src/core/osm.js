@@ -2,10 +2,12 @@
 // Ergebnis: Linien (offene Wege) und Flächen (geschlossene Wege, Multipolygone)
 // mit Tags, alles noch in Längen-/Breitengrad.
 
+// Reihenfolge seit 3.2 (22.12.2026): zuerst private.coffee (Verein aus Österreich, gewerbliche Nutzung erlaubt,
+// keine feste Obergrenze, aber ohne Zusage), overpass-api.de als Reserve (für eingebaute Nutzung etwa 100
+// Abfragen und 10 MB am Tag über alle Besucher zusammen). maps.mail.ru (VK, Russland) ist nicht mehr dabei.
 export const OVERPASS_SERVERS = [
-  { name: 'overpass-api.de (Standard)', url: 'https://overpass-api.de/api/interpreter' },
-  { name: 'private.coffee', url: 'https://overpass.private.coffee/api/interpreter' },
-  { name: 'maps.mail.ru', url: 'https://maps.mail.ru/osm/tools/overpass/api/interpreter' },
+  { name: 'private.coffee (Standard)', url: 'https://overpass.private.coffee/api/interpreter' },
+  { name: 'overpass-api.de', url: 'https://overpass-api.de/api/interpreter' },
 ];
 
 const HW_MAJOR = 'motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link';

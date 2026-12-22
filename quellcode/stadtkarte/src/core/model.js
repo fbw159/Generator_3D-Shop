@@ -862,6 +862,24 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     for (const h of bld.solids) {
       const kb = h.kb || 0;
       const z0 = (S0 + kb * G.LAYER) / G.ZU;
+      if (h.planes) {
+        // vermessenes Dach: Grundriss hochziehen und mit jeder Ebene abschneiden (wie lod2.js, groupSolid)
+        const zb = S0 + kb * G.LAYER, bb = G.bounds2(h.cs);
+        const top = Math.max(...[[bb[0], bb[1]], [bb[2], bb[1]], [bb[2], bb[3]], [bb[0], bb[3]], [(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2]].map((q) => Math.min(Lr.bldMax * 1.5, Math.max(...h.planes.map(([a, b, c]) => a * q[0] + b * q[1] + c)))));
+        const e = G.track(h.cs.extrude((zb + top + 1) / G.ZU - z0));
+        let m = G.track(e.translate([0, 0, z0]));
+        G.free(e);
+        for (const [a, b, c] of h.planes) {
+          const A = a / G.ZU, B = b / G.ZU, C = (zb + c) / G.ZU, L = Math.hypot(A, B, 1);
+          const t = G.track(m.trimByPlane([A / L, B / L, -1 / L], -C / L));
+          G.free(m);
+          m = t;
+        }
+        if (m.isEmpty()) continue;
+        ms.push(m);
+        rg.push([r2(zb), r2(G.bbox3(m)[5])]);
+        continue;
+      }
       const zE = (S0 + (kb + h.kE) * G.LAYER) / G.ZU, zT = (S0 + (kb + h.kT) * G.LAYER) / G.ZU;
       const pts = [];
       for (const q of h.ring) pts.push([q[0], q[1], z0], [q[0], q[1], zE]);

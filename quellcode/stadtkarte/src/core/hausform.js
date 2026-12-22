@@ -5,8 +5,10 @@
 //   flach      – eine Höhe (Median; Technikaufbauten und Bäume am Rand stören ihn nicht)
 //   gabled     – Satteldach mit gemessener Traufe und gemessenem First, längs oder quer
 //   hipped     – Walm- oder Zeltdach, ebenso
-//   stufen     – alles Übrige (Kirchen, Blockränder, Anbauten verschiedener Höhe): Das Dach folgt direkt dem
-//                Laserscan, in Stufen von einer Druckschicht (0,2 mm). Mehr kann der Drucker nicht zeigen.
+//   ebenen     – beliebiger Grundriss mit mehreren Dachflächen: Ebenen aus dem Laserscan, das Dach ist ihre
+//                untere Hülle (schiefe Sattel- und Walmdächer, Mansarddächer, Pultdächer) – so genau wie LoD2
+//   stufen     – alles Übrige (Türme, Anbauten verschiedener Höhe, verwinkelte Dächer): Das Dach folgt direkt
+//                dem Laserscan, in Stufen von einer Druckschicht (0,2 mm). Mehr kann der Drucker nicht zeigen.
 // Häuser ohne brauchbare Messung (Neubau nach der Befliegung, unter Bäumen) bleiben wie bisher bei der
 // Höhe aus OpenStreetMap.
 //
@@ -185,12 +187,12 @@ const share = (res, lim) => { let n = 0; for (let i = 0; i < res.length; i++) if
 /**
  * Häuser vermessen. list: Gebäude aus extractFeatures (mm), F: surfaceField; opt: { scale, vz (mm je m),
  * bldMin, bldMax, minF, roofs }. Trägt je Haus ein: laser = true, h, src, est und mess = { type, eave, ridge,
- * turn } bzw. { type: 'stufen', kE, regions } oder { type: 'flat' } (mess fehlt, wenn nur die Höhe brauchbar
+ * turn } bzw. { type: 'ebenen', planes, top }, { type: 'stufen', kE, regions } oder { type: 'flat' } (mess fehlt, wenn nur die Höhe brauchbar
  * ist); unvermessene Häuser bleiben unverändert.
  * Rückgabe: Zählung.
  */
 export function measureHouses(list, F, opt) {
-  const st = { houses: 0, measured: 0, flat: 0, gabled: 0, hipped: 0, steps: 0, heights: 0, low: 0, trees: 0, nodata: 0, tagged: 0, layers: F.layers.map(() => 0) };
+  const st = { houses: 0, measured: 0, flat: 0, gabled: 0, hipped: 0, planes: 0, steps: 0, heights: 0, low: 0, trees: 0, nodata: 0, tagged: 0, layers: F.layers.map(() => 0) };
   for (const b of list) {
     st.houses++;
     const r = measureOne(b, F, opt);
@@ -207,7 +209,7 @@ export function measureHouses(list, F, opt) {
     b.h = r.h;
     if (r.type === 'height') { st.heights++; continue; }
     b.mess = r;
-    st[r.type === 'stufen' ? 'steps' : r.type]++;
+    st[r.type === 'stufen' ? 'steps' : r.type === 'ebenen' ? 'planes' : r.type]++;
   }
   return st;
 }
@@ -215,7 +217,6 @@ export function measureHouses(list, F, opt) {
 function measureOne(b, F, opt) {
   const { nx, z, g, src, cM } = F, sc = opt.scale;
   const rings = ringsOf(b);
-  const off = F.dj * nx + F.di;
   const cells = [];
   let ground = [], lay = 255, miss = 0;
   cellsIn(F, rings, (i, j) => {
@@ -311,28 +312,37 @@ function measureOne(b, F, opt) {
     const eave = Math.max(0.3 * ridge, 1.5, best.m.a - best.m.b * best.half);
     return ridge - eave >= 0.8 ? { type: best.type, turn: best.turn, eave, ridge, h: (eave + ridge) / 2, layer: lay } : flat;
   };
-  if (best && fits(best.m, 0.45)) return roof();
   if (!best && fits(f0, 0.3)) return { ...flat, h: f0.a };
+  // Ebenen aus dem Laserscan: wenn sie das Dach deutlich besser treffen als die einfache Form
+  const win = canStep ? window(cells, inset) : null;
+  if (win) {
+    const e = roofPlanes(win, layerM);
+    const simpleFit = best ? best.m.fit : f0.fit;
+    if (e && e.err < Math.max(0.4, 0.5 * layerM) && e.odd(far) <= Math.max(lim, 0.1) && (e.err < 0.8 * simpleFit || !fits((best || { m: f0 }).m, 0.45))) {
+      // Ebenen in Kartenkoordinaten (mm): h = a·x + b·y + c über dem Boden
+      const planes = e.planes.map(([a, d, c]) => { const A = a / F.c, D = d / F.c; return [A, D, c - A * (F.x0 + (win.i0 + 0.5) * F.c) - D * (F.y0 + (win.j0 + 0.5) * F.c)]; });
+      return { type: 'ebenen', planes, h: e.mean, top: e.top, layer: lay };
+    }
+  }
+  if (best && fits(best.m, 0.45)) return roof();
   // Einfamilienhäuser: lieber die einfache Form als das Rauschen von Bäumen und Gauben nachbilden
-  if (house && (best || f0).fit < 0.9 && share((best || f0).res, 2.0) <= lim) return best ? roof() : { ...flat, h: f0.a };
-  if (canStep) return steps(cells, F, opt, { inset, base, lay, p50, off }) || flat;
+  if (house && (best ? best.m : f0).fit < 0.9 && share((best ? best.m : f0).res, 2.0) <= lim) return best ? roof() : { ...flat, h: f0.a };
+  if (win) return steps(win, F, opt, lay) || flat;
   return best && best.m.fit < 0.9 ? roof() : flat;
 }
 
 const TALL = /tower|chimney|silo|water_tower|church|chapel|minaret|storage_tank|lighthouse/;
 
-// ---------------------------------------------------------------------------
-// Dach in Stufen direkt aus dem Laserscan
-// ---------------------------------------------------------------------------
-function steps(cells, F, opt, m) {
+/** Höhen eines Hauses als kleines Raster mit zwei Zellen Rand (NaN am Rand und außerhalb), geglättet. */
+function window(cells, inset) {
   let i0 = Infinity, j0 = Infinity, i1 = -Infinity, j1 = -Infinity;
   for (const c of cells) { if (c[0] < i0) i0 = c[0]; if (c[0] > i1) i1 = c[0]; if (c[1] < j0) j0 = c[1]; if (c[1] > j1) j1 = c[1]; }
   i0 -= 2; j0 -= 2; i1 += 2; j1 += 2;
   const w = i1 - i0 + 1, hh = j1 - j0 + 1, N = w * hh;
   const raw = new Float32Array(N).fill(NaN), inside = new Uint8Array(N);
-  for (const c of cells) { const q = (c[1] - j0) * w + c[0] - i0; inside[q] = 1; if (c[3] >= m.inset) raw[q] = Math.max(0, c[2]); }
+  for (const c of cells) { const q = (c[1] - j0) * w + c[0] - i0; inside[q] = 1; if (c[3] >= inset) raw[q] = Math.max(0, c[2]); }
   // Einzelne Ausreißer (Antennen, Kronenspitzen) mit dem Median der Nachbarn glätten; Kanten bleiben stehen
-  let H = new Float32Array(N).fill(NaN);
+  const H = new Float32Array(N).fill(NaN);
   const near = [-w - 1, -w, -w + 1, -1, 0, 1, w - 1, w, w + 1], buf = [];
   for (let q = 0; q < N; q++) {
     if (raw[q] !== raw[q]) continue;
@@ -341,6 +351,108 @@ function steps(cells, F, opt, m) {
     buf.sort((a, b) => a - b);
     H[q] = buf.length > 2 ? buf[buf.length >> 1] : raw[q];
   }
+  return { H, inside, w, hh, i0, j0 };
+}
+
+// ---------------------------------------------------------------------------
+// Dachflächen als Ebenen
+// ---------------------------------------------------------------------------
+/** Ebene z = a·x + b·y + c durch Zellen (kleinste Quadrate); x, y in Zellen. */
+function planeFit(list, H, w) {
+  const n = list.length;
+  let mx = 0, my = 0, mz = 0;
+  for (const q of list) { const x = q % w; mx += x; my += (q - x) / w; mz += H[q]; }
+  mx /= n; my /= n; mz /= n;
+  let sxx = 0, sxy = 0, syy = 0, sxz = 0, syz = 0;
+  for (const q of list) { const x0 = q % w, x = x0 - mx, y = (q - x0) / w - my, z = H[q] - mz; sxx += x * x; sxy += x * y; syy += y * y; sxz += x * z; syz += y * z; }
+  const det = sxx * syy - sxy * sxy;
+  if (det < 1e-6 * (sxx + syy + 1) ** 2) return [0, 0, mz];
+  const a = (sxz * syy - syz * sxy) / det, b = (syz * sxx - sxz * sxy) / det;
+  return [a, b, mz - a * mx - b * my];
+}
+
+/**
+ * Dachflächen suchen: zusammenhängende Zellen, die auf einer Ebene liegen (von den ebensten aus wachsend),
+ * dann die Auswahl, deren untere Hülle die gemessenen Höhen am besten trifft. Rückgabe: { planes, err
+ * (mittlere Abweichung in m, je Zelle höchstens 2), odd(grenze) -> Anteil weiter weg, mean, top } oder null.
+ */
+function roofPlanes({ H, w, hh }, layerM) {
+  const N = w * hh, cells = [];
+  for (let q = 0; q < N; q++) if (H[q] === H[q]) cells.push(q);
+  const n = cells.length;
+  if (n < 12) return null;
+  const at = (P, q) => { const x = q % w; return P[0] * x + P[1] * ((q - x) / w) + P[2]; };
+  const near = [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1];
+  // örtliche Neigung und Unebenheit je Zelle (3 × 3)
+  const loc = new Map(), seeds = [];
+  for (const q of cells) {
+    const l = [q];
+    for (const d of near) if (Math.abs(H[q + d] - H[q]) < 2) l.push(q + d);
+    if (l.length < 6) continue;
+    const P = planeFit(l, H, w);
+    let r = 0;
+    for (const p of l) r = Math.max(r, Math.abs(H[p] - at(P, p)));
+    loc.set(q, P);
+    seeds.push([r, q]);
+  }
+  seeds.sort((a, b) => a[0] - b[0]);
+  const lab = new Int32Array(N).fill(-1), faces = [];
+  const tol = Math.max(0.35, 0.3 * layerM), minN = Math.max(5, Math.round(0.03 * n));
+  for (const [r, s] of seeds) {
+    if (r > 0.45) break;
+    if (lab[s] >= 0) continue;
+    let P = loc.get(s);
+    P = [P[0], P[1], H[s] - P[0] * (s % w) - P[1] * Math.floor(s / w)];
+    const id = faces.length, list = [s];
+    lab[s] = id;
+    let next = 8;
+    for (let k = 0; k < list.length; k++) {
+      for (const d of near) {
+        const p = list[k] + d;
+        if (lab[p] >= 0 || H[p] !== H[p] || Math.abs(H[p] - at(P, p)) > tol) continue;
+        const L = loc.get(p);
+        if (L && Math.hypot(L[0] - P[0], L[1] - P[1]) > 0.45) continue;
+        lab[p] = id; list.push(p);
+      }
+      if (list.length >= next) { P = planeFit(list, H, w); next = list.length * 2; }
+    }
+    if (list.length < minN) { for (const q of list) lab[q] = -2; faces.push(null); continue; }
+    faces.push({ P: planeFit(list, H, w), n: list.length });
+  }
+  const F = faces.filter(Boolean).sort((a, b) => b.n - a.n).slice(0, 14);
+  if (!F.length) return null;
+  const V = F.map((f) => Float32Array.from(cells, (q) => at(f.P, q))), z = Float32Array.from(cells, (q) => H[q]);
+  // Auswahl: mit der besten Fläche beginnen, dann immer die nächste, die am meisten bringt
+  const err = (env) => { let e = 0; for (let i = 0; i < n; i++) { const r = Math.abs(z[i] - env[i]); e += r > 2 ? 2 : r; } return e / n; };
+  const lower = (env, v) => { const o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = env[i] < v[i] ? env[i] : v[i]; return o; };
+  let env = null, e = Infinity, pick = [];
+  for (let round = 0; round < 8; round++) {
+    let b = -1, be = e, bv = null;
+    for (let k = 0; k < F.length; k++) {
+      if (pick.includes(k)) continue;
+      const v = env ? lower(env, V[k]) : V[k], c = err(v);
+      if (c < be) { be = c; b = k; bv = v; }
+    }
+    if (b < 0 || (round > 0 && e - be < Math.max(0.02, 0.04 * e))) break;
+    pick.push(b); env = bv; e = be;
+  }
+  // überflüssige wieder weglassen
+  for (const k of pick.slice()) {
+    if (pick.length < 2) break;
+    const rest = pick.filter((x) => x !== k), v = rest.map((x) => V[x]).reduce(lower), c = err(v);
+    if (c <= e + 0.01) { pick = rest; env = v; e = c; }
+  }
+  let mean = 0, top = 0;
+  for (let i = 0; i < n; i++) { mean += env[i] / n; top = Math.max(top, env[i]); }
+  if (mean < LOW) return null;
+  return { planes: pick.map((k) => F[k].P), err: e, mean, top, odd: (lim) => { let c = 0; for (let i = 0; i < n; i++) if (Math.abs(z[i] - env[i]) > lim) c++; return c / n; } };
+}
+
+// ---------------------------------------------------------------------------
+// Dach in Stufen direkt aus dem Laserscan
+// ---------------------------------------------------------------------------
+function steps({ H, inside, w, hh, i0, j0 }, F, opt, lay) {
+  const N = w * hh;
   smooth(H, w, hh, F.cM);
   flatten(H, w, hh, F.cM);
   // bis über den Rand fortsetzen: Wände stehen auf dem Grundriss, nicht einen Meter dahinter
@@ -360,7 +472,7 @@ function steps(cells, F, opt, m) {
   const regions = [];
   let kE = kMin, last = -1;
   const soft = 1.2; // m: bis zu diesem Unterschied zur Schwelle wird zwischen den Zellen gerechnet, darüber ist es eine Wand
-  const field = new Float32Array(N);
+  const field = new Float32Array(N), tol = Math.max(0.45, 0.07 / F.c); // Kanten auf 0,07 mm genau: feiner druckt es nicht
   for (let kk = kTop; kk >= kMin; kk--) {
     const t = ((kk - 0.5) * LAYER) / k;
     let c = 0;
@@ -370,14 +482,14 @@ function steps(cells, F, opt, m) {
     last = c;
     for (let q = 0; q < N; q++) { const d = (H[q] - t) / soft; field[q] = d > 1 ? 1 : d < -1 ? -1 : d; }
     const rings = isoRings(field, w, hh, 0)
-      .map((r) => simplifyRing(r, 0.45))
+      .map((r) => simplifyRing(r, tol))
       .filter((r) => r.length >= 3)
       .map((r) => r.map(([x, y]) => [F.x0 + (i0 + x + 0.5) * F.c, F.y0 + (j0 + y + 0.5) * F.c]));
     if (rings.length) regions.push({ k: kk, rings });
   }
   const mean = vals.reduce((s, v) => s + v, 0) / vals.length;
-  if (!regions.length) return { type: 'flat', h: mean, layer: m.lay };
-  return { type: 'stufen', kE, regions, h: mean, top, layer: m.lay };
+  if (!regions.length) return { type: 'flat', h: mean, layer: lay };
+  return { type: 'stufen', kE, regions, h: mean, top, layer: lay };
 }
 
 /** Rauschen auf den Dachflächen glätten: Mittel der Nachbarn auf derselben Fläche, Wände und Kanten bleiben. */

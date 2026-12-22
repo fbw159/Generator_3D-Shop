@@ -163,6 +163,25 @@ export function osmFresh(S, plan) {
   return !!(S.osm && bboxCovers(S.osm.bbox, plan.bbox) && DETAIL_RANK[S.osm.detail || 'full'] >= DETAIL_RANK[plan.detail]);
 }
 
+/** fetch mit Zeitgrenze bis zum Beginn der Antwort (ms, 0 = keine); das Laden danach darf dauern. */
+async function fetchStart(url, init, signal, ms) {
+  const ctl = new AbortController();
+  let late = false;
+  if (signal) {
+    if (signal.aborted) throw new DOMException('Abgebrochen', 'AbortError');
+    signal.addEventListener('abort', () => ctl.abort(), { once: true });
+  }
+  const timer = ms ? setTimeout(() => { late = true; ctl.abort(); }, ms) : null;
+  try {
+    return await fetch(url, { ...init, signal: ctl.signal });
+  } catch (e) {
+    if (late && !(signal && signal.aborted)) throw new Error('antwortet nicht');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Kartendaten laden. opts.server: bevorzugter Overpass-Server (URL), opts.busy(text, frac, art): Fortschritt
  * (art 'load' beim Laden, 'wait' beim Warten auf ausgelastete Server).
@@ -186,7 +205,9 @@ export async function fetchOsm(bbox, signal, detail = 'full', opts = {}) {
     for (const srv of order) {
       try {
         busy(`Kartendaten laden (${srv.name}) …`, 0.02, 'load');
-        const r = await fetch(srv.url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal });
+        // Ein überlasteter Server lässt Anfragen manchmal minutenlang warten: nach einer Minute ohne Antwort
+        // den nächsten fragen (der letzte darf so lange brauchen, wie die Abfrage erlaubt)
+        const r = await fetchStart(srv.url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, signal, srv === order[order.length - 1] ? 0 : 60000);
         if (!r.ok) throw new Error(`antwortet mit ${r.status}${r.status === 429 ? ' (zu viele Anfragen)' : r.status === 504 || r.status === 502 ? ' (ausgelastet)' : ''}`);
         const reader = r.body.getReader();
         const chunks = [];
