@@ -577,6 +577,24 @@ export function orderJson(S, p, withData = true, auftrag = null) {
   }, packReplacer);
 }
 
+/**
+ * Wahrzeichen auf der Karte (meta.landmarks aus model.js) für die Kundenversion: Namen, die wir nennen dürfen (ohne
+ * eingetragene Marken und ohne Bauwerke, deren Rechte angefragt sind), Hauptwerke zuerst, höchstens max.
+ * Ergebnis: „Berliner Dom, Nikolaikirche, Rotes Rathaus und 5 weitere“ oder ''.
+ */
+export function landmarkLine(list, max = 6) {
+  const names = [...new Set((list || []).filter((x) => x.zeigen).map((x) => x.name))];
+  if (!names.length) return '';
+  if (names.length === 1) return names[0];
+  // „und 1 weiteres“ lohnt nicht: dann alle nennen
+  const cut = names.length > max + 1 ? max : names.length;
+  const rest = names.length - cut;
+  return rest ? `${names.slice(0, cut).join(', ')} und ${rest} weitere` : `${names.slice(0, -1).join(', ')} und ${names[names.length - 1]}`;
+}
+
+/** Wahrzeichen, das statt der Markierung deren Farbe bekommt (die Markierung stünde darauf), oder null. */
+export const landmarkOnMark = (list) => (list || []).find((x) => x.accent) || null;
+
 /** Ist die Version v („3.1“, „2.9.3“) älter als a.b? */
 function before(v, a, b) {
   const [x, y] = String(v || '0').split('.').map((n) => parseInt(n, 10) || 0);
@@ -591,8 +609,12 @@ export function applyOrder(S, j) {
   if (!j || !j.params) throw new Error('Keine Auftragsdatei des Stadtkarten-Generators');
   // Aufträge aus Version 1.x kennen keinen Laserscan: so erzeugen, wie sie damals entstanden sind
   const old = !j.params.laser;
+  // Aufträge bis 3.2 kennen keine Wahrzeichen: Eine Nachbestellung soll aussehen wie das Original (intern in
+  // Schritt 6 „Karteninhalt“ einschaltbar)
+  const plain = !j.params.landmarks;
   S.params = withDefaults(j.params);
   if (old) S.params.laser = { ...S.params.laser, enabled: false };
+  if (plain) S.params.landmarks = { ...S.params.landmarks, enabled: false };
   if (j.osm && j.osm.text) S.osm = { detail: 'full', ...j.osm };
   S.dem = j.dem && j.dem.data ? { ...j.dem, data: b64ToF32(j.dem.data) } : null;
   S.lod2 = j.laser && j.laser.lod2 ? unpack(j.laser.lod2) : null;

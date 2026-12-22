@@ -119,6 +119,8 @@ def main():
         lod0 = page.inner_text('#lod-info')
         print('Hinweis Standardausschnitt:', lod0)
         assert 'Fuß- und Radwege entfallen (gibt es bis 1:8.000)' in lod0, lod0
+        # Seit 3.3 sind Wahrzeichen und Kirchen Standard
+        assert page.evaluate("window.__app.S.params.landmarks.enabled") is True and page.is_checked('[data-p="landmarks.enabled"]'), 'Wahrzeichen nicht standardmäßig an'
         page.fill('[data-p="text.bottom"]', '')
         page.click('#btn-coords')
         page.click('label.chip:has([data-p="mount.feet"])')
@@ -154,6 +156,9 @@ def main():
         page.wait_for_timeout(300)
         page.screenshot(path=f'{OUT}/06_pruefbericht.png', full_page=True)
         rep_text = page.inner_text('#report')
+        rows = page.locator('#wahrzeichen tbody tr').all_inner_texts()
+        print('Wahrzeichen im Prüfbericht:', rows)
+        assert 'Wahrzeichen auf der Karte' in rep_text and any('Marienkirche' in r and 'aus OpenStreetMap' in r for r in rows), rows
         # Downloads
         with page.expect_download(timeout=180000) as d1:
             page.click('#dl-3mf')
@@ -179,6 +184,26 @@ def main():
         page.wait_for_function("document.querySelector('#status').textContent.includes('Modell fertig')", timeout=240000)
         print('Nach Laden des Auftrags neu erzeugt, Overpass-Abrufe:', before, '->', stats['overpass'])
         page.screenshot(path=f'{OUT}/07_nach_laden.png')
+        # Auftrag aus Version 3.2 (kennt keine Wahrzeichen): Schalter aus, Modell wie damals; eingeschaltet kommen sie dazu
+        alt = json.load(open(pj))
+        alt['version'] = '3.2'
+        del alt['params']['landmarks']
+        pa = f'{OUT}/auftrag_3_2.json'
+        json.dump(alt, open(pa, 'w'), ensure_ascii=False)
+        page.click('.tabs button[data-tab="map"]')
+        page.set_input_files('#file-load', pa)
+        page.wait_for_timeout(500)
+        assert not page.is_checked('[data-p="landmarks.enabled"]'), 'Auftrag aus 3.2: Wahrzeichen müssen aus sein'
+        page.click('#btn-build')
+        page.wait_for_function("document.querySelector('#status').textContent.includes('Modell fertig')", timeout=240000)
+        assert page.evaluate("window.__app.S.built.meta.landmarks") is None and page.locator('#wahrzeichen').count() == 0, 'Auftrag aus 3.2 mit Wahrzeichen gebaut'
+        page.evaluate("document.querySelectorAll('details').forEach(d=>d.open=true)")
+        page.click('label.switch:has([data-p="landmarks.enabled"])')
+        page.click('#btn-build')
+        page.wait_for_function("document.querySelector('#status').textContent.includes('Modell fertig')", timeout=240000)
+        lm = page.evaluate("window.__app.S.built.meta.landmarks.map((x) => x.name)")
+        print('Auftrag aus 3.2: erst ohne, nach dem Einschalten mit', lm)
+        assert 'Marienkirche' in lm
         # Variante: Bilderrahmen, Kreis
         page.click('.tabs button[data-tab="map"]')
         page.click('[data-seg="frame.mode"] button[data-v="separate"]')

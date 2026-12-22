@@ -143,7 +143,7 @@ function updateSummaries() {
   const mk = { heart: 'Herz', star: 'Stern', dot: 'Punkt', pin: 'Pin' }[p.marker.kind] || '';
   set('marker', esc(p.marker.enabled ? `${mk}, ${p.marker.lat == null ? 'Kartenmitte' : 'eigener Punkt'}` : 'aus'));
   const inc = p.include;
-  const items = [p.laser && p.laser.enabled ? 'Laserscan' : null, inc.buildings !== false ? (p.roofs === 'off' ? 'Gebäude' : 'Gebäude mit Dächern') : null, p.terrain && p.terrain.enabled ? 'Gelände' : null].filter(Boolean);
+  const items = [p.laser && p.laser.enabled ? 'Laserscan' : null, inc.buildings !== false ? (p.roofs === 'off' ? 'Gebäude' : 'Gebäude mit Dächern') : null, inc.buildings !== false && p.landmarks && p.landmarks.enabled ? 'Wahrzeichen' : null, p.terrain && p.terrain.enabled ? 'Gelände' : null].filter(Boolean);
   set('content', esc(items.join(', ') || 'nur Grundfläche'));
   set('colors', p.filaments.map((f) => `<i class="dot" style="background:${esc(f.color)}"></i>`).join(''));
   set('layers', esc(`Sockel ${fmtNum(p.layers.base, 1)} mm`));
@@ -546,6 +546,7 @@ function renderReport(res) {
     </div>
     ${issues}${warns}
     ${extraInfo(m)}
+    ${landmarkTable(m)}
     ${plates}
     <h3>So geht es weiter</h3>
     <ol>
@@ -554,6 +555,18 @@ function renderReport(res) {
       <li>Platte slicen, in der Vorschau Farbwechsel und Zeit kontrollieren, drucken.</li>
     </ol>
     <p class="hint">Material und Zeit sind Richtwerte (Testschnitt-Kalibrierung, ±20 %). Verbindlich sind die Werte von Bambu Studio nach dem Slicen. Kartendaten © OpenStreetMap-Mitwirkende (ODbL)${m.credits && m.credits.length ? '; ' + esc(m.credits.join('; ')) : ''}. Die Quellenangaben gehören ins Angebot und auf den Beileger.</p>`;
+}
+
+/** Prüfbericht: Wahrzeichen auf der Karte mit Form, Höhe und Hinweis zu geschützten Namen. */
+function landmarkTable(m) {
+  const l = m.landmarks || [];
+  if (!l.length) return '';
+  const form = (x) => (x.art === 'eigen' ? 'selbst gebaut' : x.art === 'osm' ? 'aus OpenStreetMap' : x.gestreckt ? 'amtlich, Turm ergänzt' : 'amtlich');
+  const note = (x) => [x.f > 1.01 ? `${fmtNum(x.f, 1)}-fach vergrößert` : '', x.accent ? 'in der Farbe der Markierung' : '', x.zeigen ? '' : 'Name nicht verwenden'].filter(Boolean).join(', ');
+  const rows = l.map((x) => `<tr><td>${esc(x.name)}</td><td>${form(x)}</td><td class="n">${x.mm ? fmtNum(x.mm, 1) + ' mm' : '–'}</td><td>${esc(note(x))}</td></tr>`).join('');
+  return `<h3>Wahrzeichen auf der Karte</h3>
+    <table id="wahrzeichen"><thead><tr><th>Bauwerk</th><th>Form</th><th>Höhe</th><th>Hinweis</th></tr></thead><tbody>${rows}</tbody></table>
+    ${l.some((x) => !x.zeigen) ? '<p class="hint">„Name nicht verwenden“: Der Name ist als Marke eingetragen oder die Erlaubnis ist angefragt. Nicht in Titel, Suchwörter oder Werbung schreiben; Kund:innen sehen ihn auch nicht.</p>' : ''}`;
 }
 
 function extraInfo(m) {
@@ -659,6 +672,7 @@ function readme() {
     ...(m.credits || []),
     ...(m.lod2 ? [`Gebäude: amtliche 3D-Gebäude (${m.lod2.label}); fehlende Gebäude aus OpenStreetMap.`] : []),
     ...(m.surface ? [`Gebäude: Grundrisse aus OpenStreetMap, Höhen und Dachformen vermessen (${m.surface.label}).`] : []),
+    ...((m.landmarks || []).length ? [`Wahrzeichen: ${m.landmarks.map((x) => x.name + (x.zeigen ? '' : ' (Name nicht in Titel oder Werbung verwenden)')).join(', ')}. Formen vereinfacht, teils aus OpenStreetMap, teils selbst gebaut.`] : []),
     'Alle Daten wurden für das Modell vereinfacht, Gebäude und Gelände überhöht.',
     'Die Quellenangabe gehört ins Angebot, auf den Beileger und (eingeprägt) auf die Rückseite.',
   ].join('\r\n');

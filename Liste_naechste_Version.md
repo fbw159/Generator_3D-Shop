@@ -58,8 +58,25 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - Gilt vermutlich für beide Fassungen. In der Kundenversion hängen Zoom und Ausschnitt über den „Sucher“ zusammen (Karte unter dem festen Rahmen zoomen = Ausschnitt ändern, `quellcode/kunde/sucher.js`) – dort Zoom der Ansicht und Größe des Ausschnitts trennen.
    - Offen: Was passiert, wenn man bei weit herausgezoomter Karte „Modell erzeugen“ drückt – Ausschnitt bleibt auf dem letzten gültigen Wert, Hinweis „Ausschnitt ist auf X km begrenzt“?
 
+8. **Wahrzeichen: nächste Schritte** (seit 3.3 in der Stadtkarte, 22.12.2026)
+   - **Probedruck** – zuerst die Testplatte (`node stadtkarte/tests/testplatte_wahrzeichen.mjs <ziel.3mf>`: fünf Stäbe von 0,8 bis 2,0 mm Dicke und 25 mm Höhe, zwölf Wahrzeichen im Maßstab der Karte, etwa 40 Minuten), dann eine ganze Karte, z. B. Rostock, danach ein Versandtest. Je nach Ergebnis Mindestdicke (`slim`, `tip` in `form.js`, `TIP`, `FULL` in `spitzen.js`) oder Höhe (`hoehe.js`) anpassen.
+   - **Markierung auf einem Wahrzeichen billiger machen?** – Heute wird das ganze Bauwerk in Schwarz gedruckt; das kostet je Schicht einen Farbwechsel (Köln, 21 cm, 1,5 km: 185 statt 66 Farbwechsel, 339 statt 261 g, gut 10 statt 7 Stunden). Möglich wäre: nur die obersten rund 5 mm schwarz (rund 25 Wechsel mehr), oder das Wahrzeichen bleibt weiß und das Herz rückt daneben. Entscheidet Finn.
+   - **Fernsehtürme der Deutschen Funkturm** (Berlin, Hamburg, Köln, Frankfurt, Düsseldorf, Dortmund, Mannheim, Nürnberg, Dresden) – Erlaubnis ist angefragt bzw. als Entwurf bei Finn. Kommt sie, bekommen die freigegebenen Türme eine eigene Form: Teile in `wahrzeichen_formen.js`, in der Liste `a: 1` entfernen, Rechte-Text ändern.
+   - **Sechs Bauwerke brauchen noch eine eigene Form:** Neues Schloss Herrenchiemsee, Müngstener Brücke, Basteibrücke, Göltzschtalbrücke, Eisenbahnhochbrücke Rendsburg, Kaiserthermen Trier. Bis dahin wie bisher.
+   - **Turmhaube der Garnisonkirche Potsdam** – soll 2027 aufgesetzt werden; danach die Form ergänzen.
+   - **Ab 1.1.2027 von selbst dabei:** Friedensengel München und Hauptbahnhof Stuttgart (der Generator achtet auf das Datum).
+   - **Andere Länder:** Die Liste gilt für Deutschland. Kirchen werden schon überall erkannt. Als Nächstes Österreich und die Schweiz; Rechte dort neu prüfen (jedes Land hat eigene Regeln).
+
 ## Erledigt
 
+- **22.12.2026:** Version 3.3 (interne Fassung und Kundenversion) – **Wahrzeichen in der Stadtkarte** (Auftrag und Go von Finn):
+  - **Höhenregel** (`core/hoehe.js`): Wahrzeichen und Kirchen bis 25 mm statt 14 mm, andere hohe Häuser bis 18 mm. Gilt für amtliche, vermessene und OpenStreetMap-Gebäude.
+  - **Liste mit 400 Bauwerken** in Deutschland (`core/wahrzeichen_liste.js`), 86 mit eigener Form (`core/wahrzeichen_osm.js`, ODbL, und `core/wahrzeichen_formen.js`, selbst gebaut); Rechte und Marken je Bauwerk geprüft. Kirchen erkennt der Generator selbst.
+  - **Körper ohne Stützen** (`core/form.js`): Mindestdicken nach Höhe, 45°-Schrägen, offene Durchfahrten.
+  - **Turmspitzen, die der Drucker auch druckt** (`core/spitzen.js`): Runde Spitzen unter rund 0,7 mm lässt Arachne weg – der Kölner Dom hätte 3,6 mm verloren. Jetzt steckt ein Kern von 0,76 mm darin, bei Wahrzeichen und allen Kirchen.
+  - **Markierung auf einem Wahrzeichen:** Es bekommt ihre Farbe, statt ausgespart zu werden.
+  - **Oberfläche:** Schalter in Schritt 6, Tabelle im Prüfbericht; in der Kundenversion die Zeile „Auf Ihrer Karte“. Aufträge bis 3.2 bleiben, wie sie waren.
+  - **Neuer Test** `test_wahrzeichen.mjs` und eine Testplatte für den Probedruck (`testplatte_wahrzeichen.mjs`).
 - **22.12.2026:** Version 3.2 (interne Fassung und Kundenversion) – **Daten weiterer Länder in der Stadtkarte** (Punkt 3 der Liste, Auftrag von Finn):
   - **Häuser vermessen** (`core/hausform.js`, `core/oberflaeche.js`): Grundrisse aus OpenStreetMap, Höhe und Dachform aus dem Laserscan (Oberfläche minus Gelände) – Österreich, Südtirol, Tschechien, Norwegen, England, Wales, Schottland, Flandern, Spanien, Estland, Kanada. Neue Leser für sehr große GeoTIFF-Dateien in Teilstücken (`core/cog.js`) und PMTiles (`core/pmtiles.js`), sechs neue Koordinatensysteme (`core/geodesy.js`).
   - **Gelände weiterer Länder** über Mapterhorn (`core/mapterhorn.js`), nur in der Stadtkarte. In Deutschland wird der Dienst nicht gefragt.

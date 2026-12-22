@@ -23,6 +23,12 @@ Die Daten, die Stadtkarte und Topografie laden (OpenStreetMap, Höhendaten, amtl
 3D-Gebäude und Geländemodelle, Natural Earth), haben eigene Lizenzen und verlangen meist
 eine Quellenangabe – siehe DATENQUELLEN.md.
 
+Fest in der Stadtkarte enthalten sind seit Version 3.3 die Formen von 55 Wahrzeichen aus
+OpenStreetMap: © OpenStreetMap-Mitwirkende, Open Database License (ODbL) 1.0,
+https://www.openstreetmap.org/copyright und https://opendatacommons.org/licenses/odbl/1-0/
+Diese abgeleitete Datenbank steht selbst unter der ODbL 1.0. Lesbar liegt sie hier:
+github.com/fbw159/Generator_3D-Shop, quellcode/stadtkarte/src/core/wahrzeichen_osm.js
+
 Die Topografie beruht auf dem Topografie-Generator 4.0 von Lennart (eigene Entwicklung,
 github.com/lennartbrokate-hue/Topographie-Generator-).
 

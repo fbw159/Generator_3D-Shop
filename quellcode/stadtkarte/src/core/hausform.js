@@ -19,6 +19,7 @@ import { projector } from './geodesy.js';
 import { isoRings } from './terrain.js';
 import { mabr, ROOF_MIN_MM } from './buildings.js';
 import { LAYER } from './geo.js';
+import { heightRule, heightScale } from './hoehe.js';
 
 const LOW = 1.8; // m: niedriger ist dort (noch) kein Haus
 // Passt das Raster zur Karte? Verglichen wird die mittlere Höhe in den Grundrissen mit der rundherum:
@@ -194,8 +195,8 @@ const share = (res, lim) => { let n = 0; for (let i = 0; i < res.length; i++) if
 
 /**
  * Häuser vermessen. list: Gebäude aus extractFeatures (mm), F: surfaceField; opt: { scale, vz (mm je m),
- * bldMin, bldMax, minF, roofs }. Trägt je Haus ein: laser = true, h, src, est und mess = { type, eave, ridge,
- * turn } bzw. { type: 'ebenen', planes, top }, { type: 'stufen', kE, regions } oder { type: 'flat' } (mess fehlt, wenn nur die Höhe brauchbar
+ * bldMin, bldMax, minF, roofs, rule (Höhenregel aus hoehe.js, sonst gilt bldMax) }.
+ * Trägt je Haus ein: laser = true, h, src, est und mess = { type, eave, ridge, turn } bzw. { type: 'ebenen', planes, top }, { type: 'stufen', kE, regions } oder { type: 'flat' } (mess fehlt, wenn nur die Höhe brauchbar
  * ist); unvermessene Häuser bleiben unverändert.
  * Rückgabe: Zählung.
  */
@@ -339,7 +340,7 @@ function measureOne(b, F, opt) {
   if (well) return roof();
   // Einfamilienhäuser: lieber die einfache Form als das Rauschen von Bäumen und Gauben nachbilden
   if (house && (best ? best.m : f0).fit < 0.9 && share((best ? best.m : f0).res, 2.0) <= lim) return best ? roof() : { ...flat, h: f0.a };
-  if (win) return steps(win, F, opt, lay) || flat;
+  if (win) return steps(win, F, opt, lay, b.landmark) || flat;
   return best && best.m.fit < 0.9 ? roof() : flat;
 }
 
@@ -466,7 +467,7 @@ function roofPlanes({ H, w, hh }, layerM) {
 // ---------------------------------------------------------------------------
 // Dach in Stufen direkt aus dem Laserscan
 // ---------------------------------------------------------------------------
-function steps({ H, inside, w, hh, i0, j0 }, F, opt, lay) {
+function steps({ H, inside, w, hh, i0, j0 }, F, opt, lay, landmark) {
   const N = w * hh;
   smooth(H, w, hh, F.cM);
   flatten(H, w, hh, F.cM);
@@ -481,7 +482,7 @@ function steps({ H, inside, w, hh, i0, j0 }, F, opt, lay) {
   const top = vals[Math.max(0, vals.length - need)];
   if (!(top > LOW)) return null;
   // sehr hohe Bauten im Ganzen stauchen (wie bei den amtlichen 3D-Gebäuden), sonst fehlte die Spitze
-  const k = Math.min(opt.vz, opt.bldMax / top);
+  const k = heightScale(opt.rule || heightRule({ bldMax: opt.bldMax }, false), top, opt.vz, landmark);
   const kTop = Math.max(1, Math.round((top * k) / LAYER));
   const kMin = Math.max(1, Math.round(opt.bldMin / LAYER));
   const regions = [];

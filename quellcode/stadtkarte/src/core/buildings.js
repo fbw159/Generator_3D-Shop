@@ -9,6 +9,7 @@
 // Säulen bleibt eine Fuge von 0,01 mm, die der Slicer schließt. So berühren sich keine Körper,
 // und es braucht keine teuren Booleschen 3D-Operationen.
 import * as G from './geo.js';
+import { heightRule, heightScale } from './hoehe.js';
 
 export const COL_GAP = 0.01;
 
@@ -179,14 +180,20 @@ export function roofPlan(b, mode, box) {
  * bl: Gebäude aus extractFeatures (mm). ctx:
  *   scale (mm je m), layers (bldScale, bldMin, bldMax), MA (Kartenfläche), M (Markierung),
  *   minF, roofs ('auto'|'osm'|'off'), agg ({ enlarge, close } oder null), cutters (CrossSection oder null),
- *   baseLevel(b) -> Geländestufe unter dem Gebäude in Schichten (0 ohne Gelände).
+ *   baseLevel(b) -> Geländestufe unter dem Gebäude in Schichten (0 ohne Gelände),
+ *   rule: Höhenregel (hoehe.js; fehlt sie, gilt layers.bldMax für alle).
+ * Wahrzeichen und Kirchen (b.landmark aus wahrzeichen.js) dürfen höher werden, wenn ihre Form bekannt ist: vermessen
+ * oder als Gebäudeteil mit eigener Höhe. Kennt OpenStreetMap nur Umriss und Turmhöhe, bleibt es bei bldMax – sonst
+ * würde ein hoher Klotz daraus. Ausnahme: schlanke Bauten wie Fernseh- und Leuchttürme.
  * Vermessene Gebäude (b.mess aus hausform.js, seit 3.2) bekommen ihre gemessene Dachform statt der angenommenen.
  * Ergebnis: { columns: [{ cs, k }], all: CrossSection, stats }
  */
 export function buildBuildings(bl, ctx) {
   const { scale, layers: Lr, MA, M, minF } = ctx;
   const vz = scale * Lr.bldScale; // mm Modellhöhe je m
-  const clampTop = (mm) => Math.min(Lr.bldMax, Math.max(Lr.bldMin, mm));
+  const rule = ctx.rule || heightRule(Lr, false);
+  const block = (b) => b.landmark && !b.mess && !b.part && (b.sacral || b.areaM2 > (b.h / 4) ** 2);
+  const clampTop = (mm, b) => (block(b) ? Math.min(Lr.bldMax, Math.max(Lr.bldMin, mm)) : rule.of(Math.max(Lr.bldMin, mm), b.landmark));
   const stats = { buildings: 0, roofs: 0, roofsStepped: 0, roofsSolid: 0, partsCut: 0, measuredSteps: 0, measuredPlanes: 0 };
   const agg = ctx.agg;
   const hullCands = [];
@@ -265,7 +272,7 @@ export function buildBuildings(bl, ctx) {
   // liegen. Für Häuser, die kein eigener Körper werden können (Geländestufe, Kartenrand, Überlappung).
   function stepPlanes(h, kb) {
     const lo = Math.min(...h.rings.flat().map((q) => planeZ(h.planes, q)));
-    const kE = Math.max(1, Math.round(Math.max(Lr.bldMin, lo) / G.LAYER)), kM = Math.round(Lr.bldMax / G.LAYER);
+    const kE = Math.max(1, Math.round(Math.max(Lr.bldMin, lo) / G.LAYER)), kM = Math.round(rule.max / G.LAYER);
     const L0 = lev(kb + kE);
     for (const r of h.rings) L0.raw.push(r);
     const [x0, y0, x1, y1] = h.bb;
@@ -311,7 +318,7 @@ export function buildBuildings(bl, ctx) {
     }
     if (mess && mess.type === 'ebenen') {
       // Dachflächen als Ebenen (mm über dem Boden); sehr hohe Bauten im Ganzen stauchen
-      const k = Math.min(vz, Lr.bldMax / mess.top);
+      const k = heightScale(rule, mess.top, vz, b.landmark);
       const h = { rings: outer.concat(inner), ring: outer.length === 1 && !inner.length && isConvex(outer[0]) ? outer[0] : null, planes: mess.planes.map(([A, B, C]) => [A * k, B * k, C * k]), bb, kb: 0 };
       stats.roofs++;
       stats.measuredPlanes++;
@@ -325,7 +332,7 @@ export function buildBuildings(bl, ctx) {
     if (!b.part && !mess && P && hitsPart(bb)) {
       const cs = G.diff2(G.poly2(outer.concat(inner), 'NonZero'), P);
       if (!cs.isEmpty()) {
-        const kT = Math.max(1, Math.round(clampTop(b.h * vz) / G.LAYER));
+        const kT = Math.max(1, Math.round(clampTop(b.h * vz, b) / G.LAYER));
         lev(kb + kT).cs.push(cs);
       }
       stats.partsCut++;
@@ -334,14 +341,14 @@ export function buildBuildings(bl, ctx) {
     let box = outer.length === 1 && !inner.length ? mabr(outer[0]) : mabr(outer.flat());
     // Dächer nur, wo man sie sieht: Haus mindestens 1 mm breit, keine Blockbildung (kleiner Maßstab)
     let plan = !agg && box && box.short >= ROOF_MIN_MM && !mess ? roofPlan(b, ctx.roofs || 'auto', box) : null;
-    let kT = Math.max(1, Math.round(clampTop(b.h * vz) / G.LAYER));
+    let kT = Math.max(1, Math.round(clampTop(b.h * vz, b) / G.LAYER));
     let kE = kT, n = 0, hw = 0;
     if (mess && mess.ridge && box) {
       // gemessene Traufe und gemessener First; turn: First quer zur Längsseite
       if (mess.turn) box = { ...box, ax: -box.ay, ay: box.ax, long: box.short, short: box.long };
-      const k = Math.min(vz, Lr.bldMax / mess.ridge); // sehr hohe Häuser im Ganzen stauchen
-      const kR = Math.max(1, Math.round(clampTop(mess.ridge * k) / G.LAYER));
-      const kW = Math.max(1, Math.round(clampTop(mess.eave * k) / G.LAYER));
+      const k = heightScale(rule, mess.ridge, vz, b.landmark); // sehr hohe Häuser im Ganzen stauchen
+      const kR = Math.max(1, Math.round(Math.max(Lr.bldMin, mess.ridge * k) / G.LAYER));
+      const kW = Math.max(1, Math.round(Math.max(Lr.bldMin, mess.eave * k) / G.LAYER));
       const n2 = Math.min(kR - kW, Math.floor(box.short / 2 / 0.06));
       if (n2 >= 2) { plan = { type: mess.type }; kE = kW; kT = kW + n2; n = n2; }
     } else if (plan && box) {
@@ -353,7 +360,7 @@ export function buildBuildings(bl, ctx) {
       if (b.src === 'height') { total = b.h; roofH = Math.min(roofH, total * 0.6); eave = total - roofH; }
       else if (b.src === 'levels') { eave = b.wall || b.h; total = eave + roofH; }
       else { eave = Math.max(2.8, b.h - 0.5 * roofH); total = eave + roofH; }
-      const topMM = clampTop(total * vz);
+      const topMM = clampTop(total * vz, b);
       const eaveMM = Math.min(topMM, Math.max(Lr.bldMin, eave * vz));
       const kT2 = Math.max(1, Math.round(topMM / G.LAYER));
       const kE2 = Math.max(1, Math.round(eaveMM / G.LAYER));

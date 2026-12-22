@@ -161,6 +161,10 @@ export const DETAIL_RANK = { coarse: 0, low: 1, medium: 2, full: 3 };
 
 const BUILT_UP = ['residential', 'commercial', 'retail', 'industrial'];
 
+/** Kirchen und andere Gotteshäuser: Sie dürfen wie Wahrzeichen höher werden (seit 3.3, hoehe.js und wahrzeichen.js). */
+const SACRAL_KINDS = new Set(['church', 'cathedral', 'chapel', 'basilica', 'monastery', 'religious', 'mosque', 'synagogue', 'temple', 'shrine']);
+const isSacral = (t, kind) => SACRAL_KINDS.has(kind) || t.amenity === 'place_of_worship';
+
 const GREEN = {
   leisure: ['park', 'garden', 'playground', 'pitch', 'golf_course', 'dog_park', 'common'],
   landuse: ['forest', 'grass', 'meadow', 'recreation_ground', 'village_green', 'allotments', 'cemetery',
@@ -290,7 +294,7 @@ export function extractFeatures(osm, proj, box, opt = {}) {
       for (const r of g.inner) amm -= ringArea(r);
       out.buildings.push({
         ...g, h: bh.h, est: bh.est, src: bh.src, wall: bh.wall || null, levels: bh.levels, part: isPart,
-        kind, roof: roofTags(t), areaM2: Math.max(0, amm) / (s * s),
+        kind, roof: roofTags(t), areaM2: Math.max(0, amm) / (s * s), sacral: !isPart && isSacral(t, kind),
       });
       out.counts.buildings++;
       if (bh.est) out.counts.estHeights++;

@@ -6,9 +6,48 @@
 
 Ort suchen, Ausschnitt festlegen, Form, Größe, Rahmen, Beschriftung und Farben einstellen. Der Generator lädt die Kartendaten und baut daraus eine druckfertige 3D-Stadtkarte mit Gebäuden, Straßen, Wasser und Grünflächen. Heraus kommt eine Projektdatei für Bambu Studio (P1S, Filamente und Platten vorbelegt), dazu STL-Einzelteile, Vorschaubild und Prüfbericht.
 
-**Stadtkarte mit Laserscan · Generator 3D-Shop 3.2 · Stand 22.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
+**Stadtkarte mit Laserscan · Generator 3D-Shop 3.3 · Stand 22.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
 
 ---
+
+## Neu in Version 3.3: Wahrzeichen
+
+Bis 3.2 war bei 14 mm Schluss: Dom, Rathausturm und Hochhaus standen gleich hoch auf der Karte. Und wo das amtliche 3D-Modell nur einen Klotz kennt (Tore, Denkmäler, Brücken), war auch auf der Karte nur ein Klotz. Jetzt erkennt man die Wahrzeichen wieder.
+
+<p><img src="bilder/stadtkarte/wahrzeichen_vergleich.jpg" width="98%" alt="Köln und Rostock als Karte mit 21 cm und 1,5 km: links Version 3.2 mit 14 mm Höchsthöhe, rechts 3.3 mit Wahrzeichen bis 25 mm"></p>
+
+*Links 3.2, rechts 3.3 – oben Köln mit Dom und Hohenzollernbrücke, unten Rostock mit Marien- und Petrikirche, beide 21 cm und 1,5 km breit.*
+
+**Höhe:**
+
+| | Höhe auf der Karte (Standard) |
+|---|---|
+| Wahrzeichen und Kirchen | wie im Maßstab, höchstens **25 mm** |
+| alle anderen Häuser | bis 14 mm wie im Maßstab, darüber nur noch ein Viertel, höchstens **18 mm** |
+
+Gestaucht wird immer das ganze Gebäude, seine Proportionen bleiben. Bei 21 cm und 1,5 km betrifft das alles über 58 m. Mit Platte und Gelände wird eine Karte so höchstens gut 34 mm hoch.
+
+**Form:** Fest hinterlegt sind **400 Bauwerke in Deutschland**. 86 bekommen eine eigene Form: 55 aus geprüften Teilen aus OpenStreetMap (z. B. Berliner Dom, Hamburger Michel, Leuchtturm Warnemünde), 31 selbst gebaut (z. B. Kröpeliner Tor, Brandenburger Tor, Hohenzollernbrücke, Blaues Wunder). Die übrigen 314 behalten ihre amtliche Form und werden nur richtig hoch; bei 16 davon ist der Turm in den amtlichen Daten zu niedrig und wird ergänzt (z. B. Alter Peter in München, Marienkirche Berlin).
+
+**Kirchen** erkennt der Generator selbst, auch solche, die nicht in der Liste stehen, und auch in anderen Ländern. Kennt er nur Umriss und Turmhöhe (ohne 3D-Gebäude und ohne Laserscan), bleibt es bei 14 mm – sonst würde ein hoher Klotz daraus.
+
+**Kleine Bauwerke** wie Stadttore, Denkmäler und Leuchttürme wachsen bis 1,6-fach, wenn ringsum Platz ist, aber nie über 14 mm.
+
+**Turmspitzen:** Runde Spitzen unter rund 0,7 mm lässt der Slicer weg – der Wandgenerator Arachne findet dort weder Platz für einen Ring noch für eine Linie. Der Kölner Dom wäre im Druck 3,6 mm niedriger geworden als in der Vorschau, die Petrikirche 2 mm. Deshalb steckt in den Spitzen der Wahrzeichen und Kirchen ein achteckiger Kern von 0,76 mm, in hohen, dünnen Türmen einer bis 1,1 mm. Türme enden dadurch stumpf, breite Turmdächer mit einem kleinen Knauf; gedruckt sind sie so hoch wie geplant. Andere Häuser bleiben, wie sie sind.
+
+**Markierung:** Steht sie genau auf einem Bauwerk aus der Liste, entfällt sie, und das Wahrzeichen wird ganz in ihrer Farbe gedruckt. Das ist schön, aber teuer, weil jede Schicht dann Farbwechsel braucht (Köln, 21 cm, 1,5 km: 185 statt 66 Farbwechsel, 339 statt 261 g, gut 10 statt 7 Stunden). Ein Stück daneben gesetzt, kostet das Herz fast nichts (70 Farbwechsel). Der Prüfbericht sagt es. Neben einem Wahrzeichen wird die Markierung höchstens 15 mm hoch, damit sie es nicht überragt; neben gewöhnlichen Häusern steht sie wie bisher 1 mm darüber.
+
+**Was nicht hervorgehoben wird:**
+
+- Bauwerke, die am Kartenrand angeschnitten sind – ein Wahrzeichen aus der Liste erscheint nur ganz oder wie bisher.
+- Karten mit Häuserblöcken (ab etwa 1:11.000).
+- Moderne Bauten, deren Architekt noch keine 70 Jahre tot ist (z. B. Elbphilharmonie, Olympiaturm, Reichstagskuppel). Sie stehen wie bisher in schlichter amtlicher Form auf der Karte.
+- Neun Fernsehtürme der Deutschen Funkturm (Berlin, Hamburg, Köln, Frankfurt, Düsseldorf, Dortmund, Mannheim, Nürnberg, Dresden): nur die amtliche Säule in richtiger Höhe, ohne Kugel oder Korb, bis die Erlaubnis da ist. Der Name steht nicht auf der Karte der Kund:innen.
+- NS-Bauten, Gedenkstätten für NS-Opfer und sowjetische Ehrenmale: kein Schmuckstück, sie stehen wie jedes andere Gebäude da.
+
+**Bedienung:** Schalter *Wahrzeichen und Kirchen hervorheben* in Schritt 6 (Standard: an). Der Prüfbericht hat eine Tabelle „Wahrzeichen auf der Karte“ mit Form, Höhe und dem Hinweis, wenn der Name eine Marke ist. **Alte Aufträge** (bis 3.2) öffnen mit ausgeschaltetem Schalter, damit eine Nachbestellung aussieht wie das Original. In der Kundenversion sind Wahrzeichen immer an; die Zusammenfassung sagt „Auf Ihrer Karte: Kölner Dom, Groß St. Martin …“.
+
+**Aufwand:** Weiße Wahrzeichen kosten kaum etwas: kein zusätzlicher Farbwechsel, höchstens 3 g und rund 11 Minuten mehr je Karte (gemessen an 15 Karten). Die Karte wird aber höher, bis gut 34 statt 23 mm – beim Verpacken beachten.
 
 ## Neu in Version 3.2: Häuser selbst vermessen
 
@@ -100,8 +139,8 @@ Links liegt die Bühne mit dem Umschalter *Karte · 3D-Vorschau · Prüfbericht*
 2. **Form und Größe:** Quadrat, Rechteck, Kreis oder Sechseck; Breite in mm (Außenmaß mit Rahmen).
 3. **Rahmen und Halterung:** einteilig, als Bilderrahmen oder ohne Rahmen; Schlüssellöcher für die Wand, Standfüße (beim Kreis ein Ständer) – seit 3.0 wahlweise **weiß oder schwarz** (Umschalter unter dem Haken, wie in der Kundenversion).
 4. **Beschriftung:** Text oben und unten auf dem Rahmen; *Koordinaten* setzt die Koordinaten der Markierung ein; vier Schriften, Größe automatisch.
-5. **Markierung:** Herz, Stern, Punkt oder Pin. Steht in der Kartenmitte, bis man sie auf der Karte zieht oder *Auf Suchergebnis* wählt; *Auf Kartenmitte* setzt sie zurück. Die Spitze kann eine eigene Farbe haben. Unter der Markierung steht nichts, auch nicht im Loch des Pin-Kopfs (seit 2.8): Dort sieht man nur den Untergrund – Land, im Wasser das Wasser. *Höhe* (Feineinstellungen) ist die Mindesthöhe über dem Land (4 mm). Seit 2.9.2 ist die Markierung nie niedriger als die Gebäude daneben: Was sie berührt oder höchstens 2 mm daneben steht, überragt sie um 1 mm (der Prüfbericht nennt die Höhe). Sonst stand ein Pin auf einem hohen Haus wie in einem Loch, weil das Haus unter dem Umriss ausgespart ist. Eine höhere Markierung kann ein paar Farbwechsel mehr kosten, weil ihre Spitze höher liegt.
-6. **Karteninhalt:** *Laserscan-Daten verwenden* (siehe oben), was auf die Karte kommt (Gebäude, Straßen, Wasser, Grün …), Dächer und der Schalter *Gelände als Höhenrelief*. **Fuß- und Radwege** sind seit 2.7 Standard (wie in der Kundenversion), gezeichnet aber nur bis Maßstab 1:8.000 – bei größeren Ausschnitten entfallen sie von selbst, mit ihnen Parkplatzgassen und Grundstückszufahrten (der Hinweis unter dem Maßstab sagt es). Bei 200 mm Breite (Kartenfläche 172 mm) also bis etwa 1,4 km.
+5. **Markierung:** Herz, Stern, Punkt oder Pin. Steht in der Kartenmitte, bis man sie auf der Karte zieht oder *Auf Suchergebnis* wählt; *Auf Kartenmitte* setzt sie zurück. Die Spitze kann eine eigene Farbe haben. Unter der Markierung steht nichts, auch nicht im Loch des Pin-Kopfs (seit 2.8): Dort sieht man nur den Untergrund – Land, im Wasser das Wasser. *Höhe* (Feineinstellungen) ist die Mindesthöhe über dem Land (4 mm). Seit 2.9.2 ist die Markierung nie niedriger als die Gebäude daneben: Was sie berührt oder höchstens 2 mm daneben steht, überragt sie um 1 mm (der Prüfbericht nennt die Höhe). Sonst stand ein Pin auf einem hohen Haus wie in einem Loch, weil das Haus unter dem Umriss ausgespart ist. Eine höhere Markierung kann ein paar Farbwechsel mehr kosten, weil ihre Spitze höher liegt. Steht sie auf einem Wahrzeichen, wird dieses in ihrer Farbe gedruckt (seit 3.3, siehe oben).
+6. **Karteninhalt:** *Laserscan-Daten verwenden* und *Wahrzeichen und Kirchen hervorheben* (siehe oben), was auf die Karte kommt (Gebäude, Straßen, Wasser, Grün …), Dächer und der Schalter *Gelände als Höhenrelief*. **Fuß- und Radwege** sind seit 2.7 Standard (wie in der Kundenversion), gezeichnet aber nur bis Maßstab 1:8.000 – bei größeren Ausschnitten entfallen sie von selbst, mit ihnen Parkplatzgassen und Grundstückszufahrten (der Hinweis unter dem Maßstab sagt es). Bei 200 mm Breite (Kartenfläche 172 mm) also bis etwa 1,4 km.
 7. **Farben:** Standard ist **Weiß, Marineblau, Schwarz, Grün** in PLA Matte (wie in der Kundenversion). Für Sonderwünsche eine andere Vorlage wählen oder bis zu vier Filamente selbst festlegen und jedem Teil eine Farbe zuordnen.
 
 Unter *Weitere Einstellungen* liegen Höhen und Schichten, die Rückseite und *Auftrag und Daten*. Dann:
@@ -153,7 +192,7 @@ So liegen die Farbwechsel fast nur in den 4 bis 6 Schichten direkt über dem Soc
 
 **Standardfarben** (seit 3.0, 20.12.2026, aus der Standardpalette des 3D-Druckservice): Weiß (#FFFFFF, Ivory White), Marineblau (#0078BF, Marine Blue), Schwarz (#000000, Charcoal), Grün (#61C680, Grass Green) – alle **Bambu PLA Matte**. Standfüße bzw. Ständer weiß oder schwarz. Bis 2.9.3 waren es Weiß, Blau (#0086D6), Schwarz und Grün (#3F8E43) in PLA Basic; gespeicherte Stände und Aufträge mit genau diesen Farben bekommen beim Öffnen die neuen. **Weitere Vorlagen** für Sonderwünsche, alle aus der Palette: Klassisch (Grau statt Schwarz), Hell (Weiß, Eisblau, Schwarz), Nacht (Schwarz, Marineblau, Gelb), Zweifarbig (Weiß mit marineblauem Wasser), Einfarbig (nur Relief), Herz (rote Markierung, graue Straßen). Liste aller Palettenfarben mit Bestelllinks: `Allgemein/Filamente_Standardpalette.xlsx` im Projektordner.
 
-**Gebäudehöhen ohne Laserscan:** aus OpenStreetMap (`height` oder `building:levels` × 3 m), sonst nach Gebäudeart geschätzt (Wohnhaus 7 m, Mehrfamilienhaus 14 m, Kirche 18 m, ohne Angabe 10 m). Der *Gebäudehöhe-Faktor* (Standard 2) überhöht die Gebäude, damit sie im kleinen Maßstab sichtbar bleiben – auch bei den amtlichen Gebäuden.
+**Gebäudehöhen ohne Laserscan:** aus OpenStreetMap (`height` oder `building:levels` × 3 m), sonst nach Gebäudeart geschätzt (Wohnhaus 7 m, Mehrfamilienhaus 14 m, Kirche 18 m, ohne Angabe 10 m). Der *Gebäudehöhe-Faktor* (Standard 2) überhöht die Gebäude, damit sie im kleinen Maßstab sichtbar bleiben – auch bei den amtlichen Gebäuden. Bis *Gebäude max.* (14 mm) ist alles maßstäblich, darüber gilt seit 3.3 die Höhenregel oben (Wahrzeichen und Kirchen bis 25 mm, andere bis 18 mm; ist der Schalter aus, ist für alle bei 14 mm Schluss).
 
 **Dächer ohne Laserscan:** Sattel- oder Walmdach aus der OpenStreetMap-Dachform; ohne Angabe bei Wohnhäusern, Villen, Doppel- und Reihenhäusern bis 600 m² angenommen. Mit Laserscan kommen die Dächer aus dem amtlichen Modell oder aus der eigenen Messung.
 
@@ -196,6 +235,8 @@ Die Tabelle stammt aus Versionen mit PLA Basic. Seit 3.0.1 rechnet der Generator
 - **Kartendaten:** OpenStreetMap, Lizenz ODbL. Gedruckte Karten dürfen verkauft werden, verlangt ist aber eine Quellenangabe – auf Verpackung bzw. Beileger, im Angebot und, soweit möglich, am Produkt selbst. Der Generator prägt „Kartendaten © OpenStreetMap-Mitwirkende (ODbL)“ in die Rückseite.
 - **Laserscan-Daten:** amtliche Daten unter freien Lizenzen (CC BY 4.0, CC0, Licence Ouverte, OGD …), gewerbliche Nutzung erlaubt, Quellenvermerk Pflicht. Der Generator prägt den passenden Vermerk in die Rückseite und nennt ihn im Prüfbericht. Einzelheiten in [DATENQUELLEN.md](DATENQUELLEN.md).
 - **Freie Höhendaten** (ohne Laserscan): Terrain Tiles mit EU-DEM (Copernicus) und SRTM (USGS); Vermerk „Höhen: EU-DEM (Copernicus), SRTM (USGS), Terrain Tiles“.
+- **Wahrzeichen (seit 3.3):** Als eigene Form kommt nur auf die Karte, was frei ist: Der Architekt ist über 70 Jahre tot, oder es ist ein historischer Bau. Die Panoramafreiheit (§ 59 UrhG) gilt für Fotos und Bilder, nicht für 3D-Nachbildungen. Zu jedem Bauwerk steht der Grund in `wahrzeichen_liste.js`; ein automatischer Test prüft die Jahreszahlen. 56 Formen stammen aus OpenStreetMap (ODbL, gleicher Quellenvermerk wie die Karte).
+- **Geschützte Namen:** Berliner Fernsehturm, Hamburger Fernsehturm, Elbphilharmonie, Frauenkirche Dresden, Semperoper, Allianz Arena, Zollverein, Ostseestadion, Neuschwanstein, Sanssouci, Nymphenburg, Linderhof und Burg Eltz sind als Marke eingetragen – nicht in Titel, Suchwörter, Produktbilder oder Werbung schreiben. Der Prüfbericht erinnert daran, wenn eines davon auf der Karte steht und in der Liste ist. Die übrigen Namen sind nicht einzeln im Markenregister nachgeschlagen: Vor Werbung mit einem Bauwerksnamen dort nachsehen (register.dpma.de).
 - **Auftragsdateien** enthalten die Rohdaten. Intern nutzen, nicht öffentlich weitergeben.
 - **Datendienste:** Overpass, Nominatim, die OSM-Hintergrundkarte und die amtlichen Dienste sind öffentliche Angebote mit Fair-Use-Regeln: ein Abruf je Karte ist in Ordnung, automatisierte Massenabrufe nicht.
 - **Etsy:** Die Karten sind eigene Designs (selbst erzeugt). Personalisierte Ware fällt regelmäßig unter die Ausnahme vom Widerrufsrecht (Wissensspeicher 03). Keine Marken, Logos oder Vereinsnamen im Angebot.
@@ -204,6 +245,16 @@ Die Tabelle stammt aus Versionen mit PLA Basic. Seit 3.0.1 rechnet der Generator
 ---
 
 ## Was geprüft wurde
+
+**Version 3.3 (22.12.2026), Wahrzeichen:**
+
+- **15 echte Karten** (21 cm, meist 1,5 km) mit amtlichen Gebäuden und Gelände: Rostock, Warnemünde, Wismar, Schwerin, Lübeck, Hamburg, Berlin (drei Ausschnitte), Leipzig (zwei), Dresden, Köln, Aachen und München. Prüfbericht überall ohne Fehler, höchste Karte 34,2 mm. Die Rechenzeit steigt um ein bis drei Sekunden.
+- **Schalter aus = 3.2:** Alle 15 echten Karten sind dann Byte für Byte gleich. Auch eingeschaltet ändern sich Karten ohne Wahrzeichen und ohne Häuser über 58 m nicht (vier der 15 Testvarianten, die übrigen enthalten Rostocker Kirchen).
+- **Alle 86 eigenen Formen** in vier Maßstäben: geschlossen, richtig hoch, keine Wand unter 0,38 mm, kein Überhang über 45°, also ohne Stützen druckbar; jede einmal als Bild angesehen.
+- **Probeschnitt** mit PrusaSlicer (Arachne und 0,2 mm wie in unserer Projektdatei): alle 86 Formen in drei Maßstäben, jedes Stück in jeder Schicht, dazu ganze Karten von Köln und Rostock. Dabei fiel auf, dass der Slicer runde Spitzen weglässt; seit dem Kern in den Spitzen (`spitzen.js`) stehen alle Türme in voller Höhe im G-Code. Es fehlen nur noch einzelne Schichten an Nebentürmchen und höchstens 0,6 mm an der Turmruine der Gedächtniskirche.
+- **Rechte aller 400 Bauwerke** einzeln nachgelesen, auch was nach 1945 neu gestaltet wurde. Sieben sind deshalb wieder herausgenommen (Staatsoper und St.-Hedwigs-Kathedrale Berlin, Paulskirche Frankfurt, Dom Hildesheim, Schloss Wilhelmshöhe Kassel, Christuskirche Mainz, Kurhaus Warnemünde); sie stehen in amtlicher Form auf der Karte.
+- **Höhen** mit veröffentlichten Maßen verglichen.
+- **Neuer Test** `test_wahrzeichen.mjs`: Katalog, Rechte und Marken, alle Formen samt Spitzen, Höhenregel, Kartenrand, Markierung, gedrehte Karte, alte Aufträge.
 
 **Version 3.2 (22.12.2026), mit echten Daten im Browser:**
 
@@ -224,6 +275,7 @@ Die Tabelle stammt aus Versionen mit PLA Basic. Seit 3.0.1 rechnet der Generator
 
 ## Was nicht geprüft wurde
 
+- Ein **Druck mit Wahrzeichen** (seit 3.3): Schlanke Türme sind 1 bis 2 mm dick und bis 25 mm hoch. Zuerst die kleine Testplatte drucken (etwa 40 Minuten, 16 g: fünf Stäbe von 0,8 bis 2,0 mm Dicke und 25 mm Höhe, dazu zwölf Wahrzeichen im Maßstab der Karte; `node stadtkarte/tests/testplatte_wahrzeichen.mjs <ziel.3mf>`), dann eine ganze Karte, danach den Versand testen. Brechen die Türme, lassen sich die Mindestdicken in `form.js` (`slim`, `tip`) und `spitzen.js` (`TIP`, `FULL`) und die Höhe in `hoehe.js` ändern.
 - Öffnen und Slicen in **Bambu Studio** selbst, ein **echter Druck** (Dächer und Geländestufen aus dem Laserscan im Druck, Passungen).
 - Das Startskript `Generator starten.bat` unter **Windows**.
 - Sehr große Ausschnitte mit genauen Dächern in Schweiz und Niederlanden direkt im Browser (geprüft in Node mit künstlichen Daten: 59.000 Dachflächen in etwa 56 s, gut 2 GB Speicher – auf dem Handy zu viel).
@@ -244,10 +296,22 @@ Der Quellcode liegt in `quellcode/stadtkarte/` (JavaScript), gebaut wird gemeins
 | `src/core/roofs.js`, `lod2.js` | Dachdreiecke zu Dachflächen; Gebäudekörper aus Dachflächen |
 | `src/core/geodesy.js`, `tiff.js`, `decoders.js` | Landeskoordinaten (UTM, RD, LV95, Lambert), GeoTIFF-Leser, Dekoder |
 | `src/core/features.js`, `buildings.js` | OSM-Daten einordnen, Gebäude aus OSM, Dächer, Blockbildung |
+| `src/core/hoehe.js` | **Höhenregel** (14, 18 und 25 mm) |
+| `src/core/wahrzeichen.js`, `form.js` | **Wahrzeichen** auf der Karte finden, Form einsetzen, vergrößern, Kirchen; Teile zu einem druckbaren Körper bauen |
+| `src/core/spitzen.js` | Kerne in Turmspitzen und schlanken Türmen, damit der Slicer sie nicht weglässt |
+| `src/core/wahrzeichen_liste.js` | die Bauwerke mit Lage, Höhe und **Rechten** |
+| `src/core/wahrzeichen_osm.js`, `wahrzeichen_formen.js` | Formen aus OpenStreetMap (eigene Datei, ODbL) und selbst gebaute Formen |
 | `src/core/terrain.js` | Höhendaten (Kacheln, Raster, Stapel), Geländestufen, ebene Gewässer |
 | `src/core/coast.js`, `osm.js`, `shapes.js` | Meer aus der Küstenlinie, Overpass-Abfrage, Formen und Halterungen |
 | `src/core/b3mf.js`, `checks.js`, `export.js` | Bambu-Projektdatei, Netzprüfung, Filamentwechsel, Export |
 | `src/ui/` | Oberfläche: Karte (Leaflet), 3D-Vorschau (three.js), Farbvorlagen |
 | `tests/` | Testdaten, Varianten, Laserscan-Tests mit echten Kacheln (`fixtures/laserscan_campus/`), Browser-Tests |
+
+**Ein Wahrzeichen ergänzen:**
+
+1. **Rechte klären.** Wer hat es entworfen, wann gestorben (über 70 Jahre)? Was wurde nach 1945 neu gestaltet? Ist der Name eine Marke (DPMAregister)? Im Zweifel nicht aufnehmen – das Bauwerk steht dann wie bisher in amtlicher Form auf der Karte.
+2. **Zeile in `wahrzeichen_liste.js`** mit Kürzel, Name, Ort, Punkt im Gebäude, Höhe, Rechten und Zusätzen (oben in der Datei erklärt). Reicht die amtliche Form, ist das schon alles.
+3. **Eigene Form,** wenn das amtliche Modell nur ein Klotz ist oder das Bauwerk fehlt: in `wahrzeichen_formen.js` aus einfachen Teilen zusammensetzen (Maße in Metern vom Ankerpunkt, Osten und Norden). Keine fremden 3D-Dateien verwenden.
+4. `node stadtkarte/tests/test_wahrzeichen.mjs` – prüft Rechte, Marken, Wandstärke und Überhang – und eine echte Karte mit dem Bauwerk erzeugen.
 
 Einen neuen Laserscan-Dienst einzutragen heißt meist nur einen Eintrag in `laserdata.js` ergänzen (Art: 3D Tiles, WCS, STAC, ArcGIS ImageServer, WMS oder Kacheln). Voraussetzung: Der Dienst erlaubt den Abruf aus dem Browser (CORS).
