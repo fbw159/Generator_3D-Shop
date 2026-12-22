@@ -17,7 +17,7 @@ import { layerFilaments, swapEstimate, towerEstimate, primeVolume, plateDensity,
 import { buildBuildings, aggregation, csPerimeter, COL_GAP } from './buildings.js';
 import { terrainLevels, TERRAIN_BACK, TERRAIN_CREDIT, rasterCells } from './terrain.js';
 import { buildLod2, prepareLod2 } from './lod2.js';
-import { surfaceField, findShift, measureHouses } from './hausform.js';
+import { surfaceField, findShift, measureHouses, MIN_FIT } from './hausform.js';
 import { placeOne, layoutPlate, towerRange, PLACE, PURGE } from './platte.js';
 
 // Plattenbelegung (seit 3.1 in platte.js, auch für die Topografie)
@@ -632,19 +632,23 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     progress('Häuser vermessen', 0.17);
     const fld = surfaceField(surf, proj, [maB[0] - 6, maB[1] - 6, maB[2] + 6, maB[3] + 6]);
     const shift = findShift(F.buildings.filter((b) => !b.part), fld, Math.max(...surf.layers.map((l) => l.shift || 2.5)));
-    mess = measureHouses(F.buildings, fld, { scale, vz: scale * Lr.bldScale, bldMin: Lr.bldMin, bldMax: Lr.bldMax, minF, roofs: p.roofs });
-    mess.shift = shift;
-    mess.cell = fld.cM;
-    // Gebäudeteile (building:part) in vermessenen Gebäuden entfallen: Das gemessene Dach enthält sie schon
-    const done = F.buildings.filter((b) => !b.part && b.mess).map((b) => ({ b, bb: ringsBox(b.outer) }));
-    F.buildings = F.buildings.filter((b) => {
-      if (!b.part) return true;
-      const q = ringsBox(b.outer), x = (q[0] + q[2]) / 2, y = (q[1] + q[3]) / 2;
-      return !done.some((d) => x >= d.bb[0] && x <= d.bb[2] && y >= d.bb[1] && y <= d.bb[3] && d.b.outer.some((r) => pointInRing(r, x, y)));
-    });
-    counts.buildings = F.buildings.length;
-    counts.estHeights = F.buildings.filter((b) => b.est).length;
-    counts.measured = F.buildings.filter((b) => b.laser).length;
+    if (shift.fit < MIN_FIT) {
+      warnings.push('Laserscan: Die gemessenen Höhen passen hier nicht zu den Grundrissen – Gebäudehöhen aus OpenStreetMap.');
+    } else {
+      mess = measureHouses(F.buildings, fld, { scale, vz: scale * Lr.bldScale, bldMin: Lr.bldMin, bldMax: Lr.bldMax, minF, roofs: p.roofs });
+      mess.shift = shift;
+      mess.cell = fld.cM;
+      // Gebäudeteile (building:part) in vermessenen Gebäuden entfallen: Das gemessene Dach enthält sie schon
+      const done = F.buildings.filter((b) => !b.part && b.mess).map((b) => ({ b, bb: ringsBox(b.outer) }));
+      F.buildings = F.buildings.filter((b) => {
+        if (!b.part) return true;
+        const q = ringsBox(b.outer), x = (q[0] + q[2]) / 2, y = (q[1] + q[3]) / 2;
+        return !done.some((d) => x >= d.bb[0] && x <= d.bb[2] && y >= d.bb[1] && y <= d.bb[3] && d.b.outer.some((r) => pointInRing(r, x, y)));
+      });
+      counts.buildings = F.buildings.length;
+      counts.estHeights = F.buildings.filter((b) => b.est).length;
+      counts.measured = F.buildings.filter((b) => b.laser).length;
+    }
     progress('Gebäude', 0.22);
   }
   if (lodData && agg && p.include.buildings !== false) {

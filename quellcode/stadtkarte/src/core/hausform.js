@@ -21,6 +21,10 @@ import { mabr, ROOF_MIN_MM } from './buildings.js';
 import { LAYER } from './geo.js';
 
 const LOW = 1.8; // m: niedriger ist dort (noch) kein Haus
+// Passt das Raster zur Karte? Verglichen wird die mittlere Höhe in den Grundrissen mit der rundherum:
+// fit = 1 − außen / innen. Richtig liegende Raster kommen auf 0,47–0,69 (sieben Städte, 22.12.2026), solche mit
+// falschem Maßstab auf 0,01–0,16.
+export const MIN_FIT = 0.25;
 // Größere Gebäude lassen sich nie mit wenigen Ebenen beschreiben (0 von 104 in Prag und Bozen)
 const PLANES_MAX_M2 = 2000;
 
@@ -152,7 +156,8 @@ export function findShift(list, F, maxM = 2.5) {
   // nur bei klarem Gewinn verschieben
   if (best.s - s0 < Math.max(0.05, 0.02 * s0)) best = { di: 0, dj: 0, s: s0 };
   F.di = best.di; F.dj = best.dj;
-  return { dx: best.di * F.cM, dy: best.dj * F.cM, gain: best.s - s0, contrast: best.s };
+  const inside = mean(A, best.dj * nx + best.di);
+  return { dx: best.di * F.cM, dy: best.dj * F.cM, gain: best.s - s0, contrast: best.s, fit: inside > 0 ? best.s / inside : 0 };
 }
 
 // ---------------------------------------------------------------------------

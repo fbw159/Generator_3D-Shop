@@ -11,6 +11,7 @@
 // dessen eigener Dienst schon geliefert hat (laserdata.js, TERRAIN_SOURCES).
 import { getBuffer, getRange, pool, rgba, decodePixel, lon2tile, lat2tile } from './laserdata.js';
 import { PMTiles } from './pmtiles.js';
+import { DE_INNEN, within } from './umrisse.js';
 
 const TILES = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';
 const INDEX = 'https://download.mapterhorn.com/coverage-index.pmtiles';
@@ -37,8 +38,12 @@ const byPrefix = (table, id) => {
 
 let index = null;
 
-/** Quellen im Ausschnitt: [{ id, res, name, producer, license, website }], feinste zuerst. */
+/**
+ * Quellen im Ausschnitt: [{ id, res, name, producer, license, website }], feinste zuerst. In Deutschland (bis auf
+ * den Streifen an den Grenzen) ohne Abfrage leer: Dort liefern die deutschen Dienste.
+ */
 export async function mapterhornSources(bbox) {
+  if (within(DE_INNEN, bbox)) return [];
   if (!index) index = new PMTiles(INDEX, (u, a, n) => getRange(u, a, n)); // bleibt für alle Abrufe, daher ohne Abbruchsignal
   const x0 = Math.floor(lon2tile(bbox[1], BASE_Z)), x1 = Math.floor(lon2tile(bbox[3], BASE_Z));
   const y0 = Math.floor(lat2tile(bbox[2], BASE_Z)), y1 = Math.floor(lat2tile(bbox[0], BASE_Z));

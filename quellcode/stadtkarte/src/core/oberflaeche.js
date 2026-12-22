@@ -13,7 +13,7 @@
 // geprüft am 22.12.2026, siehe DATENQUELLEN.md.
 import { fetchOk, getJson, getRange, pool, yieldUi, expand, projBox, fillHoles, loadWcs2, loadArcgis } from './laserdata.js';
 import { openCog, readWindow } from './cog.js';
-import { UMRISSE } from './umrisse.js';
+import { UMRISSE, inRing } from './umrisse.js';
 
 const YEAR = new Date().getFullYear();
 const D2R = Math.PI / 180;
@@ -119,14 +119,6 @@ export const SURFACE_SOURCES = [
 // ---------------------------------------------------------------------------
 // Auswahl
 // ---------------------------------------------------------------------------
-function inRing(la, lo, f) {
-  let inside = false;
-  for (let i = 0, n = f.length, j = n - 2; i < n; j = i, i += 2) {
-    if ((f[i] > la) !== (f[j] > la) && lo < ((f[j + 1] - f[i + 1]) * (la - f[i])) / (f[j] - f[i]) + f[i + 1]) inside = !inside;
-  }
-  return inside;
-}
-
 /** Berührt der Umriss den Ausschnitt? (Ausschnitte sind klein: Ecken, Mitte und Umrisspunkte reichen.) */
 function touches(area, b) {
   const pts = [[b[0], b[1]], [b[0], b[3]], [b[2], b[1]], [b[2], b[3]], [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]];
@@ -287,8 +279,8 @@ function share(g) {
   return hi - lo < 0.01 ? 0 : n / m;
 }
 
-/** Größte Rasterseite: breitere Ausschnitte bekommen ein gröberes Raster. */
-const MAX_CELLS = 2000;
+/** Größte Rasterseite: Auf einer 17 cm breiten Karte ist eine Zelle dann 0,1 mm, feiner zeigt es kein Druck. */
+const MAX_CELLS = 1500;
 
 /**
  * Oberflächenmodelle für den Ausschnitt laden. ctx: { signal, onProgress(text, anteil), onWarn(text) }.
