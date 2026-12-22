@@ -158,7 +158,10 @@ console.log('5. Gebiete');
   const at = { id: 'at1', res: 1, name: 'ALS DTM', producer: 'BEV', license: 'Creative Commons Attribution 4.0 (CC BY 4.0)' }, de = { id: 'debayern', res: 1, name: 'DGM1', producer: 'LDBV', license: 'CC BY 4.0' }, glo = { id: 'glo30', res: 30, name: 'GLO-30', producer: 'DLR', license: 'frei' };
   ok(/^Geländemodell 1 m aus dem Laserscan \(BEV/.test(mapterhornLabel([at, glo], [])) && mapterhornLabel([glo], []) === null && mapterhornLabel([de, glo], [{ flag: 'DE' }]) === null && /BEV/.test(mapterhornLabel([at, de, glo], [{ flag: 'DE' }])), 'Mapterhorn nur für Länder, deren eigener Dienst nichts geliefert hat');
   ok(mapterhornCredit([at, glo]).kurz === 'BEV, Copernicus (über Mapterhorn)' && /ALS DTM \[CC BY 4\.0\]/.test(mapterhornCredit([at]).lang), 'Quellenvermerk kurz und ausführlich');
-  ok(candidates(box(54.0887, 12.1405)).terrain.map((s) => s.id).join() === 'basemap-de-dgm5', 'Rostock: weiterhin DGM5');
+  const deutsch = (la, lo) => { const c = candidates(box(la, lo)); return c.terrain.some((s) => s.id === 'basemap-de-dgm5') && c.buildings.some((s) => s.id === 'basemap-de'); };
+  const drin = [['Rostock', 54.0887, 12.1405], ['Warnemünde', 54.18, 12.08], ['Kap Arkona', 54.68, 13.43], ['Sylt', 54.91, 8.31], ['Borkum', 53.59, 6.67], ['Helgoland', 54.18, 7.89], ['Lindau', 47.546, 9.684], ['Berchtesgaden', 47.63, 13.0], ['Passau', 48.574, 13.46], ['Görlitz', 51.15, 14.99], ['Aachen', 50.775, 6.083], ['Basel', 47.56, 7.59]].filter(([, la, lo]) => !deutsch(la, lo)).map((q) => q[0]);
+  ok(!drin.length, `deutsche Dienste in ganz Deutschland, bis zu den Inseln und Grenzen ${drin.join(', ')}`);
+  ok(!deutsch(47.268, 11.393) && !deutsch(50.0876, 14.412) && !deutsch(48.2085, 16.373), 'nicht mehr in Innsbruck, Prag, Wien (spart Abfragen)');
   ok(OVERPASS_SERVERS.map((s) => new URL(s.url).host).join() === 'overpass.private.coffee,overpass-api.de', 'Kartenserver: private.coffee, dann overpass-api.de');
 }
 

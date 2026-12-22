@@ -13,7 +13,7 @@
 // geprüft am 22.12.2026, siehe DATENQUELLEN.md.
 import { fetchOk, getJson, getRange, pool, yieldUi, expand, projBox, fillHoles, loadWcs2, loadArcgis } from './laserdata.js';
 import { openCog, readWindow } from './cog.js';
-import { UMRISSE, inRing } from './umrisse.js';
+import { UMRISSE, touches } from './umrisse.js';
 
 const YEAR = new Date().getFullYear();
 const D2R = Math.PI / 180;
@@ -119,16 +119,6 @@ export const SURFACE_SOURCES = [
 // ---------------------------------------------------------------------------
 // Auswahl
 // ---------------------------------------------------------------------------
-/** Berührt der Umriss den Ausschnitt? (Ausschnitte sind klein: Ecken, Mitte und Umrisspunkte reichen.) */
-function touches(area, b) {
-  const pts = [[b[0], b[1]], [b[0], b[3]], [b[2], b[1]], [b[2], b[3]], [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]];
-  return area.some((f) => {
-    if (pts.some(([la, lo]) => inRing(la, lo, f))) return true;
-    for (let i = 0; i < f.length; i += 2) if (f[i] >= b[0] && f[i] <= b[2] && f[i + 1] >= b[1] && f[i + 1] <= b[3]) return true;
-    return false;
-  });
-}
-
 /** Quellen, deren Gebiet den Ausschnitt berührt. */
 export function surfaceCandidates(bbox) {
   return SURFACE_SOURCES.filter((s) => touches(s.area, bbox));

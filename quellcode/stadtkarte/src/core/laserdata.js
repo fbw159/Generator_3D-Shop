@@ -11,6 +11,7 @@
 // Ergebnis für den Rechenprozess (model.js):
 //   Gebäude: { sources, label, credits: [Text], buildings: [{ id, base, faces: [[ring…]…] }], stats }
 //   Gelände: DEM { kind: 'tiles' | 'grid' | 'stack', …, credits: [Text], source }
+import { UMRISSE, touches } from './umrisse.js';
 import { collectContents, parseContent } from './tiles3d.js';
 import { ecefToGeo, projector } from './geodesy.js';
 import { mergeRoofFaces } from './roofs.js';
@@ -27,7 +28,7 @@ export const BUILDING_SOURCES = [
   {
     id: 'basemap-de', kind: '3dtiles', country: 'Deutschland', flag: 'DE',
     label: 'Amtliche 3D-Gebäude LoD2 der Länder (basemap.de)',
-    area: [47.2, 5.8, 55.1, 15.1],
+    area: [47.2, 5.8, 55.1, 15.1], umriss: UMRISSE.DE,
     url: 'https://sgx.geodatenzentrum.de/gdz_basemapde_3d_gebaeude/lod2_4326_null.json',
     idProps: ['gml_id'], roof: { prop: 'surface', value: 'roof' },
     credit: `© GeoBasis-DE / BKG ${YEAR} (Daten verändert), CC BY 4.0`,
@@ -65,7 +66,7 @@ export const TERRAIN_SOURCES = [
   {
     id: 'basemap-de-dgm5', kind: 'rgbtiles', country: 'Deutschland', flag: 'DE', res: 5,
     label: 'Digitales Geländemodell DGM5 aus dem Laserscan (basemap.de)',
-    area: [47.2, 5.8, 55.1, 15.1],
+    area: [47.2, 5.8, 55.1, 15.1], umriss: UMRISSE.DE,
     url: 'https://sg.geodatenzentrum.de/gdz_basemapde_3d_gelaende/dgm5_rgb_tiles/{z}/{x}/{y}.png',
     encoding: 'mapbox', tileSize: 512, maxZoom: 15,
     zeroNodata: true, // außerhalb Deutschlands liefert der Dienst Kacheln mit 0 m statt „keine Daten“
@@ -136,12 +137,10 @@ export const TERRAIN_SOURCES = [
 // ---------------------------------------------------------------------------
 export const overlaps = (a, b) => !(a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]);
 
-/** Quellen, deren Gebiet den Ausschnitt berührt (vor der genauen Prüfung). */
+/** Quellen, deren Gebiet (Kasten, für Deutschland genauer der Umriss) den Ausschnitt berührt (vor der genauen Prüfung). */
 export function candidates(bbox) {
-  return {
-    buildings: BUILDING_SOURCES.filter((s) => overlaps(s.area, bbox)),
-    terrain: TERRAIN_SOURCES.filter((s) => overlaps(s.area, bbox)),
-  };
+  const near = (s) => overlaps(s.area, bbox) && (!s.umriss || touches(s.umriss, bbox));
+  return { buildings: BUILDING_SOURCES.filter(near), terrain: TERRAIN_SOURCES.filter(near) };
 }
 
 const memo = new Map(); // URL -> Promise (JSON-Dateien und kleine Abfragen)
