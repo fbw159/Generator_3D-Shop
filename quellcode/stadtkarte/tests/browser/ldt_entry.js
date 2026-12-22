@@ -8,7 +8,7 @@ import * as OF from '../../src/core/oberflaeche.js';
 import * as MH from '../../src/core/mapterhorn.js';
 import * as HF from '../../src/core/hausform.js';
 import { projector } from '../../src/core/geodesy.js';
-import { parseOverpass } from '../../src/core/osm.js';
+import { parseOverpass, buildQuery } from '../../src/core/osm.js';
 import { extractFeatures } from '../../src/core/features.js';
 import { planGeometry } from '../../src/core/model.js';
 import { makeSampler, fetchDem } from '../../src/core/terrain.js';
@@ -22,7 +22,7 @@ const log = [];
 const ctx = { onProgress: (t) => log.push(t), onWarn: (t) => log.push('WARN ' + t), loadDecoder };
 
 export const LDT = {
-  LD, OF, MH, HF, projector, parseOverpass, extractFeatures, planGeometry, makeSampler, log,
+  LD, OF, MH, HF, projector, parseOverpass, buildQuery, extractFeatures, planGeometry, makeSampler, log,
   async buildings(bbox) {
     const t0 = performance.now();
     const r = await LD.loadBuildings(bbox, ctx);
