@@ -15,7 +15,7 @@ import { textStraight, textArc, hasFont } from './text.js';
 import { shapeDims, shapePoints, outline, inset, ring, markerShape, keyholeProfile, KEYHOLE, footProfile, cradleSolid, CRADLE_FRONT, FOOT } from './shapes.js';
 import { layerFilaments, swapEstimate, towerEstimate, primeVolume, plateDensity, flushMatrix, BED, EXCLUDE, SWAP_SECONDS, TOWER } from './checks.js';
 import { buildBuildings, aggregation, csPerimeter, COL_GAP } from './buildings.js';
-import { terrainLevels, TERRAIN_BACK, TERRAIN_CREDIT } from './terrain.js';
+import { terrainLevels, TERRAIN_BACK, TERRAIN_CREDIT, rasterCells } from './terrain.js';
 import { buildLod2, prepareLod2 } from './lod2.js';
 import { surfaceField, findShift, measureHouses } from './hausform.js';
 import { placeOne, layoutPlate, towerRange, PLACE, PURGE } from './platte.js';
@@ -545,6 +545,23 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     for (const r of b.outer) for (const q of r) m = Math.max(m, Math.min(maxStep, TL.levelAt(q[0], q[1])));
     return Math.round((m * TL.step) / G.LAYER);
   } : null;
+  // Fertige Stufenflächen als Raster (0,25 mm), bei Bedarf: Sie sind geglättet und an Gewässer angepasst, und
+  // unter einem großen Haus kann zwischen den Prüfpunkten eine schmale Stufe liegen (Palma, 22.12.2026)
+  let stepGrid = null;
+  const onStep = (bb, lv) => {
+    const c = 0.25;
+    if (!stepGrid) {
+      const [x0, y0, x1, y1] = G.bounds2(MA), nx = Math.ceil((x1 - x0) / c) + 1, ny = Math.ceil((y1 - y0) / c) + 1;
+      const v = new Uint8Array(nx * ny);
+      Rterr.forEach((R, i) => { for (const q of rasterCells(R.cs.toPolygons(), x0, y0, c, nx, ny)) v[q] = i + 1; });
+      stepGrid = { x0, y0, nx, ny, v };
+    }
+    const { x0, y0, nx, ny, v } = stepGrid;
+    const i0 = Math.max(0, Math.floor((bb[0] - x0) / c)), i1 = Math.min(nx - 1, Math.ceil((bb[2] - x0) / c));
+    const j0 = Math.max(0, Math.floor((bb[1] - y0) / c)), j1 = Math.min(ny - 1, Math.ceil((bb[3] - y0) / c));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (v[j * nx + i] !== lv) return false;
+    return true;
+  };
   // Steht ein Grundriss (Umrisskasten) mit 1,2 mm Abstand ganz auf einer Stufe? -> Stufe in Schichten, sonst null
   const uniformLevel = terrain ? (bb) => {
     const m = 1.2;
@@ -554,7 +571,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
       const l = Math.min(maxStep, TL.levelAt(x, y));
       if (lv == null) lv = l; else if (l !== lv) return null;
     }
-    return Math.round((lv * TL.step) / G.LAYER);
+    return onStep(bb, lv) ? Math.round((lv * TL.step) / G.LAYER) : null;
   } : null;
 
   // ---- Markierung ----
@@ -628,6 +645,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     counts.buildings = F.buildings.length;
     counts.estHeights = F.buildings.filter((b) => b.est).length;
     counts.measured = F.buildings.filter((b) => b.laser).length;
+    progress('Gebäude', 0.22);
   }
   if (lodData && agg && p.include.buildings !== false) {
     warnings.push(`Laserscan: Bei 1:${fmtInt(plan.ratio)} werden Häuser zu Blöcken zusammengefasst – dafür nimmt der Generator die OpenStreetMap-Gebäude. Die amtlichen 3D-Gebäude gibt es bis etwa 1:11.000.`);

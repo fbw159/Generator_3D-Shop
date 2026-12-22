@@ -284,9 +284,10 @@ export function compose3(list) {
 }
 
 /**
- * Netze aneinanderhängen und als ein Netz einlesen (seit 3.2). Manifold.compose braucht bei Hunderten verschachtelter
- * Körper sehr lange (850 Säulen einer Altstadt mit 350.000 Dreiecken: 23 s statt 0,6 s) – das war bei dicht
- * bebauten Karten der längste Schritt. Rückgabe null, wenn das Netz nicht einwandfrei eingelesen wird.
+ * Netze aneinanderhängen und als ein Netz einlesen (seit 3.2). Manifold.compose braucht bei vielen verschachtelten
+ * Körpern sehr lange (850 Säulen einer Altstadt mit 350.000 Dreiecken: 23 s statt 0,6 s) – das war bei dicht
+ * bebauten Karten der längste Schritt. Die Teile sind danach Dreieck für Dreieck dieselben (15 Testvarianten).
+ * Rückgabe null, wenn das Netz nicht einwandfrei eingelesen wird.
  */
 function joinMeshes(list) {
   const W = wasm();
