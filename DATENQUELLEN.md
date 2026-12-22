@@ -1,6 +1,6 @@
 # Datenquellen der Stadtkarte und der Topografie
 
-Stand 11.12.2026. Alle Dienste werden direkt aus dem Browser abgerufen (kein eigener Server). Jeder unten genannte Dienst wurde an diesem Tag mit echten Daten von einer github.io-Seite aus geprüft. Ändert ein Anbieter seine Adresse, steht sie zentral in `quellcode/stadtkarte/src/core/laserdata.js` (Laserscan) bzw. `osm.js`/`terrain.js`.
+Stand 22.12.2026 (Version 3.2). Alle Dienste werden direkt aus dem Browser abgerufen (kein eigener Server). Jeder unten genannte Dienst wurde mit echten Daten von einer github.io-Seite aus geprüft, die ersten am 11.12.2026, die neuen Länder am 22.12.2026. Ändert ein Anbieter seine Adresse, steht sie zentral in `quellcode/stadtkarte/src/core/`: `laserdata.js` (amtliche 3D-Gebäude, Geländemodelle), `oberflaeche.js` (Oberflächenmodelle zum Vermessen der Häuser), `mapterhorn.js` (Gelände weiterer Länder), `osm.js` (Kartendaten), `terrain.js` (freie Höhendaten).
 
 **Quellenvermerk:** Alle Daten sind für gewerbliche Nutzung frei, verlangen aber eine Quellenangabe. Der Generator prägt die Vermerke der tatsächlich genutzten Quellen in die Rückseite der Karte und schreibt sie in Prüfbericht und `LIESMICH.txt`. **Zusätzlich gehört der Vermerk ins Angebot und auf den Beileger.** Orientierung, keine Rechtsberatung.
 
@@ -8,10 +8,12 @@ Stand 11.12.2026. Alle Dienste werden direkt aus dem Browser abgerufen (kein eig
 
 | Was | Dienst | Lizenz | Vermerk |
 |---|---|---|---|
-| Kartendaten (Gebäude, Straßen, Wasser, Grün) | OpenStreetMap über Overpass API | ODbL 1.0 | „Kartendaten © OpenStreetMap-Mitwirkende (ODbL)“ |
+| Kartendaten (Gebäude, Straßen, Wasser, Grün) | OpenStreetMap über Overpass API: zuerst `overpass.private.coffee`, dann `overpass-api.de` | ODbL 1.0 | „Kartendaten © OpenStreetMap-Mitwirkende (ODbL)“ |
 | Ortssuche | Nominatim (OpenStreetMap) | ODbL, Nutzungsregeln Nominatim | – |
 | Hintergrundkarte zur Auswahl | OpenStreetMap-Kacheln, ersatzweise basemap.de Web Raster (BKG) | ODbL / CC BY 4.0 | – (wird nicht gedruckt) |
 | Gelände ohne Laserscan | Terrain Tiles (Mapzen, AWS Open Data) mit EU-DEM (Copernicus) und SRTM (USGS) | frei mit Quellenangabe | „Höhen: EU-DEM (Copernicus), SRTM (USGS), Terrain Tiles“; im Angebot zusätzlich „Produced using Copernicus data and information funded by the European Union – EU-DEM layers“ und „SRTM data courtesy of the U.S. Geological Survey“ |
+
+**Kartenserver (seit 3.2):** private.coffee ist ein Verein aus Österreich; gewerbliche Nutzung ist erlaubt, es gibt keine feste Grenze, aber auch keine Zusage. overpass-api.de ist die Reserve – für fest eingebaute Nutzung erlaubt der Betreiber etwa 100 Abfragen und 10 MB am Tag über alle Besucher zusammen. Der russische Server maps.mail.ru (VK) ist nicht mehr dabei. Beide sind öffentliche Angebote: Am 22.12.2026 war private.coffee stundenlang gestört und overpass-api.de zeitweise ausgelastet; der Generator versucht es deshalb bis zu fünfmal neu (rund 80 Sekunden). Für den Verkaufsstart ist ein eigener Weg vorgesehen (Kartendaten für Deutschland auf dem eigenen Webspace).
 
 ## Laserscan: amtliche 3D-Gebäude
 
@@ -21,6 +23,30 @@ Stand 11.12.2026. Alle Dienste werden direkt aus dem Browser abgerufen (kein eig
 | Schweiz | swissBUILDINGS3D 3.0 (mit Gauben, Kaminen) | swisstopo, 3D Tiles (Draco): `3d.geo.admin.ch/ch.swisstopo.swissbuildings3d.3d/v1/tileset.json` | Freie Geodaten des Bundes (OGD), Quellenangabe Pflicht | „© swisstopo 2026 (swissBUILDINGS3D)“ |
 | Niederlande | 3D BAG LoD2.2 | TU Delft / 3DGI, 3D Tiles (meshopt): `data.3dbag.nl/v20250903/cesium3dtiles/lod22/tileset.json` | CC BY 4.0 | „© 3DBAG by tudelft3d and 3DGI, CC BY 4.0“ |
 | Frankreich | BD TOPO Gebäude: Grundriss, gemessene Höhe (`hauteur`), Bodenhöhe – flaches Dach | IGN Géoplateforme, WFS `data.geopf.fr/wfs/ows`, Layer `BDTOPO_V3:batiment` | Licence Ouverte 2.0 | „© IGN 2026 (BD TOPO®), Licence Ouverte 2.0“ |
+
+## Laserscan: Häuser vermessen (seit 3.2, nur Stadtkarte)
+
+Diese Länder haben keine frei abrufbaren 3D-Gebäude, aber ein **Oberflächenmodell** aus dem Laserscan (Höhe von allem, was herausragt). Zieht man davon das Geländemodell ab, bleibt je Zelle die Höhe über dem Boden. Der Generator legt die Grundrisse aus OpenStreetMap darüber und misst jedes Haus: Höhe, Traufe und First, Dachform. So entstehen in Österreich auch die käuflichen 3D-Gebäudedaten.
+
+| Land | Raster | Dienst | Lizenz | Vermerk (wird eingeprägt) |
+|---|---|---|---|---|
+| Österreich | 1 m | BEV ALS-Höhenraster, Dateien von 50 × 50 km (je 7–11 GB, gelesen werden nur die nötigen Stücke): `data.bev.gv.at/download/ALS/DSM/20250915/…` und `…/DTM/…` | CC BY 4.0 | „© BEV 2025 (ALS-Höhenraster, Daten verändert), CC BY 4.0“ |
+| Südtirol | 0,5 m | Autonome Provinz Bozen, WCS `geoservices9.civis.bz.it/geoserver/p_bz-Elevation/ows` | CC0 | „© Autonome Provinz Bozen – Südtirol, CC0“ |
+| Tschechien | 1 m | ČÚZK DMP 1G und DMR 5G, ArcGIS ImageServer `ags.cuzk.gov.cz/arcgis2/rest/services/…` | CC BY 4.0 | „© ČÚZK 2026 (DMP 1G, DMR 5G), CC BY 4.0“ |
+| Norwegen | 1 m | Kartverket, ArcGIS ImageServer `hoydedata.no/arcgis/rest/services/NHM_DOM_25833` und `…/NHM_DTM_25833` | CC BY 4.0 | „© Kartverket 2026 (Nasjonal høydemodell), CC BY 4.0“ |
+| England | 1 m | Environment Agency LIDAR Composite (letzter Rückstrahl), WCS `environment.data.gov.uk/spatialdata/…/wcs` | Open Government Licence v3.0 | „© Environment Agency 2026, Open Government Licence v3.0“ |
+| Wales | 1 m | Welsh Government, zwei Dateien fürs ganze Land: `dmwproductionblob.blob.core.windows.net/cogs/lidar/wales_dsm_32bit_cog.tif` und `…dtm…` | Open Government Licence v3.0 | „© Crown copyright 2026 (Welsh Government), Open Government Licence v3.0“ |
+| Schottland (wo beflogen) | 0,5–1 m | Scottish Remote Sensing Portal, Dateien je Kartenblatt: `srsp-open-data.s3.eu-west-2.amazonaws.com/lidar/…` | Open Government Licence v3.0 | „© Crown copyright Scottish Government, SEPA u. a., Open Government Licence v3.0“ |
+| Flandern mit Brüssel | 1 m | DHM Vlaanderen II, WCS `geo.api.vlaanderen.be/DHMV/wcs` | Modellicentie Gratis Hergebruik | „Quelle: Digitaal Vlaanderen, DHM Vlaanderen II“ |
+| Spanien mit Balearen und Kanaren | 2,5 m | IGN/CNIG, fertige Gebäudehöhen (ohne Bäume), WCS `wcs-mds.idee.es/mds`, Coverage `mdsn_e025` | CC BY 4.0 | „MDSn © Instituto Geográfico Nacional (scne.es), CC BY 4.0“ |
+| Estland | 5 m, nur Höhen | Maa- ja Ruumiamet, WCS `teenus.maaamet.ee/ows/wcs-dsm`, Coverage `ndsm-5` | Open-Data-Lizenz des Amtes | „© Maa- ja Ruumiamet 2026 (Estland)“ |
+| Kanada (wo beflogen) | 1–2 m | NRCan HRDEM-Mosaik, STAC `datacube.services.geo.ca/stac/api` und Cloud-Optimized GeoTIFF | Open Government Licence – Canada | „Enthält Daten unter Open Government Licence – Canada (NRCan)“ |
+
+**Genauigkeit:** Campus Südstadt Rostock mit einem aus den amtlichen 3D-Gebäuden gerechneten Oberflächenmodell: mittlerer Fehler der Haushöhe 0,16 m statt 1,93 m aus OpenStreetMap. Gegen bekannte Bauwerke gemessen (22.12.2026, gemessen / wirklich): Stephansdom 131 / 136 m, Dom Bozen 65 / 62 m, Big Ben 88 / 96 m, Scott Monument Edinburgh 57 / 61 m, Belfried Brügge 81 / 83 m, Kathedrale Antwerpen 117 / 123 m, CN Tower Toronto 531 / 553 m; sehr schlanke Spitzen fehlen, weil das Raster zu grob ist. Estland liefert nur ungefähre Höhen je Haus.
+
+**Grenzen:** Neubauten nach der Befliegung, Häuser unter Bäumen und winzige Schuppen lassen sich nicht messen – sie behalten ihre Höhe aus OpenStreetMap. Liegt ein Raster nicht zu den Grundrissen, nimmt der Generator es gar nicht und schreibt einen Hinweis in den Prüfbericht. Gemessen wird bis etwa 1:11.000; darüber gibt es Häuserblöcke.
+
+**Achtung Österreich:** Der Ordnername enthält den Stichtag (20250915). Gibt das BEV eine neue Ausgabe heraus und nimmt die alte weg, muss das Datum in `oberflaeche.js` angepasst werden. Bis dahin entstehen die Karten dort wie früher aus OpenStreetMap.
 
 ## Laserscan: Geländemodelle
 
@@ -35,11 +61,32 @@ Stand 11.12.2026. Alle Dienste werden direkt aus dem Browser abgerufen (kein eig
 | USA | 3DEP (1–10 m) | USGS ArcGIS ImageServer `elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer` (antwortet langsam, 10–20 s) | gemeinfrei | „Höhen: USGS 3DEP (gemeinfrei)“ |
 | Japan | DEM 5 m (5A) | GSI-Kacheln `cyberjapandata.gsi.go.jp/xyz/dem5a_png/{z}/{x}/{y}.png` | GSI-Nutzungsbedingungen (Quellenangabe) | „Höhen: Geospatial Information Authority of Japan (GSI)“ |
 
-**So kombiniert der Generator die Quellen:** Zuerst die Quelle, die den Ort abdeckt. Löcher mitten in den Daten (im Geländemodell fehlen Gebäude und Wasser) werden aus der Umgebung gefüllt; am Rand der Daten (Ausland, offenes Meer) setzt er eine Quelle nur 30 m fort, dann folgt die nächste Quelle und zuletzt die freien Terrain Tiles. Der DGM5-Dienst liefert außerhalb Deutschlands Kacheln mit 0 m statt „keine Daten“ – diese Flächen und die zwei Pixel am Rand davon zählen als Lücke.
+**Berichtigt in 3.2 (Stadtkarte und Topografie):** In Tschechien und den USA lag das Gelände falsch. Der Dienst dehnt den angefragten Ausschnitt von sich aus nach Norden und Süden (in Prag um 55 %, in New York um 32 %), der Generator rechnete aber mit dem angefragten – die Hügel saßen deshalb an der falschen Stelle. Jetzt wird der Ausschnitt unverzerrt angefordert und die Lage aus der Datei gelesen. Nachgeprüft am 22.12.2026 gegen ein zweites Geländemodell: Prag, Brünn, San Francisco, Zürich, Zermatt, Madrid, Granada, Paris, Grenoble, Maastricht und Kyoto liegen richtig.
+
+### Weitere Länder über Mapterhorn (seit 3.2, nur Stadtkarte)
+
+[Mapterhorn](https://mapterhorn.com) sammelt die offenen Geländemodelle der Vermessungsämter in einem gemeinsamen Kachelsatz: `tiles.mapterhorn.com/{z}/{x}/{y}.webp`; welche Quellen in einem Gebiet stecken, steht in `download.mapterhorn.com/coverage-index.pmtiles`. Gewerbliche Nutzung ist erlaubt, zu nennen sind die Ämter. Der Generator fragt dort nur, wenn der eigene Dienst eines Landes nichts liefert oder keiner bekannt ist – in Deutschland also nie (nur in einem Streifen von 5 km an den Grenzen).
+
+| Land | Raster |
+|---|---|
+| Dänemark | 0,4 m |
+| Luxemburg, Wallonien, Portugal (Madeira 10 m), Rumänien (teilweise) | 0,5 m |
+| Österreich, Schweden, Norwegen, Estland, Slowakei, Slowenien, Flandern, England, Wales, Schottland, Zypern, Neuseeland | 1 m |
+| Polen | 1–5 m |
+| Finnland, Kanada | 2 m |
+| Italien | 10 m überall, genauer in Südtirol (2,5 m), Lombardei, Piemont, Trentino (5 m), Aostatal, Sizilien (2 m) |
+| Kanaren | 0,5–5 m |
+| Australien | 5 m |
+| Island 10 m, Lettland und Taiwan | 20 m |
+| USA | 1–10 m (schneller als der Dienst des USGS, der ist jetzt nur noch Reserve) |
+
+**Vermerk:** kurz auf der Rückseite, z. B. „Gelände: BEV, Copernicus (über Mapterhorn)“, ausführlich mit Amt, Datensatz und Lizenz im Prüfbericht und in `LIESMICH.txt`. Für Irland, Griechenland, Kroatien, Ungarn, Bulgarien, Serbien, Malta, Litauen, die Ukraine und die Türkei hat auch Mapterhorn nur das weltweite 30-m-Modell; dort bleibt es bei den Terrain Tiles.
+
+**So kombiniert der Generator die Quellen:** Zuerst die Quelle, die den Ort abdeckt. Löcher mitten in den Daten (im Geländemodell fehlen Gebäude und Wasser) werden aus der Umgebung gefüllt; am Rand der Daten (Ausland, offenes Meer) setzt er eine Quelle nur 30 m fort, dann folgt die nächste Quelle, in der Stadtkarte danach Mapterhorn und zuletzt die freien Terrain Tiles. Der DGM5-Dienst liefert außerhalb Deutschlands Kacheln mit 0 m statt „keine Daten“ – diese Flächen und die zwei Pixel am Rand davon zählen als Lücke.
 
 ## Topografie (seit Version 3.1, 21.12.2026)
 
-Die Topografie nutzt dieselben Wege wie die Stadtkarte, dazu Natural Earth. Adressen stehen in `quellcode/topografie/src/core/data.js`; die amtlichen Geländemodelle kommen über `quellcode/stadtkarte/src/core/laserdata.js`. Übernommen aus Lennarts Topografie-Generator 4.0. **Stand der Prüfung:** Die Dienste der Stadtkarte sind wie oben geprüft; Terrain Tiles und Natural Earth liefen in Lennarts Generator online, in der neuen Fassung bisher nur mit nachgebildeten Diensten – online nachprüfen.
+Die Topografie nutzt dieselben Wege wie die Stadtkarte, dazu Natural Earth. Adressen stehen in `quellcode/topografie/src/core/data.js`; die amtlichen Geländemodelle kommen über `quellcode/stadtkarte/src/core/laserdata.js`. **Noch nicht dabei** sind die neuen Höhendaten aus 3.2 (Mapterhorn): Sie kommen auf Finns Go auch in die Reliefkarte – in `quellcode/topografie/src/ui/engine.js` beim Aufruf von `loadTerrain` `more: loadMapterhorn` ergänzen, Quellenvermerke und Tests nachziehen. Berichtigt ist dort schon die Lage in Tschechien und den USA. Übernommen aus Lennarts Topografie-Generator 4.0. **Stand der Prüfung:** Die Dienste der Stadtkarte sind wie oben geprüft; Terrain Tiles und Natural Earth liefen in Lennarts Generator online, in der neuen Fassung bisher nur mit nachgebildeten Diensten – online nachprüfen.
 
 | Was | Dienst | Lizenz | Vermerk |
 |---|---|---|---|
@@ -69,16 +116,22 @@ Die Topografie nutzt dieselben Wege wie die Stadtkarte, dazu Natural Earth. Adre
 
 **Testdaten im Repository:** `quellcode/topografie/tests/fixtures/tirol.json` – Höhen aus Tirol, abgeleitet aus ALOS World 3D 30 m (AW3D30) © JAXA, auf 0,0025° gemittelt; nur für die automatischen Tests.
 
-## Geprüft, aber nicht nutzbar (Stand 11.12.2026)
+## Geprüft, aber nicht nutzbar (Stand 22.12.2026)
 
 | Land | Daten | Grund |
 |---|---|---|
-| England | EA LIDAR Composite DTM 1 m (WCS) | Abfrage der Daten ohne CORS-Freigabe (nur die Beschreibung des Dienstes ist abrufbar) |
-| Norwegen | Kartverket DTM (WCS) | wie England |
-| Flandern | DHM Vlaanderen (WCS) | Datenabfrage wird abgewiesen (403) |
-| Wallonien | WalOnMap-Gelände | Adresse nicht mehr gültig |
-| Polen | GUGiK NMT | keine CORS-Freigabe |
-| Copernicus GLO-30 | weltweites Gelände 30 m (AWS) | keine CORS-Freigabe; zudem nicht genauer als die Terrain Tiles |
+| Frankreich | IGN Bâtiments 3D (LoD2 mit Dachformen) | Der Datenserver erlaubt keinen Abruf von anderen Seiten; laut Anbieter nur nach Absprache. Es bleibt bei Grundriss und gemessener Höhe |
+| Polen, Slowakei, Slowenien, Kroatien, Lettland, Irland | Oberflächen- und 3D-Gebäudedaten | keine Freigabe für Abrufe aus dem Browser (CORS) |
+| Dänemark, Finnland | Oberflächenmodelle | nur mit persönlichem Schlüssel |
+| Schweden, Portugal | Oberflächenmodelle | nur mit Anmeldung |
+| Wallonien | Oberflächenmodell | der Dienst liefert nur fertige Bilder, keine Höhen |
+| Luxemburg | LoD2-Gebäude | Dienst beim Test nicht erreichbar |
+| Estland | LoD2-Gebäude | nur als Download oder in einem Format, das der Generator nicht liest (I3S) – die Höhen kommen aus dem 5-m-Raster |
+| Neuseeland | Oberflächenmodell | Dateien mit einer Kompression (LERC), für die ein Dekoder fehlt |
+| USA | Gebäudehöhen „USA Structures“ (FEMA) | gebaut und wieder ausgebaut: Höhen fehlen oft oder liegen um 12–17 m daneben (New York, Chicago, Seattle) |
+| weltweit | Gebäudehöhen von Overture Maps | nur für 10–40 % der Häuser, zum Teil aus Luftbildern geschätzt |
 | Deutschland | BKG WCS DGM1 | nur mit Anmeldung (UUID) |
 
-Für diese Länder entsteht die Karte wie bisher aus OpenStreetMap und den freien Höhendaten. Kommt eine Freigabe dazu, reicht ein Eintrag in `laserdata.js`.
+**Später möglich:** Japan – PLATEAU bietet 3D-Gebäude (LoD2) für rund 300 Städte als 3D Tiles, jede Stadt mit eigener Adresse; der Katalog ist abrufbar.
+
+Für alle übrigen Länder entsteht die Karte wie bisher aus OpenStreetMap und den freien Höhendaten. Kommt eine Freigabe dazu, reicht meist ein Eintrag in `oberflaeche.js` oder `laserdata.js`.

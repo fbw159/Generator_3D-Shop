@@ -157,6 +157,7 @@ function readme(info, files, credits, drucken) {
     L.push('');
     L.push('Quellen (gehören ins Angebot und auf den Beileger):');
     for (const c of credits) L.push('  ' + c);
+    L.push('  Die Daten wurden für das Modell vereinfacht und in der Höhe angepasst.');
   }
   return L.join('\r\n') + '\r\n';
 }

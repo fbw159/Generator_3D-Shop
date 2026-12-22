@@ -6,9 +6,24 @@
 
 Ort suchen, Ausschnitt festlegen, Form, Größe, Rahmen, Beschriftung und Farben einstellen. Der Generator lädt die Kartendaten und baut daraus eine druckfertige 3D-Stadtkarte mit Gebäuden, Straßen, Wasser und Grünflächen. Heraus kommt eine Projektdatei für Bambu Studio (P1S, Filamente und Platten vorbelegt), dazu STL-Einzelteile, Vorschaubild und Prüfbericht.
 
-**Stadtkarte mit Laserscan · Generator 3D-Shop 3.0 · Stand 20.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
+**Stadtkarte mit Laserscan · Generator 3D-Shop 3.2 · Stand 22.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
 
 ---
+
+## Neu in Version 3.2: Häuser selbst vermessen
+
+Nur wenige Länder geben 3D-Gebäude so frei, dass der Generator sie laden kann. Viele geben aber den **Laserscan** frei, aus dem solche Modelle entstehen. Dort misst der Generator jetzt jedes Haus selbst aus: Der Grundriss kommt aus OpenStreetMap, aus den Höhen darin bestimmt er Traufe, First und Dachform.
+
+- **Einfache Häuser** bekommen ein glattes Flach-, Sattel- oder Walmdach, Häuser mit mehreren Dachflächen ihre gemessenen Ebenen. Türme, Kirchen und verwinkelte Altstadthäuser folgen dem Laserscan in Stufen von einer Druckschicht (0,2 mm).
+- **Lage:** Weichen Grundrisse und Laserscan ein bis sechs Meter voneinander ab, schiebt der Generator sie übereinander; der Prüfbericht nennt den Versatz. Passt ein Raster gar nicht zur Karte, bleiben die Höhen aus OpenStreetMap, mit Hinweis.
+- **Nicht messbar** sind Neubauten nach der Befliegung, Häuser unter Baumkronen und winzige Schuppen – sie behalten ihre Höhe aus OpenStreetMap. Wie viele es sind, steht im Prüfbericht.
+- **Genauigkeit:** im Schnitt 0,2 m statt 1,9 m Fehler der Haushöhe (geprüft am Campus Südstadt gegen die amtlichen 3D-Gebäude).
+
+**Gelände:** Für die Länder ohne eigenen Dienst im Generator kommt es über die Sammlung Mapterhorn, meist mit 1 m Raster statt 30 m.
+
+**Kartenserver:** zuerst private.coffee, dann overpass-api.de; der russische Server ist raus. Sind beide ausgelastet, wartet der Generator und versucht es bis zu fünfmal neu (zusammen rund 80 Sekunden).
+
+**Behoben:** Das Gelände in Tschechien und den USA lag bis 3.1 an der falschen Stelle (in Prag nach Norden und Süden um 55 % gestaucht). Gespeicherte Aufträge aus diesen Ländern behalten ihr altes Gelände – mit *Daten neu laden* (Schritt 8) kommt das richtige. Der Prüfbericht meldete auf dichten Karten manchmal fälschlich „Teile überschneiden sich“.
 
 ## Neu in Version 2.0: Laserscan
 
@@ -29,13 +44,23 @@ Unter dem Schalter steht, sobald ein Ausschnitt gewählt ist, was es für genau 
 | **Schweiz** | swissBUILDINGS3D mit Dachformen (swisstopo) | swissALTI3D, 2 m (swisstopo) |
 | **Niederlande** | 3D BAG LoD2.2 mit Dachformen (TU Delft) | AHN, 0,5 m |
 | **Frankreich** | BD TOPO: Grundriss mit gemessener Höhe, flaches Dach (IGN) | RGE ALTI, 1 m (IGN) |
-| **Spanien** (Festland, Balearen) | – (OpenStreetMap) | MDT05, 5 m (IGN España) |
-| **Tschechien** | – (OpenStreetMap) | DMR 5G, 2 m (ČÚZK) |
-| **USA** | – (OpenStreetMap) | 3DEP, 1–10 m (USGS) |
+| **Österreich** | vermessen, 1 m (BEV) | 1 m (BEV) |
+| **Südtirol** | vermessen, 0,5 m (Provinz Bozen) | 2,5 m |
+| **Tschechien** | vermessen, 1 m (ČÚZK) | DMR 5G, 2 m (ČÚZK) |
+| **Norwegen** | vermessen, 1 m (Kartverket) | 1 m |
+| **England, Wales** | vermessen, 1 m | 1 m |
+| **Schottland** (wo beflogen) | vermessen, 0,5–1 m | 1 m |
+| **Flandern mit Brüssel** | vermessen, 1 m | 1 m |
+| **Spanien** (mit Balearen und Kanaren) | vermessen, 2,5 m (IGN España) | MDT05, 5 m; Kanaren 0,5–5 m |
+| **Kanada** (wo beflogen) | vermessen, 1–2 m | 2 m |
+| **Estland** | gemessene Höhe je Haus, 5 m | 1 m |
+| **Dänemark, Schweden, Finnland, Polen, Slowakei, Slowenien, Luxemburg, Wallonien, Portugal, Zypern** | – (OpenStreetMap) | 0,4–5 m |
+| **Italien** (übrige Regionen) | – (OpenStreetMap) | 10 m, im Norden und in Sizilien 2–5 m |
+| **USA** | – (OpenStreetMap) | 1–10 m (USGS) |
 | **Japan** | – (OpenStreetMap) | 5 m (GSI) |
-| **alle anderen Länder** | OpenStreetMap wie bisher | freie Höhendaten wie bisher |
+| **alle anderen Länder** | OpenStreetMap wie bisher | freie Höhendaten wie bisher (Neuseeland 1 m, Australien 5 m, Island 10 m, Lettland 20 m) |
 
-Am Rand eines Landes werden die Quellen kombiniert (z. B. Basel: Gelände aus Deutschland und der Schweiz). Einzelne Gebäude, die im amtlichen Modell fehlen (Neubauten), ergänzt der Generator aus OpenStreetMap; der Prüfbericht nennt, wie viele. Alle Dienste wurden am 11.12.2026 mit echten Daten im Browser geprüft (Rostock, Zürich, Amsterdam, Paris, Madrid, Prag, Basel, San Francisco, Tokio). Details, Adressen und Lizenzen: [DATENQUELLEN.md](DATENQUELLEN.md).
+Am Rand eines Landes werden die Quellen kombiniert (z. B. Basel: Gelände aus Deutschland und der Schweiz; Laufen an der Salzach: auf der deutschen Seite amtliche 3D-Gebäude, auf der österreichischen vermessene Häuser). Einzelne Gebäude, die im amtlichen Modell fehlen (Neubauten), ergänzt der Generator aus OpenStreetMap; der Prüfbericht nennt, wie viele. Alle Dienste wurden mit echten Daten im Browser geprüft: am 11.12.2026 Rostock, Zürich, Amsterdam, Paris, Madrid, Prag, Basel, San Francisco und Tokio, am 22.12.2026 die neuen Länder. Details, Adressen und Lizenzen: [DATENQUELLEN.md](DATENQUELLEN.md).
 
 <p><img src="bilder/stadtkarte/laserscan_zuerich.png" width="49%" alt="Zürich Altstadt mit swissBUILDINGS3D"> <img src="bilder/stadtkarte/laserscan_amsterdam.png" width="49%" alt="Amsterdam mit 3D BAG"></p>
 
@@ -46,7 +71,8 @@ Am Rand eines Landes werden die Quellen kombiniert (z. B. Basel: Gelände aus De
 - **Maßstab:** Amtliche 3D-Gebäude gibt es bis etwa 1:11.000 (rund 2,3 km Kartenbreite bei 200 mm). Darüber fasst der Generator Häuser zu Blöcken zusammen und nimmt dafür wie bisher die OpenStreetMap-Gebäude; das Laserscan-Gelände wird trotzdem genutzt.
 - **Dächer (seit 2.2):** Jede Dachfläche behält ihre gemessene Neigung, auch bei Tausenden Flächen. Bis 2.1 bekamen nur die 1.500 größten eine genaue Neigung, alle übrigen wurden flach gedrückt – in dichten Altbauvierteln schon bei 1 km Kartenbreite die Mehrheit; an Eckhäusern stand dann oft der Giebel des Nachbarflügels als Dreieck heraus. Nur Dachteile, die schmaler als 0,5 mm sind und ganz in einem größeren Dach liegen (Kamine, Dachfenster, kleine Gauben – vor allem in den Schweizer und niederländischen Daten), gehen in diesem Dach auf; drucken ließen sie sich ohnehin nicht. Der Prüfbericht nennt die Zahl.
 - **Rechenzeit:** 1 km Altstadt (Rostock Steintor-Vorstadt, 4.700 Dachflächen) etwa 10 s, 1,8 km (20.000 Dachflächen) etwa 36 s. Sehr genaue Daten wie in der Schweiz brauchen länger (künstliche Altstadt mit 59.000 Dachflächen: etwa 56 s).
-- **Datenmenge:** Deutschland und Schweiz laden wenige MB. Die niederländischen Kacheln sind groß (je etwa 2,5 MB, bei 700 m Ausschnitt 20–40 MB).
+- **Rechenzeit vermessener Karten (3.2):** 1,2 bis 1,5 km Innenstadt brauchen 15 bis 50 s (Innsbruck 20 s, London 27 s, Palma 23 s, Prag 42 s, Wien 49 s), dazu 10 bis 30 s für die Prüfung der Netze. Alle dichten Karten rechnen seit 3.2 schneller: Palma ohne Laserscan brauchte vorher 63 s.
+- **Datenmenge:** Deutschland und Schweiz laden wenige MB, die neuen Länder meist 1 bis 15 MB (Schottland bis etwa 50 MB). Die niederländischen Kacheln sind groß (je etwa 2,5 MB, bei 700 m Ausschnitt 20–40 MB).
 - **Auftrag speichern** enthält auch die Laserscan-Daten: Ein gespeicherter Auftrag lässt sich ohne neuen Abruf genau so wieder erzeugen. Aufträge aus Version 1.x laden ohne Laserscan, also genau wie damals.
 - **Quellenangabe:** Die amtlichen Daten sind frei nutzbar, auch für verkaufte Ware, verlangen aber einen Quellenvermerk. Der Generator prägt ihn zusätzlich zur OpenStreetMap-Angabe in die Rückseite, z. B. „Gebäude und Gelände: © GeoBasis-DE / BKG 2026 (Daten verändert), CC BY 4.0“, und nennt ihn im Prüfbericht und in `LIESMICH.txt`. Bitte auch ins Angebot und auf den Beileger übernehmen.
 - **Bäume** aus dem Laserscan sind (noch) nicht dabei.
@@ -129,7 +155,7 @@ So liegen die Farbwechsel fast nur in den 4 bis 6 Schichten direkt über dem Soc
 
 **Gebäudehöhen ohne Laserscan:** aus OpenStreetMap (`height` oder `building:levels` × 3 m), sonst nach Gebäudeart geschätzt (Wohnhaus 7 m, Mehrfamilienhaus 14 m, Kirche 18 m, ohne Angabe 10 m). Der *Gebäudehöhe-Faktor* (Standard 2) überhöht die Gebäude, damit sie im kleinen Maßstab sichtbar bleiben – auch bei den amtlichen Gebäuden.
 
-**Dächer ohne Laserscan:** Sattel- oder Walmdach aus der OpenStreetMap-Dachform; ohne Angabe bei Wohnhäusern, Villen, Doppel- und Reihenhäusern bis 600 m² angenommen. Mit Laserscan kommen die Dächer aus dem amtlichen Modell.
+**Dächer ohne Laserscan:** Sattel- oder Walmdach aus der OpenStreetMap-Dachform; ohne Angabe bei Wohnhäusern, Villen, Doppel- und Reihenhäusern bis 600 m² angenommen. Mit Laserscan kommen die Dächer aus dem amtlichen Modell oder aus der eigenen Messung.
 
 **Gelände:** Mit *Gelände als Höhenrelief* (seit 2.5 standardmäßig an, wie in der Kundenversion; in Schritt 6 abschaltbar) druckt der Generator das Gelände in Stufen von 0,2, 0,4 oder 0,6 mm wie Höhenlinien. Die Überhöhung (Standard 2-fach) wird automatisch verringert, wenn das Relief sonst höher als *Höchstens* (Standard 6 mm) würde. Seen, Meer und flache Flüsse liegen eben. Mit mehreren Farben wechselt auf jeder Stufe die Farbe; eine Karte mit vier Farben kommt so auf 50 bis 90 Filamentwechsel (der Generator weist darauf hin). Mit *Zweifarbig* sind es um die 10, mit *Einfarbig* keine.
 
@@ -177,7 +203,17 @@ Die Tabelle stammt aus Versionen mit PLA Basic. Seit 3.0.1 rechnet der Generator
 
 ---
 
-## Was geprüft wurde (Version 2.0, Dächer 2.2)
+## Was geprüft wurde
+
+**Version 3.2 (22.12.2026), mit echten Daten im Browser:**
+
+- **Ganze Karten** erzeugt für Innsbruck, Wien, Bozen, Prag, Oslo, London, Cardiff, Edinburgh, Brügge, Palma, Tallinn, Toronto, Kopenhagen, Laufen (Grenze Bayern/Salzburg), Lindau und Warnemünde (1,2 bis 1,5 km): Prüfbericht überall ohne Fehler. Vermessen sind meist über 90 % der Häuser, z. B. Innsbruck 2.248 von 2.329, Wien 1.090 von 1.117, Brügge 5.685 von 5.970; weniger sind es in London (1.018 von 1.386) und Palma (1.854 von 2.327), in Tallinn nur 717 von 2.026, weil das Raster dort grob ist.
+- **Lage jedes Oberflächenmodells** gegen die Grundrisse und **Lage jedes Geländedienstes** gegen ein zweites Modell geprüft – dabei fiel der Fehler in Tschechien und den USA auf.
+- **Unverändert:** Die 15 Testvarianten ohne Laserscan ergeben für jedes Einzelteil dieselben Dreiecke wie 3.1; nur die einfarbige Komplettdatei ist anders in Dreiecke geteilt (gleiches Volumen).
+- **Neue Tests:** `test_vermessung.mjs` (Koordinaten gegen pyproj, Lesen großer Dateien gegen GDAL, künstliche Altstadt mit bekannten Dächern, Campus gegen die amtlichen Gebäude, Auftragsdatei) und `e2e_vermessung.py` (interne Fassung und Kundenversion in Österreich mit nachgebildeten Diensten, defekter Kartenserver, Ausfall des BEV).
+
+**Version 2.0, Dächer 2.2:**
+
 
 - **Echte Laserscan-Daten** im Browser (Chrome, von einer github.io-Seite aus, also mit denselben Zugriffsregeln wie die Online-Fassung): 3D-Gebäude aus Deutschland (Campus Südstadt Rostock: 427 Gebäude), der Schweiz (Zürich: 270 Gebäude, Draco-komprimiert), den Niederlanden (Amsterdam: 228 Gebäude, meshopt-komprimiert) und Frankreich (Paris-Montmartre: 475 Gebäude); Gelände aus Deutschland, der Schweiz, den Niederlanden, Frankreich, Spanien, Tschechien, den USA und Japan sowie an der Grenze Deutschland/Schweiz (Basel). Höhen plausibel (z. B. Zürich 406–439 m, Madrid 619–658 m, Amsterdam −0,2–2,6 m).
 - **Modell mit echten Daten:** Campus Südstadt Rostock mit amtlichen Gebäuden und DGM: 387 amtliche Gebäude, 56 aus OSM ergänzt, Prüfbericht ohne Fehler, Netze geschlossen; wie im Experiment vom 11.12.2026. Zürich (10.000 Dachflächen) und Amsterdam in der Oberfläche erzeugt: Prüfbericht ohne Fehler.
@@ -190,7 +226,8 @@ Die Tabelle stammt aus Versionen mit PLA Basic. Seit 3.0.1 rechnet der Generator
 - Öffnen und Slicen in **Bambu Studio** selbst, ein **echter Druck** (Dächer und Geländestufen aus dem Laserscan im Druck, Passungen).
 - Das Startskript `Generator starten.bat` unter **Windows**.
 - Sehr große Ausschnitte mit genauen Dächern in Schweiz und Niederlanden direkt im Browser (geprüft in Node mit künstlichen Daten: 59.000 Dachflächen in etwa 56 s, gut 2 GB Speicher – auf dem Handy zu viel).
-- Weitere Länder: Für England und Norwegen gibt es Geländemodelle, deren Dienste aber keinen Abruf aus dem Browser erlauben; Polen, Belgien und Dänemark ebenso bzw. nur mit Anmeldung.
+- Ein **Druck** mit vermessenen Häusern.
+- Vermessene Karten auf dem **Handy** (Speicher und Rechenzeit bei dichten Altstädten).
 
 ---
 

@@ -17,7 +17,8 @@ import { projector } from '../src/core/geodesy.js';
 import { tiffPart } from '../src/core/tiff.js';
 import { openCog, readWindow } from '../src/core/cog.js';
 import { tileId, parseDirectory, PMTiles } from '../src/core/pmtiles.js';
-import { loadArcgis, candidates } from '../src/core/laserdata.js';
+import { loadArcgis, loadTerrain, candidates } from '../src/core/laserdata.js';
+import { makeSampler } from '../src/core/terrain.js';
 import { SURFACE_SOURCES, surfaceCandidates, osgbSquare, sheetBox, mosaic } from '../src/core/oberflaeche.js';
 import { mapterhornSources, mapterhornLabel, mapterhornCredit } from '../src/core/mapterhorn.js';
 import { DE_INNEN, within } from '../src/core/umrisse.js';
@@ -141,7 +142,8 @@ console.log('5. Gebiete');
   const ORTE = [
     ['Rostock', 54.0887, 12.1405, ''], ['Warnemünde', 54.18, 12.08, ''], ['Berlin', 52.52, 13.4, ''], ['München', 48.137, 11.575, ''], ['Dresden', 51.05, 13.74, ''], ['Zürich', 47.377, 8.54, ''], ['Amsterdam', 52.373, 4.893, ''], ['Paris', 48.857, 2.352, ''], ['New York', 40.707, -74.011, ''],
     ['Wien', 48.2085, 16.373, 'bev-als'], ['Innsbruck', 47.268, 11.393, 'bev-als'], ['Bregenz', 47.503, 9.747, 'bev-als'], ['Bozen', 46.498, 11.354, 'bz-dom'], ['Prag', 50.0876, 14.412, 'cuzk-dmp1g'], ['Oslo', 59.912, 10.745, 'kartverket-dom'],
-    ['London', 51.5007, -0.1246, 'ea-lidar'], ['Cardiff', 51.4816, -3.181, 'wales-lidar'], ['Edinburgh', 55.95, -3.192, 'scot-lidar'], ['Brügge', 51.2085, 3.225, 'dhmv'], ['Brüssel', 50.8467, 4.3525, 'dhmv'], ['Palma', 39.569, 2.649, 'cnig-mdsn'], ['Tallinn', 59.437, 24.745, 'ee-ndsm'], ['Toronto', 43.6426, -79.3871, 'hrdem'],
+    ['London', 51.5007, -0.1246, 'ea-lidar'], ['Cardiff', 51.4816, -3.181, 'wales-lidar'], ['Edinburgh', 55.95, -3.192, 'scot-lidar'], ['Brügge', 51.2085, 3.225, 'dhmv'], ['Brüssel', 50.8467, 4.3525, 'dhmv'], ['Palma', 39.569, 2.649, 'cnig-mdsn'], ['Tallinn', 59.437, 24.745, 'ee-ndsm'], ['Toronto', 43.6426, -79.3871, 'hrdem'], ['Vancouver', 49.2827, -123.1207, 'hrdem'],
+    ['Seattle', 47.6062, -122.3321, ''], ['Chicago', 41.8781, -87.6298, ''], ['Boston', 42.3601, -71.0589, ''], ['Minneapolis', 44.9778, -93.265, ''],
   ];
   const bad = ORTE.filter(([, la, lo, id]) => surfaceCandidates(box(la, lo)).map((s) => s.id).join() !== id).map(([n, la, lo]) => `${n}: ${surfaceCandidates(box(la, lo)).map((s) => s.id).join('+') || 'keine'}`);
   ok(!bad.length, `Oberflächenmodell je Ort (${ORTE.length} Orte) ${bad.join(', ')}`);
@@ -163,6 +165,21 @@ console.log('5. Gebiete');
   ok(!drin.length, `deutsche Dienste in ganz Deutschland, bis zu den Inseln und Grenzen ${drin.join(', ')}`);
   ok(!deutsch(47.268, 11.393) && !deutsch(50.0876, 14.412) && !deutsch(48.2085, 16.373), 'nicht mehr in Innsbruck, Prag, Wien (spart Abfragen)');
   ok(OVERPASS_SERVERS.map((s) => new URL(s.url).host).join() === 'overpass.private.coffee,overpass-api.de', 'Kartenserver: private.coffee, dann overpass-api.de');
+}
+
+{
+  // USA: erst die gesammelten Modelle, der langsame Dienst des USGS nur, wenn sie nichts haben. Topografie wie bisher
+  const real = globalThis.fetch, bb = box(37.7955, -122.4058, 400), asked = [];
+  globalThis.fetch = async (u) => { asked.push(new URL(u).host); throw new Error('kein Netz'); };
+  const dem = { kind: 'grid', epsg: 4326, x0: bb[1] - 0.01, y1: bb[2] + 0.01, dx: 0.001, dy: 0.001, nx: 40, ny: 40, data: Float32Array.from({ length: 1600 }, (_, i) => 20 + i / 50), source: 'mapterhorn', label: 'Test', credits: ['USGS (über Mapterhorn)'] };
+  const a = await loadTerrain(bb, 2, { makeSampler, more: async () => ({ ...dem }) });
+  ok(a.source === 'mapterhorn' && !asked.length && a.credits.join() === 'USGS (über Mapterhorn)', 'USA: Gelände aus den gesammelten Modellen, ohne den langsamen Dienst');
+  const b = await loadTerrain(bb, 2, { makeSampler, more: async () => null });
+  ok(b === null && asked.includes('elevation.nationalmap.gov'), '… haben sie nichts, wird er gefragt');
+  asked.length = 0;
+  await loadTerrain(bb, 2, { makeSampler });
+  ok(asked.includes('elevation.nationalmap.gov'), 'Topografie (ohne die neuen Daten): Dienst des USGS wie bisher');
+  globalThis.fetch = real;
 }
 
 // ---------------------------------------------------------------------------

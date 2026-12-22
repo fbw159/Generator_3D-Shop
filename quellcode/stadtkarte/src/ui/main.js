@@ -388,7 +388,7 @@ async function probeLaser() {
   const ground = (text, ok = true) => (ok ? laserRow('ok', `Gelände: ${text}`, p.terrain && p.terrain.enabled ? '' : '(wird genutzt, wenn „Gelände als Höhenrelief“ an ist)')
     : laserRow('no', 'Kein Laserscan-Gelände für diesen Ort – Höhen aus EU-DEM/SRTM (Terrain Tiles).'));
   // Häuser: amtliche 3D-Gebäude, sonst vermessene OSM-Grundrisse, sonst OSM
-  const measured = surf.length ? laserRow('ok', `Häuser vermessen: ${names(surf)}`, surf.every((x) => x.heightsOnly) ? 'gemessene Gebäudehöhen, Grundrisse aus OpenStreetMap' : 'gemessene Höhen und Dachformen, Grundrisse aus OpenStreetMap') : '';
+  const measured = surf.length ? laserRow('ok', `Häuser vermessen: ${names(surf)}`, `${surf.every((x) => x.heightsOnly) ? 'gemessene Gebäudehöhen' : 'gemessene Höhen und Dachformen'}, Grundrisse aus OpenStreetMap${surf.some((x) => x.partial) ? '; noch nicht überall beflogen' : ''}`) : '';
   const scaleRow = laserRow('warn', `Bei 1:${fmtNum(plan.ratio)} werden Häuser zu Blöcken zusammengefasst – dafür Gebäude aus OpenStreetMap. Gemessene Häuser bis etwa 1:11.000 (hier bis ${fmtKm(maxSingleWidth(plan))} Kartenbreite).`);
   let bRow;
   if (p.include.buildings === false) bRow = laserRow('no', 'Gebäude sind ausgeschaltet.');
@@ -418,9 +418,12 @@ async function probeLaser() {
   // Gelände weiterer Länder (Mapterhorn). Die Gebiete der direkten Dienste sind grob: Liegt der Ausschnitt in
   // einem anderen Land, kommt das Gelände von dort – darum auch neben ihnen anzeigen.
   jobs.push((async () => {
+    // langsame Dienste (USA) kommen erst dran, wenn die gesammelten Modelle dort nichts haben (loadTerrain)
+    const direct = c.terrain.filter((s) => !s.slow);
     let label = null;
-    try { label = mapterhornLabel(await mapterhornSources(plan.bbox), c.terrain); } catch (e) { /* nicht erreichbar */ }
-    tRow = label ? ground(c.terrain.length ? `${names(c.terrain)} · ${esc(label)}` : esc(label)) : ground(names(c.terrain), c.terrain.length > 0);
+    try { label = mapterhornLabel(await mapterhornSources(plan.bbox), direct); } catch (e) { /* nicht erreichbar */ }
+    const list = label ? direct : c.terrain;
+    tRow = label ? ground(list.length ? `${names(list)} · ${esc(label)}` : esc(label)) : ground(names(list), list.length > 0);
     render();
   })());
   await Promise.all(jobs);
@@ -562,8 +565,8 @@ function extraInfo(m) {
     out.push(`Laserscan: ${S.laserNote || 'Für diesen Ausschnitt gibt es keine amtlichen 3D-Gebäude'} – die Gebäude kommen aus OpenStreetMap.`);
   }
   if (m.surface) {
-    const q = m.surface, roofs = (q.gabled || 0) + (q.hipped || 0) + (q.steps || 0);
-    out.push(`Häuser mit dem Laserscan vermessen (${q.label}): ${fmtNum(c.measured || 0)} von ${fmtNum(m.lod2 ? c.buildingsOsm || 0 : c.buildings || 0)} Gebäuden aus OpenStreetMap${roofs ? `, ${fmtNum(q.gabled || 0)} Satteldächer, ${fmtNum(q.hipped || 0)} Walmdächer, ${fmtNum(q.steps || 0)} Dächer mit eigener Form` : ''}.${q.low + q.trees > 0 ? ` ${fmtNum(q.low + q.trees)} waren nicht messbar (Neubau, Baumkronen) und behalten ihre Höhe aus OpenStreetMap.` : ''}${q.shift && (q.shift.dx || q.shift.dy) ? ` Lage des Laserscans um ${fmtNum(Math.hypot(q.shift.dx, q.shift.dy), 1)} m an die Grundrisse angepasst.` : ''}`);
+    const q = m.surface, own = (q.steps || 0) + (q.planes || 0), roofs = (q.gabled || 0) + (q.hipped || 0) + own;
+    out.push(`Häuser mit dem Laserscan vermessen (${q.label}): ${fmtNum(c.measured || 0)} von ${fmtNum(m.lod2 ? c.buildingsOsm || 0 : c.buildings || 0)} Gebäuden aus OpenStreetMap${roofs ? `, ${fmtNum(q.gabled || 0)} Satteldächer, ${fmtNum(q.hipped || 0)} Walmdächer, ${fmtNum(own)} Dächer mit eigener Form` : ''}.${q.low + q.trees > 0 ? ` ${fmtNum(q.low + q.trees)} waren nicht messbar (Neubau, Baumkronen) und behalten ihre Höhe aus OpenStreetMap.` : ''}${q.shift && (q.shift.dx || q.shift.dy) ? ` Lage des Laserscans um ${fmtNum(Math.hypot(q.shift.dx, q.shift.dy), 1)} m an die Grundrisse angepasst.` : ''}`);
   }
   if (m.lod2 && m.lod2.smallParts) out.push(`Sehr genaue Dächer: ${fmtNum(m.lod2.smallParts)} Dachflächen von Kaminen, Dachfenstern und kleinen Gauben (schmaler als 0,5 mm) gehen in der umgebenden Dachfläche auf – drucken ließen sie sich nicht. Alle anderen behalten ihre genaue Neigung.`);
   if (m.terrain && m.demLabel) out.push(`Geländedaten: ${m.demLabel}.`);
@@ -656,6 +659,7 @@ function readme() {
     ...(m.credits || []),
     ...(m.lod2 ? [`Gebäude: amtliche 3D-Gebäude (${m.lod2.label}); fehlende Gebäude aus OpenStreetMap.`] : []),
     ...(m.surface ? [`Gebäude: Grundrisse aus OpenStreetMap, Höhen und Dachformen vermessen (${m.surface.label}).`] : []),
+    'Alle Daten wurden für das Modell vereinfacht, Gebäude und Gelände überhöht.',
     'Die Quellenangabe gehört ins Angebot, auf den Beileger und (eingeprägt) auf die Rückseite.',
   ].join('\r\n');
 }

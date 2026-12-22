@@ -531,7 +531,7 @@ def intern_handy(br, base, z, errors, zh, mh):
 
 
 def ausfall(br, base, errors):
-    """Die Gewässer-Dienste antworten nicht (alle drei Overpass-Server ausgelastet)."""
+    """Die Gewässer-Dienste antworten nicht (beide Overpass-Server ausgelastet)."""
     z = netz.Zaehler()
     ctx = br.new_context(viewport={'width': 1280, 'height': 860})
     netz.routen(ctx, base, z, gewaesser=False)

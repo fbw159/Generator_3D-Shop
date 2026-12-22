@@ -185,18 +185,21 @@ async function fetchStart(url, init, signal, ms) {
 /**
  * Kartendaten laden. opts.server: bevorzugter Overpass-Server (URL), opts.busy(text, frac, art): Fortschritt
  * (art 'load' beim Laden, 'wait' beim Warten auf ausgelastete Server).
- * Die öffentlichen Overpass-Server sind oft kurz ausgelastet: alle Server der Reihe nach,
- * dann nach einer Pause noch zweimal (8 s, 16 s).
+ * Die öffentlichen Overpass-Server sind oft kurz ausgelastet: alle Server der Reihe nach, dann nach einer
+ * Pause wieder von vorn (PAUSEN). Seit 3.2 fünf statt zwei Wiederholungen: Am 22.12.2026 waren beide Server
+ * stundenlang nur zeitweise da, nach ein, zwei Minuten kam meist doch eine Antwort.
  */
+const PAUSEN = [5, 10, 15, 20, 30]; // Sekunden vor der 2., 3. … Runde
 export async function fetchOsm(bbox, signal, detail = 'full', opts = {}) {
   const busy = opts.busy || noop;
   const q = buildQuery(bbox, { detail });
   const sel = opts.server;
   const order = [OVERPASS_SERVERS.find((s) => s.url === sel), ...OVERPASS_SERVERS.filter((s) => s.url !== sel)].filter(Boolean);
   let errors = [];
-  for (let round = 0; round < 3; round++) {
+  for (let round = 0; round <= PAUSEN.length; round++) {
     if (round > 0) {
-      for (let sec = 8 * round; sec > 0; sec--) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) break; // Gerät ohne Internet: nicht warten
+      for (let sec = PAUSEN[round - 1]; sec > 0; sec--) {
         busy(`Die Kartenserver sind gerade ausgelastet – neuer Versuch in ${sec} s …`, 0.02, 'wait');
         await sleep(1000, signal);
       }
@@ -205,9 +208,9 @@ export async function fetchOsm(bbox, signal, detail = 'full', opts = {}) {
     for (const srv of order) {
       try {
         busy(`Kartendaten laden (${srv.name}) …`, 0.02, 'load');
-        // Ein überlasteter Server lässt Anfragen manchmal minutenlang warten: nach einer Minute ohne Antwort
-        // den nächsten fragen (der letzte darf so lange brauchen, wie die Abfrage erlaubt)
-        const r = await fetchStart(srv.url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, signal, srv === order[order.length - 1] ? 0 : 60000);
+        // Ein überlasteter Server lässt Anfragen manchmal minutenlang warten: nach einer Minute ohne Antwort (in
+        // den Wiederholungen nach 30 s) den nächsten fragen. Der letzte darf so lange brauchen wie die Abfrage
+        const r = await fetchStart(srv.url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, signal, srv === order[order.length - 1] ? 0 : round ? 30000 : 60000);
         if (!r.ok) throw new Error(`antwortet mit ${r.status}${r.status === 429 ? ' (zu viele Anfragen)' : r.status === 504 || r.status === 502 ? ' (ausgelastet)' : ''}`);
         const reader = r.body.getReader();
         const chunks = [];

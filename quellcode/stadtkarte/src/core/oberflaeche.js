@@ -9,6 +9,7 @@
 //   { sources: [id], label, credits: [Text], layers: [{ source, label, credit, cell, heightsOnly, dsm, dtm }] }
 //   dsm, dtm: Raster wie in terrain.js (kind 'grid'), Höhen in m; dtm null: dsm ist schon die Höhe über dem Boden.
 //   heightsOnly: nur die Höhe des Hauses ist brauchbar (grobes Raster, eine Zahl je Haus), nicht die Dachform.
+//   partial (Quelle): Das Land ist noch nicht überall beflogen; die Anzeige in der Seitenleiste sagt es dazu.
 // Alle Dienste erlauben den Abruf aus dem Browser (CORS) und die gewerbliche Nutzung mit Quellenvermerk;
 // geprüft am 22.12.2026, siehe DATENQUELLEN.md.
 import { fetchOk, getJson, getRange, pool, yieldUi, expand, projBox, fillHoles, loadWcs2, loadArcgis } from './laserdata.js';
@@ -74,7 +75,7 @@ export const SURFACE_SOURCES = [
     license: 'Open Government Licence v3.0 (Welsh Government, Natural Resources Wales)',
   },
   {
-    id: 'scot-lidar', country: 'Schottland', flag: 'GB', res: 0.5, area: UMRISSE.SC, shift: 6,
+    id: 'scot-lidar', country: 'Schottland', flag: 'GB', res: 0.5, area: UMRISSE.SC, shift: 6, partial: true,
     label: 'LiDAR 0,5–1 m (Scottish Government)',
     dsm: { kind: 's3-osgb', epsg: 27700, product: 'dsm' },
     dtm: { kind: 's3-osgb', epsg: 27700, product: 'dtm' },
@@ -107,7 +108,7 @@ export const SURFACE_SOURCES = [
     license: 'Open-Data-Lizenz des estnischen Amtes für Land und Raum (Quelle und Datum nennen)',
   },
   {
-    id: 'hrdem', country: 'Kanada', flag: 'CA', res: 1, area: [[41.6, -141.1, 41.6, -52, 84, -52, 84, -141.1]],
+    id: 'hrdem', country: 'Kanada', flag: 'CA', res: 1, area: UMRISSE.CA, partial: true,
     label: 'HRDEM Laserscan 1–2 m (NRCan)',
     dsm: { kind: 'stac-hrdem', epsg: 3979, product: 'dsm' },
     dtm: { kind: 'stac-hrdem', epsg: 3979, product: 'dtm' },

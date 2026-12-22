@@ -14,15 +14,19 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 2. **Bäume aus dem Laserscan** (zurückgestellt am 11.12.2026: sah im Experiment seltsam aus)
    - Im Experiment „Campus AUF“ entstanden Bäume aus Oberflächen- minus Geländemodell. Erst wieder aufnehmen, wenn eine Darstellung gefunden ist, die im Druck gut wirkt (z. B. nur große Baumgruppen, eigene Farbe).
 
-3. **Weitere Länder für den Laserscan** (Stand 11.12.2026)
-   - England (EA LIDAR DTM) und Norwegen (Kartverket DTM): Die Dienste geben die Daten nicht für Abrufe aus dem Browser frei (CORS). Möglich wäre ein kleiner eigener Zwischenserver – dann aber mit Betrieb und Kosten.
-   - Spanien: Kanaren fehlen (andere Projektion, Coverage `Elevacion4083_5`).
-   - Japan: PLATEAU bietet 3D-Gebäude für rund 200 Städte als 3D Tiles; je Stadt eine eigene Adresse, bräuchte einen Katalog.
+3. **Weitere Länder für den Laserscan** (Stand 22.12.2026, nach Version 3.2)
+   - **Topografie:** Die neuen Höhendaten (Mapterhorn) nutzt bisher nur die Stadtkarte. Auf Finns Go in `quellcode/topografie/src/ui/engine.js` beim Aufruf von `loadTerrain` `more: loadMapterhorn` übergeben; Quellenvermerke, Anzeige in der Leiste, Anleitung und Tests nachziehen.
+   - **Japan:** PLATEAU bietet 3D-Gebäude (LoD2) für rund 300 Städte als 3D Tiles; je Stadt eine eigene Adresse, bräuchte den Katalog.
+   - **Frankreich:** Gebäudehöhen aus dem LiDAR HD (IGN) statt der flachen Dächer; Dienst noch nicht geprüft.
+   - **Neuseeland:** Oberflächenmodell ist da, braucht einen Dekoder für die Kompression LERC.
+   - Was sonst geprüft und nicht nutzbar ist: `DATENQUELLEN.md`, letzter Abschnitt.
 
 4. **Kundenversion: vom Testbetrieb zum echten Shop** (Stand 11.12.2026)
    - „Auftrag abschicken“ überträgt den Auftrag (Warenkorb im Shop, E-Mail oder eigener Server) statt ihn herunterzuladen; Preise anzeigen.
    - Impressum, Datenschutzerklärung (Foto, Kartendienste), AGB und Widerrufsbelehrung (Ausnahme für personalisierte Stücke) verlinken.
    - Last auf den öffentlichen Kartendiensten (OSM-Kacheln, Nominatim, Overpass) im Blick behalten; bei vielen Besuchen eigenen oder kommerziellen Dienst nutzen.
+   - **Eigener Webspace statt GitHub Pages** (Finn, 22.12.2026): GitHub Pages erlaubt keine Online-Shops. Shopseite und Kundenversion gehören vor dem Start auf normalen Webspace.
+   - **Kartendaten auf dem eigenen Server** (Idee Finn, 22.12.2026, noch nicht entschieden): die OpenStreetMap-Daten für Deutschland als eine Datei mit auf den Webspace legen; der Browser liest daraus nur den gewählten Ausschnitt. Dann hängen deutsche Karten nicht mehr an fremden Kartenservern – am 22.12.2026 waren beide stundenweise nicht zu erreichen. Bis dahin bleibt es beim Abruf wie jetzt.
    - Größen der Kundenversion: „Groß“ ist bei Quadrat und Kreis 21 cm, weil darüber der Reinigungsturm nicht mehr mit auf die Platte passt (beim Quadrat steht die Karte seit 2.9 dafür am Rand, seit 2.9.1 mit schmalem Turm ohne Rippen daneben). Größere Karten nur einfarbig/zweifarbig oder intern.
 
 5. **Lithophanie: Foto-Ausschnitt selbst aufziehen statt zoomen** (gewünscht am 13.12.2026)
@@ -50,6 +54,12 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 
 ## Erledigt
 
+- **22.12.2026:** Version 3.2 (interne Fassung und Kundenversion) – **Daten weiterer Länder in der Stadtkarte** (Punkt 3 der Liste, Auftrag von Finn):
+  - **Häuser vermessen** (`core/hausform.js`, `core/oberflaeche.js`): Grundrisse aus OpenStreetMap, Höhe und Dachform aus dem Laserscan (Oberfläche minus Gelände) – Österreich, Südtirol, Tschechien, Norwegen, England, Wales, Schottland, Flandern, Spanien, Estland, Kanada. Neue Leser für sehr große GeoTIFF-Dateien in Teilstücken (`core/cog.js`) und PMTiles (`core/pmtiles.js`), sechs neue Koordinatensysteme (`core/geodesy.js`).
+  - **Gelände weiterer Länder** über Mapterhorn (`core/mapterhorn.js`), nur in der Stadtkarte. In Deutschland wird der Dienst nicht gefragt.
+  - **Kartenserver:** private.coffee zuerst, overpass-api.de als Reserve, maps.mail.ru entfällt (auch in der Topografie); fünf statt zwei Wiederholungen in der Stadtkarte.
+  - **Fehler behoben:** Lage des Geländes in Tschechien und den USA (`loadArcgis`, auch in der Topografie); falsche Meldung „Teile überschneiden sich“ (Vereinigung im Prüfbericht wird Schritt für Schritt ausgerechnet); große Häuser mit eigenem Dachkörper prüfen die Geländestufe jetzt auf ihrer ganzen Fläche.
+  - **Schneller:** Säulen werden als ein Netz eingelesen statt mit `Manifold.compose` zusammengefasst (Palma: 4 statt 30–40 s für diesen Schritt).
 - **21.12.2026:** Version 3.1 (interne Fassung und Kundenversion) – **Topografie als dritter Generator** (Punkt 6 der Liste, „Weitere Generatoren in beide Fassungen“; Auftrag vom 21.12.2026): Lennarts Topografie-Generator 4.0 liegt jetzt als `quellcode/topografie/` im Generator 3D-Shop – interne Seite `topografie.html` im gemeinsamen Design (acht Schritte wie bei der Stadtkarte, „Auftrag öffnen“, Kasten „Kundenauftrag“), Kundenseite „3D-Reliefkarte“ (`quellcode/kunde/topografie.js`, Rahmen-Sucher `topo_sucher.js`), Auftragsnummern `TO-…`. Plattenbelegung, Reinigungsturm, Projektdatei, Prüfbericht, Schlüssellöcher, Standfüße, Schrift und amtliche Höhen kommen aus dem Code der Stadtkarte (dafür `core/platte.js` aus `core/model.js` herausgelöst, `makeReport` und `make3mf` nehmen Name und Titel entgegen – Stadtkarten-Dateien unverändert, alle bisherigen Tests bestanden).
   - **Automatik Reliefhöhe** (`core/relief.js`, `autoRelief`): Ziel 2–8,5 % der Geländebreite je nach Höhenunterschied; darunter überhöhen (höchstens 0,04 mm je Höhenmeter, 99,5 % der Hänge unter 76°), bis 11 % maßstabsgetreu, darüber gestaucht bis höchstens 15 %. Regler −50 … +50 %, feste Überhöhung bleibt möglich.
   - **Automatik Fels und Schnee** (`zoneLines`): Schnee- und Baumgrenze nach Breitengrad (Nord- und Südhalbkugel), Fels ab einem Viertel dazwischen, bei kleinem Maßstab so viel tiefer, dass der Anteil stimmt; Regler −50 … +50 % (bis 35 % der Höhe über dem tiefsten Punkt). **Natürliche Übergänge** (`naturalOffsets`, `zoneMask`): Grenze ±0,5 mm nach Schatten, Mulden, Steilheit – sieben Schichten mit zwei Farben je Grenze statt einer.

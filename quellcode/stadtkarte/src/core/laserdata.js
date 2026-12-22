@@ -786,24 +786,29 @@ const EDGE_M = 30; // so weit wird eine Quelle über ihren Rand hinaus fortgeset
 export async function loadTerrain(bbox, cellM, { makeSampler, fallback, more, ...ctx } = {}) {
   const box = expand(bbox, Math.max(20, cellM * 4));
   const layers = [], used = [];
-  for (const src of candidates(bbox).terrain) {
+  /** Eine Quelle laden; true, wenn sie den ganzen Ausschnitt abdeckt. */
+  const take = async (src) => {
     try {
       const dem = await TERRAIN_LOADERS[src.kind](src, box, cellM, ctx);
-      if (!dem) continue;
+      if (!dem) return false;
       // erst prüfen, ob die Quelle hier überhaupt Daten hat, dann Lücken (Gebäude, Wasser) füllen
-      if (coverage(dem, bbox, makeSampler(dem)) < 0.02) continue;
+      if (coverage(dem, bbox, makeSampler(dem)) < 0.02) return false;
       const nx = dem.kind === 'tiles' ? dem.w : dem.nx, ny = dem.kind === 'tiles' ? dem.h : dem.ny;
       dem.filled = fillHoles(dem.data, nx, ny, Math.min(200, Math.ceil(EDGE_M / Math.max(0.2, demCellM(dem, (bbox[0] + bbox[2]) / 2)))));
       const cov = coverage(dem, bbox, makeSampler(dem));
-      if (cov < 0.02) continue;
+      if (cov < 0.02) return false;
       dem.source = src.id; dem.label = src.label; dem.coverage = cov;
       layers.push(dem); used.push(src);
-      if (cov > 0.999) break;
+      return cov > 0.999;
     } catch (e) {
       if (e.name === 'AbortError') throw e;
       if (ctx.onWarn) ctx.onWarn(`${src.label}: ${e.message}`);
+      return false;
     }
-  }
+  };
+  // Langsame Dienste (USA: 10–30 s, manchmal gar keine Antwort) erst, wenn die gesammelten Modelle nicht reichen
+  const list = candidates(bbox).terrain, late = more ? list.filter((s) => s.slow) : [];
+  for (const src of list) if (!late.includes(src) && await take(src)) break;
   const covered = () => coverage(null, bbox, (la, lo) => { for (const d of layers) { const v = makeSampler(d)(la, lo); if (Number.isFinite(v)) return v; } return NaN; });
   const credits = used.map((s) => s.credit);
   // Stadtkarte seit 3.2: Wo kein amtlicher Dienst (oder nur für einen Teil) etwas liefert, die gesammelten
@@ -815,6 +820,13 @@ export async function loadTerrain(bbox, cellM, { makeSampler, fallback, more, ..
     } catch (e) {
       if (e.name === 'AbortError') throw e;
       if (ctx.onWarn) ctx.onWarn(`Geländemodelle (Mapterhorn): ${e.message}`);
+    }
+  }
+  if (late.length && (!layers.length || covered() < 0.999)) {
+    for (const src of late) {
+      const n = used.length, full = await take(src);
+      if (used.length > n) credits.push(src.credit);
+      if (full) break;
     }
   }
   if (!layers.length) return null;
