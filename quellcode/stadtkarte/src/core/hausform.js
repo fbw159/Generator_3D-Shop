@@ -313,18 +313,20 @@ function measureOne(b, F, opt) {
     return ridge - eave >= 0.8 ? { type: best.type, turn: best.turn, eave, ridge, h: (eave + ridge) / 2, layer: lay } : flat;
   };
   if (!best && fits(f0, 0.3)) return { ...flat, h: f0.a };
+  const well = best && fits(best.m, 0.45);
+  if (well && best.m.fit < Math.max(0.25, 0.3 * layerM)) return roof(); // genauer geht es nicht
   // Ebenen aus dem Laserscan: wenn sie das Dach deutlich besser treffen als die einfache Form
   const win = canStep ? window(cells, inset) : null;
   if (win) {
     const e = roofPlanes(win, layerM);
     const simpleFit = best ? best.m.fit : f0.fit;
-    if (e && e.err < Math.max(0.4, 0.5 * layerM) && e.odd(far) <= Math.max(lim, 0.1) && (e.err < 0.8 * simpleFit || !fits((best || { m: f0 }).m, 0.45))) {
+    if (e && e.err < Math.max(0.4, 0.5 * layerM) && e.odd(far) <= Math.max(lim, 0.1) && (e.err < 0.8 * simpleFit || !(best ? well : fits(f0, 0.45)))) {
       // Ebenen in Kartenkoordinaten (mm): h = a·x + b·y + c über dem Boden
       const planes = e.planes.map(([a, d, c]) => { const A = a / F.c, D = d / F.c; return [A, D, c - A * (F.x0 + (win.i0 + 0.5) * F.c) - D * (F.y0 + (win.j0 + 0.5) * F.c)]; });
       return { type: 'ebenen', planes, h: e.mean, top: e.top, layer: lay };
     }
   }
-  if (best && fits(best.m, 0.45)) return roof();
+  if (well) return roof();
   // Einfamilienhäuser: lieber die einfache Form als das Rauschen von Bäumen und Gauben nachbilden
   if (house && (best ? best.m : f0).fit < 0.9 && share((best ? best.m : f0).res, 2.0) <= lim) return best ? roof() : { ...flat, h: f0.a };
   if (win) return steps(win, F, opt, lay) || flat;
@@ -384,34 +386,35 @@ function roofPlanes({ H, w, hh }, layerM) {
   const at = (P, q) => { const x = q % w; return P[0] * x + P[1] * ((q - x) / w) + P[2]; };
   const near = [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1];
   // örtliche Neigung und Unebenheit je Zelle (3 × 3)
-  const loc = new Map(), seeds = [];
+  const A = new Float32Array(N).fill(NaN), B = new Float32Array(N), seeds = [], l = [];
   for (const q of cells) {
-    const l = [q];
-    for (const d of near) if (Math.abs(H[q + d] - H[q]) < 2) l.push(q + d);
+    const v = H[q];
+    l.length = 0;
+    l.push(q);
+    for (let k = 0; k < 8; k++) { const p = q + near[k]; if (Math.abs(H[p] - v) < 2) l.push(p); }
     if (l.length < 6) continue;
     const P = planeFit(l, H, w);
     let r = 0;
     for (const p of l) r = Math.max(r, Math.abs(H[p] - at(P, p)));
-    loc.set(q, P);
-    seeds.push([r, q]);
+    A[q] = P[0]; B[q] = P[1];
+    if (r <= 0.45) seeds.push([r, q]);
   }
   seeds.sort((a, b) => a[0] - b[0]);
   const lab = new Int32Array(N).fill(-1), faces = [];
   const tol = Math.max(0.35, 0.3 * layerM), minN = Math.max(5, Math.round(0.03 * n));
-  for (const [r, s] of seeds) {
-    if (r > 0.45) break;
+  for (const [, s] of seeds) {
     if (lab[s] >= 0) continue;
-    let P = loc.get(s);
-    P = [P[0], P[1], H[s] - P[0] * (s % w) - P[1] * Math.floor(s / w)];
+    let P = [A[s], B[s], H[s] - A[s] * (s % w) - B[s] * Math.floor(s / w)];
     const id = faces.length, list = [s];
     lab[s] = id;
     let next = 8;
     for (let k = 0; k < list.length; k++) {
-      for (const d of near) {
-        const p = list[k] + d;
-        if (lab[p] >= 0 || H[p] !== H[p] || Math.abs(H[p] - at(P, p)) > tol) continue;
-        const L = loc.get(p);
-        if (L && Math.hypot(L[0] - P[0], L[1] - P[1]) > 0.45) continue;
+      for (let d = 0; d < 8; d++) {
+        const p = list[k] + near[d], h = H[p];
+        if (h !== h || lab[p] >= 0) continue;
+        const x = p % w, y = (p - x) / w;
+        if (Math.abs(h - P[0] * x - P[1] * y - P[2]) > tol) continue;
+        if (A[p] === A[p] && Math.hypot(A[p] - P[0], B[p] - P[1]) > 0.45) continue;
         lab[p] = id; list.push(p);
       }
       if (list.length >= next) { P = planeFit(list, H, w); next = list.length * 2; }
@@ -421,7 +424,9 @@ function roofPlanes({ H, w, hh }, layerM) {
   }
   const F = faces.filter(Boolean).sort((a, b) => b.n - a.n).slice(0, 14);
   if (!F.length) return null;
-  const V = F.map((f) => Float32Array.from(cells, (q) => at(f.P, q))), z = Float32Array.from(cells, (q) => H[q]);
+  const z = new Float32Array(n), cx = new Float32Array(n), cy = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const q = cells[i], x = q % w; z[i] = H[q]; cx[i] = x; cy[i] = (q - x) / w; }
+  const V = F.map(({ P }) => { const v = new Float32Array(n); for (let i = 0; i < n; i++) v[i] = P[0] * cx[i] + P[1] * cy[i] + P[2]; return v; });
   // Auswahl: mit der besten Fläche beginnen, dann immer die nächste, die am meisten bringt
   const err = (env) => { let e = 0; for (let i = 0; i < n; i++) { const r = Math.abs(z[i] - env[i]); e += r > 2 ? 2 : r; } return e / n; };
   const lower = (env, v) => { const o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = env[i] < v[i] ? env[i] : v[i]; return o; };
