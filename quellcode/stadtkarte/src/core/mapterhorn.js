@@ -189,3 +189,6 @@ export async function loadMapterhorn(bbox, cellM, used = [], ctx = {}) {
     credits: [mapterhornCredit(sources)], sources: sources.map((s) => s.id),
   };
 }
+
+/** Nur für Tests: Verzeichnis der Quellen vergessen (sonst wird es je Seite nur einmal geladen). */
+export const _test = { forget() { index = null; } };

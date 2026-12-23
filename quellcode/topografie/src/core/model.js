@@ -193,17 +193,6 @@ export function wrapCredit(text, max = 56) {
   return out;
 }
 
-/**
- * Stecken in den Landflächen Höhen der Terrain Tiles? Hinter den Geländemodellen der Länder füllen sie die Lücken, und
- * das ist oft nur das Meer – eben, ohne Höhen. nodes: (fn) => ruft fn(lat, lon) je Landknoten, bis fn true liefert.
- */
-function tilesOnLand(dem, nodes) {
-  if (!dem || !(dem.credits || [null]).includes(null)) return false;
-  if (dem.kind !== 'stack') return true;
-  const own = makeSampler({ kind: 'stack', layers: dem.layers.filter((l) => l.source !== 'terrain-tiles') });
-  return nodes((lat, lon) => !Number.isFinite(own(lat, lon)));
-}
-
 function backText(lines, region, warnings) {
   const L = lines.filter((s) => s && s.trim());
   if (!L.length || !hasFont('fira-b')) return null;
@@ -285,11 +274,16 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   const N = nx * ny;
   const raw = new Float64Array(N);
   const latOf = new Float32Array(N);
+  // Höhen aus einem Raster oder einem Stapel: Dort zählt die erste Ebene mit einem gültigen Wert (from: welche)
+  const demLayers = !dem ? [] : dem.kind === 'stack' ? dem.layers : [dem];
+  const samplers = demLayers.map((l) => makeSampler(l));
   const sample = dem ? makeSampler(dem) : null;
+  const from = new Uint8Array(N).fill(255);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const [lat, lon] = proj.toLatLon(g.x0 + i * c, g.y0 + j * c);
-    latOf[j * nx + i] = lat;
-    if (dem) raw[j * nx + i] = sample(lat, lon);
+    const q = j * nx + i, [lat, lon] = proj.toLatLon(g.x0 + i * c, g.y0 + j * c);
+    latOf[q] = lat;
+    if (dem) raw[q] = NaN;
+    for (let k = 0; k < samplers.length; k++) { const v = samplers[k](lat, lon); if (Number.isFinite(v)) { raw[q] = v; from[q] = k; break; } }
   }
   const gaps = fillGaps(raw, nx, ny);
   if (gaps > 0.02 * N) warnings.push(`Für ${Math.round((100 * gaps) / N)} % der Fläche fehlen Höhendaten – dort aus der Umgebung ergänzt`);
@@ -504,10 +498,10 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     if (!inside[q]) continue;
     if (label[q] === 1) anySea = true; else land[q] = 1;
   }
-  const tilesUsed = tilesOnLand(dem, (fn) => {
-    for (let q = 0; q < N; q++) if (land[q] && fn(...proj.toLatLon(g.x0 + (q % nx) * c, g.y0 + Math.floor(q / nx) * c))) return true;
-    return false;
-  });
+  // Welche Ebenen liefern Höhen für das Land? (Im Meer und außerhalb des Kartenrands zählen sie nicht.)
+  const usedLayer = demLayers.map(() => false);
+  for (let q = 0; q < N; q++) if (land[q] && from[q] < 255) usedLayer[from[q]] = true;
+  const tilesUsed = demLayers.some((l, k) => usedLayer[k] && (l.source || 'terrain-tiles') === 'terrain-tiles');
   if (tilesUsed && dem.outage && dem.outage.length) warnings.push(`Genauere Höhen waren beim Laden nicht erreichbar (${dem.outage.join('; ')}). Dort stecken die gröberen Terrain Tiles – „Daten neu laden“ versucht es noch einmal.`);
   const st = terrainStats(elev, land, g, anySea);
   const rel = autoRelief(st, scale, dims.innerW, { adjust: p.relief.adjust, factor: p.relief.factor });
@@ -800,10 +794,11 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
 
   // Rückseite: Quellen und Angaben, eingeprägt in den Sockel
   // Quelle der Höhen: ein Text, { kurz, lang } (mapterhorn.js: kurz auf die Rückseite, lang in Prüfbericht und
-  // LIESMICH.txt) oder null (Terrain Tiles). Haben hinter Mapterhorn die Terrain Tiles nur das Meer gefüllt, stecken sie
-  // nicht im Modell und werden nicht genannt; Aufträge ohne Mapterhorn behalten ihre Rückseite, wie sie war.
-  const viaMapterhorn = !!dem && dem.kind === 'stack' && dem.layers.some((l) => l.source === 'mapterhorn');
-  const demCredits = (dem ? (dem.credits || [null]) : []).filter((cr) => cr || tilesUsed || !viaMapterhorn);
+  // LIESMICH.txt) oder null (Terrain Tiles). Mit Mapterhorn zählen nur Ebenen, die Höhen für das Land liefern – eine
+  // Quelle je Ebene. Aufträge ohne Mapterhorn (bis 3.3, Deutschland) nennen auch Lückenfüller, die nur im Meer liegen.
+  const viaMapterhorn = demLayers.length > 1 && demLayers.some((l) => l.source === 'mapterhorn');
+  const demCredits = (dem ? (dem.credits || [null]) : []).filter((cr, k) => !viaMapterhorn || usedLayer[k]);
+  const demLabel = !dem ? '' : viaMapterhorn ? demLayers.filter((l, k) => usedLayer[k]).map((l) => l.label || 'Terrain Tiles').join(' · ') : dem.label || '';
   let backCS = null, backLines = [];
   if (p.back.enabled) {
     const gpxLines = gpxStats && p.gpx.backStats ? statLines(gpxStats, p.gpx.backStats, { name: p.gpx.name, date: p.gpx.date }) : [];
@@ -967,7 +962,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     relief: { auto: rel.auto, rule: rel.rule, limit: rel.limit, target: r1(rel.target), real: r1(rel.real), adjust: p.relief.adjust, fixed: p.relief.factor > 0, slope: st.slopeQ ? r1(k * st.slopeQ) : 0 },
     heights: { base, sole: zW, frame: p.frame.enabled ? Zf : 0, top: r1(Math.max(zTop, markTop)) }, frameW: fw,
     cell: c, nodes: N, source: water.source || null, demZoom: dem && dem.z != null ? dem.z : null,
-    demSource: dem ? dem.source || 'terrain-tiles' : null, demLabel: dem ? dem.label || '' : '', demCredits,
+    demSource: dem ? dem.source || 'terrain-tiles' : null, demLabel, demCredits,
     lakes: lakes.length, flatLakes: lakeInfo.filter((x) => x && x.flat).length, sea: !seaCS.isEmpty(), rivers: !riverCS.isEmpty(), riverColor: riverNote,
     waterArea: waterCS.isEmpty() ? 0 : G.inter2(waterCS, innerCS).area(),
     zones: zoneInfo, land: { total: comps.length, dropped: drop.size }, mark: markInfo, gpx: gpxStats, gpxStyle: gpxOn ? p.gpx.style : null,

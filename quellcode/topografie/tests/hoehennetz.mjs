@@ -48,14 +48,19 @@ function verzeichnis() {
   return Buffer.concat([head, root, Buffer.alloc(leaves - 127 - root.length), ...blaetter, ...texte]);
 }
 
-/** Kachel n × n Bildpunkte mit den Höhen f, Kodierung Terrarium, Mapbox (DGM5) oder GSI (Japan, in cm). */
-function kachel(z, x, y, n, f, enc = 'terrarium') {
-  const o = new Uint8Array(n * n * 4);
+/**
+ * Kachel n × n Bildpunkte, Kodierung Terrarium, Mapbox (DGM5) oder GSI (Japan, in cm). kuppen: fein oder grob (ohne Kuppen,
+ * 40 m tiefer); aendern(h, la, lo, i): Höhe je Bildpunkt ändern. (Sinus und Kosinus je Zeile und Spalte: viel schneller.)
+ */
+function kachel(z, x, y, n, kuppen, enc = 'terrarium', aendern = null) {
+  const o = new Uint8Array(n * n * 4), LO = [], c1 = new Float64Array(n), c2 = new Float64Array(n);
+  for (let i = 0; i < n; i++) { const lo = ((x + (i + 0.5) / n) / 2 ** z) * 360 - 180; LO.push(lo); c1[i] = 800 * Math.cos(lo * 17); c2[i] = kuppen ? 60 * Math.cos(lo * 620) : 0; }
   for (let j = 0; j < n; j++) {
-    const la = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + (j + 0.5) / n)) / 2 ** z))) * 180) / Math.PI;
+    const la = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + (j + 0.5) / n)) / 2 ** z))) * 180) / Math.PI, s1 = Math.sin(la * 25), s2 = Math.sin(la * 900), h0 = kuppen ? 1400 : 1360;
     for (let i = 0; i < n; i++) {
-      const h = f(la, ((x + (i + 0.5) / n) / 2 ** z) * 360 - 180), q = (j * n + i) * 4;
-      const v = Math.round(enc === 'terrarium' ? (h + 32768) * 256 : enc === 'gsi' ? h * 100 : (h + 10000) * 10);
+      let h = h0 + s1 * c1[i] + s2 * c2[i];
+      if (aendern) h = aendern(h, la, LO[i], i);
+      const q = (j * n + i) * 4, v = Math.round(enc === 'terrarium' ? (h + 32768) * 256 : enc === 'gsi' ? h * 100 : (h + 10000) * 10);
       o[q] = v >> 16; o[q + 1] = (v >> 8) & 255; o[q + 2] = v & 255; o[q + 3] = 255;
     }
   }
@@ -64,15 +69,23 @@ function kachel(z, x, y, n, f, enc = 'terrarium') {
 
 /**
  * Netz einschalten. Rückgabe N: N.n zählt die Abrufe je Dienst, N.leer(z, x, y) bestimmt leere Terrain Tiles,
- * N.meer(z, x, y) fehlende Mapterhorn-Kacheln, N.aus = Set der Dienste, die mit 503 antworten, N.wackelt = so viele
- * Abrufe von Mapterhorn scheitern noch; N.zurueck() stellt fetch wieder her.
+ * N.naht(z, x, i) deren falsche Höhe in Spalte i (0 = keine), N.meer(z, x, y) fehlende Mapterhorn-Kacheln, N.aus = Set
+ * der Dienste, die mit 503 antworten, N.wackelt = so viele Abrufe von Mapterhorn scheitern noch; N.zurueck() stellt
+ * fetch wieder her.
  */
 export function hoehennetz() {
   const datei = verzeichnis();
-  const N = { n: {}, urls: [], leer: () => false, meer: () => false, aus: new Set(), wackelt: 0, null() { N.n = {}; N.urls = []; } };
+  const N = { n: {}, urls: [], leer: () => false, naht: () => 0, meer: () => false, aus: new Set(), wackelt: 0, null() { N.n = {}; N.urls = []; } };
   const real = { fetch: globalThis.fetch, bmp: globalThis.createImageBitmap, cv: globalThis.OffscreenCanvas };
   const bild = (u8) => new Response(u8, { status: 200 });
-  const de = (la, lo) => UMRISSE.DE.some((f) => inRing(la, lo, f)) && la > 47.55;
+  // Deutschland südlich bis 47,55° N, sonst 0 m wie beim echten Dienst (Umriss in Schritten von einem Hundertstelgrad)
+  const merk = new Map();
+  const de = (h, la, lo) => {
+    if (la < 47.55) return 0;
+    const k = Math.round(la * 100) * 1e5 + Math.round(lo * 100);
+    if (!merk.has(k)) merk.set(k, UMRISSE.DE.some((f) => inRing(Math.round(la * 100) / 100, Math.round(lo * 100) / 100, f)));
+    return merk.get(k) ? h : 0;
+  };
   globalThis.fetch = async (url, opt = {}) => {
     const u = String(url), s = opt.signal;
     if (s && s.aborted) throw new DOMException('Abgebrochen', 'AbortError');
@@ -85,10 +98,10 @@ export function hoehennetz() {
       return new Response(datei.subarray(+a, +b + 1), { status: 206 });
     }
     const [z, x, y] = (u.match(/\/(\d+)\/(\d+)\/(\d+)\.\w+$/) || []).slice(1).map(Number);
-    if (dienst === 'mapterhorn') return z > 16 || N.meer(z, x, y) ? new Response('', { status: 404 }) : bild(kachel(z, x, y, 512, fein));
-    if (dienst === 'terrain') return bild(N.leer(z, x, y) ? new Uint8Array(256 * 256 * 4) : kachel(z, x, y, 256, grob));
-    if (dienst === 'dgm5') return bild(kachel(z, x, y, 512, (la, lo) => (de(la, lo) ? fein(la, lo) : 0), 'mapbox'));
-    if (dienst === 'gsi') return bild(kachel(z, x, y, 256, fein, 'gsi'));
+    if (dienst === 'mapterhorn') return z > 16 || N.meer(z, x, y) ? new Response('', { status: 404 }) : bild(kachel(z, x, y, 512, true));
+    if (dienst === 'terrain') return bild(N.leer(z, x, y) ? new Uint8Array(256 * 256 * 4) : kachel(z, x, y, 256, false, 'terrarium', (h, la, lo, i) => N.naht(z, x, i) || h));
+    if (dienst === 'dgm5') return bild(kachel(z, x, y, 512, true, 'mapbox', de));
+    if (dienst === 'gsi') return bild(kachel(z, x, y, 256, true, 'gsi'));
     return new Response('nicht da', { status: 404 });
   };
   globalThis.createImageBitmap = async (blob) => { const data = new Uint8Array(await blob.arrayBuffer()), n = Math.round(Math.sqrt(data.length / 4)); return { width: n, height: n, data }; };

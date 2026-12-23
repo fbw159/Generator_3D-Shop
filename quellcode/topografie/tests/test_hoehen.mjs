@@ -17,8 +17,8 @@ import { fetchDem, chooseZoom } from '../src/core/data.js';
 import { makeSampler } from '../src/core/sampler.js';
 import { buildModel, wrapCredit, TERRAIN_BACK } from '../src/core/model.js';
 import { ensureDem, orderJson, applyOrder, officialLabels } from '../src/ui/engine.js';
-import { mapterhornSources, mapterhornCredit } from '../../stadtkarte/src/core/mapterhorn.js';
-import { fetchDem as stadtDem, chooseZoom as stadtZoom, makeSampler as stadtSampler, terrarium } from '../../stadtkarte/src/core/terrain.js';
+import { mapterhornSources, mapterhornCredit, _test } from '../../stadtkarte/src/core/mapterhorn.js';
+import { fetchDem as stadtDem, chooseZoom as stadtZoom, makeSampler as stadtSampler, terrarium, dropBroken } from '../../stadtkarte/src/core/terrain.js';
 import { freeAll } from '../../stadtkarte/src/core/geo.js';
 
 const N = hoehennetz();
@@ -177,9 +177,26 @@ console.log('6. Leere Kacheln');
   for (let q = 0; q < voll.data.length; q++) { const x = voll.tx0 + Math.floor((q % voll.w) / 256), d = Math.abs(voll.data[q] - luecke.data[q]); if (!Number.isFinite(luecke.data[q])) nan++; if (xs.has(x)) { anders++; groesst = Math.max(groesst, d); } else if (d === 0) gleich++; }
   ok(z === 14 && voll.filled === 0 && luecke.filled === anders && anders > 0 && gleich + anders === voll.data.length && !nan, `Ätna 5 km: ${anders / 65536} leere Kacheln gefüllt, alle anderen unverändert`);
   ok(groesst < 5, `… höchstens ${zahl(groesst)} m daneben (vorher: 0 m statt ${Math.round(grob(37.751, 14.98))} m)`);
+  // Naht am 15. Längengrad (mittlere Kachel): eine Rinne von 6.000 m, einen Bildpunkt breit – so gesehen am 20. Längengrad
+  N.naht = (Z, x, i) => (Z === 14 && x === 8874 && i === 170 ? -6000 : 0);
+  const naht = await fetchDem(plan.bbox, plan.cellM);
+  let tief = 0; for (let q = 0; q < voll.data.length; q++) tief = Math.max(tief, Math.abs(naht.data[q] - voll.data[q]));
+  ok(tief < 5, `… mit Rinne in der Naht: höchstens ${zahl(tief)} m daneben`);
+  N.naht = () => 0;
   N.leer = (Z, x) => (Z === 14 && xs.has(x)) || (Z === 13 && xs.has(x * 2 + 1));
   const zwei = await fetchDem(plan.bbox, plan.cellM);
   ok(zwei.data.every(Number.isFinite), '… auch wenn die gröbere Zoomstufe dort ebenfalls leer ist');
+  // Rampen (2.041 m je Bildpunkt, gesehen am Nullmeridian) und eine flache Naht (30 m); echtes Gelände bleibt, wie es ist
+  {
+    const w = 512, h = 512, d = new Float32Array(w * h), n = (q) => q % w;
+    for (let q = 0; q < d.length; q++) d[q] = 1500 + 1400 * Math.sin(n(q) / 30) * Math.cos(Math.floor(q / w) / 25) - (n(q) === 300 ? 250 : 0) * (Math.floor(q / w) === 40 ? 1 : 0);
+    const echt = d.slice(); dropBroken(d, w, h, 8);
+    ok(d.every((v, q) => v === echt[q]), 'steiles Gelände und ein einzelnes 250 m tiefes Loch: nichts wird angefasst');
+    for (let q = 0; q < d.length; q++) { const x = n(q); if (x >= 100 && x < 116) d[q] = Math.max(-32768, echt[q - x + 99] - 2041 * (x - 99)); else if (x >= 116 && x < 200) d[q] = NaN; else if (x === 400) d[q] = Math.min(d[q - 1], echt[q + 1]) - 30; }
+    dropBroken(d, w, h, 8);
+    let rampe = 0, rest = 0; for (let q = 0; q < d.length; q++) { const x = n(q); if (x >= 100 && x < 116) rampe += Number.isFinite(d[q]) ? 1 : 0; else if (x < 100 || x >= 200) rest = Math.max(rest, Math.abs(d[q] - echt[q])); }
+    ok(rampe === 0 && rest < 3, `Rampe in eine leere Kachel verworfen, flache Naht eingeebnet (${zahl(rest)} m)`);
+  }
   N.leer = () => true;
   const nichts = await fetchDem(plan.bbox, plan.cellM), r = (await setup(), bauen(p, nichts));
   ok(r.warnings.some((w) => /fehlen Höhendaten/.test(w)), 'alles leer: Warnung statt stillem Flachland');
@@ -199,7 +216,7 @@ console.log('6. Leere Kacheln');
 
 console.log('7. „All rights reserved“');
 {
-  const p = karte(56.797, -5.0, 15, { detail: 'high' }), S = await laden(p), warnt = (r) => r.warnings.some((w) => /All rights reserved/.test(w));
+  const p = karte(56.797, -5.0, 15, { detail: 'mid' }), S = await laden(p), warnt = (r) => r.warnings.some((w) => /All rights reserved/.test(w));
   ok(S.dem.source === 'mapterhorn' && !warnt(bauen(p, S.dem)), 'Ben Nevis mit dem schottischen Geländemodell: keine Warnung');
   const T = await laden({ ...p, relief: { ...p.relief, official: false } }), rt = bauen(T.params, T.dem);
   ok(warnt(rt) && /Achtung/.test(rt.lang), 'Ben Nevis mit Terrain Tiles: Warnung wie bisher');
@@ -221,7 +238,7 @@ console.log('8. Mapterhorn fällt aus');
 {
   const p = karte(47.1, 11.4, 8), note = (r) => r.warnings.find((w) => /Genauere Höhen waren beim Laden nicht erreichbar/.test(w));
   for (const dienst of ['verzeichnis', 'mapterhorn']) {
-    N.aus.add(dienst); N.null();
+    N.aus.add(dienst); _test.forget(); N.null();
     const S = await laden(p), r = bauen(p, S.dem);
     N.aus.clear();
     ok(S.dem.source === 'terrain-tiles' && S.demKey === 'amtlich' && abstand(S, grob) < 6 && /Terrain Tiles/.test(r.back), `${dienst === 'mapterhorn' ? 'Kacheln' : 'Verzeichnis'} nicht erreichbar: Karte aus den Terrain Tiles`);
@@ -231,11 +248,11 @@ console.log('8. Mapterhorn fällt aus');
     T.dem = null; await ensureDem(T, p, planGeometry(p));
     ok(T.dem.source === 'mapterhorn' && !note(bauen(p, T.dem)), '… „Daten neu laden“ holt die genauen Höhen, der Hinweis ist weg');
   }
-  N.wackelt = 1; N.null();
+  N.wackelt = 1; _test.forget(); N.null();
   const S = await laden(p);
   ok(S.dem.source === 'mapterhorn' && !S.dem.outage, 'ein einzelner Aussetzer wird überbrückt');
   // Teilausfall an der Grenze: DGM5 da, Mapterhorn nicht – die Lücke kommt aus den Terrain Tiles
-  N.aus.add('verzeichnis');
+  N.aus.add('verzeichnis'); _test.forget();
   const g = karte(47.555, 12.93, 15), G = await laden(g), rg = bauen(g, G.dem);
   ok(G.dem.layers.map((l) => l.source).join() === 'basemap-de-dgm5,terrain-tiles' && note(rg), 'Watzmann: Deutschland aus dem DGM5, Österreich aus den Terrain Tiles, mit Hinweis');
   let e = null; try { await officialLabels(p, planGeometry(p)); } catch (x) { e = x; }

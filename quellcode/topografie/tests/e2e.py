@@ -36,6 +36,7 @@ OUT = os.path.join(HERE, 'tmp', 'e2e')
 os.makedirs(OUT, exist_ok=True)
 check, fails = K.check, K.fails
 GRAU, ROT = '#9B9EA0', '#DE4343'
+abrufe = lambda z: {k: v for k, v in z.items() if k != 'mapterhorn_verzeichnis'}   # ohne die Anfrage für die Anzeige in Schritt 3
 FERTIG = "document.querySelector('#status').textContent.includes('Modell fertig') || document.querySelector('#status').textContent.includes('Fehler')"
 
 
@@ -223,7 +224,7 @@ def kunde_rechner(br, base, z, errors):
     page.mouse.up()
     page.wait_for_timeout(1800)   # die Drehung läuft noch kurz nach
     cam0 = page.evaluate(cam)
-    mm0, ab0 = m['reliefMM'], dict(z)
+    mm0, ab0 = m['reliefMM'], abrufe(z)
     regler(page, '#relief', 40)
     page.wait_for_function('!window.__kunde.S.busy && window.__kunde.S.built && window.__kunde.S.built.meta.relief.adjust === 40', timeout=300000)
     page.wait_for_timeout(1200)
@@ -231,7 +232,7 @@ def kunde_rechner(br, base, z, errors):
     cam1 = page.evaluate(cam)
     check(abs(r2['m']['reliefMM'] / mm0 - 1.4) < 0.06 and not r2['stale'] and r2['phase'] == 'ansehen' and not r2['issues'], f"Kunde: Regler +40 % – Relief {mm0:.1f} -> {r2['m']['reliefMM']:.1f} mm")
     check(max(abs(a - b) for a, b in zip(cam0, cam1)) < 8, f'Kunde: Die gedrehte Ansicht bleibt nach dem Neuberechnen ({[round(v) for v in cam0]} -> {[round(v) for v in cam1]})')
-    check(dict(z) == ab0, f'Kunde: Neuberechnen ohne neuen Abruf ({dict(z)})')
+    check(abrufe(z) == ab0, f'Kunde: Neuberechnen ohne neuen Abruf ({abrufe(z)})')
     check('+40 %' in page.inner_text('#relief-wert') and 'Regler +40 %' in page.inner_text('#zusammenfassung'), 'Kunde: Regler steht in Überschrift und Zusammenfassung')
     page.screenshot(path=f'{OUT}/t07_kunde_relief_hoeher.png')
 
@@ -253,7 +254,7 @@ def kunde_rechner(br, base, z, errors):
     check(a['nummer'].startswith('TO-') and a['produkt'] == '3D-Reliefkarte' and 'Geschenk' in a['kommentar'] and a['quelle'].startswith('Kundenversion'), f"Kunde: Auftragsnummer {a['nummer']}, Wunsch im Auftrag")
     check(j['app'] == 'Topografie-Generator' and j['params']['relief']['adjust'] == 40 and j['params']['gpx']['enabled'] and j.get('track') and j.get('dem') and j.get('water'), 'Kunde: Auftragsdatei mit Einstellungen, Höhendaten, Gewässern und Strecke')
     lies = zf.read('LIESMICH.txt').decode('utf-8')
-    check(all(t in lies for t in ['3D-Reliefkarte', 'Relief:', 'Regler +40 %', 'Rot (Strecke)', 'Reinigungsturm an', 'Geschenk', 'Terrain Tiles', '3 Rot']), 'Kunde: LIESMICH mit Zusammenfassung, Wunsch, Druckhinweisen und Quellen')
+    check(all(t in lies for t in ['3D-Reliefkarte', 'Relief:', 'Regler +40 %', 'Rot (Strecke)', 'Reinigungsturm an', 'Geschenk', 'Geländemodelle über Mapterhorn', '3 Rot']), 'Kunde: LIESMICH mit Zusammenfassung, Wunsch, Druckhinweisen und Quellen')
     pfad = os.path.join(OUT, 'kunde.3mf')
     open(pfad, 'wb').write(zf.read(mf[0]))
     pruefe_3mf(pfad, 'Kunde')
@@ -298,12 +299,12 @@ def intern(br, base, z, errors, zk, a, mk):
     box = page.inner_text('#kunde-box')
     check(page.is_visible('#kunde-box') and 'Geschenk' in box and a['nummer'] in box, 'Intern: Kasten „Kundenauftrag“ mit Wunsch')
     check(page.input_value('[data-p="relief.adjust"]') == '40' and '+40 %' in page.inner_text('#adjust-out'), 'Intern: Relief-Regler zeigt +40 %')
-    ab0 = dict(z)
+    ab0 = abrufe(z)
     page.click('#btn-build')
     page.wait_for_function(FERTIG, timeout=300000)
     page.wait_for_timeout(1200)
     r = page.evaluate("() => ({ m: window.__app.S.built.meta, issues: window.__app.S.built.report.issues, swaps: window.__app.S.built.report.plates[0].swaps })")
-    check('Modell fertig' in page.inner_text('#status') and dict(z) == ab0, f"Intern: Modell ohne neuen Abruf ({page.inner_text('#status')})")
+    check('Modell fertig' in page.inner_text('#status') and abrufe(z) == ab0, f"Intern: Modell ohne neuen Abruf ({page.inner_text('#status')})")
     check(abs(r['m']['reliefMM'] - mk['reliefMM']) < 0.6 and not r['issues'], f"Intern: dasselbe Relief wie in der Kundenversion ({r['m']['reliefMM']:.1f} / {mk['reliefMM']:.1f} mm)")
     page.screenshot(path=f'{OUT}/t11_intern_auftrag.png')
 
@@ -520,12 +521,12 @@ def intern_handy(br, base, z, errors, zh, mh):
         page.set_input_files('#auftrag-datei', zh)
     page.wait_for_function('window.__app !== undefined && window.__app.S.auftrag', timeout=30000)
     page.wait_for_timeout(700)
-    ab0 = dict(z)
+    ab0 = abrufe(z)
     page.click('#btn-build')
     page.wait_for_function(FERTIG, timeout=300000)
     page.wait_for_timeout(800)
     r = page.evaluate("() => ({ d: window.__app.S.builtParams.detail, m: window.__app.S.built.meta, issues: window.__app.S.built.report.issues, swaps: window.__app.S.built.report.plates[0].swaps, platten: window.__app.S.built.plates.length })")
-    check(dict(z) == ab0, 'Intern: Auftrag vom Handy ohne neuen Abruf erzeugt')
+    check(abrufe(z) == ab0, 'Intern: Auftrag vom Handy ohne neuen Abruf erzeugt')
     check(r['d'] == 'mid' and abs(r['m']['reliefMM'] - mh['m']['reliefMM']) < 0.05 and r['m']['exaggeration'] == mh['m']['exaggeration'] and r['swaps'] == mh['swaps'] and r['platten'] == 2 and not r['issues'],
           f"Intern: Auftrag vom Handy ergibt dasselbe Modell (Relief {r['m']['reliefMM']:.2f} / {mh['m']['reliefMM']:.2f} mm, {r['swaps']} / {mh['swaps']} Farbwechsel, Raster wie am Handy)")
     ctx.close()

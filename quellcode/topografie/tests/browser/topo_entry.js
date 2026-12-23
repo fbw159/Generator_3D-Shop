@@ -66,13 +66,13 @@ export const TOPO = {
       fels: z.rock ? `ab ${z.lines.rock} m, ${r1(z.rock.share)} %` : '–', schnee: z.snow ? `ab ${z.lines.snow} m, ${r1(z.snow.share)} %` : '–',
       wechsel: pl.swaps, zeit: Math.round(res.report.plates.reduce((s, x) => s + x.time_s, 0) / 60), gramm: Math.round(res.report.plates.reduce((s, x) => s + x.material_g, 0)),
       seen: m.lakes, ms: { dem: Math.round(tDem), ganz: Math.round(ganz), rechnen: m.ms }, auftragMB: r2(json.length / 1e6), abrufe: performance.getEntriesByType('resource').length - n0,
-      hinweise: res.warnings, fehler: res.report.issues, quellen: m.credits, ausfall: S.dem.outage || null, summe: await TOPO.summe(),
+      hinweise: res.warnings, fehler: res.report.issues, quellen: m.credits, ausfall: S.dem.outage || null, rueckseite: m.back, summe: await TOPO.summe(), gelaende: await TOPO.summe('Gelände'),
     };
   },
 
-  /** Prüfsumme über alle Netze des letzten Modells (gleiche Summe = gleiches Modell). */
-  async summe() {
-    const parts = TOPO.last.res.meshes.filter((x) => x.view === 'plate').flatMap((x) => [new Uint8Array(x.positions.buffer), new Uint8Array(x.indices.buffer)]);
+  /** Prüfsumme über die Netze des letzten Modells (gleiche Summe = gleiches Modell); teil: nur Teile mit diesem Namen. */
+  async summe(teil = '') {
+    const parts = TOPO.last.res.meshes.filter((x) => x.view === 'plate' && x.name.includes(teil)).flatMap((x) => [new Uint8Array(x.positions.buffer), new Uint8Array(x.indices.buffer)]);
     const h = await crypto.subtle.digest('SHA-256', await new Blob(parts).arrayBuffer());
     return Array.from(new Uint8Array(h).slice(0, 6), (b) => b.toString(16).padStart(2, '0')).join('');
   },
