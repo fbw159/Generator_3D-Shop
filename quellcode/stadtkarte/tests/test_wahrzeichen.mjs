@@ -6,7 +6,8 @@
 //      Kerne aus spitzen.js an Säule, Turmhelm und Mauer
 //   C. Höhenregel: 14 / 18 / 25 mm; abgeschaltet wie bis 3.2
 //   D. Kleine Karte mit dem Kröpeliner Tor: abgeschaltet Byte für Byte wie in 3.2, eingeschaltet eigene Form statt
-//      Klotz, Kartenrand, Markierung, gedrehte Karte, Kirche und Hochhaus, Häuserblöcke, alte Aufträge
+//      Klotz, Kartenrand, gedrehte Karte, Kirche und Hochhaus, Häuserblöcke, alte Aufträge
+//   E. Markierung (seit 3.3.1): rückt neben Wahrzeichen und Kirchen, statt darauf zu stehen; Bauwerk bleibt ganz und weiß
 // Aufruf (im Ordner quellcode): node stadtkarte/tests/test_wahrzeichen.mjs
 import crypto from 'node:crypto';
 import { setup } from './lib.mjs';
@@ -21,7 +22,7 @@ import { heightRule, heightScale } from '../src/core/hoehe.js';
 import { parseOverpass } from '../src/core/osm.js';
 import { buildModel, DEFAULTS } from '../src/core/model.js';
 import { makeReport } from '../src/core/export.js';
-import { applyOrder, landmarkLine, landmarkOnMark } from '../src/ui/engine.js';
+import { applyOrder, landmarkLine, besideLandmark } from '../src/ui/engine.js';
 
 let fails = 0;
 const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : '  !! '} ${msg}`); if (!cond) fails++; };
@@ -282,24 +283,6 @@ const VZ = (182 / 1500) * DEFAULTS.layers.bldScale; // mm je m
   G.freeAll();
 }
 {
-  // Markierung auf dem Tor: Es bekommt ihre Farbe, das Herz entfällt
-  const at = ll(18.8, -5.8), r = build({ marker: { enabled: true, kind: 'heart', lat: at.lat, lon: at.lon, size: 7, height: 4 } });
-  const on = part(r, 'landmarkOn');
-  ok(on.length === 1 && on[0].slot === DEFAULTS.slots.markerCap && !part(r, 'marker').length && !part(r, 'markerCap').length, 'Markierung auf dem Tor: Tor in ihrer Farbe, kein Herz');
-  ok(landmarkOnMark(r.meta.landmarks) && r.warnings.some((w) => /Kröpeliner Tor/.test(w)), 'der Prüfbericht sagt es');
-  ok(!makeReport(r).issues.length, 'Prüfbericht ohne Fehler');
-  G.freeAll();
-  // 60 m daneben: Herz und Tor stehen beide da
-  const b = ll(18.8 + 75, 20), q = build({ marker: { enabled: true, kind: 'heart', lat: b.lat, lon: b.lon, size: 7, height: 4 } });
-  ok(part(q, 'landmark').length === 1 && part(q, 'markerCap').length === 1 && !landmarkOnMark(q.meta.landmarks), 'Markierung daneben: Herz und Tor');
-  G.freeAll();
-  // dicht am Kirchturm (23 mm): Das Herz bleibt so hoch wie bis 3.2 möglich; dicht am Hochhaus (16 mm): 1 mm darüber
-  const herz = (x, y) => { const c = ll(x, y), r2 = build({ marker: { enabled: true, kind: 'heart', lat: c.lat, lon: c.lon, size: 7, height: 4 } }), h = r2.meta.heights, n = makeReport(r2).issues.length; G.freeAll(); return { mm: h.markerTop - h.land, lift: !!h.markerLift, n }; };
-  const k = herz(-170 - 7 - 29 - 6, 100), w = herz(150 + 12.5 + 29 + 6, 100);
-  ok(k.lift && near(k.mm, 15, 0.21) && !k.n, `Herz dicht am Kirchturm: ${k.mm.toFixed(1)} mm, nicht so hoch wie der Turm`);
-  ok(w.lift && w.mm >= 14 + (95 * VZ - 14) / 4 + 1 - 1e-6 && w.mm < 18 && !w.n, `Herz dicht am Hochhaus: ${w.mm.toFixed(1)} mm, darüber`);
-}
-{
   const r = build({ rotation: -30 });
   ok(r.meta.landmarks.length === 1 && near(topAt(r, ['landmark'], 18.8, -5.8, 8, -30), 14, 0.15), 'gedrehte Karte: Tor steht an seiner Stelle');
   G.freeAll();
@@ -331,6 +314,124 @@ const VZ = (182 / 1500) * DEFAULTS.layers.bldScale; // mm je m
   ok(landmarkLine([]) === '' && landmarkLine(l.slice(0, 1)) === 'Dom' && landmarkLine(l.slice(0, 3)) === 'Dom, Rathaus und Tor', 'Zeile „Auf Ihrer Karte“');
   ok(landmarkLine(l) === 'Dom, Rathaus, Tor, Brücke, Schloss, Turm und 2 weitere' && landmarkLine(l.slice(0, 7)).endsWith('Turm und Museum'), 'viele Wahrzeichen werden zusammengefasst');
   ok(landmarkLine([{ name: 'Fernsehturm', zeigen: false }, { name: 'Dom', zeigen: true }]) === 'Dom', 'geschützte Namen fehlen in der Zeile');
+}
+
+// ---------------------------------------------------------------------------
+console.log('E. Markierung neben dem Wahrzeichen (seit 3.3.1)');
+{
+  const M0 = { heart: 'Herz', star: 'Stern', dot: 'Punkt', pin: 'Pin' };
+  const SCALE = 182 / 1500; // mm je m am Boden
+  /** Karte mit einer Markierung bei (x, y) m vom Tor: Werte zum Prüfen (alles in mm). */
+  const mit = (kind, x, y, o = {}, daten = { lod2 }, wo = osm) => {
+    const c = ll(x, y), r = buildModel(wo, params({ marker: { enabled: true, kind, lat: c.lat, lon: c.lon, size: 7, height: 4, ...(o.marker || {}) }, ...o.params }), () => {}, daten);
+    const um = (keys) => { const l = r.assembled.filter((q) => keys.includes(q.key)); return l.length ? G.union2(l.map((q) => G.track(q.mesh.project()))) : G.empty2(); };
+    const turn = ((o.params && o.params.rotation) || 0) * Math.PI / 180, u = (x - MITTE[0]) * SCALE, v = (y - MITTE[1]) * SCALE;
+    const ort = [u * Math.cos(turn) - v * Math.sin(turn), u * Math.sin(turn) + v * Math.cos(turn)], pos = r.meta.marker;
+    const Mk = um(['marker', 'markerCap']), luft = (cs) => { if (cs.isEmpty()) return 99; for (let d = 0; d < 12; d += 0.05) if (!G.inter2(G.offset2(Mk, d, 'Round', 32), cs).isEmpty()) return d; return 12; };
+    return { r, um, luft, Mk, b: r.meta.beside, weg: pos ? Math.hypot(pos[0] - ort[0], pos[1] - ort[1]) : null, dx: pos ? pos[0] - ort[0] : 0, dy: pos ? pos[1] - ort[1] : 0, hoch: r.meta.heights.markerTop - r.meta.heights.land, ok: !makeReport(r).issues.length };
+  };
+  const frei = build(), torFrei = part(frei, 'landmark')[0], volFrei = G.vol3(torFrei.mesh), torUm = G.bounds2(G.track(torFrei.mesh.project()));
+  for (const kind of ['heart', 'star', 'dot', 'pin']) {
+    const q = mit(kind, 18.8, -5.8), l = part(q.r, 'landmark'), d = q.luft(q.um(['landmark']));
+    ok(l.length === 1 && l[0].slot === DEFAULTS.slots.buildings && near(G.vol3(l[0].mesh), volFrei, 1e-6) && part(q.r, 'marker').length === 1 && part(q.r, 'markerCap').length === 1 && !q.r.assembled.some((a) => a.key === 'landmarkOn'),
+      `${M0[kind]} auf dem Tor: Tor ganz und in der Farbe der Gebäude, ${M0[kind]} vollständig`);
+    ok(q.b && q.b.move && q.b.at[0].k === 'R02' && d >= 0.75 && d <= 2.6 && q.ok && near(q.hoch, 4, 0.01), `… ${d.toFixed(2)} mm daneben (${q.weg.toFixed(1)} mm vom Ort), 4 mm hoch neben dem 14 mm hohen Tor`);
+    if (kind === 'heart') {
+      ok(q.r.warnings.some((w) => /hätte ein Wahrzeichen \(Kröpeliner Tor\) verdeckt.*direkt daneben/.test(w)) && besideLandmark(q.r.meta).wo === 'dem Wahrzeichen (Kröpeliner Tor)' && besideLandmark(q.r.meta).move, 'Prüfbericht und Zusammenfassung sagen es');
+    }
+    G.freeAll();
+  }
+  {
+    // Zwei Meter neben der Wand: Das Herz ragt hinein und rückt nur so weit wie nötig, der Ort bleibt unter ihm
+    const x = (torUm[2] / SCALE) + MITTE[0] + 2, q = mit('heart', x, -5.8);
+    ok(q.b && q.b.move && q.weg > 0.5 && q.weg < 4.6 && q.luft(q.um(['landmark'])) >= 0.75 && near(G.vol3(part(q.r, 'landmark')[0].mesh), volFrei, 1e-6), `Herz ragt nur hinein: ${q.weg.toFixed(1)} mm zur Seite, Tor ganz`);
+    G.freeAll();
+    // Pin mit der Spitze südlich vom Tor: Sie zeigt auf den Ort, der Pin bleibt stehen
+    const p = mit('pin', 18.8, (torUm[1] / SCALE) - 12);
+    ok(p.b && !p.b.move && p.weg < 1e-6 && !part(p.r, 'landmark').length && p.ok, 'Pin mit der Spitze neben dem Tor: bleibt genau dort, auch wenn sein Kopf das Tor verdeckt');
+    ok(p.r.warnings.some((w) => /Der Pin verdeckt ein Wahrzeichen \(Kröpeliner Tor\)/.test(w)) && besideLandmark(p.r.meta).was === 'das Wahrzeichen (Kröpeliner Tor)', '… mit Hinweis');
+    G.freeAll();
+    const k = mit('pin', -128, 100 - 12.5 - 12);
+    ok(k.b && !k.b.move && k.b.at[0].wort === 'Kirche' && k.r.warnings.some((w) => /Der Pin ragt in eine Kirche hinein/.test(w)) && besideLandmark(k.r.meta).was === 'ein Stück von der Kirche' && k.ok, 'Pin mit der Spitze vor der Kirche: ragt hinein, bleibt stehen, mit Hinweis');
+    G.freeAll();
+  }
+  {
+    // Kirche (nicht in der Liste): genauso, das Herz steht neben Turm und Schiff
+    const q = mit('heart', -150, 100), B = q.um(['buildings']), cx = (-150 - MITTE[0]) * SCALE, cy = 100 * SCALE, kirche = G.inter2(B, G.rect2(8, 4, cx, cy));
+    ok(q.b && q.b.move && q.b.at[0].wort === 'Kirche' && besideLandmark(q.r.meta).wo === 'der Kirche' && q.r.warnings.some((w) => /hätte eine Kirche verdeckt/.test(w)), 'Herz auf der Kirche: rückt daneben, „der Kirche“');
+    ok(near(kirche.area(), (40 * 25 + 14 * 14) * SCALE * SCALE, 0.4) && q.luft(kirche) >= 0.75 && q.luft(kirche) <= 2.6 && near(q.hoch, 4, 0.01) && q.ok, `Kirche ganz, Herz ${q.luft(kirche).toFixed(2)} mm daneben und nicht so hoch wie ihr Turm`);
+    G.freeAll();
+    // nur OSM-Umrisse (Dienst mit den 3D-Gebäuden nicht erreichbar)
+    const o = mit('heart', -150, 100, {}, {});
+    ok(o.b && o.b.move && o.b.at[0].wort === 'Kirche' && o.ok, 'ohne amtliche 3D-Gebäude: genauso');
+    G.freeAll();
+  }
+  {
+    // Bauwerk der Liste mit amtlicher Form (Universität) – und dasselbe nur mit OSM-Umriss: Der Name stimmt in beiden Fällen
+    const u = byKey.get('R12'), ux = (u.lon - lon0) * kx, uy = (u.lat - lat0) * ky, q0 = quad(ux, uy, 45, 20);
+    const o = parseOverpass(JSON.stringify({ version: 0.6, elements: [way(q0, { building: 'university', height: '23' })] }));
+    for (const [d, was] of [[{ lod2: { ...lod2, buildings: [lod('uni', q0, 23)] } }, 'amtliche Form'], [{}, 'nur OSM-Umriss']]) {
+      const q = mit('heart', ux, uy, {}, d, o);
+      ok(!OSM_TEILE.R12 && !EIGENE_TEILE.R12 && q.b && q.b.move && q.b.at.length === 1 && q.b.at[0].name === 'Universität' && q.b.at[0].zeigen && q.luft(q.um(['buildings'])) >= 0.75 && near(q.hoch, 4, 0.01) && q.ok
+        && q.r.warnings.some((w) => /hätte ein Wahrzeichen \(Universität\) verdeckt/.test(w)), `Bauwerk der Liste, ${was}: Herz ${q.luft(q.um(['buildings'])).toFixed(2)} mm daneben, Name „${q.b.at[0].name}“`);
+      G.freeAll();
+    }
+  }
+  {
+    // Dicht daneben gesetzt, aber ohne Berührung: bleibt stehen; ein Wahrzeichen hebt die Markierung nicht an, ein Haus schon
+    const k = mit('heart', -170 - 7 - 29 - 10, 100), w = mit('heart', 150 + 12.5 + 29 + 6, 100);
+    ok(!k.b && k.weg < 1e-6 && near(k.hoch, 4, 0.01) && k.ok, `Herz neben dem 23 mm hohen Kirchturm: bleibt am Ort und ${k.hoch.toFixed(1)} mm hoch`);
+    ok(!w.b && w.hoch >= 14 + (95 * VZ - 14) / 4 + 1 - 1e-6 && w.hoch < 18 && w.ok, `Herz neben dem Hochhaus: ${w.hoch.toFixed(1)} mm, 1 mm darüber wie seit 2.9.2`);
+    G.freeAll();
+  }
+  {
+    // Weit weg von jedem Wahrzeichen: dieselben Dreiecke wie in 3.3 (nur ihre Reihenfolge hängt vom Speicher ab)
+    const kanon = (res) => {
+      const h = crypto.createHash('md5');
+      for (const a of res.assembled) {
+        const { positions: P, indices: I } = G.meshArrays(a.mesh), T = [], v = (i) => `${P[3 * i]},${P[3 * i + 1]},${P[3 * i + 2]}`;
+        for (let t = 0; t < I.length; t += 3) { const q = [v(I[t]), v(I[t + 1]), v(I[t + 2])], k = q.indexOf([...q].sort()[0]); T.push([q[k], q[(k + 1) % 3], q[(k + 2) % 3]].join(' ')); }
+        h.update(`${a.key}\n${T.sort().join('\n')}`);
+      }
+      return h.digest('hex');
+    };
+    const alt = { heart: '0b868fcd61750a446f57374cbe408174', pin: 'a2488a95f8e6b9db5be82747f2f37e90' };
+    ok(Object.entries(alt).every(([kind, h]) => { const q = mit(kind, 90, -20), g = kanon(q.r) === h; G.freeAll(); return g; }), 'Herz und Pin auf einem Wohnhaus: Dreieck für Dreieck wie in Version 3.3');
+  }
+  {
+    const q = mit('heart', 18.8, -5.8, { params: { rotation: -30 } });
+    ok(q.b && q.b.move && q.luft(q.um(['landmark'])) >= 0.75 && q.luft(q.um(['landmark'])) <= 2.6 && q.ok, 'gedrehte Karte: Herz steht neben dem Tor');
+    G.freeAll();
+  }
+  {
+    // Platz rings um das Tor (schwarze Fläche): um das Herz bleibt ein weißer Rand
+    const platz = parseOverpass(JSON.stringify({ version: 0.6, elements: [way(quad(18.8, -5.8, 11.2, 9.6, 110), { building: 'yes', height: '36' }), way(quad(18.8, -5.8, 220, 220), { highway: 'pedestrian', area: 'yes' })] }));
+    const q = mit('heart', 18.8, -5.8, {}, {}, platz), R = q.um(['roads']);
+    ok(q.b && q.b.move && !R.isEmpty() && q.luft(R) >= 0.7 && q.luft(R) <= 1.1 && q.ok, `Herz auf einem schwarzen Platz: ${q.luft(R).toFixed(2)} mm weißer Rand ringsum`);
+    G.freeAll();
+  }
+  {
+    // Hof einer großen Kirchenanlage: Passt das Herz hinein, bleibt es dort und steigt über die Dächer; ist er zu eng, rückt es hinaus
+    const hof = (innen, h) => {
+      const a = innen + 24, o = parseOverpass(JSON.stringify({ version: 0.6, elements: [way(quad(-200, 0, a, a), { building: 'monastery', amenity: 'place_of_worship', religion: 'christian' })] }));
+      const t = innen / 2 + 6; // vier Flügel, 12 m tief
+      return [o, { lod2: { ...lod2, buildings: [lod('s', quad(-200, -t, a, 12), h), lod('n', quad(-200, t, a, 12), h), lod('w', quad(-200 - t, 0, 12, innen), h), lod('o', quad(-200 + t, 0, 12, innen), h)] } }];
+    };
+    const [o1, d1] = hof(84, 30), weit = mit('heart', -200, 0, {}, d1, o1);
+    ok(!weit.b && weit.weg < 1e-6 && weit.hoch >= 30 * VZ + 1 - 1e-6 && weit.hoch < 30 * VZ + 1.3 && weit.ok, `Herz im Hof: bleibt dort, ${weit.hoch.toFixed(1)} mm hoch über den ${(30 * VZ).toFixed(1)} mm hohen Flügeln`);
+    G.freeAll();
+    const [o2, d2] = hof(40, 30), eng = mit('heart', -200, 0, {}, d2, o2);
+    ok(eng.b && eng.b.move && eng.weg > 7 && eng.luft(eng.um(['buildings'])) >= 0.75 && eng.ok, `Hof zu eng: Herz steht ${eng.weg.toFixed(1)} mm weiter vor der Anlage`);
+    G.freeAll();
+  }
+  {
+    // Riesige Markierung, kein Platz: bleibt stehen wie bis 3.2, mit Hinweis
+    const q = mit('dot', 18.8, -5.8, { marker: { size: 170 } });
+    ok(q.b && !q.b.move && q.r.warnings.some((w) => /Ringsum ist kein Platz/.test(w)), 'kein Platz: Markierung bleibt, Prüfbericht sagt es');
+    G.freeAll();
+  }
+  const wo = (at) => besideLandmark({ beside: { move: true, at } });
+  ok(besideLandmark({ beside: null }) === null && besideLandmark(null) === null && wo([{ name: 'Fernsehturm', zeigen: false }]).wo === 'dem Wahrzeichen' && wo([{ wort: 'Gotteshaus' }]).wo === 'dem Gotteshaus' && wo([{ wort: 'Synagoge' }]).wo === 'der Synagoge', 'geschützte Namen fehlen, Gotteshäuser heißen richtig');
 }
 
 console.log(fails ? `\n${fails} FEHLER` : '\nAlles in Ordnung.');

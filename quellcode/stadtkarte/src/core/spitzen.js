@@ -57,8 +57,8 @@ function stump(c, z0, z1, w0, w1) {
 
 /**
  * Kerne für Spitzen und schlanke Türme. mesh: Körper (Z in Schichten), zFrom: nur darüber suchen (mm; über
- * Durchfahrten, damit Torpfeiler schmal bleiben). Rückgabe: { mesh (nur die Kerne), foot (Grundriss), ground (Grundriss
- * der Kerne, die am Boden stehen, sonst null), count } oder null.
+ * Durchfahrten, damit Torpfeiler schmal bleiben). Rückgabe: { mesh (nur die Kerne), ground (Grundriss der Kerne, die am
+ * Boden stehen, sonst null), count } oder null.
  */
 export function slimCores(mesh, zFrom = 0) {
   if (!mesh || mesh.isEmpty()) return null;
@@ -95,7 +95,7 @@ export function slimCores(mesh, zFrom = 0) {
     above = here;
   }
   for (const t of live) t.ground = true;
-  const out = [], feet = [], ground = [];
+  const out = [], ground = [];
   for (const t of towers) {
     const low = t.ground ? t.last + FOOT : -1, list = t.thin.filter((q) => q.i >= low || q.must);
     // Zusammenhängende Schichten mit (fast) gleicher Mitte werden ein Stumpf; er steht dort, wo er unten aufsitzt
@@ -105,9 +105,8 @@ export function slimCores(mesh, zFrom = 0) {
       if (round < (atTop ? LEAST : 1)) continue; // nur Splitter, oder es fehlt höchstens eine Schicht
       const c = list[b - 1].c, w0 = need((t.top - lo) * U), w1 = need((t.top - hi) * U);
       out.push(stump(c, lo < low ? lo : lo - 0.1, atTop ? hi + 0.65 : hi + 1.1, w0, w1)); // oben nicht höher als der Turm
-      feet.push(G.circle2(w0 / 2 / Math.cos(Math.PI / 8), 8, c[0], c[1]));
-      if (lo < low) ground.push(feet[feet.length - 1]);
+      if (lo < low) ground.push(G.circle2(w0 / 2 / Math.cos(Math.PI / 8), 8, c[0], c[1]));
     }
   }
-  return out.length ? { mesh: G.union3(out), foot: G.union2(feet), ground: ground.length ? G.union2(ground) : null, count: out.length } : null;
+  return out.length ? { mesh: G.union3(out), ground: ground.length ? G.union2(ground) : null, count: out.length } : null;
 }

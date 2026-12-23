@@ -20,13 +20,14 @@ import { buildLod2, prepareLod2 } from './lod2.js';
 import { surfaceField, findShift, measureHouses, MIN_FIT } from './hausform.js';
 import { heightRule } from './hoehe.js';
 import { landmarks } from './wahrzeichen.js';
+import { beside, BESIDE } from './markierung.js';
 import { slimCores } from './spitzen.js';
 import { placeOne, layoutPlate, towerRange, PLACE, PURGE } from './platte.js';
 
 // Plattenbelegung (seit 3.1 in platte.js, auch für die Topografie)
 export { placeOne, towerRange, PLACE, PURGE };
 
-export const VERSION = '3.3';
+export const VERSION = '3.3.1';
 
 // Markierung über den Gebäuden daneben (seit 2.9.2): Umkreis um den Umriss und Überstand in mm
 export const MARKER = { near: 2, over: 1 };
@@ -587,12 +588,14 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
   // Umriss entfernt, auch im Loch des Pin-Kopfs (seit 2.8) – dort sieht man nur den Untergrund
   // (Land, im Wasser das Wasser). Die Markierung selbst (M) behält ihr Loch.
   let MF = G.empty2();
-  let markerPos = null;
-  if (p.marker.enabled) {
+  let markerPos = null, markerCut = false;
+  let markerBeside = null; // steht neben einem Wahrzeichen statt darauf (markierung.js)
+  const markerRaw = p.marker.enabled ? markerShape(p.marker.kind, p.marker.size) : null;
+  if (markerRaw) {
     const lat = p.marker.lat != null ? p.marker.lat : p.center.lat;
     const lon = p.marker.lon != null ? p.marker.lon : p.center.lon;
     markerPos = proj.toMM(lat, lon);
-    const raw = G.translate2(markerShape(p.marker.kind, p.marker.size), markerPos[0], markerPos[1]);
+    const raw = G.translate2(markerRaw, markerPos[0], markerPos[1]);
     const area = G.offset2(MA, -0.8);
     if (containedIn(raw, area, 1e-3)) { M = raw; MF = G.filled2(raw); }
     else {
@@ -601,7 +604,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
         warnings.push('Die Markierung liegt außerhalb des Kartenausschnitts und entfällt. Unter „Markierung“ „Auf Kartenmitte“ wählen oder das Symbol auf der Karte in den Ausschnitt ziehen.');
         markerPos = null;
       } else {
-        warnings.push('Die Markierung liegt am Kartenrand und wird abgeschnitten.');
+        markerCut = true;
         M = cut;
         MF = G.inter2(G.filled2(raw), area);
       }
@@ -614,20 +617,33 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
   let lodList = lodData && !agg && p.include.buildings !== false ? prepareLod2(lodData, proj) : null;
   let LM = null;
   if (rule.on && !agg && p.include.buildings !== false) {
-    LM = landmarks({
-      proj, scale, vz: scale * Lr.bldScale, rule, MA, S0, bands, lods: lodList, osm: F ? F.buildings : [],
-      marker: M.isEmpty() ? null : { at: markerPos, MF },
-    });
+    LM = landmarks({ proj, scale, vz: scale * Lr.bldScale, rule, MA, S0, bands, lods: lodList, osm: F ? F.buildings : [] });
     lodList = LM.lods;
     if (F) F.buildings = LM.osm;
-    if (LM.onMark) {
-      // Die Markierung stünde auf dem Wahrzeichen: Statt es auszusparen, bekommt es selbst ihre Farbe
-      M = G.empty2();
-      MF = G.empty2();
-      const x = LM.list.find((q) => q.accent);
-      warnings.push(`Die Markierung steht auf einem Wahrzeichen (${LM.onMark}) und entfällt. ${p.slots.markerCap === p.slots.buildings
-        ? 'Hervorgehoben ist es nicht, weil Markierung und Gebäude dieselbe Farbe haben.'
-        : `Dafür wird das Wahrzeichen auf ganzer Höhe in ihrer Farbe gedruckt, das sind bis zu ${Math.round(x.mm / G.LAYER)} zusätzliche Filamentwechsel.`} Soll die Markierung zu sehen sein, ein Stück daneben setzen.`);
+    if (!MF.isEmpty()) {
+      // Stünde die Markierung auf einem Wahrzeichen, rückt sie direkt daneben (seit 3.3.1; in 3.3 entfiel sie, und das
+      // Wahrzeichen wurde in ihrer Farbe gedruckt)
+      const raw = G.translate2(G.filled2(markerRaw), markerPos[0], markerPos[1]);
+      const s = beside({
+        kind: p.marker.kind, MF: raw, at: markerPos, area: G.offset2(MA, -0.8), guard: LM.guard, water,
+        houses: lodList ? lodList.filter((b) => !b.wz).map((b) => ({ bb: b.bb, polys: b.faces.map((f) => f.rings) }))
+          : LM.osm.filter((b) => !b.wz).map((b) => ({ bb: b.bb || ringsBox(b.outer), polys: [[...b.outer, ...b.inner]] })),
+      });
+      if (s) {
+        const at = s.on.map((g) => g.info);
+        const names = at.filter((x) => x.name).map((x) => x.name).join(', '), d = Math.hypot(s.dx, s.dy);
+        const wen = names ? `ein Wahrzeichen (${names})` : `ein${at[0].wort === 'Gotteshaus' ? '' : 'e'} ${at[0].wort}`;
+        markerBeside = { at, move: s.move, mm: r2(d), most: s.most };
+        if (s.move) {
+          markerPos = [markerPos[0] + s.dx, markerPos[1] + s.dy];
+          M = G.translate2(markerRaw, markerPos[0], markerPos[1]);
+          MF = G.filled2(M);
+          markerCut = false;
+          warnings.push(`Die Markierung hätte ${wen} verdeckt. Sie steht deshalb direkt daneben, ${d.toFixed(1).replace('.', ',')} mm weiter (in Wirklichkeit ${fmtInt(d / scale)} m).`);
+        } else if (p.marker.kind === 'pin') {
+          warnings.push(`Der Pin ${s.most ? `verdeckt ${wen}` : `ragt in ${wen} hinein`}. Er bleibt stehen, weil seine Spitze genau auf den gewählten Ort zeigt; das Bauwerk ist unter ihm ausgespart.`);
+        } else warnings.push(`Die Markierung verdeckt ${wen}: Ringsum ist kein Platz, das Bauwerk ist unter ihr ausgespart. Eine kleinere Markierung oder ein größerer Ausschnitt hilft.`);
+      }
     }
     if (!MF.isEmpty()) {
       for (const f of LM.forms) {
@@ -638,6 +654,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
       }
     }
   }
+  if (markerCut) warnings.push('Die Markierung liegt am Kartenrand und wird abgeschnitten.');
   // Grundrisse der eigenen Formen (samt schmaler Reste halb verdeckter Nachbarn): dort keine anderen Gebäude
   const MB = LM && !LM.cut.isEmpty() ? G.union2([MF, LM.cut]) : MF;
 
@@ -767,17 +784,20 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
 
   // ---- Straßen fertig: Gebäude und Markierung haben Vorrang ----
   progress('Straßen', 0.3);
+  // Neben Wahrzeichen liegen oft Plätze, und die sind schwarz wie die Spitze der Markierung: Ist sie dorthin gerückt, bleibt
+  // ringsum ein weißer Rand frei, sonst wäre sie von oben nicht zu sehen
+  const MR = markerBeside && markerBeside.move ? G.offset2(MF, BESIDE.rim, 'Round', 24) : MF;
   let roads = roadsRaw;
   if (!roads.isEmpty()) {
-    roads = G.diff2(G.diff2(roads, B_all), MF);
+    roads = G.diff2(G.diff2(roads, B_all), MR);
     roads = G.clean2(G.opened(roads, Math.min(0.45, minF * 0.9)), 0.15);
     // Glätten kann Kanten um wenige µm verschieben: Gebäude und Markierung nochmals abziehen
-    roads = G.diff2(G.diff2(roads, B_all), MF);
+    roads = G.diff2(G.diff2(roads, B_all), MR);
   }
   let rail = G.empty2();
   if (F && F.rail.length) {
     rail = G.inter2(G.poly2(addStrokes(F.rail, []), 'NonZero'), MA);
-    const higher = G.union2([B_all, roads, MF]);
+    const higher = G.union2([B_all, roads, MR]);
     rail = G.diff2(rail, higher);
     rail = G.clean2(G.opened(rail, 0.4), 0.15);
     rail = G.diff2(rail, higher);
@@ -904,13 +924,11 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
   raised('green', 'Grün', p.slots.green, green, Lr.green);
   // Spitzen der amtlichen Wahrzeichen und Kirchen bekommen einen Kern (spitzen.js), sonst ließe der Slicer die letzten
   // Millimeter weg. body: Gebäudekörper; Rückgabe: dieselben und dazu die Kerne
-  let coreFoot = null;
   const withCores = (body) => {
     if (!LM || LM.slim.isEmpty()) return body;
     const at = G.slab(G.offset2(LM.slim, -0.05, 'Miter'), S0, 1000);
     const cores = body.filter((m) => !m.isEmpty()).map((m) => slimCores(G.inter3(m, at), S0)).filter(Boolean);
     if (!cores.length) return body;
-    coreFoot = G.union2(cores.map((c) => c.foot));
     return body.concat(cores.map((c) => {
       // Der Markierung und – bei dünnen Säulen am Boden – Straßen, Bahn und Grün weicht der Kern
       let m = MF.isEmpty() ? c.mesh : G.diff3(c.mesh, G.slab(MF, 0, 1000));
@@ -973,24 +991,12 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     if (lod) add('buildings', 'Gebäude', p.slots.buildings, G.track(G.union3(body).simplify(0.002)), rg.concat(lod.ranges));
     else add('buildings', 'Gebäude', p.slots.buildings, body.length > 1 ? G.track(G.union3(body).simplify(0.002)) : osmB, rg, { saCorr: bld.trueLateral - colLat });
   }
-  // Wahrzeichen: eigene Formen als eigenes Teil; steht die Markierung auf einem Wahrzeichen, in ihrer Farbe
+  // Wahrzeichen: eigene Formen als eigenes Teil
   if (LM) {
-    if (LM.accent) {
-      const bp = parts.find((q) => q.key === 'buildings');
-      const edge = G.offset2(LM.accent, 0.03, 'Miter');
-      const zone = G.slab(coreFoot ? G.union2([edge, G.inter2(coreFoot, G.offset2(edge, 0.3, 'Miter'))]) : edge, 0, 1000);
-      const on = bp ? G.inter3(bp.mesh, zone) : null;
-      if (on && !on.isEmpty()) {
-        bp.mesh = G.clean3(G.tidy3(G.diff3(bp.mesh, zone)));
-        const b = G.bbox3(on);
-        add('landmarkOn', 'Wahrzeichen', p.slots.markerCap, on, [[r2(b[2]), r2(b[5])]]);
-      }
-    }
-    for (const accent of [false, true]) {
-      const l = LM.forms.filter((f) => f.accent === accent && !f.mesh.isEmpty());
-      if (!l.length) continue;
+    const l = LM.forms.filter((f) => !f.mesh.isEmpty());
+    if (l.length) {
       const rg = l.map((f) => { const b = G.bbox3(f.mesh); return [r2(b[2]), r2(b[5])]; });
-      add(accent ? 'landmarkOn' : 'landmark', 'Wahrzeichen', accent ? p.slots.markerCap : p.slots.buildings, G.union3(l.map((f) => f.mesh)), rg);
+      add('landmark', 'Wahrzeichen', p.slots.buildings, G.union3(l.map((f) => f.mesh)), rg);
     }
   }
   let markerTop = null, markerLift = null;
@@ -1005,18 +1011,23 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     // MARKER.near mm daneben steht, überragt sie um MARKER.over mm. Sonst steht sie wie in einem Loch
     // (Pin auf einem Haus: das Haus ist unter dem Umriss ausgespart und rundherum höher). Höhe des
     // Hauses = höchster Punkt seines Netzes in diesem Umkreis. p.marker.height bleibt die Mindesthöhe.
-    // Ein Wahrzeichen (seit 3.3 bis 25 mm hoch) hebt sie höchstens so weit an, wie es bis 3.2 möglich war: bis
-    // bldMax + MARKER.over über dem Boden – ein Herz neben dem Kölner Dom soll ihn nicht überragen.
+    // Ein Wahrzeichen daneben hebt sie nicht an (seit 3.3.1): Es soll das Höchste bleiben, das Herz steht zu seinen Füßen.
+    // Nur wenn sie hineinragt oder zwischen seinen Mauern steht (Hof), stünde sie wieder wie in einem Loch – dann steigt sie
+    // höchstens so weit, wie es bis 3.2 möglich war: bis bldMax + MARKER.over über dem Boden.
     const bps = parts.filter((q) => q.key === 'buildings' || q.key === 'landmark');
     if (bps.length) {
-      const near = G.offset2(MF, MARKER.near, 'Round', 24), tall = LM && LM.tall && !LM.tall.isEmpty() ? G.offset2(LM.tall, 0.3, 'Miter') : null;
+      const near = G.offset2(MF, MARKER.near, 'Round', 24), wz = LM ? LM.guard(G.bounds2(near)) : [], tall = wz.length ? G.offset2(G.union2(wz.map((q) => q.cs)), 0.3, 'Miter') : null;
       const topIn = (cs) => {
         if (cs.isEmpty()) return 0;
         const zone = G.slab(cs, 0, 1000);
         return Math.max(0, ...bps.map((q) => G.inter3(q.mesh, zone)).filter((m) => !m.isEmpty()).map((m) => G.bbox3(m)[5]));
       };
       let top = topIn(tall ? G.diff2(near, tall) : near);
-      if (tall) top = Math.max(top, Math.min(topIn(G.inter2(near, tall)), S0 + tM + Lr.bldMax));
+      if (tall) {
+        const by = G.inter2(near, tall), q = G.bounds2(MF), mid = G.circle2(0.3, 12, (q[0] + q[2]) / 2, (q[1] + q[3]) / 2);
+        const inside = !by.isEmpty() && (!G.inter2(G.offset2(MF, 0.1), tall).isEmpty() || !G.inter2(G.track(G.wasm().CrossSection.hull([by])), mid).isEmpty());
+        if (inside) top = Math.max(top, Math.min(topIn(by), S0 + tM + Lr.bldMax));
+      }
       if (top > 0) {
         const need = Math.ceil((top + MARKER.over) / G.LAYER - 1e-6) * G.LAYER;
         if (need > markerTop + 1e-6) {
@@ -1194,6 +1205,9 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     heights: { base, water: Wt, land: S0, frame: Zf, markerTop, markerLift, footSlot, terrainMax: Rterr.length ? Rterr[Rterr.length - 1].t : 0, terrainEdge: tEdge },
     keyholes: keyholes.length, text: textInfo, counts, sea: seaInfo,
     marker: markerPos, ms,
+    // Markierung an einem Wahrzeichen (markierung.js): { at: [{ k, name, zeigen } | { wort: „Kirche“ … }], move, mm, most };
+    // move: Sie steht mm weiter direkt daneben, sonst verdeckt sie es überwiegend (most) oder ein Stück; null = berührt keins
+    beside: markerBeside,
     // Wahrzeichen auf der Karte (wahrzeichen.js): Name, Art der Form, Höhe im Modell; null = abgeschaltet oder Häuserblöcke
     landmarks: LM ? LM.list : null,
     lod: { mpmm: r2(mpmm), detail: plan.detail, blocks: !!agg },

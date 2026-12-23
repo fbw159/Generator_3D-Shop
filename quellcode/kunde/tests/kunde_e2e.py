@@ -694,19 +694,25 @@ def main():
         page.click('#fertig-ok')
         page.wait_for_timeout(400)
         check(page.evaluate('window.__kunde.S.phase') == 'gestalten', '„Weiter gestalten“ führt zurück zur Gestaltung')
-        # Pin genau auf der Marienkirche (seit 3.3): Die Kirche wird schwarz, der Pin entfällt, die Seite erklärt es
-        page.evaluate("() => { const k = window.__kunde; const m = k.S.params.marker; m.lat = 54.08955; m.lon = 12.1386; k.sucher().setMarker(m, { marker: '#000000' }); }")
-        page.click('#btn-weiter')
-        page.wait_for_function("window.__kunde.S.phase === 'ansehen' && !window.__kunde.S.busy", timeout=240000)
-        page.wait_for_timeout(800)
-        page.screenshot(path=f'{OUT}/k05b_karte_wahrzeichen_schwarz.png')
-        wz = page.evaluate("() => ({ on: window.__kunde.S.built.meta.landmarks.filter((x) => x.accent).map((x) => x.name), issues: window.__kunde.S.built.report.issues })")
-        check(wz['on'] == ['Marienkirche'] and not wz['issues'] and 'Wahrzeichen (Marienkirche) in Schwarz statt Pin' in page.inner_text('#zusammenfassung')
-              and page.is_visible('#mk-wahrzeichen') and 'Lieber doch der Pin?' in page.inner_text('#mk-wahrzeichen'),
-              f"Pin auf der Marienkirche: Kirche schwarz, Hinweis „{page.inner_text('#mk-wahrzeichen')[:60]}…“")
-        page.click('#btn-zurueck')
-        page.wait_for_timeout(500)
-        page.evaluate("() => { const k = window.__kunde; const m = k.S.params.marker; m.lat = null; m.lon = null; k.sucher().setMarker(m, { marker: '#000000' }); }")
+        # Markierung genau auf der Marienkirche (seit 3.3.1): Sie steht direkt daneben, die Kirche bleibt ganz und weiß,
+        # Hinweis und Zusammenfassung sagen es
+        for art, wer in (('pin', 'Ihr Pin'), ('heart', 'Ihr Herz')):
+            page.evaluate("(art) => { const k = window.__kunde; const m = k.S.params.marker; m.kind = art; m.lat = 54.08955; m.lon = 12.1386; k.sucher().setMarker(m, { marker: '#000000' }); }", art)
+            page.click('#btn-weiter')
+            page.wait_for_function("window.__kunde.S.phase === 'ansehen' && !window.__kunde.S.busy", timeout=240000)
+            page.wait_for_timeout(800)
+            page.screenshot(path=f'{OUT}/k05b_karte_{art}_neben_wahrzeichen.png')
+            wz = page.evaluate("() => { const b = window.__kunde.S.built; return { neben: b.meta.beside, issues: b.report.issues, teile: b.meshes.filter((q) => q.view === 'product').map((q) => [q.key, q.slot]) }; }")
+            hinweis = page.inner_text('#mk-wahrzeichen')
+            schwarz = [k for k, slot in wz['teile'] if k in ('buildings', 'landmark', 'landmarkOn') and slot != 1]
+            check(wz['neben'] and wz['neben']['move'] and wz['neben']['at'][0]['name'] == 'Marienkirche' and not wz['issues'] and not schwarz
+                  and any(k == 'markerCap' for k, _ in wz['teile'])
+                  and '54.08955, 12.13860, direkt neben dem Wahrzeichen (Marienkirche)' in page.inner_text('#zusammenfassung')
+                  and page.is_visible('#mk-wahrzeichen') and hinweis.startswith(f'{wer} steht direkt neben dem Wahrzeichen (Marienkirche), damit das Bauwerk ganz zu sehen bleibt.'),
+                  f"{wer} auf der Marienkirche: {wz['neben'] and wz['neben']['mm']} mm weiter direkt daneben, Kirche weiß, Hinweis „{hinweis[:70]}…“")
+            page.click('#btn-zurueck')
+            page.wait_for_timeout(500)
+        page.evaluate("() => { const k = window.__kunde; const m = k.S.params.marker; m.kind = 'pin'; m.lat = null; m.lon = null; k.sucher().setMarker(m, { marker: '#000000' }); }")
         sk_overpass = stats['overpass']
 
         # ---------------------------------------------------------------- 3. Lithophanie

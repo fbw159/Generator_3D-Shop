@@ -6,7 +6,7 @@
 
 Ort suchen, Ausschnitt festlegen, Form, Größe, Rahmen, Beschriftung und Farben einstellen. Der Generator lädt die Kartendaten und baut daraus eine druckfertige 3D-Stadtkarte mit Gebäuden, Straßen, Wasser und Grünflächen. Heraus kommt eine Projektdatei für Bambu Studio (P1S, Filamente und Platten vorbelegt), dazu STL-Einzelteile, Vorschaubild und Prüfbericht.
 
-**Stadtkarte mit Laserscan · Generator 3D-Shop 3.3 · Stand 22.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
+**Stadtkarte mit Laserscan · Generator 3D-Shop 3.3.1 · Stand 23.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
 
 ---
 
@@ -35,7 +35,15 @@ Gestaucht wird immer das ganze Gebäude, seine Proportionen bleiben. Bei 21 cm u
 
 **Turmspitzen:** Runde Spitzen unter rund 0,7 mm lässt der Slicer weg – der Wandgenerator Arachne findet dort weder Platz für einen Ring noch für eine Linie. Der Kölner Dom wäre im Druck 3,6 mm niedriger geworden als in der Vorschau, die Petrikirche 2 mm. Deshalb steckt in den Spitzen der Wahrzeichen und Kirchen ein achteckiger Kern von 0,76 mm, in hohen, dünnen Türmen einer bis 1,1 mm. Türme enden dadurch stumpf, breite Turmdächer mit einem kleinen Knauf; gedruckt sind sie so hoch wie geplant. Andere Häuser bleiben, wie sie sind.
 
-**Markierung:** Steht sie genau auf einem Bauwerk aus der Liste, entfällt sie, und das Wahrzeichen wird ganz in ihrer Farbe gedruckt. Das ist schön, aber teuer, weil jede Schicht dann Farbwechsel braucht (Köln, 21 cm, 1,5 km: 185 statt 66 Farbwechsel, 339 statt 261 g, gut 10 statt 7 Stunden). Ein Stück daneben gesetzt, kostet das Herz fast nichts (70 Farbwechsel). Der Prüfbericht sagt es. Neben einem Wahrzeichen wird die Markierung höchstens 15 mm hoch, damit sie es nicht überragt; neben gewöhnlichen Häusern steht sie wie bisher 1 mm darüber.
+**Markierung (seit 3.3.1):** Ein Wahrzeichen bleibt immer ganz und in der Farbe der Gebäude. Liegt das Herz, der Stern oder der Punkt darauf, rückt es **direkt daneben**, mit rund 1 mm Luft.
+
+<p><img src="bilder/stadtkarte/herz_neben_wahrzeichen.jpg" width="98%" alt="Herz direkt neben dem Kölner Dom, dem Holstentor, dem Brandenburger Tor und dem Kröpeliner Tor in Rostock"></p>
+
+- **Wohin:** an die nächste freie Stelle am Bauwerk – lieber auf einen Platz als auf Häuser oder ins Wasser, lieber an die Seite als davor oder dahinter, damit keins das andere verdeckt. Ragt die Markierung nur ein Stück hinein, rückt sie so wenig wie möglich. Das gilt auch für Kirchen, die nicht in der Liste stehen; Kapellen unter 1 mm² auf der Karte zählen wie ein Haus.
+- **Pin:** Es zählt die Spitze. Steht sie auf dem Wahrzeichen, rückt der Pin mit der Spitze an seinen Rand. Steht sie daneben, bleibt er stehen, denn sie zeigt genau auf den gewählten Ort – auch wenn sein Kopf dann ein Bauwerk verdeckt. Darauf weisen Prüfbericht und Kundenversion hin.
+- **Weißer Rand:** Plätze sind schwarz wie die Spitze der Markierung. Um eine verschobene Markierung bleiben deshalb 0,8 mm frei, sonst wäre sie von oben nicht zu sehen.
+- **Höhe:** Das Wahrzeichen hebt die Markierung nicht mehr an, sie steht zu seinen Füßen. Gewöhnliche Häuser daneben überragt sie wie bisher um 1 mm. Nur in einem engen Hof oder wenn ein Pin hineinragt, steigt sie über seine Dächer (höchstens 15 mm), sonst stünde sie wie in einem Loch.
+- **Kosten:** fast nichts – höchstens 4 Farbwechsel, 4 g und 9 Minuten mehr als ohne Markierung (Köln, 21 cm, 1,5 km: 70 statt 66 Farbwechsel). In 3.3 wurde stattdessen das ganze Bauwerk schwarz gedruckt; beim Kölner Dom waren das 185 Farbwechsel, dazu 78 g und drei Stunden mehr.
 
 **Was nicht hervorgehoben wird:**
 
@@ -139,7 +147,7 @@ Links liegt die Bühne mit dem Umschalter *Karte · 3D-Vorschau · Prüfbericht*
 2. **Form und Größe:** Quadrat, Rechteck, Kreis oder Sechseck; Breite in mm (Außenmaß mit Rahmen).
 3. **Rahmen und Halterung:** einteilig, als Bilderrahmen oder ohne Rahmen; Schlüssellöcher für die Wand, Standfüße (beim Kreis ein Ständer) – seit 3.0 wahlweise **weiß oder schwarz** (Umschalter unter dem Haken, wie in der Kundenversion).
 4. **Beschriftung:** Text oben und unten auf dem Rahmen; *Koordinaten* setzt die Koordinaten der Markierung ein; vier Schriften, Größe automatisch.
-5. **Markierung:** Herz, Stern, Punkt oder Pin. Steht in der Kartenmitte, bis man sie auf der Karte zieht oder *Auf Suchergebnis* wählt; *Auf Kartenmitte* setzt sie zurück. Die Spitze kann eine eigene Farbe haben. Unter der Markierung steht nichts, auch nicht im Loch des Pin-Kopfs (seit 2.8): Dort sieht man nur den Untergrund – Land, im Wasser das Wasser. *Höhe* (Feineinstellungen) ist die Mindesthöhe über dem Land (4 mm). Seit 2.9.2 ist die Markierung nie niedriger als die Gebäude daneben: Was sie berührt oder höchstens 2 mm daneben steht, überragt sie um 1 mm (der Prüfbericht nennt die Höhe). Sonst stand ein Pin auf einem hohen Haus wie in einem Loch, weil das Haus unter dem Umriss ausgespart ist. Eine höhere Markierung kann ein paar Farbwechsel mehr kosten, weil ihre Spitze höher liegt. Steht sie auf einem Wahrzeichen, wird dieses in ihrer Farbe gedruckt (seit 3.3, siehe oben).
+5. **Markierung:** Herz, Stern, Punkt oder Pin. Steht in der Kartenmitte, bis man sie auf der Karte zieht oder *Auf Suchergebnis* wählt; *Auf Kartenmitte* setzt sie zurück. Die Spitze kann eine eigene Farbe haben. Unter der Markierung steht nichts, auch nicht im Loch des Pin-Kopfs (seit 2.8): Dort sieht man nur den Untergrund – Land, im Wasser das Wasser. *Höhe* (Feineinstellungen) ist die Mindesthöhe über dem Land (4 mm). Seit 2.9.2 ist die Markierung nie niedriger als die Gebäude daneben: Was sie berührt oder höchstens 2 mm daneben steht, überragt sie um 1 mm (der Prüfbericht nennt die Höhe). Sonst stand ein Pin auf einem hohen Haus wie in einem Loch, weil das Haus unter dem Umriss ausgespart ist. Eine höhere Markierung kann ein paar Farbwechsel mehr kosten, weil ihre Spitze höher liegt. Steht sie auf einem Wahrzeichen oder einer Kirche, rückt sie direkt daneben (seit 3.3.1, siehe oben).
 6. **Karteninhalt:** *Laserscan-Daten verwenden* und *Wahrzeichen und Kirchen hervorheben* (siehe oben), was auf die Karte kommt (Gebäude, Straßen, Wasser, Grün …), Dächer und der Schalter *Gelände als Höhenrelief*. **Fuß- und Radwege** sind seit 2.7 Standard (wie in der Kundenversion), gezeichnet aber nur bis Maßstab 1:8.000 – bei größeren Ausschnitten entfallen sie von selbst, mit ihnen Parkplatzgassen und Grundstückszufahrten (der Hinweis unter dem Maßstab sagt es). Bei 200 mm Breite (Kartenfläche 172 mm) also bis etwa 1,4 km.
 7. **Farben:** Standard ist **Weiß, Marineblau, Schwarz, Grün** in PLA Matte (wie in der Kundenversion). Für Sonderwünsche eine andere Vorlage wählen oder bis zu vier Filamente selbst festlegen und jedem Teil eine Farbe zuordnen.
 
@@ -246,6 +254,13 @@ Die Tabelle stammt aus Versionen mit PLA Basic. Seit 3.0.1 rechnet der Generator
 
 ## Was geprüft wurde
 
+**Version 3.3.1 (23.12.2026), Markierung neben Wahrzeichen:**
+
+- **Echte Karten:** Herz, Stern, Punkt und Pin an 21 Stellen auf 11 Karten (Köln, Rostock, zweimal Berlin, Dresden, Lübeck, München, Wismar, Hamburg, Schwerin, Aachen): Alle Wahrzeichen und Kirchen haben mit und ohne Markierung dasselbe Volumen und dieselbe Höhe, Prüfbericht überall ohne Fehler. Dazu 24 Beispiele als Bild angesehen.
+- **Suche nach dem Platz:** für alle 170 Wahrzeichen und Kirchen der 15 echten Karten und an über 7.000 zufälligen Orten dicht daneben – nie angeschnitten, nie über den Rand, höchstens 0,2 Sekunden.
+- **Unverändert:** Karten, deren Markierung kein Wahrzeichen berührt und nicht dicht daneben steht, bestehen aus genau denselben Dreiecken wie in 3.3.
+- **Test** `test_wahrzeichen.mjs`, neuer Teil E: alle vier Markierungen, Kirche mit und ohne amtliche 3D-Gebäude, schwarzer Platz, Hof, gedrehte Karte, kein Platz.
+
 **Version 3.3 (22.12.2026), Wahrzeichen:**
 
 - **15 echte Karten** (21 cm, meist 1,5 km) mit amtlichen Gebäuden und Gelände: Rostock, Warnemünde, Wismar, Schwerin, Lübeck, Hamburg, Berlin (drei Ausschnitte), Leipzig (zwei), Dresden, Köln, Aachen und München. Prüfbericht überall ohne Fehler, höchste Karte 34,2 mm. Die Rechenzeit steigt um ein bis drei Sekunden.
@@ -298,6 +313,7 @@ Der Quellcode liegt in `quellcode/stadtkarte/` (JavaScript), gebaut wird gemeins
 | `src/core/features.js`, `buildings.js` | OSM-Daten einordnen, Gebäude aus OSM, Dächer, Blockbildung |
 | `src/core/hoehe.js` | **Höhenregel** (14, 18 und 25 mm) |
 | `src/core/wahrzeichen.js`, `form.js` | **Wahrzeichen** auf der Karte finden, Form einsetzen, vergrößern, Kirchen; Teile zu einem druckbaren Körper bauen |
+| `src/core/markierung.js` | **Markierung neben ein Wahrzeichen** stellen: Suche nach dem Platz, Abstand, Vorlieben (`BESIDE`) |
 | `src/core/spitzen.js` | Kerne in Turmspitzen und schlanken Türmen, damit der Slicer sie nicht weglässt |
 | `src/core/wahrzeichen_liste.js` | die Bauwerke mit Lage, Höhe und **Rechten** |
 | `src/core/wahrzeichen_osm.js`, `wahrzeichen_formen.js` | Formen aus OpenStreetMap (eigene Datei, ODbL) und selbst gebaute Formen |

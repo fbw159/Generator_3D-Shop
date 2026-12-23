@@ -60,7 +60,6 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 
 8. **Wahrzeichen: nächste Schritte** (seit 3.3 in der Stadtkarte, 22.12.2026)
    - **Probedruck** – zuerst die Testplatte (`node stadtkarte/tests/testplatte_wahrzeichen.mjs <ziel.3mf>`: fünf Stäbe von 0,8 bis 2,0 mm Dicke und 25 mm Höhe, zwölf Wahrzeichen im Maßstab der Karte, etwa 40 Minuten), dann eine ganze Karte, z. B. Rostock, danach ein Versandtest. Je nach Ergebnis Mindestdicke (`slim`, `tip` in `form.js`, `TIP`, `FULL` in `spitzen.js`) oder Höhe (`hoehe.js`) anpassen.
-   - **Markierung auf einem Wahrzeichen billiger machen?** – Heute wird das ganze Bauwerk in Schwarz gedruckt; das kostet je Schicht einen Farbwechsel (Köln, 21 cm, 1,5 km: 185 statt 66 Farbwechsel, 339 statt 261 g, gut 10 statt 7 Stunden). Möglich wäre: nur die obersten rund 5 mm schwarz (rund 25 Wechsel mehr), oder das Wahrzeichen bleibt weiß und das Herz rückt daneben. Entscheidet Finn.
    - **Fernsehtürme der Deutschen Funkturm** (Berlin, Hamburg, Köln, Frankfurt, Düsseldorf, Dortmund, Mannheim, Nürnberg, Dresden) – Erlaubnis ist seit 22.12.2026 angefragt. Kommt sie, bekommen die freigegebenen Türme eine eigene Form: Teile in `wahrzeichen_formen.js`, in der Liste `a: 1` entfernen, Rechte-Text ändern.
    - **Zehn Bauwerke brauchen noch eine eigene Form.** Sechs sind deshalb noch nicht in der Liste: Neues Schloss Herrenchiemsee, Müngstener Brücke, Basteibrücke, Göltzschtalbrücke, Eisenbahnhochbrücke Rendsburg, Kaiserthermen Trier. Vier stehen in der Liste, sind aber nur ein schlichter Klotz, weil im amtlichen Modell das Wichtigste fehlt: Schloss Drachenburg (`X31`, Türme), Schloss Wolfenbüttel (`NI03`, Hausmannsturm), Völklinger Hütte (`SL01`, Hochöfen), Schloss Braunschweig (`BS1`, Quadriga).
    - **Turmhaube der Garnisonkirche Potsdam** – soll 2027 aufgesetzt werden; danach die Form ergänzen.
@@ -69,12 +68,18 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 
 ## Erledigt
 
+- **23.12.2026:** Version 3.3.1 (interne Fassung und Kundenversion) – **Markierung neben dem Wahrzeichen statt schwarzes Bauwerk** (Entscheidung von Finn, 22.12.2026):
+  - **Regel** (`core/markierung.js`, Werte in `BESIDE`): Berührt Herz, Stern oder Punkt ein Wahrzeichen oder eine Kirche, rückt es an die nächste freie Stelle direkt daneben (1 mm Luft; lieber auf einen Platz als auf Häuser oder ins Wasser, lieber an die Seite als davor oder dahinter). Beim Pin zählt die Spitze. Das Bauwerk bleibt ganz und in der Farbe der Gebäude; in 3.3 wurde es schwarz (Köln: 185 statt 70 Farbwechsel).
+  - **Weißer Rand** von 0,8 mm um eine verschobene Markierung, weil Plätze schwarz sind wie ihre Spitze.
+  - **Höhe:** Ein Wahrzeichen hebt die Markierung nicht mehr an (3.3: bis 15 mm), gewöhnliche Häuser daneben wie seit 2.9.2.
+  - **Oberfläche:** Hinweis im Prüfbericht mit Weg in mm und m; Kundenversion erklärt es unter der Zusammenfassung („Ihr Herz steht direkt neben dem Wahrzeichen (Kölner Dom) …“) und nennt Kirche, Kapelle, Moschee, Synagoge beim richtigen Wort.
+  - **Tests:** `test_wahrzeichen.mjs` Teil E, `e2e.py`, `kunde_e2e.py`.
 - **22.12.2026:** Version 3.3 (interne Fassung und Kundenversion) – **Wahrzeichen in der Stadtkarte** (Auftrag und Go von Finn):
   - **Höhenregel** (`core/hoehe.js`): Wahrzeichen und Kirchen bis 25 mm statt 14 mm, andere hohe Häuser bis 18 mm. Gilt für amtliche, vermessene und OpenStreetMap-Gebäude.
   - **Liste mit 400 Bauwerken** in Deutschland (`core/wahrzeichen_liste.js`), 86 mit eigener Form (`core/wahrzeichen_osm.js`, ODbL, und `core/wahrzeichen_formen.js`, selbst gebaut); Rechte und Marken je Bauwerk geprüft. Kirchen erkennt der Generator selbst.
   - **Körper ohne Stützen** (`core/form.js`): Mindestdicken nach Höhe, 45°-Schrägen, offene Durchfahrten.
   - **Turmspitzen, die der Drucker auch druckt** (`core/spitzen.js`): Runde Spitzen unter rund 0,7 mm lässt Arachne weg – der Kölner Dom hätte 3,6 mm verloren. Jetzt steckt ein Kern von 0,76 mm darin, bei Wahrzeichen und allen Kirchen.
-  - **Markierung auf einem Wahrzeichen:** Es bekommt ihre Farbe, statt ausgespart zu werden.
+  - **Markierung auf einem Wahrzeichen:** Es bekommt ihre Farbe, statt ausgespart zu werden (seit 3.3.1 anders, siehe oben).
   - **Oberfläche:** Schalter in Schritt 6, Tabelle im Prüfbericht; in der Kundenversion die Zeile „Auf Ihrer Karte“. Aufträge bis 3.2 bleiben, wie sie waren.
   - **Neuer Test** `test_wahrzeichen.mjs` und eine Testplatte für den Probedruck (`testplatte_wahrzeichen.mjs`).
 - **22.12.2026:** Version 3.2 (interne Fassung und Kundenversion) – **Daten weiterer Länder in der Stadtkarte** (Punkt 3 der Liste, Auftrag von Finn):

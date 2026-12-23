@@ -15,7 +15,7 @@ import { setDracoSource } from '../stadtkarte/src/core/decoders.js';
 import { Preview } from '../stadtkarte/src/ui/preview.js';
 import { PRESETS, STANDARD, feetSlot } from '../stadtkarte/src/ui/vorlagen.js';
 import { produkt } from '../gemeinsam/produkte.js';
-import { parseCoords, searchPlaces, buildMap, make3mfBytes, orderJson, modelReady, dropBuilt, PlaceFollower, landmarkLine, landmarkOnMark } from '../stadtkarte/src/ui/engine.js';
+import { parseCoords, searchPlaces, buildMap, make3mfBytes, orderJson, modelReady, dropBuilt, PlaceFollower, landmarkLine, besideLandmark } from '../stadtkarte/src/ui/engine.js';
 import { Sucher, GW_MIN, maxGroundWidth, FONT_FAMILY } from './sucher.js';
 import {
   $, $$, esc, fmtNum, busy, bindBusy, toast, orderNumber, orderInfo, packOrder, download, showDone, fileSafe, bindWishCounter,
@@ -411,16 +411,20 @@ function freeWorker() {
 /** Wahrzeichen auf der gerechneten Karte (model.js, meta.landmarks). */
 const landmarksOnMap = () => (S.built && S.built.meta && S.built.meta.landmarks) || [];
 
-/** Steht die Markierung auf einem Wahrzeichen, bekommt es ihre Farbe (model.js): unter der Zusammenfassung erklären. */
+/** Steht die Markierung neben einem Wahrzeichen statt darauf (model.js), unter der Zusammenfassung erklären. */
+const markBeside = () => besideLandmark(S.built && S.built.meta);
 function renderMarkerNote() {
-  const el = $('#mk-wahrzeichen'), x = S.builtParams.marker.enabled ? landmarkOnMark(landmarksOnMap()) : null;
+  const el = $('#mk-wahrzeichen'), x = markBeside();
   el.hidden = !x;
-  if (x) el.textContent = `Ihre Markierung liegt genau auf einem Wahrzeichen${x.zeigen ? ` (${x.name})` : ''}. Damit es zu sehen bleibt, drucken wir es ganz in Schwarz. Lieber doch ${{ star: 'der Stern', pin: 'der Pin' }[S.builtParams.marker.kind] || 'das Herz'}? Dann gehen Sie zurück und schieben die Markierung ein kleines Stück daneben.`;
+  if (!x) return;
+  const [wer, er, ihn] = { star: ['Ihr Stern', 'er', 'ihn'], pin: ['Ihr Pin', 'er', 'ihn'] }[S.builtParams.marker.kind] || ['Ihr Herz', 'es', 'es'];
+  el.textContent = x.move ? `${wer} steht direkt neben ${x.wo}, damit das Bauwerk ganz zu sehen bleibt. Soll ${er} an einer anderen Stelle stehen, gehen Sie zurück und verschieben ${ihn} auf der Karte.`
+    : `${wer} verdeckt ${x.was}. Soll das Bauwerk ganz zu sehen sein, gehen Sie zurück und verschieben ${ihn} ein wenig.`;
 }
 
 function summary(p) {
   const plan = planGeometry(p);
-  const onMap = landmarkLine(landmarksOnMap()), onMark = p.marker.enabled ? landmarkOnMark(landmarksOnMap()) : null;
+  const onMap = landmarkLine(landmarksOnMap()), am = markBeside();
   const stand = p.mount.feet ? (p.shape === 'circle' ? `mit Ständer zum Hinstellen (${FUSSFARBE[p.mount.feetColor] || 'weiß'})`
     : `mit Standfüßen zum Hinstellen (${FUSSFARBE[p.mount.feetColor] || 'weiß'})`) : 'zum Aufhängen (Schlüssellöcher)';
   const text = [p.text.top && `oben „${p.text.top}“`, p.text.bottom && `unten „${p.text.bottom}“`].filter(Boolean).join(', ');
@@ -435,7 +439,7 @@ function summary(p) {
     ['Halterung', stand],
     ['Beschriftung', text ? `${text} (${font})` : 'ohne'],
     ['Farben', FARBEN],
-    ['Markierung', m.enabled ? `${onMark ? `Wahrzeichen${onMark.zeigen ? ` (${onMark.name})` : ''} in Schwarz statt ${MARKS[m.kind] || m.kind}` : MARKS[m.kind] || m.kind}${m.lat != null ? ` bei ${m.lat.toFixed(5)}, ${m.lon.toFixed(5)}` : ' in der Kartenmitte'}` : 'keine'],
+    ['Markierung', m.enabled ? `${MARKS[m.kind] || m.kind}${m.lat != null ? ` bei ${m.lat.toFixed(5)}, ${m.lon.toFixed(5)}` : ' in der Kartenmitte'}${am && am.move ? `, direkt neben ${am.wo}` : ''}` : 'keine'],
   ];
 }
 

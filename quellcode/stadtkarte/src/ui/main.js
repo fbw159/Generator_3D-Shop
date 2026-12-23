@@ -562,7 +562,8 @@ function landmarkTable(m) {
   const l = m.landmarks || [];
   if (!l.length) return '';
   const form = (x) => (x.art === 'eigen' ? 'selbst gebaut' : x.art === 'osm' ? 'aus OpenStreetMap' : x.gestreckt ? 'amtlich, Turm ergänzt' : 'amtlich');
-  const note = (x) => [x.f > 1.01 ? `${fmtNum(x.f, 1)}-fach vergrößert` : '', x.accent ? 'in der Farbe der Markierung' : '', x.zeigen ? '' : 'Name nicht verwenden'].filter(Boolean).join(', ');
+  const at = new Set(((m.beside && m.beside.at) || []).map((x) => x.k));
+  const note = (x) => [x.f > 1.01 ? `${fmtNum(x.f, 1)}-fach vergrößert` : '', at.has(x.k) ? (m.beside.move ? 'Markierung steht daneben' : 'Markierung ragt hinein') : '', x.zeigen ? '' : 'Name nicht verwenden'].filter(Boolean).join(', ');
   const rows = l.map((x) => `<tr><td>${esc(x.name)}</td><td>${form(x)}</td><td class="n">${x.mm ? fmtNum(x.mm, 1) + ' mm' : '–'}</td><td>${esc(note(x))}</td></tr>`).join('');
   return `<h3>Wahrzeichen auf der Karte</h3>
     <table id="wahrzeichen"><thead><tr><th>Bauwerk</th><th>Form</th><th>Höhe</th><th>Hinweis</th></tr></thead><tbody>${rows}</tbody></table>

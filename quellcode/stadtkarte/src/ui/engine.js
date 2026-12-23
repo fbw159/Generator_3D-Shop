@@ -592,8 +592,18 @@ export function landmarkLine(list, max = 6) {
   return rest ? `${names.slice(0, cut).join(', ')} und ${rest} weitere` : `${names.slice(0, -1).join(', ')} und ${names[names.length - 1]}`;
 }
 
-/** Wahrzeichen, das statt der Markierung deren Farbe bekommt (die Markierung stünde darauf), oder null. */
-export const landmarkOnMark = (list) => (list || []).find((x) => x.accent) || null;
+/**
+ * Berührt die Markierung ein Wahrzeichen (meta.beside aus model.js)? { move: Sie steht direkt daneben, wo: „dem Wahrzeichen
+ * (Kölner Dom)“, „der Kirche“ …, was: „das Wahrzeichen (Kölner Dom)“ bzw. „ein Stück von der Kirche“ … (verdeckt sie, wenn
+ * sie stehen bleibt) } oder null. Namen nur, wenn wir sie nennen dürfen.
+ */
+export function besideLandmark(meta) {
+  const b = meta && meta.beside;
+  if (!b) return null;
+  const names = b.at.filter((x) => x.zeigen).map((x) => x.name), { wort } = b.at[0];
+  const wo = b.at.some((x) => x.name) ? `dem Wahrzeichen${names.length ? ` (${names.join(', ')})` : ''}` : `${wort === 'Gotteshaus' ? 'dem' : 'der'} ${wort}`;
+  return { move: b.move, wo, was: b.most ? wo.replace(/^dem /, 'das ').replace(/^der /, 'die ') : `ein Stück ${wo.replace(/^dem /, 'vom ').replace(/^der /, 'von der ')}` };
+}
 
 /** Ist die Version v („3.1“, „2.9.3“) älter als a.b? */
 function before(v, a, b) {

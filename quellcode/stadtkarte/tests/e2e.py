@@ -199,11 +199,21 @@ def main():
         assert page.evaluate("window.__app.S.built.meta.landmarks") is None and page.locator('#wahrzeichen').count() == 0, 'Auftrag aus 3.2 mit Wahrzeichen gebaut'
         page.evaluate("document.querySelectorAll('details').forEach(d=>d.open=true)")
         page.click('label.switch:has([data-p="landmarks.enabled"])')
+        # Herz genau auf der Marienkirche (seit 3.3.1): steht direkt daneben, der Prüfbericht sagt es
+        page.evaluate("() => { const m = window.__app.S.params.marker; m.lat = 54.08955; m.lon = 12.1386; }")
         page.click('#btn-build')
         page.wait_for_function("document.querySelector('#status').textContent.includes('Modell fertig')", timeout=240000)
         lm = page.evaluate("window.__app.S.built.meta.landmarks.map((x) => x.name)")
         print('Auftrag aus 3.2: erst ohne, nach dem Einschalten mit', lm)
         assert 'Marienkirche' in lm
+        page.click('.tabs button[data-tab="report"]')
+        page.wait_for_timeout(300)
+        rep_text, rows = page.inner_text('#report'), page.locator('#wahrzeichen tbody tr').all_inner_texts()
+        neben = page.evaluate("window.__app.S.built.meta.beside")
+        print('Herz auf der Marienkirche:', neben, [r for r in rows if 'Marienkirche' in r])
+        assert neben and neben['move'] and 'Die Markierung hätte ein Wahrzeichen (Marienkirche) verdeckt. Sie steht deshalb direkt daneben' in rep_text, rep_text[:600]
+        assert any('Marienkirche' in r and 'Markierung steht daneben' in r for r in rows), rows
+        page.screenshot(path=f'{OUT}/07b_herz_neben_wahrzeichen.png', full_page=True)
         # Variante: Bilderrahmen, Kreis
         page.click('.tabs button[data-tab="map"]')
         page.click('[data-seg="frame.mode"] button[data-v="separate"]')

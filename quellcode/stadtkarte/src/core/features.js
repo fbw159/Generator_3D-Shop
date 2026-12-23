@@ -164,6 +164,11 @@ const BUILT_UP = ['residential', 'commercial', 'retail', 'industrial'];
 /** Kirchen und andere Gotteshäuser: Sie dürfen wie Wahrzeichen höher werden (seit 3.3, hoehe.js und wahrzeichen.js). */
 const SACRAL_KINDS = new Set(['church', 'cathedral', 'chapel', 'basilica', 'monastery', 'religious', 'mosque', 'synagogue', 'temple', 'shrine']);
 const isSacral = (t, kind) => SACRAL_KINDS.has(kind) || t.amenity === 'place_of_worship';
+/** Wort für die Oberfläche: Kirche, Kapelle, Moschee, Synagoge oder allgemein Gotteshaus. */
+const sacralName = (t, kind) => (kind === 'chapel' ? 'Kapelle'
+  : kind === 'mosque' || t.religion === 'muslim' ? 'Moschee'
+    : kind === 'synagogue' || t.religion === 'jewish' ? 'Synagoge'
+      : ['church', 'cathedral', 'basilica'].includes(kind) || t.religion === 'christian' ? 'Kirche' : 'Gotteshaus');
 
 const GREEN = {
   leisure: ['park', 'garden', 'playground', 'pitch', 'golf_course', 'dog_park', 'common'],
@@ -294,7 +299,7 @@ export function extractFeatures(osm, proj, box, opt = {}) {
       for (const r of g.inner) amm -= ringArea(r);
       out.buildings.push({
         ...g, h: bh.h, est: bh.est, src: bh.src, wall: bh.wall || null, levels: bh.levels, part: isPart,
-        kind, roof: roofTags(t), areaM2: Math.max(0, amm) / (s * s), sacral: !isPart && isSacral(t, kind),
+        kind, roof: roofTags(t), areaM2: Math.max(0, amm) / (s * s), sacral: !isPart && isSacral(t, kind) && sacralName(t, kind),
       });
       out.counts.buildings++;
       if (bh.est) out.counts.estHeights++;
