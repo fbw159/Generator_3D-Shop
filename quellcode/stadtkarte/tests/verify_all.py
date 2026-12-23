@@ -45,7 +45,7 @@ def prusa(stl, gcode):
     return info
 
 
-def main(dirs, slice_check=True):
+def main(dirs, slice_check=True, max_overlap=0.02):
     summary = []
     for d in dirs:
         name = os.path.basename(d.rstrip('/'))
@@ -88,7 +88,7 @@ def main(dirs, slice_check=True):
                     if placed[i][3] != placed[j][3]:
                         continue
                     v = chk.overlap(placed[i][0], placed[j][0])
-                    if v > 0.02:
+                    if v > max_overlap:   # mm³
                         ov.append((placed[i][2], placed[j][2], round(v, 3)))
             t0 = time.time()
             scan = chk.layer_scan([(m, f) for m, f, _, _ in placed], check_thin=True)

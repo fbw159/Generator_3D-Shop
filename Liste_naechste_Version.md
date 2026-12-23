@@ -35,19 +35,7 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 6. **Topografie: nächste Schritte** (seit 3.1 im Generator 3D-Shop, 21.12.2026)
    - **Online mit echten Daten** – am 21. und 22.12.2026 geprüft (Zugspitze, Garmisch mit amtlichen Höhen, Rügen, Mecklenburg, Deutschland, Europa, Jotunheimen, eine Testlinie als GPX-Strecke durchs Reintal zur Zugspitze; Kundenversion Watzmann): ohne Fehler, Werte in `ANLEITUNG_Topografie.md`. Am 23.12.2026 mit 3.4 auch der Auftragsweg: in der Kundenversion abgeschickt, intern geöffnet, dasselbe Modell. Offen: eine echte aufgezeichnete Tour (mit Höhen und Zeiten), echte Handys.
    - **Rote Strecke am Berg** – kostet einen Farbwechsel je Schicht, über die sie steigt (Zugspitze durchs Reintal: 162 statt 52 Farbwechsel, laut Prüfbericht 2¾ Stunden und 66 g mehr). Die Kundenversion druckt Strecken immer rot. Zu entscheiden: Aufpreis, Wahl „in Landfarbe“ für Kund:innen oder die Strecke als Einlage (unten).
-   - **Automatische Reliefhöhe nachstellen** (Vorschläge Claude, 23.12.2026 – warten auf Finns Entscheidung)
-     - *Flaches Land höher (Hauptvorschlag):* Die Bremse `K_NOISE` lässt höchstens 0,04 mm je Höhenmeter zu, weil in den Terrain Tiles Wälder und Häuser als Hügel stecken (Darß 21,6 m statt 10,9 m im Laserscan). Kommt die Karte aus einem Geländemodell, könnte sie 0,08 mm erlauben; mit Terrain Tiles bliebe es bei 0,04. Gemessen mit echten Daten, Quadrat 200 mm:
-
-       | Karte | heute: Relief, Farbwechsel, Druckzeit | mit 0,08 |
-       |---|---|---|
-       | Darß, 10 km | 0,5 mm · 16 · 216 min | 1,0 mm · 19 · 219 min |
-       | Skagen, 10 km | 1,0 mm · 19 · 219 min | 1,9 mm · 25 · 227 min |
-       | Warnemünde, 10 km | 1,1 mm · 22 · 227 min | 2,2 mm · 31 · 238 min |
-       | Hiddensee, 8 km | 2,6 mm · 24 · 229 min | 3,9 mm · 25 · 231 min |
-       | Müritz, 20 km | 2,6 mm · 31 · 230 min | 4,2 mm · 33 · 231 min |
-       | Rostock, 15 km | 2,7 mm · 31 · 228 min | 3,9 mm · 30 · 225 min |
-       | Hamburg, 20 km | 3,5 mm · 28 · 233 min | 4,2 mm · 29 · 234 min |
-
+   - **Automatische Reliefhöhe nachstellen** (Vorschläge Claude, 23.12.2026 – warten auf Finns Entscheidung; der Hauptvorschlag „flaches Land höher“ ist seit 3.5 drin)
      - *Kliffküsten und Hügelland etwas höher:* Bei 100 bis 160 m Höhenunterschied begrenzt nicht die Bremse, sondern das Ziel von 2 % der Breite (`G_MIN`). Mit 3 %: Königsstuhl 8 km 5,9 statt 4,5 mm (37 statt 33 Farbwechsel, 5 min mehr), Møns Klint 8 km 6,2 statt 4,6 mm (36 statt 32, 6 min mehr), Kühlung 15 km 6,1 statt 4,6 mm (31 statt 29, 1 min mehr).
      - *Feiner runden beim Stauchen:* Unter 1-fach rundet die Automatik auf 0,05. Mit den genaueren Höhen rutschen Triglav 8 km (0,65 → 0,6) und Kriváň 5 km (0,6 → 0,55) eine Stufe tiefer und werden gut 1 mm flacher, obwohl die Gipfel höher sind. Schritte von 0,01 würden das vermeiden, ohne nennenswert mehr Farbwechsel oder Zeit (noch nicht gemessen).
    - **Fels und Schnee im Binnenland Skandinaviens** – Die Klimatabelle (`SNOW_N`, `TREE_N` in `quellcode/topografie/src/core/relief.js`) kennt nur den Breitengrad und passt zur norwegischen Küste. Jotunheimen (60 km) wird damit zu 30 % weiß und zur Hälfte grau; die echte Schneegrenze liegt dort einige hundert Meter höher. Idee: Schneegrenze mit dem Abstand zur Küste anheben oder den Anteil von Fels und Schnee begrenzen (Vorsicht: Aletsch und Island sind zu Recht sehr weiß). Bis dahin: Regler „Fels und Schnee“ auf „weniger“.
@@ -80,11 +68,14 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - **Ab 1.1.2027 von selbst dabei:** Friedensengel München und Hauptbahnhof Stuttgart (der Generator achtet auf das Datum).
    - **Andere Länder:** Die Liste gilt für Deutschland. Kirchen werden schon überall erkannt. Als Nächstes Österreich und die Schweiz; Rechte dort neu prüfen (jedes Land hat eigene Regeln).
 
-9. **Auftrag öffnen: Karte bleibt am alten Ort stehen** (Fehler, gesehen am 23.12.2026 in der Topografie, der Code der Stadtkarte ist gleich)
-   - Öffnet man einen Auftrag über die Startseite, zeigt die Hintergrundkarte weiter den Ort, an dem man zuletzt war. Einstellungen, Daten und Modell stimmen; „Auftrag laden“ auf der Seite selbst zeigt den richtigen Ort.
-   - Ursache: Beim Start zoomt die Karte noch auf den gespeicherten Ort (etwa eine Viertelsekunde), und Leaflet überhört währenddessen den Sprung zum Auftrag. Abhilfe: beim Start ohne Bewegung springen – `fitBounds(…, { animate: false })` beim ersten `mapView.fitTo` in `topografie/src/ui/main.js` und `stadtkarte/src/ui/main.js`, dazu eine Prüfung im Browser-Test.
-
 ## Erledigt
+
+- **23.12.2026:** Version 3.5 (interne Fassung und Kundenversion) – **flaches Land doppelt so hoch** (Vorschlag aus Punkt 6, Go von Finn) und **richtige Hintergrundkarte beim Öffnen eines Auftrags** (Punkt 9):
+  - **Reliefkarte, flaches Land:** Die Bremse für fast ebenes Gelände erlaubt 0,08 statt 0,04 mm je Höhenmeter (`K_BARE` in `topografie/src/core/relief.js`), wenn die Höhen aus einem Geländemodell kommen. Warnemünde 10 km 2,6 statt 1,3 mm, Rostock 15 km 3,9 statt 2,7 mm; Farbwechsel zwischen einem weniger und acht mehr, Druckzeit zwischen 3 Minuten weniger und 10 mehr (Tabelle in `ANLEITUNG_Topografie.md`). Ab etwa 110 m Höhenunterschied und auf Karten über 25 km Breite ändert sich nichts.
+  - **Wald und Häuser bleiben klein:** Ragen grobe Höhen (Terrain Tiles oder das weltweite GLO-30) auf mehr als 2 % des Landes über 5 m aus dem Boden ringsum, gilt weiter 0,04 mm (`bumpShare`). Strände, Watt und Bodden stören nicht. Mapterhorn nennt an Grenzen zu Ländern ohne Geländemodell beide Quellen für dieselbe Kachel; deshalb kennt der Generator jetzt grob die Umrisse von Ungarn, Kroatien, Belarus, der Ukraine, Litauen und Russland (`OHNE_MODELL` in `stadtkarte/src/core/umrisse.js`).
+  - **Alte Aufträge:** Die Grenze steht bei den Höhendaten des Auftrags (`dem.flat`). Aufträge bis 3.4.1 haben sie nicht und ergeben Dreieck für Dreieck dasselbe Modell; „Daten neu laden“ stellt um.
+  - **Hintergrundkarte:** Beim Start und beim Öffnen eines Auftrags springt sie ohne Zoom-Bewegung (`fitTo(plan, true)` in beiden `mapview.js`). Vorher überhörte Leaflet während der Bewegung den Sprung zum Auftrag.
+  - **Prüfbericht:** „Teile überschneiden sich“ steht nur noch da, wenn je zwei Teile wirklich Volumen gemeinsam haben. Bisher zählte die Vereinigung aller Teile, und die verrechnet sich an manchen Küsten um ein paar mm³ (Warnemünde: 4 mm³ mehr als alle Teile zusammen).
 
 - **23.12.2026:** Version 3.4.1 (interne Fassung und Kundenversion) – **richtige Höhen an Landesgrenzen**, gefunden beim Prüfen von 3.4 mit Karten aus zwanzig weiteren Ländern:
   - **Tschechien** (`cuzk-dmr5g` in `stadtkarte/src/core/laserdata.js`): Der Dienst liefert jenseits der Grenze 0 m. Das gilt jetzt als Lücke (`zeroNodata`), dort folgt das Nachbarland. Schneekoppe 8 km: vorher 0–1.603 m, 26,4 mm, 121 Farbwechsel, 309 Minuten; jetzt 599–1.603 m, 22,1 mm, 29 Farbwechsel, 175 Minuten.

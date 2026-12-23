@@ -1,6 +1,6 @@
 # Datenquellen der Stadtkarte und der Topografie
 
-Stand 23.12.2026 (Version 3.4.1). Alle Dienste werden direkt aus dem Browser abgerufen (kein eigener Server). Jeder unten genannte Dienst wurde mit echten Daten von einer github.io-Seite aus geprüft, die ersten am 11.12.2026, die neuen Länder am 22.12.2026, die Höhen der Reliefkarte am 23.12.2026. Ändert ein Anbieter seine Adresse, steht sie zentral in `quellcode/stadtkarte/src/core/`: `laserdata.js` (amtliche 3D-Gebäude, Geländemodelle), `oberflaeche.js` (Oberflächenmodelle zum Vermessen der Häuser), `mapterhorn.js` (Gelände weiterer Länder), `osm.js` (Kartendaten), `terrain.js` (freie Höhendaten).
+Stand 23.12.2026 (Version 3.5). Alle Dienste werden direkt aus dem Browser abgerufen (kein eigener Server). Jeder unten genannte Dienst wurde mit echten Daten von einer github.io-Seite aus geprüft, die ersten am 11.12.2026, die neuen Länder am 22.12.2026, die Höhen der Reliefkarte am 23.12.2026. Ändert ein Anbieter seine Adresse, steht sie zentral in `quellcode/stadtkarte/src/core/`: `laserdata.js` (amtliche 3D-Gebäude, Geländemodelle), `oberflaeche.js` (Oberflächenmodelle zum Vermessen der Häuser), `mapterhorn.js` (Gelände weiterer Länder), `osm.js` (Kartendaten), `terrain.js` (freie Höhendaten).
 
 **Quellenvermerk:** Alle Daten sind für gewerbliche Nutzung frei, verlangen aber eine Quellenangabe. Der Generator prägt die Vermerke der tatsächlich genutzten Quellen in die Rückseite der Karte und schreibt sie in Prüfbericht und `LIESMICH.txt`. **Zusätzlich gehört der Vermerk ins Angebot und auf den Beileger.** Orientierung, keine Rechtsberatung.
 
@@ -111,6 +111,8 @@ Die Lücken füllen das Geländemodell des Nachbarlandes (Mapterhorn) oder die T
 | USA | 1–10 m (schneller als der Dienst des USGS, der ist jetzt nur noch Reserve) |
 
 **Vermerk:** kurz auf der Rückseite, z. B. „Gelände: BEV, Copernicus (über Mapterhorn)“ (auf Reliefkarten „Höhen: …“), ausführlich mit Amt, Datensatz und Lizenz im Prüfbericht und in `LIESMICH.txt` – der ausführliche gehört ins Angebot und auf den Beileger. Für Irland, Nordirland, die Isle of Man, Griechenland, Kroatien, Ungarn, Bulgarien, Serbien, Malta, Litauen, die Ukraine und die Türkei hat auch Mapterhorn nur das weltweite 30-m-Modell; dort bleibt es bei den Terrain Tiles.
+
+**Grenze zu Ländern ohne Geländemodell (seit 3.5, Topografie):** Im 30-m-Modell stecken Wälder und Häuser als Hügel, und an der Grenze nennt das Verzeichnis für dieselbe Kachel beide Quellen. Damit flaches Land dort nicht zu hoch wird, kennt der Generator die Umrisse von Ungarn, Kroatien, Belarus, der Ukraine, Litauen und Russland entlang der Grenzen zu Ländern mit Geländemodell, auf etwa 1 km genau (`OHNE_MODELL` in `umrisse.js`, aus Natural Earth 1:10 Mio., gemeinfrei). Ragen Höhen von dort auf mehr als 2 % des Landes über 5 m aus dem Boden ringsum, wird das Relief nur halb so stark überhöht.
 
 **Seit 3.4 robuster:** Das Verzeichnis der Quellen wird für jeden Ausschnitt bis 25 km gelesen, auch im hohen Norden (bis 3.3.1 war bei 64 Kacheln Schluss: Lofoten ab gut 20 km Breite). Antwortet der Dienst nicht, versucht es der Generator nach einer Sekunde noch einmal; nach 20 Sekunden ohne Antwort geht es mit den Terrain Tiles weiter. In der Topografie steht dann intern ein Hinweis im Prüfbericht, und „Daten neu laden“ holt die genaueren Höhen später.
 

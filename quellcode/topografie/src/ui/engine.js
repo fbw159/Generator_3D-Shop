@@ -132,8 +132,9 @@ const plainCredit = (cr) => (typeof cr === 'string' ? cr.replace(/^Höhen: /, ''
  * Höhendaten laden bzw. aus dem Zwischenspeicher nehmen. Bis 25 km Kartenbreite die Geländemodelle der Länder: eigene
  * Dienste (laserdata.js), sonst und für die Lücken Mapterhorn (mapterhorn.js, seit 3.4). Wo es nichts Genaueres gibt,
  * auf größeren Karten und ohne „Amtliche Höhen“ die Terrain Tiles. dem.outage: Dienste, die nicht erreichbar waren.
- * dem.flat: mm je Meter, die flaches Land höchstens bekommt, wo die Höhen den nackten Boden zeigen (relief.js). Der Wert
- * gehört zu den Daten: Aufträge bis 3.4.1 haben ihn nicht und behalten so ihre Reliefhöhe, bis man die Daten neu lädt.
+ * Regeln der Automatik (relief.js), die zu den Daten gehören: dem.flat (seit 3.5) – mm je Meter, die flaches Land höchstens
+ * bekommt, wo die Höhen den nackten Boden zeigen; dem.low und dem.fine (seit 3.6) – Zuschlag für niedriges Gelände und feines
+ * Runden. Ältere Aufträge haben sie nicht und behalten so ihre Reliefhöhe, bis man die Daten neu lädt.
  */
 export async function ensureDem(S, p, plan, signal, busy = noop) {
   const cellM = plan.cellM;
@@ -156,7 +157,7 @@ export async function ensureDem(S, p, plan, signal, busy = noop) {
   }
   if (!dem) dem = await tiles();
   dem.bbox = bbox;
-  dem.flat = RELIEF.K_BARE;
+  Object.assign(dem, { flat: RELIEF.K_BARE, low: RELIEF.G_LOW, fine: true });
   dem.credits = dem.credits.map(plainCredit);
   if (outage.length) { dem.outage = outage; console.warn('Höhendaten:', outage.join('; ')); }
   S.dem = dem; S.demKey = key; S.demCellM = cellM;
