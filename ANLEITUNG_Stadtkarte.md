@@ -14,9 +14,9 @@ Ort suchen, Ausschnitt festlegen, Form, Größe, Rahmen, Beschriftung und Farben
 
 Bis 3.2 war bei 14 mm Schluss: Dom, Rathausturm und Hochhaus standen gleich hoch auf der Karte. Und wo das amtliche 3D-Modell nur einen Klotz kennt (Tore, Denkmäler, Brücken), war auch auf der Karte nur ein Klotz. Jetzt erkennt man die Wahrzeichen wieder.
 
-<p><img src="bilder/stadtkarte/wahrzeichen_vergleich.jpg" width="98%" alt="Köln und Rostock als Karte mit 21 cm und 1,5 km: links Version 3.2 mit 14 mm Höchsthöhe, rechts 3.3 mit Wahrzeichen bis 25 mm"></p>
+<p><img src="bilder/stadtkarte/wahrzeichen_vergleich.jpg" width="98%" alt="Köln und Rostock als Karte mit 21 cm und 1,5 km: links Version 3.2 mit 14 mm Höchsthöhe, rechts 3.7 mit Wahrzeichen in eigener Form und Höhe"></p>
 
-*Links 3.2, rechts 3.3 – oben Köln mit Dom und Hohenzollernbrücke, unten Rostock mit Marien- und Petrikirche, beide 21 cm und 1,5 km breit. Die Türme sind seit 3.7 niedriger, siehe unten.*
+*Links 3.2 (so sieht es auch heute aus, wenn der Schalter aus ist), rechts 3.7 – oben Köln mit Dom, Groß St. Martin und Hohenzollernbrücke, unten Rostock mit Marien- und Petrikirche, beide 21 cm und 1,5 km breit.*
 
 **Höhe:**
 
@@ -278,6 +278,7 @@ Die Tabelle stammt aus Versionen mit PLA Basic. Seit 3.0.1 rechnet der Generator
 - **Probeschnitt** mit PrusaSlicer (Arachne, 0,2 mm): alle 86 Formen auf Karten mit 1,8, 1,5 und 1 km, jedes Stück in jeder Schicht gegen den G-Code. Alle Türme stehen darin in voller Höhe, bis auf höchstens eine Schicht. Wie bisher fehlen je Maßstab rund 50 winzige Reste an Firstenden und Nebentürmchen. Dazu die ganze Rostock-Karte mit 1,8 km: Alle Wahrzeichen und Kirchen sind darin vollständig.
 - **Schalter aus:** weiter Byte für Byte wie 3.2. Gewöhnliche Häuser sind unverändert.
 - **Ort:** Fehler nachgestellt (Koordinaten eingegeben, Ortsabfrage langsam oder nicht erreichbar) und in beiden Fassungen im Browser geprüft (`ort_e2e.py`, dazu `test_ort.mjs`).
+- **Online:** Kundenversion mit Rostock (1,8 km, vorher Hamburg gewählt, Ortsabfrage künstlich verzögert): Ort, Zusammenfassung und Modell stimmen. Intern Köln (Dom 18,7 mm, Karte 25,9 mm hoch) und Lübeck (fünf Kirchtürme mit 15,6 bis 17,3 mm, Karte 24,3 mm hoch), je 1,5 km: Prüfbericht ohne Fehler.
 **Version 3.3.1 (23.12.2026), Markierung neben Wahrzeichen:**
 
 - **Echte Karten:** Herz, Stern, Punkt und Pin an 21 Stellen auf 11 Karten (Köln, Rostock, zweimal Berlin, Dresden, Lübeck, München, Wismar, Hamburg, Schwerin, Aachen): Alle Wahrzeichen und Kirchen haben mit und ohne Markierung dasselbe Volumen und dieselbe Höhe, Prüfbericht überall ohne Fehler. Dazu 24 Beispiele als Bild angesehen.
