@@ -216,13 +216,14 @@ Grundlage: Drucker „Bambu Lab P1S 0.4 nozzle“, Prozess „0.12mm High Qualit
 - **Eingaben:** leeres Zahlenfeld (alter Wert bleibt), zu große Zahl (wird auf das Feldmaximum begrenzt), Einstellungsdatei mit unsinnigen Werten (wird bereinigt, fremde Bild-Adressen werden nicht geladen).
 - **Ohne WebGL** (Hardwarebeschleunigung aus): Die Seite arbeitet ohne 3D-Bild weiter, alle Dateien entstehen; die Projektdatei hat dann keine Vorschaubilder und besteht trotzdem beide Prüfprogramme.
 - **Als Seite in claude.ai:** startet im echten Viewer, das Foto wird geladen und die Lithophanie samt Halterung dort berechnet. Die 3D-Ansicht konnte in dieser Prüfung nicht angezeigt werden (die Testumgebung hat kein WebGL).
+- **Online unter Windows** (23.12.2026, Version 3.8): beide Fassungen geöffnet. Vorschau, Leuchtsockel mit Säule, das Aufhellen eines dunklen Fotos und das Häkchen für die Bildrechte gehen, die Seiten sind Byte für Byte der geprüfte Bau.
 
 ## Was nicht geprüft wurde
 
 - Das Öffnen in der Oberfläche von Bambu Studio und ein echter Druck: Helligkeitsverlauf, Haftung beim stehenden Druck, Passungen, Wirkung des Teelichts. Ob „nur Wände“ im Durchlicht besser aussieht als „2 Wände + Füllung“, zeigt erst der Vergleich zweier Testbilder.
 - Die Durchlicht-Vorschau ist eine Simulation mit Richtwerten (Lichtdurchgang nach Beer-Lambert). Wie hell es wirklich wird, hängt von Filament, Teelicht und Dicke ab – deshalb der Probedruck. Schatten des Teelichts, Streulicht und Lichtausgleich sind gerechnet, nicht gemessen.
 - Der Bilderrahmen mit echten Leuchtplatten: Dicke und Stecker der Platten sind geschätzt, die Wärme im Rahmen ist nicht gemessen.
-- Der Generator unter Windows (getestet mit Chrome unter Linux).
+- Firefox, Safari und echte Handys (getestet mit Chrome, die Handygrößen sind dort nachgestellt).
 - Das Herunterladen aus der claude.ai-Seite – getestet nur mit einer nachgebildeten Schnittstelle.
 
 ## Tipps
