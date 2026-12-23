@@ -804,10 +804,10 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   // nicht im Modell und werden nicht genannt; Aufträge ohne Mapterhorn behalten ihre Rückseite, wie sie war.
   const viaMapterhorn = !!dem && dem.kind === 'stack' && dem.layers.some((l) => l.source === 'mapterhorn');
   const demCredits = (dem ? (dem.credits || [null]) : []).filter((cr) => cr || tilesUsed || !viaMapterhorn);
-  let backCS = null;
+  let backCS = null, backLines = [];
   if (p.back.enabled) {
     const gpxLines = gpxStats && p.gpx.backStats ? statLines(gpxStats, p.gpx.backStats, { name: p.gpx.name, date: p.gpx.date }) : [];
-    const lines = [
+    backLines = [
       ...gpxLines,
       p.name ? `${p.name} · ${fmtCoord(p.center.lat, p.center.lon)}` : fmtCoord(p.center.lat, p.center.lon),
       `Maßstab 1:${fmtInt(plan.ratio)} · ${fmtHeights(exag)}`,
@@ -815,8 +815,8 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
       ...(demCredits.includes(null) ? TERRAIN_BACK : []),
       water.source && (seaNote || lakes.length || !riverCS.isEmpty()) ? SOURCE_BACK[water.source] : '',
       p.back.custom || '',
-    ];
-    backCS = backText(lines, G.offset2(innerCS, -4, 'Round', 32), warnings);
+    ].filter((s) => s && s.trim());
+    backCS = backText(backLines, G.offset2(innerCS, -4, 'Round', 32), warnings);
   }
 
   // Sockel (innen, 0 … zW) und Rahmen (Ring, 0 … Zf) als Scheibenstapel: ganze Schichteinheiten, deshalb
@@ -971,7 +971,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     lakes: lakes.length, flatLakes: lakeInfo.filter((x) => x && x.flat).length, sea: !seaCS.isEmpty(), rivers: !riverCS.isEmpty(), riverColor: riverNote,
     waterArea: waterCS.isEmpty() ? 0 : G.inter2(waterCS, innerCS).area(),
     zones: zoneInfo, land: { total: comps.length, dropped: drop.size }, mark: markInfo, gpx: gpxStats, gpxStyle: gpxOn ? p.gpx.style : null,
-    keyholes: keyholes.length, text: textInfo, frameZ: p.frame.enabled ? Zf : 0,
+    keyholes: keyholes.length, text: textInfo, back: backCS ? backLines : [], frameZ: p.frame.enabled ? Zf : 0,
     stand: foot ? 'feet' : null, feet: foot ? { front: foot.front, slotW: foot.slotW, width: foot.width } : null,
     volume: vol, credits, credit: credits.join(' · ') || null, ms: Date.now() - t0,
   };

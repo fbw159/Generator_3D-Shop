@@ -43,9 +43,11 @@ export function tileRange(bbox, z) {
   };
 }
 
-// Bildpunkte ohne Farbe (0, 0, 0 = −32.768 m) heißen „keine Daten“: Einzelne Terrain Tiles sind auf den Zoomstufen
-// 14 und 15 ganz leer (gefunden am Ätna und in der Hohen Tatra). So tief liegt kein Ort der Erde, auch kein Meeresgrund.
-const EMPTY_M = -12000;
+// Bildpunkte ohne Farbe (0, 0, 0 = −32.768 m) heißen „keine Daten“. In Europa südlich von etwa 50° N stoßen auf
+// Zoomstufe 14 und 15 an jedem 5. Längen- und Breitengrad zwei Quelldateien der Terrain Tiles zusammen (Ätna 15° O, Hohe
+// Tatra 20° O): Die Kacheln daneben sind ganz leer, und in der Naht liegt manchmal eine Rinne von mehreren tausend
+// Metern Tiefe, einen Bildpunkt breit. repairTiles bringt beides in Ordnung.
+const EMPTY_M = -12000; // tiefer liegt kein Ort der Erde, auch kein Meeresgrund
 
 /** Terrarium-Kodierung: Höhe = R·256 + G + B/256 − 32768 (Meter); leere Bildpunkte: NaN. */
 export function terrarium(r, g, b) {
@@ -63,15 +65,58 @@ export function decodeTerrarium(rgba, out, ox, oy, stride) {
 }
 
 /**
- * Lücken (NaN) eines Kachelrasters { z, tx0, ty0, w, h, data } aus den nächstgröberen Zoomstufen füllen, linear
- * zwischen deren Bildpunkten. tile: async (z, x, y) => Float32Array (256 × 256, NaN = keine Daten) oder null.
- * Alles andere im Raster bleibt, wie es ist. Rückgabe: Zahl der gefüllten Bildpunkte.
+ * Unmögliche Werte aus einem Raster nehmen (cell: Bildpunkt in m): Rinnen und Nähte bekommen den Mittelwert ihrer beiden
+ * Nachbarn, der Rest wird zur Lücke (NaN). Echtes Gelände bleibt unberührt – so steil und schmal ist keines.
  */
-export async function fillFromCoarser({ z, tx0, ty0, w, h, data }, tile, levels = 5) {
+export function dropBroken(data, w, h, cell) {
+  const deep = Math.max(300, 3 * cell), wall = Math.max(1000, 3 * cell), N = w * h;
+  const mean = (q, a) => { data[q] = (data[q - a] + data[q + a]) / 2; }; // NaN, wenn auch daneben nichts ist
+  // Rinne: auf beiden Seiten viel höher (eine Lücke zählt als höher)
+  const grooves = () => {
+    const hit = [];
+    for (let y = 0, q = 0; y < h; y++) for (let x = 0; x < w; x++, q++) {
+      const v = data[q] + deep;
+      if (x > 0 && x < w - 1 && !(data[q - 1] <= v) && !(data[q + 1] <= v) && (data[q - 1] > v || data[q + 1] > v)) hit.push(q, 1);
+      else if (y > 0 && y < h - 1 && !(data[q - w] <= v) && !(data[q + w] <= v) && (data[q - w] > v || data[q + w] > v)) hit.push(q, w);
+    }
+    for (let i = 0; i < hit.length; i += 2) mean(hit[i], hit[i + 1]);
+  };
+  grooves();
+  // Rampe in eine leere Kachel: tiefer als −500 m und gleich daneben eine Wand
+  const hit = [];
+  for (let q = 0; q < N; q++) {
+    if (!(data[q] < -500)) continue;
+    const v = data[q] + wall, x = q % w;
+    if ((x > 0 && data[q - 1] > v) || (x < w - 1 && data[q + 1] > v) || data[q - w] > v || data[q + w] > v) hit.push(q);
+  }
+  if (hit.length) { for (const q of hit) data[q] = NaN; grooves(); }
+  // Naht: Rinne ab 5 m Tiefe, schnurgerade über die ganze Kachel
+  const n = new Uint16Array(w);
+  for (let oy = 0; oy + TS <= h; oy += TS) {
+    n.fill(0);
+    for (let y = oy; y < oy + TS; y++) for (let x = 1, q = y * w + 1; x < w - 1; x++, q++) if (data[q - 1] - data[q] > 5 && data[q + 1] - data[q] > 5) n[x]++;
+    for (let x = 1; x < w - 1; x++) if (n[x] > 0.9 * TS) for (let y = oy; y < oy + TS; y++) mean(y * w + x, 1);
+  }
+  for (let y = 1; y < h - 1; y++) for (let ox = 0; ox + TS <= w; ox += TS) {
+    let k = 0;
+    for (let q = y * w + ox, e = q + TS; q < e; q++) if (data[q - w] - data[q] > 5 && data[q + w] - data[q] > 5) k++;
+    if (k > 0.9 * TS) for (let q = y * w + ox, e = q + TS; q < e; q++) mean(q, w);
+  }
+}
+
+/**
+ * Kachelraster der Terrain Tiles { z, tx0, ty0, w, h, data } in Ordnung bringen: unmögliche Werte verwerfen und Lücken
+ * aus der nächstgröberen Zoomstufe füllen (ist sie dort auch leer: aus der darüber), linear zwischen deren Bildpunkten.
+ * tile: async (z, x, y) => Float32Array (256 × 256, NaN = keine Daten) oder null. Rückgabe: Zahl der gefüllten Bildpunkte.
+ */
+export async function repairTiles({ z, tx0, ty0, w, h, data }, tile) {
+  const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (ty0 + h / TS / 2)) / 2 ** z)))); // Mitte (Bogenmaß)
+  const cell = (Z) => (156543.03 * Math.cos(lat)) / 2 ** Z;
+  dropBroken(data, w, h, cell(z));
   const cache = new Map();
   const coarse = (Z, X, Y) => {
     const n = 2 ** Z, x = ((X % n) + n) % n, key = `${Z}/${x}/${Y}`;
-    if (!cache.has(key)) cache.set(key, tile(Z, x, Y));
+    if (!cache.has(key)) cache.set(key, tile(Z, x, Y).then((d) => { if (d) dropBroken(d, TS, TS, cell(Z)); return d; }));
     return cache.get(key);
   };
   const blocks = [];
@@ -83,7 +128,7 @@ export async function fillFromCoarser({ z, tx0, ty0, w, h, data }, tile, levels 
   let filled = 0;
   await Promise.all(blocks.map(async ([ox, oy]) => {
     const tx = tx0 + ox / TS, ty = ty0 + oy / TS;
-    for (let up = 1; up <= levels && z - up >= 0; up++) {
+    for (let up = 1; up <= 5 && z - up >= 0; up++) {
       const f = 1 / 2 ** up, X = Math.floor(tx * f), Y = Math.floor(ty * f);
       const d = await coarse(z - up, X, Y);
       if (!d) continue;
@@ -140,8 +185,7 @@ export async function fetchDem(bbox, { signal, onProgress } = {}) {
   }
   await Promise.all(jobs);
   const dem = { bbox, z, tx0: r.tx0, ty0: r.ty0, w, h, data };
-  // leere Kacheln (siehe terrarium) aus der nächstgröberen Zoomstufe
-  await fillFromCoarser(dem, async (Z, X, Y) => {
+  await repairTiles(dem, async (Z, X, Y) => {
     try {
       const out = new Float32Array(TS * TS);
       decodeTerrarium(await pixels(Z, X, Y), out, 0, 0, TS);

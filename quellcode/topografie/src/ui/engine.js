@@ -145,7 +145,7 @@ export async function ensureDem(S, p, plan, signal, busy = noop) {
   const outage = [];
   if (official) {
     try {
-      dem = await loadTerrain(bbox, cellM, { signal, makeSampler, more: loadMapterhorn, fallback: tiles, onProgress: (t, f) => busy(t, Math.min(0.2, f || 0.1), 'load'), onWarn: (t) => outage.push(t) });
+      dem = await loadTerrain(bbox, cellM, { signal, makeSampler, more: loadMapterhorn, exactEdge: true, fallback: tiles, onProgress: (t, f) => busy(t, Math.min(0.2, f || 0.1), 'load'), onWarn: (t) => outage.push(t) });
     } catch (e) {
       if (e.name === 'AbortError') throw e;
       outage.push(`Amtliche Höhendaten: ${e.message}`);

@@ -2,7 +2,7 @@
 // (Overpass) bis 60 km Kartenbreite, darüber aus Natural Earth. Alle Punkte als [lon, lat].
 // Aus Lennarts Topografie-Generator 4.0 (data.js); Gipfel, Orte und Skilifte gibt es hier nicht mehr.
 import { OVERPASS_SERVERS, PAUSEN, patience, fetchStart } from '../../../stadtkarte/src/core/osm.js';
-import { decodeTerrarium, fillFromCoarser } from '../../../stadtkarte/src/core/terrain.js';
+import { decodeTerrarium, repairTiles } from '../../../stadtkarte/src/core/terrain.js';
 
 const D2R = Math.PI / 180;
 export const TERRAIN_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
@@ -73,7 +73,7 @@ async function loadTile(url, signal) {
 
 /**
  * Höhenraster laden: { kind: 'tiles', z, tx0, ty0, w, h, data: Float32Array (m, NaN = keine Daten), … }. Leere und
- * fehlende Kacheln kommen aus der nächstgröberen Zoomstufe (fillFromCoarser; filled: so viele Bildpunkte).
+ * fehlende Kacheln kommen aus der nächstgröberen Zoomstufe (repairTiles; filled: so viele Bildpunkte).
  */
 export async function fetchDem(bbox, cellM, { signal, onProgress = noop } = {}) {
   const z = chooseZoom(bbox, cellM);
@@ -107,7 +107,7 @@ export async function fetchDem(bbox, cellM, { signal, onProgress = noop } = {}) 
   await Promise.all(Array.from({ length: 6 }, worker));
   if (!got) throw new Error('Höhendaten nicht erreichbar (Terrain Tiles). Bitte Internetverbindung prüfen und später erneut versuchen.');
   const dem = { kind: 'tiles', z, tx0: t.x0, ty0: t.y0, w, h, data, tiles: nxT * nyT, failed, bbox, cellM, source: 'terrain-tiles', credits: [null] };
-  dem.filled = await fillFromCoarser(dem, async (Z, x, y) => {
+  dem.filled = await repairTiles(dem, async (Z, x, y) => {
     let px = null;
     try { px = await loadTile(url(Z, x, y), signal); } catch (e) { if (e.name === 'AbortError') throw e; }
     if (!px) return null;

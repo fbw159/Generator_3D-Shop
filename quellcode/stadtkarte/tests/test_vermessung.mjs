@@ -107,7 +107,7 @@ console.log('3. PMTiles');
   ok(await text(12, 2177, 1430) === '{"at1":{"resolution":1}}', 'Kachel über Wurzel und Unterverzeichnis gefunden');
   const before = n;
   await text(12, 2177, 1430);
-  ok(n === before + 1, 'Verzeichnisse werden nur einmal geladen');
+  ok(n === before, 'Verzeichnisse und gleiche Inhalte werden nur einmal geladen');
   ok(await text(12, 0, 0) === null, 'fehlende Kachel ergibt null');
   ok(parseDirectory(dir([{ id: 300, run: 2, len: 70000, off: 0 }, { id: 90000, run: 1, len: 5, off: 70000 }])).map((e) => [e.id, e.run, e.len, e.off]).join('|') === '300,2,70000,0|90000,1,5,70000', 'Verzeichnis mit großen Zahlen');
 }
@@ -168,7 +168,7 @@ console.log('5. Gebiete');
 }
 
 {
-  // USA: erst die gesammelten Modelle, der langsame Dienst des USGS nur, wenn sie nichts haben. Topografie wie bisher
+  // USA: erst die gesammelten Modelle, der langsame Dienst des USGS nur, wenn sie nichts haben
   const real = globalThis.fetch, bb = box(37.7955, -122.4058, 400), asked = [];
   globalThis.fetch = async (u) => { asked.push(new URL(u).host); throw new Error('kein Netz'); };
   const dem = { kind: 'grid', epsg: 4326, x0: bb[1] - 0.01, y1: bb[2] + 0.01, dx: 0.001, dy: 0.001, nx: 40, ny: 40, data: Float32Array.from({ length: 1600 }, (_, i) => 20 + i / 50), source: 'mapterhorn', label: 'Test', credits: ['USGS (über Mapterhorn)'] };
@@ -178,7 +178,7 @@ console.log('5. Gebiete');
   ok(b === null && asked.includes('elevation.nationalmap.gov'), '… haben sie nichts, wird er gefragt');
   asked.length = 0;
   await loadTerrain(bb, 2, { makeSampler });
-  ok(asked.includes('elevation.nationalmap.gov'), 'Topografie (ohne die neuen Daten): Dienst des USGS wie bisher');
+  ok(asked.includes('elevation.nationalmap.gov'), '… ohne sie (kein „more“) kommt er gleich dran');
   globalThis.fetch = real;
 }
 
