@@ -9,7 +9,7 @@
 //    Flachstellen bekommen Schnee etwas tiefer, sonnige Steilhänge später; Fels beginnt an Steilhängen und
 //    Graten früher. Die Grenze weicht dabei höchstens BAND mm von ihrer Höhe ab – so liegen beide Farben
 //    nur in wenigen Schichten nebeneinander (Farbwechsel kosten Zeit und Spülmaterial).
-import { gaussBlur, quantile, components } from './raster.js';
+import { gaussBlur, fillGaps, quantile, components } from './raster.js';
 
 // ---------------------------------------------------------------------------
 // 1. Reliefhöhe
@@ -21,8 +21,10 @@ export const RELIEF = {
   // Maßstabsgetreu (1-fach) bleibt es bis zu dieser Reliefhöhe (Anteil der Breite); darüber wird gestaucht,
   // höchstens bis CAP (Anteil der Breite) und H_ABS (mm, Drucker und Druckzeit)
   COMFORT: 0.11, CAP: 0.15, H_ABS: 60,
-  // Flaches Land: höchstens so viele mm je Meter – sonst werden Wald, Häuser und Rauschen der Höhendaten zu Bergen
-  K_NOISE: 0.04,
+  // Flaches Land: höchstens so viele mm je Meter – sonst werden Wald, Häuser und Rauschen der Höhendaten zu Bergen.
+  // Geländemodelle aus dem Laserscan zeigen den nackten Boden, dort darf es doppelt so viel sein (seit 3.5) – solange auf
+  // höchstens dem Anteil BUMPS des Landes Höhen mit Wald und Häusern mehr als BUMP Meter aufragen (bumpShare)
+  K_NOISE: 0.04, K_BARE: 0.08, BUMP: 5, BUMPS: 0.02,
   // Steilheit: das steilste halbe Prozent des Geländes soll im Modell nicht steiler sein als SLOPE_MAX
   // (Tangens; 4,0 ≈ 76°) – sonst stehen Gebirge auf großen Karten als Wände und Nadeln da
   SLOPE_Q: 0.995, SLOPE_MAX: 4.0,
@@ -78,14 +80,32 @@ export function terrainStats(elev, land, g, sea) {
 }
 
 /**
+ * Ragen Wald und Häuser aus den Höhen? h: Höhen (m) je Knoten, rough: 1 = grobe Höhe (Terrain Tiles, GLO-30), dry: 1 = Land
+ * ohne Seen und Flüsse. Verglichen wird mit dem Boden ringsum, aus den genauen Höhen in die Lücken hinein fortgesetzt:
+ * Strand, Watt und Hafenbecken liegen auf seiner Höhe und stören nicht. Rückgabe: Anteil von dry, der stört (0 … 1).
+ */
+export function bumpShare(h, rough, dry, nx, ny) {
+  let n = 0, some = false, all = true;
+  for (let q = 0; q < h.length; q++) { if (!rough[q]) all = false; if (dry[q]) { n++; if (rough[q]) some = true; } }
+  if (!some) return 0;
+  if (all) return 1;
+  const ground = Float64Array.from(h, (v, q) => (rough[q] ? NaN : v));
+  fillGaps(ground, nx, ny);
+  let k = 0;
+  for (let q = 0; q < h.length; q++) if (dry[q] && rough[q] && Math.abs(h[q] - ground[q]) > RELIEF.BUMP) k++;
+  return k / n;
+}
+
+/**
  * Automatische Reliefhöhe.
  * st: terrainStats, scale: mm je m (Maßstab), innerW: Geländebreite im Modell (mm),
- * opt: { adjust (−50 … +50 %), factor (> 0: feste Überhöhung, die Automatik entfällt) }.
+ * opt: { adjust (−50 … +50 %), factor (> 0: feste Überhöhung, die Automatik entfällt), flat (mm je Meter, die flaches
+ * Land höchstens bekommt; sonst K_NOISE) }.
  * Rückgabe: { k (mm je m), exag (Überhöhung), auto (Überhöhung der Automatik, gerundet), reliefMM (tiefster bis
  * höchster Punkt), target, real, rule: 'flach' | 'ziel' | 'real' | 'gestaucht', limit: null | 'steil' | 'rauschen' | 'hoch' }
  */
 export function autoRelief(st, scale, innerW, opt = {}) {
-  const R = RELIEF;
+  const R = RELIEF, flat = opt.flat || R.K_NOISE;
   const span = Math.max(1e-6, st.hi - st.lo);
   const hAbs = Math.min(R.H_ABS, R.CAP * innerW * 2); // äußerste Grenze auch für feste Überhöhung und Regler
   // f: Überhöhung (genau, ohne Umweg über den Maßstab – sonst steht 1,6999999 statt 1,7 im Bericht)
@@ -101,7 +121,7 @@ export function autoRelief(st, scale, innerW, opt = {}) {
   let k, rule, limit = null;
   if (real < target) {
     k = target / st.delta; rule = 'ziel';
-    if (k > R.K_NOISE && k > scale) { k = Math.max(scale, R.K_NOISE); limit = 'rauschen'; }
+    if (k > flat && k > scale) { k = Math.max(scale, flat); limit = 'rauschen'; }
     // Steilheit begrenzen, aber nie unter maßstabsgetreu
     if (st.slopeQ > 0 && k * st.slopeQ > R.SLOPE_MAX && k > scale) { k = Math.max(scale, R.SLOPE_MAX / st.slopeQ); limit = 'steil'; }
   } else {

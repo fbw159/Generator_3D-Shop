@@ -10,16 +10,20 @@
 //   7. „All rights reserved“ (Großbritannien, Neuseeland) nur, wenn dort wirklich Terrain Tiles im Land stecken
 //   8. Mapterhorn fällt aus: Terrain Tiles wie bisher, Hinweis im Prüfbericht
 //   9. Grenzen: Tschechien und Spanien liefern jenseits der Grenze 0 m, Frankreich am Rand Löcher (Topografie, Stadtkarte)
+//  10. Flaches Land (seit 3.5): doppelt so hoch, wo die Höhen den nackten Boden zeigen; Aufträge bis 3.4.1 wie damals
 // Aufruf (im Ordner quellcode): node topografie/tests/test_hoehen.mjs
 import { setup, ok, done } from './lib.mjs';
 import { hoehennetz, fein, grob, GRENZE } from './hoehennetz.mjs';
 import { planGeometry, withDefaults } from '../src/core/proj.js';
 import { fetchDem, chooseZoom } from '../src/core/data.js';
 import { makeSampler } from '../src/core/sampler.js';
-import { buildModel, wrapCredit, TERRAIN_BACK } from '../src/core/model.js';
+import { buildModel, wrapCredit, TERRAIN_BACK, RELIEF } from '../src/core/model.js';
+import { niceFactor } from '../src/core/relief.js';
+import { reliefWhy } from '../src/core/texte.js';
 import { ensureDem, orderJson, applyOrder, officialLabels } from '../src/ui/engine.js';
 import { mapterhornSources, mapterhornCredit, loadMapterhorn, _test } from '../../stadtkarte/src/core/mapterhorn.js';
 import { loadTerrain } from '../../stadtkarte/src/core/laserdata.js';
+import { OHNE_MODELL, inRing } from '../../stadtkarte/src/core/umrisse.js';
 import { fetchDem as stadtDem, chooseZoom as stadtZoom, makeSampler as stadtSampler, terrarium, dropBroken } from '../../stadtkarte/src/core/terrain.js';
 import { freeAll } from '../../stadtkarte/src/core/geo.js';
 
@@ -316,6 +320,69 @@ console.log('9. Grenzen');
   N.weltweit = (h) => h; N.spanien = () => true; N.null();
   S = await laden(karte(41.5, -6.3, 8));
   ok(quellen(S.dem) === 'cnig-mdt05' && !N.n.terrain, 'mitten in Spanien: Terrain Tiles werden nicht gefragt');
+}
+
+console.log('10. Flaches Land');
+{
+  /** Dieselbe Landschaft, vierzigmal so flach: 30 m hoch, auf und ab um gut 20 m. */
+  const eben = (d) => (d.layers ? { ...d, layers: d.layers.map(eben) } : { ...d, data: d.data.map((h) => 30 + (h - 1400) / 40) });
+  const flach = (p, d, w = null) => bauen(p, eben(d), w).meta;
+  const fach = (p, k) => niceFactor(k / planGeometry(p).scale), hoch = (m) => `${zahl(m.reliefMM)} mm, Wald und Häuser auf ${m.relief.bumps} % des Landes`;
+  const wie = (m, p, k) => m.relief.flat === k && m.relief.limit === 'rauschen' && m.exaggeration === fach(p, k);
+  const { K_NOISE: ALT, K_BARE: NEU } = RELIEF;
+
+  const p = karte(47.1, 11.4, 8), S = await laden(p), neu = flach(p, S.dem);
+  ok(wie(neu, p, NEU) && neu.relief.bumps === 0, `Tirol 8 km, ${Math.round(neu.hi - neu.lo)} m Höhenunterschied, Geländemodell: ${hoch(neu)}`);
+  ok(/sonst würden Dämme und Böschungen zu Hügeln/.test(reliefWhy(neu)), `… Prüfbericht: ${reliefWhy(neu)}`);
+  const H = karte(51.8, 10.6, 8), h = flach(H, (await laden(H)).dem);
+  ok(wie(h, H, NEU), `Deutschland (DGM5): ${hoch(h)}`);
+
+  // Aufträge: bis 3.4.1 wie damals, ohne neuen Abruf; neue behalten ihre Höhe; „Daten neu laden“ stellt um
+  const j = JSON.parse(orderJson(S, p, true)), alt = JSON.parse(JSON.stringify(j)); alt.version = '3.4.1'; delete alt.dem.dem.flat;
+  const oeffnen = async (o) => { const T = {}; applyOrder(T, o); N.null(); await ensureDem(T, T.params, planGeometry(T.params)); return T; };
+  let T = await oeffnen(alt), m = flach(T.params, T.dem);
+  ok(!N.urls.length && wie(m, p, ALT) && neu.reliefMM / m.reliefMM > 1.7, `Auftrag aus 3.4.1: ${zahl(m.reliefMM)} mm wie damals, kein Abruf`);
+  ok(/sonst würden Wald und Häuser zu Hügeln/.test(reliefWhy(m)), '… Begründung wie damals');
+  T.dem = null; await ensureDem(T, T.params, planGeometry(T.params)); m = flach(T.params, T.dem);
+  ok(wie(m, p, NEU), `… „Daten neu laden“: ${zahl(m.reliefMM)} mm`);
+  T = await oeffnen(j); m = flach(T.params, T.dem);
+  ok(!N.urls.length && m.reliefMM.toFixed(1) === neu.reliefMM.toFixed(1), 'neuer Auftrag hin und zurück: gleiche Höhe, kein Abruf');
+  const berg = bauen(p, S.dem).meta, bergAlt = bauen(p, { ...S.dem, flat: undefined }).meta;
+  ok(berg.exaggeration === bergAlt.exaggeration && berg.reliefMM === bergAlt.reliefMM, `Berge unverändert (${zahl(berg.reliefMM)} mm)`);
+
+  // Terrain Tiles: wie bisher; stecken sie nur in einem Teil, kommt es darauf an, ob dort Wald und Häuser aufragen
+  const W = { ...p, relief: { ...p.relief, official: false } }; m = flach(W, (await laden(W)).dem);
+  ok(wie(m, W, ALT) && m.relief.bumps === 100, `„Amtliche Höhen“ aus: ${hoch(m)}`);
+  const wald = (x, la, lo) => x + (Math.sin(la * 3000) * Math.sin(lo * 2000) > 0 ? 600 : 0); // jede zweite Fläche, eingeebnet 15 m hoch
+  const rand = -5.0977, west = async (lon) => { const q = karte(56.797, lon, 15, { detail: 'mid' }); N.weltweit = wald; N.meer = (z, x) => ((x + 1) / 2 ** z) * 360 - 180 <= rand + 1e-3; const L = await laden(q); N.meer = () => false; N.weltweit = (x) => x; return [q, L.dem]; };
+  let [q, d] = await west(-5.0); m = flach(q, d);
+  ok(d.kind === 'stack' && wie(m, q, ALT) && m.relief.bumps > 3 && m.relief.bumps < 8, `Terrain Tiles in einem Streifen: ${hoch(m)}`);
+  m = flach(q, d, kueste(q, rand + 0.005));
+  ok(m.relief.flat === NEU && m.relief.bumps === 0, `… liegt dort das Meer: ${hoch(m)}`);
+  [q, d] = await west(-4.977); m = flach(q, d);
+  ok(d.kind === 'stack' && wie(m, q, NEU) && m.relief.bumps > 0 && m.relief.bumps <= 2, `… schmaler Streifen: ${hoch(m)}`);
+
+  // Mapterhorn, aber kein Geländemodell im Nachbarland: Dort steckt GLO-30 mit seinen Wäldern
+  const glo = async (la, lo, km, f) => { const r = karte(la, lo, km); N.sammlung = f; const L = await laden(r); N.sammlung = null; return [r, L]; };
+  const ohne = (la, lo) => OHNE_MODELL.some((f) => inRing(la, lo, f));
+  const wo = { drin: [[47.87, 17.27], [47.99, 17.2], [45.81, 15.98], [48.62, 22.29], [52.56, 23.81], [54.71, 20.51], [55.73, 26.25], [57.82, 28.33], [59.37, 28.28], [60.71, 28.75]],
+    draussen: [[47.775, 17.035], [48.15, 17.11], [45.9, 15.59], [49.78, 22.77], [52.7, 23.85], [54.36, 19.68], [54.31, 22.3], [55.87, 26.53], [57.77, 26.95], [59.37, 28.1], [61.06, 28.19], [54.1, 12.1], [47.05, 9.6], [60, 10]] };
+  ok(wo.drin.every((x) => ohne(...x)) && !wo.draussen.some((x) => ohne(...x)), `Umrisse der Länder ohne Geländemodell: ${wo.drin.length + wo.draussen.length} Orte auf der richtigen Seite`);
+  let [r, L] = await glo(47.72, 17.08, 12, (x, la, lo) => (ohne(la, lo) ? wald(x, la, lo) : x)); m = flach(r, L.dem);
+  ok(L.dem.source === 'mapterhorn' && L.dem.coarse.length === 1 && wie(m, r, ALT) && m.relief.bumps > 2, `Andau, Grenze zu Ungarn: ${hoch(m)}`);
+  T = await oeffnen(JSON.parse(orderJson(L, r, true)));
+  ok(!N.urls.length && flach(r, T.dem).reliefMM.toFixed(1) === m.reliefMM.toFixed(1), '… auch aus dem Auftrag');
+  [r, L] = await glo(47.85, 16.72, 12, null); m = flach(r, L.dem);
+  ok(L.dem.source === 'mapterhorn' && !L.dem.coarse && wie(m, r, NEU), `Neusiedler See, ganz in Österreich: ${hoch(m)}`);
+  // … und ganze Kacheln, für die das Verzeichnis nichts anderes nennt (hier östlich von 16,3477° Ost)
+  const kante = 16.3477;
+  [r, L] = await glo(51, 16.28, 12, (x, la, lo) => (lo > kante ? wald(x, la, lo) : x)); m = flach(r, L.dem);
+  ok(L.dem.source === 'mapterhorn' && L.dem.coarse.length > 0 && wie(m, r, ALT) && m.relief.bumps > 2, `Land mit Lücken im Geländemodell: ${hoch(m)}`);
+  [r, L] = await glo(51, 16.28, 12, null); m = flach(r, L.dem);
+  ok(L.dem.coarse.length > 0 && wie(m, r, NEU) && m.relief.bumps < 2, `… dort nur Felder: ${hoch(m)}`);
+  [r, L] = await glo(68.25, 12.1, 15, (x, la, lo) => (lo < 11.953 ? wald(x, la, lo) : x)); m = flach(r, L.dem);
+  const meer = flach(r, L.dem, kueste(r, 11.96));
+  ok(wie(m, r, ALT) && meer.relief.flat === NEU && meer.relief.bumps === 0, `Küste: GLO-30 nur im Meer zählt nicht (${hoch(meer)})`);
 }
 
 N.zurueck();

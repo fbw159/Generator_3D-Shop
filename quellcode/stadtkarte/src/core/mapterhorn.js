@@ -11,7 +11,7 @@
 // dessen eigener Dienst schon geliefert hat (laserdata.js, TERRAIN_SOURCES).
 import { getBuffer, getRange, pool, rgba, decodePixel, lon2tile, lat2tile } from './laserdata.js';
 import { PMTiles } from './pmtiles.js';
-import { DE_INNEN, within } from './umrisse.js';
+import { DE_INNEN, OHNE_MODELL, within, clipRing } from './umrisse.js';
 
 const TILES = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';
 const INDEX = 'https://download.mapterhorn.com/coverage-index.pmtiles';
@@ -54,37 +54,51 @@ async function twice(fn, signal) {
 /** Kachelspalte: über die Datumsgrenze hinweg geht es bei 0 weiter. */
 const wrapX = (x, z) => { const n = 2 ** z; return ((x % n) + n) % n; };
 
+/** Umriss einer Kachel: [Breite, Länge, …] wie in umrisse.js. */
+const tileRing = (z, x, y) => {
+  const lat = (v) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * v) / 2 ** z))) * 180) / Math.PI, lon = (v) => (v / 2 ** z) * 360 - 180;
+  const s = lat(y + 1), w = lon(x), n = lat(y), e = lon(x + 1);
+  return [s, w, s, e, n, e, n, w];
+};
+
 let index = null;
 
 /**
  * Quellen im Ausschnitt: [{ id, res, name, producer, license, website }], feinste zuerst. In Deutschland (bis auf
  * den Streifen an den Grenzen) ohne Abfrage leer: Dort liefern die deutschen Dienste.
+ * Dazu .coarse: Flächen [Breite, Länge, …], für die es auch hier nur GLO-30 gibt (Wald und Häuser sind darin Hügel) – ganze
+ * Kacheln laut Verzeichnis und Nachbarländer ohne Geländemodell. An deren Grenze nennt das Verzeichnis beide Quellen.
  */
 export async function mapterhornSources(bbox) {
-  if (within(DE_INNEN, bbox)) return [];
+  if (within(DE_INNEN, bbox)) return Object.assign([], { coarse: [] });
   // bleibt für alle Abrufe, daher ohne Abbruchsignal
   if (!index) index = new PMTiles(INDEX, (u, a, n) => twice(() => getRange(u, a, n, { timeout: WAIT })));
   const archive = index;
   const x0 = Math.floor(lon2tile(bbox[1], BASE_Z)), x1 = Math.floor(lon2tile(bbox[3], BASE_Z));
   const y0 = Math.floor(lat2tile(bbox[2], BASE_Z)), y1 = Math.floor(lat2tile(bbox[0], BASE_Z));
   const jobs = [];
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) jobs.push([wrapX(x, BASE_Z), y]);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) jobs.push([x, y]);
   if (jobs.length > MAX_INDEX) throw new Error('Ausschnitt zu groß');
-  const all = new Map(), seen = new Set();
+  const all = new Map(), seen = new Map(), coarse = [];
   try {
     await pool(jobs, 4, async ([x, y]) => {
-      const b = await archive.tile(BASE_Z, x, y);
-      if (!b || seen.has(b)) return;
-      seen.add(b);
-      for (const [id, v] of Object.entries(JSON.parse(new TextDecoder().decode(b)))) {
-        if (!all.has(id)) all.set(id, { id, res: +v.resolution || 30, name: v.name, producer: v.producer, short: v.producer_short, license: v.license, website: v.website });
+      const b = await archive.tile(BASE_Z, wrapX(x, BASE_Z), y);
+      if (b && !seen.has(b)) {
+        let fine = false;
+        for (const [id, v] of Object.entries(JSON.parse(new TextDecoder().decode(b)))) {
+          if (!all.has(id)) all.set(id, { id, res: +v.resolution || 30, name: v.name, producer: v.producer, short: v.producer_short, license: v.license, website: v.website });
+          if (all.get(id).res <= MAX_RES) fine = true;
+        }
+        seen.set(b, fine);
       }
+      if (!b || !seen.get(b)) coarse.push(tileRing(BASE_Z, x, y));
     });
   } catch (e) {
     if (index === archive) index = null; // beim nächsten Mal von vorn (auch falls die Datei inzwischen eine neue ist)
     throw e;
   }
-  return [...all.values()].sort((a, b) => a.res - b.res || (a.id < b.id ? -1 : 1));
+  for (const f of OHNE_MODELL) { const c = clipRing(f, bbox); if (c.length > 4) coarse.push(c); }
+  return Object.assign([...all.values()].sort((a, b) => a.res - b.res || (a.id < b.id ? -1 : 1)), { coarse: coarse.map((c) => c.map((v) => Math.round(v * 1e5) / 1e5)) });
 }
 
 /** Quellenvermerk: kurz (Rückseite der Karte) und ausführlich (Prüfbericht, LIESMICH.txt). */
@@ -187,7 +201,7 @@ export async function loadMapterhorn(bbox, cellM, used = [], ctx = {}) {
   return {
     kind: 'tiles', z: z + 1, tx0, ty0, w, h, data, bbox,
     source: 'mapterhorn', label: mapterhornLabel(sources, used),
-    credits: [mapterhornCredit(sources)], sources: sources.map((s) => s.id),
+    credits: [mapterhornCredit(sources)], sources: sources.map((s) => s.id), ...(sources.coarse.length ? { coarse: sources.coarse } : {}),
   };
 }
 

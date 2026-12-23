@@ -1,7 +1,7 @@
 // Prüft die Automatik (relief.js): Reliefhöhe, Regler, Klimagrenzen, Farbzonen und ihre Regeln.
 // Aufruf: node topografie/tests/test_relief.mjs
 import { ok, done } from './lib.mjs';
-import { autoRelief, terrainStats, targetRelief, niceFactor, climateLines, zoneLines, naturalOffsets, zoneMask, smoothNoise, RELIEF, ZONES } from '../src/core/relief.js';
+import { autoRelief, bumpShare, terrainStats, targetRelief, niceFactor, climateLines, zoneLines, naturalOffsets, zoneMask, smoothNoise, RELIEF, ZONES } from '../src/core/relief.js';
 
 console.log('Reliefhöhe');
 {
@@ -23,6 +23,12 @@ console.log('Reliefhöhe');
   // flaches Land: sichtbar, aber Rauschen bleibt klein
   const flach = autoRelief(st(0, 40), W / 30000, W);
   ok(flach.limit === 'rauschen' && mm(flach) >= 1 && mm(flach) <= 2.2, `Küste 30 km, 40 m Höhenunterschied: ${mm(flach)} mm`);
+  // … mit Höhen aus dem Laserscan (nackter Boden) bis etwa 45 m Höhenunterschied doppelt so hoch, ab etwa 110 m wie bisher
+  const kahl = (s, m) => autoRelief(s, W / m, W, { flat: RELIEF.K_BARE });
+  const k40 = kahl(st(0, 40), 30000), k70 = kahl(st(0, 70), 20000), w70 = autoRelief(st(0, 70), W / 20000, W);
+  ok(k40.limit === 'rauschen' && k40.k <= RELIEF.K_BARE * 1.15 && Math.abs(k40.reliefMM / flach.reliefMM - 2) < 0.35, `… nackter Boden: ${mm(k40)} mm`);
+  ok(k70.limit === null && w70.limit === 'rauschen' && mm(k70) > mm(w70) * 1.2 && mm(k70) < targetRelief(70, W) * 1.15, `… 70 m Höhenunterschied: ${mm(k70)} statt ${mm(w70)} mm, bis zum Ziel der Automatik`);
+  ok([[[0, 115], 20000], [[120, 1140], 60000], [[500, 3000], 60000], [[600, 2600], 25000], [[1600, 4400], 6000]].every(([[a, b], m]) => kahl(st(a, b), m).exag === autoRelief(st(a, b), W / m, W).exag), '… Hügel und Berge bleiben, wie sie waren');
   // Länderkarte: stark überhöht, ähnliche Höhe wie die Alpenkarte
   const land = autoRelief(st(0, 2900, 600), W / 900000, W);
   ok(land.exag >= 15 && land.exag <= 40 && mm(land) > 9 && mm(land) < 16, `Land 900 km: ${mm(land)} mm, ${land.exag}-fach`);
@@ -40,6 +46,18 @@ console.log('Reliefhöhe');
   ok(hoch.limit === 'hoch' && hoch.reliefMM <= RELIEF.H_ABS + 1e-6, `Grenze: ${mm(hoch)} mm`);
   ok(targetRelief(0, W) < targetRelief(500, W) && targetRelief(500, W) < targetRelief(3000, W) && targetRelief(8000, W) < RELIEF.G_MAX * W + 1e-9, 'Ziel wächst mit dem Höhenunterschied und sättigt');
   ok(niceFactor(1.62) === 1.7 && niceFactor(0.93) === 0.95 && niceFactor(27) === 25, 'runde Überhöhungen');
+}
+
+console.log('Wald und Häuser in den Höhen');
+{
+  // 100 × 100 Knoten, Boden 10–12 m; die rechten zehn Spalten haben nur grobe Höhen
+  const nx = 100, ny = 100, N = nx * ny, boden = (q) => 11 + Math.sin(q / 7), rough = Uint8Array.from({ length: N }, (_, q) => (q % nx >= 90 ? 1 : 0)), dry = new Uint8Array(N).fill(1);
+  const mit = (f) => Float64Array.from({ length: N }, (_, q) => boden(q) + (rough[q] ? f(q) : 0)), wald = (q) => (Math.floor(q / nx / 5) % 2 ? 15 : 1);
+  ok(bumpShare(mit(() => 0), new Uint8Array(N), dry, nx, ny) === 0 && bumpShare(mit(() => 0), new Uint8Array(N).fill(1), dry, nx, ny) === 1, 'nur Laserscan: 0 %, nur Terrain Tiles: 100 %');
+  ok(bumpShare(mit((q) => 3 * Math.cos(q)), rough, dry, nx, ny) === 0, 'Streifen auf der Höhe ringsum (Strand, Watt, Hafen): stört nicht');
+  ok(Math.abs(bumpShare(mit(wald), rough, dry, nx, ny) - 0.05) < 1e-9, 'Streifen, zur Hälfte Wald: 5 % des Landes');
+  ok(Math.abs(bumpShare(mit((q) => -wald(q)), rough, dry, nx, ny) - 0.05) < 1e-9, '… Löcher zählen genauso');
+  ok(bumpShare(mit(wald), rough, dry.map((v, q) => (q % nx >= 90 ? 0 : 1)), nx, ny) === 0, 'im Meer und in Seen zählt nichts');
 }
 
 console.log('Klimagrenzen');

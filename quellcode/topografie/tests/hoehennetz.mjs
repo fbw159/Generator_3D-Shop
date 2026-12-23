@@ -133,13 +133,14 @@ function idee(u, land) {
 /**
  * Netz einschalten. Rückgabe N: N.n zählt die Abrufe je Dienst, N.leer(z, x, y) bestimmt leere Terrain Tiles,
  * N.naht(z, x, i, h) deren falsche Höhe in Spalte i (0 = keine), N.weltweit(h, Breite, Länge) ihre Höhe überhaupt,
+ * N.sammlung(h, Breite, Länge) die Höhe in den Mapterhorn-Kacheln (null: unverändert),
  * N.spanien(Breite, Länge) das Land im spanischen Dienst, N.meer(z, x, y) fehlende Mapterhorn-Kacheln, N.aus = Set
  * der Dienste, die mit 503 antworten, N.wackelt = so viele Abrufe von Mapterhorn scheitern noch; N.zurueck() stellt
  * fetch wieder her.
  */
 export function hoehennetz() {
   const datei = verzeichnis();
-  const N = { n: {}, urls: [], leer: () => false, naht: () => 0, weltweit: (h) => h, spanien: () => true, meer: () => false, aus: new Set(), wackelt: 0, null() { N.n = {}; N.urls = []; } };
+  const N = { n: {}, urls: [], leer: () => false, naht: () => 0, weltweit: (h) => h, sammlung: null, spanien: () => true, meer: () => false, aus: new Set(), wackelt: 0, null() { N.n = {}; N.urls = []; } };
   const real = { fetch: globalThis.fetch, bmp: globalThis.createImageBitmap, cv: globalThis.OffscreenCanvas };
   const bild = (u8) => new Response(u8, { status: 200 });
   // Deutschland südlich bis 47,55° N, sonst 0 m wie beim echten Dienst (Umriss in Schritten von einem Hundertstelgrad)
@@ -165,7 +166,7 @@ export function hoehennetz() {
     if (dienst === 'ign') return bild(ign(u));
     if (dienst === 'idee') return bild(idee(u, N.spanien));
     const [z, x, y] = (u.match(/\/(\d+)\/(\d+)\/(\d+)\.\w+$/) || []).slice(1).map(Number);
-    if (dienst === 'mapterhorn') return z > 16 || N.meer(z, x, y) ? new Response('', { status: 404 }) : bild(kachel(z, x, y, 512, true));
+    if (dienst === 'mapterhorn') return z > 16 || N.meer(z, x, y) ? new Response('', { status: 404 }) : bild(kachel(z, x, y, 512, true, 'terrarium', N.sammlung));
     if (dienst === 'terrain') return bild(N.leer(z, x, y) ? new Uint8Array(256 * 256 * 4) : kachel(z, x, y, 256, false, 'terrarium', (h, la, lo, i) => N.weltweit(N.naht(z, x, i, h) || h, la, lo)));
     if (dienst === 'dgm5') return bild(kachel(z, x, y, 512, true, 'mapbox', de));
     if (dienst === 'gsi') return bild(kachel(z, x, y, 256, true, 'gsi'));

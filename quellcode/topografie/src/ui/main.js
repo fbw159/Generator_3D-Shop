@@ -724,10 +724,10 @@ function openOrder(j) {
     writeForm();
     gpxInfo();
     const plan = refreshSelection();
-    mapView.fitTo(plan);
+    mapView.fitTo(plan, true);
     // beim Öffnen direkt nach dem Seitenstart steht die Kartengröße evtl. noch nicht fest
     mapView.invalidate();
-    setTimeout(() => mapView.fitTo(plan), 80);
+    setTimeout(() => mapView.fitTo(plan, true), 80);
     dataInfo();
     $('#relief-info').textContent = 'Die Höhe des Reliefs richtet sich automatisch nach dem Gelände. Mit dem Regler wird es bis zu 50 % flacher oder höher.';
     toast((r.auftrag ? `Kundenauftrag ${r.auftrag.nummer || ''} geladen` : 'Auftrag geladen') + (r.withData ? ' (mit Höhendaten und Gewässern – kein neuer Abruf nötig).' : '.'), r.auftrag ? 6000 : 3500);
@@ -819,7 +819,7 @@ function init() {
   writeForm();
   gpxInfo();
   landInfo();
-  mapView.fitTo(refreshSelection());
+  mapView.fitTo(refreshSelection(), true);
 
   $('#form').addEventListener('input', (e) => {
     const t = e.target;

@@ -39,6 +39,8 @@ export function meshesOf(result) {
   return cache;
 }
 
+const OVERLAP = 0.5; // mm³: So viel dürfen sich die Teile einer Platte durchs Runden überschneiden
+
 /**
  * Prüfbericht: Netze, Überschneidungen, Filamente, Platten, Richtwerte.
  * opt.generator: Name im Bericht (Standard Stadtkarten-Generator; die Topografie nutzt denselben Bericht).
@@ -88,8 +90,20 @@ export function makeReport(result, opt = {}) {
         const uv = G.vol3(u);
         o.union = u;
         orep.volume_cm3 = Math.round(uv / 10) / 100;
-        orep.overlap_mm3 = Math.round((sum - uv) * 1000) / 1000;
-        if (Math.abs(uv - sum) > 0.5) issues.push(`${o.name}: Teile überschneiden sich (${((sum - uv) / 1000).toFixed(3)} cm³)`);
+        // Die Vereinigung ist nur der schnelle Test. Passt ihr Volumen nicht zu den Teilen, zählt, was je zwei Teile wirklich
+        // gemeinsam haben: An langen Küsten verrechnet sich die Vereinigung selbst um ein paar mm³ (Reliefkarte Warnemünde,
+        // 23.12.2026: 4 mm³ mehr als alle Teile zusammen) – bis 3.4.1 stand dann fälschlich „überschneiden sich“ im Bericht.
+        let shared = sum - uv;
+        if (Math.abs(shared) > OVERLAP) {
+          shared = 0;
+          for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) {
+            const both = G.inter3(list[a], list[b]);
+            shared += G.vol3(both);
+            G.free(both);
+          }
+        }
+        orep.overlap_mm3 = Math.round(shared * 1000) / 1000;
+        if (shared > OVERLAP) issues.push(`${o.name}: Teile überschneiden sich (${(shared / 1000).toFixed(3)} cm³)`);
       } else {
         orep.volume_cm3 = Math.round(sum / 10) / 100;
       }

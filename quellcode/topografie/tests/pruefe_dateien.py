@@ -10,7 +10,9 @@ import verify_all  # noqa: E402
 dirs = [a for a in sys.argv[1:] if not a.startswith('--')] or sorted(glob.glob(os.path.join(HERE, 'tmp', 'varianten', '*/')))
 if not dirs:
     sys.exit('Keine Varianten gefunden – erst node topografie/tests/test_modell.mjs ausführen.')
-out = verify_all.main(dirs, slice_check=False)
+# Land und Wasser werden getrennt auf 0,004 mm genau vereinfacht. An langen Küsten überschneiden sie sich deshalb um ein paar
+# Hundertstel mm³ (Haut unter 0,001 mm, an einer Flussmündung einmal 0,02 mm dick) – im Druck ohne Folgen.
+out = verify_all.main(dirs, slice_check=False, max_overlap=0.1)
 bad = 0
 print('\n===== Zusammenfassung =====')
 for r in out:

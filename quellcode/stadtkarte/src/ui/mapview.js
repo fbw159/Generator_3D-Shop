@@ -68,8 +68,13 @@ export class MapView {
     if (!this.map.hasLayer(this.dataBox)) this.dataBox.addTo(this.map);
   }
 
-  fitTo(plan) {
-    this.map.fitBounds(L.latLngBounds(plan.outer.length ? plan.outer : plan.inner).pad(0.12));
+  /**
+   * Karte auf den Ausschnitt stellen. jump: ohne Zoom-Bewegung – beim Seitenstart und wenn ein Auftrag geöffnet wird.
+   * Solange die Bewegung läuft, überhört Leaflet jeden neuen Ausschnitt: Ein Auftrag von der Startseite kam bis 3.4.1
+   * genau dann an, und die Karte blieb am zuletzt benutzten Ort stehen.
+   */
+  fitTo(plan, jump = false) {
+    this.map.fitBounds(L.latLngBounds(plan.outer.length ? plan.outer : plan.inner).pad(0.12), jump ? { animate: false } : {});
   }
 
   viewCenter() {

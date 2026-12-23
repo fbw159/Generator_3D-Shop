@@ -8,8 +8,8 @@ import { setup, fixtureDem, synthIsland, layerRuns, ok, done, TESTS } from './li
 import { buildModel, LIFT } from '../src/core/model.js';
 import { reportOf, projectFile, makeStlFiles } from '../src/core/export.js';
 import { planGeometry, withDefaults, frameWidthFor } from '../src/core/proj.js';
-import { ZONES } from '../src/core/relief.js';
-import { freeAll } from '../../stadtkarte/src/core/geo.js';
+import { ZONES, RELIEF } from '../src/core/relief.js';
+import { freeAll, translate3 } from '../../stadtkarte/src/core/geo.js';
 import { PRINT_SETTINGS } from '../../stadtkarte/src/core/druck.js';
 
 await setup();
@@ -17,6 +17,7 @@ const tirol = fixtureDem('tirol');
 const T = { center: { lat: 47.27, lon: 11.45 }, groundWidth: 45000, name: 'Innsbruck', text: { top: 'INNSBRUCK', bottom: 'Tirol' } };
 const insel = synthIsland({ lat: 54.4, lon: 13.4 }, 60);
 const I = { center: { lat: 54.4, lon: 13.4 }, groundWidth: 60000, name: 'Insel', text: { top: 'INSEL', bottom: '' } };
+const kueste = synthIsland({ lat: 54.17, lon: 12.09 }, 10, { top: 25 }); // flaches Land am Meer, Höhen aus dem Laserscan
 // Strecke quer durch das Inntal hinauf ins Gebirge (Punkte [lon, lat, Höhe, Zeit])
 const track = { name: 'Testtour', segments: [Array.from({ length: 60 }, (_, k) => [11.36 + 0.004 * k, 47.26 - 0.0022 * k + 0.004 * Math.sin(k / 4), null, null])], points: 60, hasEle: false, hasTime: false, start: null };
 const tirolSee = { source: 'osm', lakes: [{ rings: [[[11.40, 47.262], [11.43, 47.262], [11.43, 47.268], [11.40, 47.268]]], river: false, name: 'Testsee im Tal' }], rivers: [{ pts: [[11.20, 47.262], [11.35, 47.262], [11.50, 47.283], [11.70, 47.30]], w: 1, name: 'Inn (ungefähr)' }] };
@@ -38,6 +39,7 @@ export const VARIANTEN = {
   // Ausschnitt um die Nachbarinsel: Die Hauptinsel ragt von Westen herein und wird vom Kartenrand angeschnitten
   insel_angeschnitten: { p: { ...I, center: { lat: insel.isl2[1], lon: insel.isl2[0] }, groundWidth: 36000, name: 'Nachbarinsel', text: { top: 'NACHBARINSEL', bottom: '' }, land: { keepOnly: { lat: insel.isl2[1], lon: insel.isl2[0] } } }, dem: insel.dem, water: insel.water },
   insel_fluesse_alle: { p: { ...I, water: { rivers: 'colorAll' }, mark: { enabled: true, shape: 'pin', lat: 54.42, lon: 13.5 } }, dem: insel.dem, water: insel.water },
+  kueste_flach: { p: { center: { lat: 54.17, lon: 12.09 }, groundWidth: 10000, name: 'Küste', text: { top: 'KÜSTE', bottom: '' } }, dem: { ...kueste.dem, flat: RELIEF.K_BARE }, water: kueste.water },
   flach: { p: { ...I, name: 'Flach', text: { top: 'FLACH', bottom: '' } }, dem: null, water: null },
   einfarbig: { p: { ...T, palette: 'manual', filaments: [{ color: '#FFFFFF', label: 'Weiß', kind: 'PLA-Matte' }], slots: { base: 1, frame: 1, snow: 1, feet: 1, water: 1, text: 1, mark: 1, rock: 1, track: 1, land: 1 } }, dem: tirol, water: tirolSee },
   zweifarbig: { p: { ...T, palette: 'manual', filaments: [{ color: '#FFFFFF', label: 'Weiß', kind: 'PLA-Matte' }, { color: '#0078BF', label: 'Marineblau', kind: 'PLA-Matte' }], slots: { base: 1, frame: 1, snow: 1, feet: 1, water: 2, text: 2, mark: 2, rock: 1, track: 1, land: 1 } }, dem: tirol, water: tirolSee },
@@ -145,6 +147,7 @@ for (const [name, v] of Object.entries(VARIANTEN)) {
     ok(weit < 0.5, `kein Rest der Hauptinsel und kein Grat am Kartenrand (${weit.toFixed(2)} mm² über dem Meer, bis ${hoch.toFixed(1)} mm hoch)`);
   }
   if (name === 'insel_fluesse_alle') ok(m.riverColor === null && r0.swaps > sum.inselSwaps, `Flüsse überall farbig: ${r0.swaps} Wechsel statt ${sum.inselSwaps}`);
+  if (name === 'kueste_flach') ok(m.relief.flat === RELIEF.K_BARE && m.relief.limit === 'rauschen' && m.relief.bumps === 0 && m.reliefMM / (m.hi - m.lo) > 0.07 && m.reliefMM / (m.hi - m.lo) < 0.09, `flaches Land mit Höhen aus dem Laserscan: ${Math.round(m.hi - m.lo)} m Höhenunterschied, ${m.reliefMM.toFixed(1)} mm`);
   if (name === 'flach') ok(m.reliefMM < 0.01 && !m.zones.rock && !m.zones.snow && rep.issues.length === 0, 'ohne Höhendaten: flach, keine Zonen');
   if (name === 'einfarbig') ok(res.plates[0].objects[0].parts.length === 1 && r0.swaps === 0 && !pl.primeTower, 'ein Teil, kein Wechsel, kein Turm');
   if (name === 'zweifarbig') ok(res.plates[0].objects[0].parts.length === 2, 'zwei Teile');
@@ -159,6 +162,13 @@ for (const [name, v] of Object.entries(VARIANTEN)) {
   fs.writeFileSync(path.join(dir, `${name}.3mf`), mf.bytes);
   const layout = res.plates.map((q, i) => ({ plate: i + 1, name: q.name, primeTower: q.primeTower, towerPos: q.towerPos, objects: q.objects.map((o) => ({ name: o.name, x: o.x, y: o.y, bbox: o.bbox, parts: o.parts.map((x) => ({ name: x.name, slot: x.slot })) })) }));
   fs.writeFileSync(path.join(dir, 'pruefbericht.json'), JSON.stringify({ ...rep, layout, settings: PRINT_SETTINGS }, null, 1));
+  if (name === 'insel') {
+    // Gegenprobe zum Schluss: Rutscht das Wasser 0,2 mm ins Land, meldet es der Prüfbericht
+    const w = o0.parts.find((q) => /Gewässer/.test(q.name));
+    w.mesh = translate3(w.mesh, 0, 0, -0.2); res._meshes = null; o0.unionArrays = null;
+    const b = reportOf(res), mm3 = b.plates[0].objects[0].overlap_mm3;
+    ok(mm3 > 1000 && b.issues.some((t) => /Teile überschneiden sich/.test(t)), `eine echte Überschneidung wird gemeldet (${Math.round(mm3)} mm³)`);
+  }
   freeAll();
 }
 if (!filter) {
