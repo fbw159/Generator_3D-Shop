@@ -3,7 +3,7 @@
 # die Terrain Tiles, nur 50 m höher – daran sieht der Test, woher die Höhen kommen.
 #   1. Interne Fassung: Anzeige der Quelle in Schritt 3 (Tirol, Budapest, Harz, über 25 km, Schalter aus), Karte in
 #      Tirol mit Quellenvermerk (Rückseite, Prüfbericht, LIESMICH.txt), Schalter aus = Terrain Tiles, Lofoten 25 km,
-#      Schottland mit und ohne „All rights reserved“, leere Kacheln
+#      Schottland ohne die frühere Warnung „All rights reserved“ (seit 3.9), leere Kacheln
 #   2. Auftrag einer früheren Version öffnen: gleiches Gelände ohne neuen Abruf, „Daten neu laden“ holt die neuen Höhen
 #   3. Kundenversion: Karte in Tirol, Auftrag abschicken, intern öffnen
 #   4. Mapterhorn fällt aus: Karte aus den Terrain Tiles; der Hinweis steht intern im Prüfbericht, auch wenn der Auftrag
@@ -130,8 +130,12 @@ def intern(br, base, errors):
     s = bauen(page)
     ort(page, 'Ben Nevis', 56.8, -5.0, 10, amtlich=False)
     s2 = bauen(page)
-    warnt = lambda r: any('All rights reserved' in w for w in r['warn'])
-    check(s['quelle'] == 'mapterhorn' and not warnt(s) and s2['quelle'] == 'terrain-tiles' and warnt(s2), 'Schottland: Warnung „All rights reserved“ nur mit Terrain Tiles')
+    warnt = lambda r: any('rights reserved' in w or 'vor dem Verkauf' in w.lower() for w in r['warn'])
+    check(s['quelle'] == 'mapterhorn' and s2['quelle'] == 'terrain-tiles' and not warnt(s) and not warnt(s2), 'Schottland: keine Warnung vor dem Verkauf, mit Mapterhorn und mit Terrain Tiles')
+    ort(page, 'Scafell Pike', 54.454, -3.212, 10, amtlich=False)
+    e = bauen(page)
+    agentur = lambda r: any('© Environment Agency copyright and/or database right 2015' in c and 'Open Government Licence' in c for c in r['m']['credits'])
+    check(agentur(e) and not agentur(s2) and not warnt(e), '… der vorgeschriebene Vermerk der Environment Agency steht nur in England, mit Lizenz')
     ort(page, 'Voll', 47.0, 15.0, 4, amtlich=False)
     voll = bauen(page)
     zustand['leer'] = lambda zz, x, y: zz == 14 and x in (8873, 8875)
@@ -176,14 +180,31 @@ def kunde(br, base, errors, aus):
     for t in page.query_selector_all('.testbetrieb'):   # dort stehen die Datenquellen allgemein
         if t.is_visible():
             text = text.replace(t.inner_text(), '')
-    check('Mapterhorn' not in text and 'Terrain Tiles' not in text and 'nicht erreichbar' not in text and 'Genauere' not in text, f'{wo}: kein Hinweis auf Ausfälle')
+    # Seit 3.9 sagt die Seite einfach, dass etwas fehlt, und bietet einen neuen Versuch an – Dienste nennt sie nicht
+    hin = lambda: page.inner_text('#daten-hinweis') if page.is_visible('#daten-hinweis') else ''
+    check('Mapterhorn' not in text and 'Terrain Tiles' not in text, f'{wo}: keine Namen von Diensten auf der Seite (Quellen eingeklappt)')
+    check(('Die genauen Höhen waren gerade nicht erreichbar' in hin() and 'Noch einmal laden' in hin()) if aus else not hin(), f'{wo}: Hinweis „{hin()}“' if aus else f'{wo}: kein Hinweis')
+    page.click('#quellen summary')
+    page.wait_for_timeout(200)
+    check(('Terrain Tiles' if aus else 'mapterhorn.com') in page.inner_text('#quellen'), f"{wo}: aufgeklappt stehen die Quellen da („{page.inner_text('#quellen')[:160]} …“)")
     page.screenshot(path=f"{OUT}/h02_kunde{'_ausfall' if aus else ''}.png")
+    page.click('#quellen summary')
     with page.expect_download(timeout=300000) as d:
         page.click('#btn-weiter')
     zk = os.path.join(OUT, f"{'ausfall_' if aus else ''}{d.value.suggested_filename}")
     d.value.save_as(zk)
     lies = zipfile.ZipFile(zk).read('LIESMICH.txt').decode('utf-8')
     check(('Terrain Tiles' in lies) if aus else ('Geländemodelle über Mapterhorn' in lies and 'object' not in lies), f'{wo}: LIESMICH.txt nennt die Quelle')
+    if aus:
+        # „Noch einmal laden“: Der Dienst ist wieder da
+        page.click('#fertig-ok')
+        page.click('#btn-weiter')
+        page.wait_for_function("window.__kunde.S.phase === 'ansehen' && window.__kunde.S.built && !window.__kunde.S.busy", timeout=300000)
+        zustand['mapterhorn_aus'] = False
+        page.click('#daten-neu')
+        page.wait_for_function("window.__kunde.S.phase === 'ansehen' && window.__kunde.S.built && !window.__kunde.S.busy && window.__kunde.S.dem.source === 'mapterhorn'", timeout=300000)
+        page.wait_for_timeout(300)
+        check(not hin(), f'{wo}: „Noch einmal laden“ holt die genauen Höhen, der Hinweis ist weg')
     ctx.close()
     # intern öffnen
     z2 = netz.Zaehler()

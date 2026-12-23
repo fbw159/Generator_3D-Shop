@@ -7,7 +7,7 @@
 // Welche Quellen in einem Gebiet stecken, steht je Kachel der Zoomstufe 12 in coverage-index.pmtiles.
 //
 // Wo es nur das weltweite Modell Copernicus GLO-30 gibt (30 m), bringt Mapterhorn nichts Neues: Dann
-// bleibt es bei den Terrain Tiles wie bisher – außer im hohen Norden (isNorth). Dasselbe gilt, wenn alle Quellen
+// bleibt es bei den Terrain Tiles wie bisher – außer im hohen Norden und an der Datumsgrenze (tilesWrong). Dasselbe gilt, wenn alle Quellen
 // aus einem Land stammen, dessen eigener Dienst schon geliefert hat (laserdata.js, TERRAIN_SOURCES).
 import { getBuffer, getRange, pool, rgba, decodePixel, lon2tile, lat2tile } from './laserdata.js';
 import { PMTiles } from './pmtiles.js';
@@ -27,10 +27,19 @@ const WAIT = 20000; // so lange auf eine Antwort warten (ms); danach gilt Mapter
  * bis 42 m zu tief. Hier gilt deshalb auch GLO-30, wenn es nichts Genaueres gibt.
  */
 export const isNorth = (bbox) => bbox[2] > 59.9;
+/**
+ * Datumsgrenze (seit 3.9): In der letzten Kachelspalte der Terrain Tiles (178,6° bis 180° Ost) liegen ab Zoom 8 zwei
+ * Geländemodelle gegeneinander verschoben übereinander, und ab Zoom 11 fehlen beiderseits der Grenze ganze Inseln (Taveuni,
+ * Fidschi). Bis Zoom 7 stimmen sie. Längen laufen über ±180° weiter.
+ */
+export const isDateline = (bbox) => bbox[3] > 178.59 || bbox[1] < -178.59;
+/** Hier taugen die feinen Terrain Tiles nicht: GLO-30 über Mapterhorn ist besser, auch wenn es nichts Genaueres gibt. */
+export const tilesWrong = (bbox) => isNorth(bbox) || isDateline(bbox);
 // Kacheln werden nach Norden schmaler: Eine 25 km breite Karte braucht im Verzeichnis der Quellen in den Alpen rund 30,
 // auf den Lofoten 80, auf Spitzbergen 210 und in Nordgrönland über 800. Fast alle haben denselben Inhalt, und der wird
 // nur einmal geladen (pmtiles.js).
-const MAX_INDEX = 3000;
+// An der Datumsgrenze kommen bis 600 km Breite vor (4.200).
+const MAX_INDEX = 5000;
 
 // Kurzname für die Rückseite der Karte und Lizenz; dazu das Land (Vorsilbe der Kennung), damit ein Land,
 // dessen eigener Dienst schon geliefert hat, nicht doppelt geladen wird. Die Vorsilbe zählt nur, wenn danach höchstens die
@@ -82,11 +91,11 @@ async function twice(fn, signal) {
 /** Kachelspalte: über die Datumsgrenze hinweg geht es bei 0 weiter. */
 const wrapX = (x, z) => { const n = 2 ** z; return ((x % n) + n) % n; };
 
-/** Umriss einer Kachel: [Breite, Länge, …] wie in umrisse.js. */
-const tileRing = (z, x, y) => {
+/** Umriss einer Kachel (oder von n nebeneinander): [Breite, Länge, …] wie in umrisse.js. */
+const tileRing = (z, x, y, n = 1) => {
   const lat = (v) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * v) / 2 ** z))) * 180) / Math.PI, lon = (v) => (v / 2 ** z) * 360 - 180;
-  const s = lat(y + 1), w = lon(x), n = lat(y), e = lon(x + 1);
-  return [s, w, s, e, n, e, n, w];
+  const s = lat(y + 1), w = lon(x), t = lat(y), e = lon(x + n);
+  return [s, w, s, e, t, e, t, w];
 };
 
 let index = null;
@@ -107,7 +116,7 @@ export async function mapterhornSources(bbox) {
   const jobs = [];
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) jobs.push([x, y]);
   if (jobs.length > MAX_INDEX) throw new Error('Ausschnitt zu groß');
-  const all = new Map(), seen = new Map(), coarse = [];
+  const all = new Map(), seen = new Map(), rough = [];
   try {
     await pool(jobs, 4, async ([x, y]) => {
       const b = await archive.tile(BASE_Z, wrapX(x, BASE_Z), y);
@@ -119,11 +128,21 @@ export async function mapterhornSources(bbox) {
         }
         seen.set(b, fine);
       }
-      if (!b || !seen.get(b)) coarse.push(tileRing(BASE_Z, x, y));
+      if (!b || !seen.get(b)) rough.push([x, y]);
     });
   } catch (e) {
     if (index === archive) index = null; // beim nächsten Mal von vorn (auch falls die Datei inzwischen eine neue ist)
     throw e;
+  }
+  const coarse = [];
+  if (jobs.length <= 900) for (const [x, y] of rough) coarse.push(tileRing(BASE_Z, x, y));
+  else {
+    // sehr viele Kacheln: Nachbarn einer Reihe zu einem Streifen zusammenfassen
+    rough.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+    for (let i = 0, k; i < rough.length; i = k) {
+      for (k = i + 1; k < rough.length && rough[k][1] === rough[i][1] && rough[k][0] === rough[k - 1][0] + 1;) k++;
+      coarse.push(tileRing(BASE_Z, rough[i][0], rough[i][1], k - i));
+    }
   }
   for (const f of OHNE_MODELL) { const c = clipRing(f, bbox); if (c.length > 4) coarse.push(c); }
   return Object.assign([...all.values()].sort((a, b) => a.res - b.res || (a.id < b.id ? -1 : 1)), { coarse: coarse.map((c) => c.map((v) => Math.round(v * 1e5) / 1e5)) });
@@ -149,11 +168,11 @@ function freshSources(sources, used) {
 
 /**
  * Bezeichnung für die Oberfläche (die feinsten Modelle im Ausschnitt) oder null, wenn es nichts Genaueres als GLO-30 gibt.
- * north (isNorth): Dort zählt auch GLO-30.
+ * glo (tilesWrong): Dort zählt auch GLO-30.
  */
-export function mapterhornLabel(sources, used = [], north = false) {
+export function mapterhornLabel(sources, used = [], glo = false) {
   const fresh = freshSources(sources, used), res = fresh.length && fresh[0].res;
-  if (!res) return north && sources.length ? 'Geländemodell 30 m (Copernicus GLO-30, über Mapterhorn)' : null;
+  if (!res) return glo && sources.length ? 'Geländemodell 30 m (Copernicus GLO-30, über Mapterhorn)' : null;
   const names = [...new Set(fresh.filter((s) => s.res === res).map((s) => nameOf(s.id) || s.short))];
   return `Geländemodell ${String(res).replace('.', ',')} m${res <= 5 ? ' aus dem Laserscan' : ''} (${names.join(', ')}, über Mapterhorn)`;
 }
@@ -196,19 +215,19 @@ async function tileData(z, x, y, ctx, cache) {
 
 /**
  * Gelände für den Ausschnitt laden (Format wie fetchDem: kind 'tiles') oder null, wenn es dort nichts
- * Genaueres als GLO-30 (im hohen Norden genügt es) oder nur Quellen bereits genutzter Länder gibt. used: Quellen aus
+ * Genaueres als GLO-30 (im hohen Norden und an der Datumsgrenze genügt es) oder nur Quellen bereits genutzter Länder gibt. used: Quellen aus
  * TERRAIN_SOURCES, die schon etwas geliefert haben.
  */
 export async function loadMapterhorn(bbox, cellM, used = [], ctx = {}) {
-  const sources = await mapterhornSources(bbox), north = isNorth(bbox);
+  const sources = await mapterhornSources(bbox), glo = tilesWrong(bbox);
   const fresh = freshSources(sources, used);
-  if (!fresh.length && !(north && sources.length)) return null;
+  if (!fresh.length && !(glo && sources.length)) return null;
   // nur GLO-30: Wald und Häuser stecken überall darin (eine Fläche statt vieler einzelner Kacheln)
   const coarse = fresh.length ? sources.coarse : [[bbox[0] - 1, bbox[1] - 1, bbox[0] - 1, bbox[3] + 1, bbox[2] + 1, bbox[3] + 1, bbox[2] + 1, bbox[1] - 1]];
   const lat = (bbox[0] + bbox[2]) / 2;
   const target = Math.max(fresh.length ? fresh[0].res : 30, cellM / 1.5);
   let z = Math.round(Math.log2((156543.03 * Math.cos((lat * Math.PI) / 180)) / (TS / 256) / target));
-  z = Math.max(BASE_Z - 2, Math.min(16, z));
+  z = Math.max(cellM > 100 ? 5 : BASE_Z - 2, Math.min(16, z)); // über 50 km Kartenbreite (Datumsgrenze) genügen gröbere Kacheln
   let r;
   for (;; z--) {
     r = { x0: Math.floor(lon2tile(bbox[1], z)), x1: Math.floor(lon2tile(bbox[3], z)), y0: Math.floor(lat2tile(bbox[2], z)), y1: Math.floor(lat2tile(bbox[0], z)) };
@@ -234,7 +253,7 @@ export async function loadMapterhorn(bbox, cellM, used = [], ctx = {}) {
   });
   return {
     kind: 'tiles', z: z + 1, tx0, ty0, w, h, data, bbox,
-    source: 'mapterhorn', label: mapterhornLabel(sources, used, north),
+    source: 'mapterhorn', label: mapterhornLabel(sources, used, glo),
     credits: [mapterhornCredit(sources)], sources: sources.map((s) => s.id), ...(coarse.length ? { coarse } : {}),
   };
 }

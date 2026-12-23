@@ -12,7 +12,7 @@ import { RELIEF } from '../core/relief.js';
 import { clipRingLL, ringBoxLL, boxesHit, simplifyRing } from '../core/raster.js';
 import { parseGpx, trackBbox, fmtDate } from '../core/gpx.js';
 import { candidates, loadTerrain } from '../../../stadtkarte/src/core/laserdata.js';
-import { loadMapterhorn, mapterhornSources, mapterhornLabel, isNorth } from '../../../stadtkarte/src/core/mapterhorn.js';
+import { loadMapterhorn, mapterhornSources, mapterhornLabel, isNorth, isDateline, tilesWrong } from '../../../stadtkarte/src/core/mapterhorn.js';
 import { newWorker, modelReady, dropBuilt, make3mfBytes, makeStlZip, download, fileSafe, fmtNum, parseCoords, plainPlace, PlaceFollower, sleep, before } from '../../../stadtkarte/src/ui/engine.js';
 import { fetchStart } from '../../../stadtkarte/src/core/osm.js';
 
@@ -172,14 +172,15 @@ export function effectiveDetail(p) {
 }
 
 /**
- * Hoher Norden (seit 3.9): Ab Zoom 11 stimmen die Terrain Tiles dort nicht (mapterhorn.js, isNorth). Karten zwischen 25 und
- * etwa 40 km bräuchten diese Stufe – sie bekommen ihre Höhen deshalb wie die kleineren aus Mapterhorn. Zoom 10 stimmt.
+ * Feinste Zoomstufe, in der die Terrain Tiles hier stimmen (seit 3.9; mapterhorn.js, isNorth und isDateline). Größere Karten,
+ * die eine feinere bräuchten – im hohen Norden zwischen 25 und etwa 40 km, an der Datumsgrenze bis etwa 600 km –, bekommen
+ * ihre Höhen deshalb wie die kleinen aus Mapterhorn.
  */
-const NORTH_ZOOM = 10;
-const northFine = (plan) => isNorth(plan.bbox) && chooseZoom(plan.bbox, plan.cellM) > NORTH_ZOOM;
+const tilesZoom = (bbox) => (isDateline(bbox) ? 7 : isNorth(bbox) ? 10 : 14);
+const needsBetter = (plan) => chooseZoom(plan.bbox, plan.cellM) > tilesZoom(plan.bbox);
 
-/** Sollen die Höhen aus amtlichen Geländemodellen kommen (Schalter „Amtliche Höhen“, bis 25 km Kartenbreite, im Norden etwas mehr)? */
-export const wantsOfficial = (p, plan) => !!p.relief.official && (p.groundWidth <= OFFICIAL_MAX_M || northFine(plan || planGeometry(p)));
+/** Sollen die Höhen aus amtlichen Geländemodellen kommen (Schalter „Amtliche Höhen“, bis 25 km Kartenbreite, sonst needsBetter)? */
+export const wantsOfficial = (p, plan) => !!p.relief.official && (p.groundWidth <= OFFICIAL_MAX_M || needsBetter(plan || planGeometry(p)));
 
 /** Länder mit eigenem Dienst, die für den Ausschnitt in Frage kommen (laserdata.js). */
 export const officialFor = (p, plan) => (p.relief.official && p.groundWidth <= OFFICIAL_MAX_M ? candidates(plan.bbox).terrain : []);
@@ -193,7 +194,7 @@ export async function officialLabels(p, plan) {
   const all = officialFor(p, plan);
   // langsame Dienste (USA) kommen erst dran, wenn die gesammelten Modelle dort nichts haben (loadTerrain)
   const direct = all.filter((s) => !s.slow);
-  const label = mapterhornLabel(await mapterhornSources(plan.bbox), direct, isNorth(plan.bbox));
+  const label = mapterhornLabel(await mapterhornSources(plan.bbox), direct, tilesWrong(plan.bbox));
   return label ? [...direct.map((s) => s.label), label] : all.map((s) => s.label);
 }
 
@@ -211,9 +212,9 @@ const plainCredit = (cr) => (typeof cr === 'string' ? cr.replace(/^Höhen: /, ''
  */
 export async function ensureDem(S, p, plan, signal, busy = noop) {
   const cellM = plan.cellM;
-  const official = wantsOfficial(p, plan), far = p.groundWidth > OFFICIAL_MAX_M; // far: im hohen Norden
+  const official = wantsOfficial(p, plan), far = p.groundWidth > OFFICIAL_MAX_M; // far: im hohen Norden, an der Datumsgrenze
   const key = official ? 'amtlich' : 'tiles';
-  const maxZoom = far && isNorth(plan.bbox) ? NORTH_ZOOM : 14;
+  const maxZoom = far || isDateline(plan.bbox) ? tilesZoom(plan.bbox) : 14;
   const fine = (dem) => (dem.source === 'terrain-tiles' ? dem.z >= Math.min(maxZoom, chooseZoom(plan.bbox, cellM)) : S.demCellM <= cellM * 1.01);
   if (S.dem && S.demKey === key && covers(S.dem.bbox, plan.bbox) && fine(S.dem)) return S.dem;
   busy('Höhendaten laden …', 0.04, 'load');
@@ -475,7 +476,7 @@ export function applyOrder(S, j) {
       const plan = planGeometry(S.params);
       if (/^amtlich:/.test(S.demKey) || (wantsOfficial(S.params) && !officialFor(S.params, plan).length)) S.demKey = 'amtlich';
     }
-    // Bis 3.8 galten im hohen Norden über 25 km Kartenbreite die Terrain Tiles (northFine): auch hier erst beim Neuladen anders
+    // Bis 3.8 galten über 25 km Kartenbreite überall die Terrain Tiles (needsBetter): auch hier erst beim Neuladen anders
     if (before(j.version, 3, 9) && S.demKey === 'tiles' && S.params.groundWidth > OFFICIAL_MAX_M && wantsOfficial(S.params)) S.demKey = 'amtlich';
   }
   if (j.water && j.water.source) S.water = j.water;

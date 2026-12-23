@@ -125,21 +125,43 @@ export function splitDateline([s, w, n, e]) {
 }
 
 /**
- * Gewässer mehrerer Teilbereiche (splitDateline) zusammenfügen: Längen verschieben, Küstenlinien an der Datumsgrenze über
- * ihre Breite verknüpfen (dort liegen auf beiden Seiten verschiedene Knoten an derselben Stelle).
+ * Gewässer mehrerer Teilbereiche (splitDateline) zusammenfügen: Längen verschieben, Küstenlinien über die Datumsgrenze
+ * verknüpfen (dort liegen auf beiden Seiten verschiedene Knoten an derselben Stelle). OpenStreetMap schließt Inseln, die auf
+ * der Grenze liegen (Taveuni, Wrangelinsel), mit einer künstlichen Küste entlang des 180. Längengrads, manchmal nur auf einer
+ * Seite: Diese Stücke entfallen, sonst fehlt die andere Hälfte. Wo eine Küste an der Grenze endet, geht sie auf der anderen
+ * Seite beim nächstgelegenen Anfang weiter.
  */
 export function joinWater(parts) {
   if (parts.length === 1 && !parts[0].shift) return parts[0].water;
   const out = { lakes: [], rivers: [], coast: [] };
+  const on180 = (p) => Math.abs(Math.abs(p[0]) - 180) < 1e-5;
+  const starts = [], stops = []; // Enden auf der Grenze: { c: Küstenstück, lat, shift }
   for (const { water, shift } of parts) {
     const mv = (pts) => pts.map(([x, y]) => [x + shift, y]);
     for (const l of water.lakes) out.lakes.push({ ...l, rings: l.rings.map(mv) });
     for (const r of water.rivers) out.rivers.push({ ...r, pts: mv(r.pts) });
-    for (const c of water.coast) {
-      const nodes = c.nodes && c.nodes.slice();
-      if (nodes) for (const k of [0, nodes.length - 1]) { const p = c.pts[k ? c.pts.length - 1 : 0]; if (Math.abs(Math.abs(p[0]) - 180) < 1e-5) nodes[k] = `d${p[1].toFixed(5)}`; }
-      out.coast.push({ nodes, pts: mv(c.pts) });
+    for (const { pts, nodes } of water.coast) {
+      const last = pts.length - 1;
+      for (let a = 0, b = 1; b <= last + 1; b++) {
+        if (b <= last && !(on180(pts[b - 1]) && on180(pts[b]))) continue;
+        if (b - 1 > a) {
+          const c = { nodes: nodes && [nodes[a], b - 1 === last ? nodes[nodes.length - 1] : nodes[b - 1]], pts: mv(pts.slice(a, b)) };
+          if (on180(pts[a])) starts.push({ c, lat: pts[a][1], shift });
+          if (on180(pts[b - 1])) stops.push({ c, lat: pts[b - 1][1], shift });
+          out.coast.push(c);
+        }
+        a = b;
+      }
     }
+  }
+  const pairs = [];
+  for (const e of stops) for (const s of starts) if (e.shift !== s.shift && e.c.nodes && s.c.nodes) pairs.push({ e, s, d: Math.abs(e.lat - s.lat) });
+  const done = new Set();
+  let n = 0;
+  for (const { e, s, d } of pairs.sort((x, y) => x.d - y.d)) {
+    if (d > 0.05 || done.has(e) || done.has(s)) continue;
+    done.add(e).add(s);
+    e.c.nodes[1] = s.c.nodes[0] = `d${n++}`;
   }
   return out;
 }

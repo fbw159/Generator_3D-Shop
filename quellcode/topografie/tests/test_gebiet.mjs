@@ -15,7 +15,7 @@ import { buildModel, LIFT } from '../src/core/model.js';
 import { belowSea, lavaLine, lavaNear, LAVA } from '../src/core/relief.js';
 import { modelLines, reliefWhy } from '../src/core/texte.js';
 import { mainPart, narrowHit, needsNarrow, widthForBbox, ensureDem, ensureWater, dropFailed, wantsOfficial, officialLabels, orderJson, applyOrder } from '../src/ui/engine.js';
-import { isNorth, loadMapterhorn } from '../../stadtkarte/src/core/mapterhorn.js';
+import { isNorth, isDateline, loadMapterhorn } from '../../stadtkarte/src/core/mapterhorn.js';
 import { freeAll, vol3 } from '../../stadtkarte/src/core/geo.js';
 
 const zahl = (v, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
@@ -101,6 +101,33 @@ await setup();
   const j = joinWater([{ water: parseWater(teil(osmWest, 1000)), shift: 0 }, { water: parseWater(teil(osmOst, 5000)), shift: 360 }]);
   const o = bau(180, { source: 'osm', sea: { coast: j.coast }, lakes: [], rivers: [] }, dem), o12 = bau(12, { source: 'osm', sea: { coast: parseWater(teil([...A.water.sea.land[0][0], A.water.sea.land[0][0][0]].map((c) => c), 1)).coast.map((c) => ({ ...c, nodes: null })) }, lakes: [], rivers: [] }, A.dem);
   ok(!o.w.some((w) => /Küstenlinie/.test(w)) && Math.abs(o.v.water - o12.v.water) < 0.01 * o12.v.water, `Küste aus OpenStreetMap schließt sich über die Grenze (Meer ${zahl(o.v.water)} / ${zahl(o12.v.water)} mm³)`);
+  // OpenStreetMap schließt solche Inseln mit einer künstlichen Küste entlang des 180. Längengrads: auf beiden Seiten, nur im
+  // Osten (Taveuni, 23.12.2026) oder als Stück eines längeren Wegs
+  const el = (pts, id) => teil(pts, id).elements[0], mitte = (y1 + y2) / 2;
+  const nahtOst = [[-180, y2], [-180, mitte], [-180, y1]], nahtWest = [[180, y1], [180, mitte], [180, y2]];
+  for (const [text, w, e] of [['auf beiden Seiten', [el(osmWest, 1000), el(nahtWest, 2000)], [el(osmOst, 5000), el(nahtOst, 6000)]], ['nur östlich', [el(osmWest, 1000)], [el(osmOst, 5000), el(nahtOst, 6000)]],
+    ['im selben Weg', [el([...osmWest, ...nahtWest.slice(1)], 1000)], [el([...osmOst, ...nahtOst.slice(1)], 5000)]]]) {
+    const jn = joinWater([{ water: parseWater({ elements: w }), shift: 0 }, { water: parseWater({ elements: e }), shift: 360 }]);
+    const on = bau(180, { source: 'osm', sea: { coast: jn.coast }, lakes: [], rivers: [] }, dem);
+    ok(jn.coast.length === 2 && !on.w.some((x) => /Küstenlinie/.test(x)) && Math.abs(on.v.water - o12.v.water) < 0.01 * o12.v.water, `… auch mit künstlicher Küste an der Grenze, ${text} (${zahl(on.v.water)} mm³)`);
+  }
+}
+{
+  // Höhen: Die Terrain Tiles stimmen an der Datumsgrenze nur bis Zoom 7
+  const N = hoehennetz(), wrap = (x) => (x >= 180 ? x - 360 : x < -180 ? x + 360 : x);
+  const laden = async (p, S = {}) => { S.params = p; await ensureDem(S, p, planGeometry(p)); return S; };
+  const abstand = (S, f) => { const pl = planGeometry(S.params), s = makeSampler(S.dem); let d = 0; for (let k = 0; k < 900; k++) { const [la, lo] = pl.proj.toLatLon((((k % 30) + 0.5) / 30 - 0.5) * pl.dims.innerW, ((Math.floor(k / 30) + 0.5) / 30 - 0.5) * pl.dims.innerH), v = s(la, nearLon(lo, S.params.center.lon)); if (Math.abs(Math.abs(wrap(lo)) - 180) < 0.01) continue; d = Math.max(d, Number.isFinite(v) ? Math.abs(v - f(la, wrap(lo))) : Infinity); } return d; };
+  ok(isDateline([-17.1, -180.2, -16.6, -179.7]) && isDateline([-17.1, 179.7, -16.6, 180.3]) && isDateline([-17, 178.7, -16.5, 178.9]) && isDateline([-17, -179.5, -16.5, -179]) && !isDateline([-39, 174, -37, 178.55]) && !isDateline([54, 12, 55, 13]), 'Datumsgrenze: letzte Kachelspalte von Zoom 8, auf beiden Seiten; das Ostkap Neuseelands gehört nicht dazu');
+  for (const [ort, la, lo, km, soll] of [['Taveuni', -16.85, -179.97, 50, true], ['Taveuni', -16.85, 179.99, 12, true], ['Fidschi', -17.5, 179.2, 350, true], ['Fidschi', -17.5, 179.2, 900, false], ['Nordinsel', -38.5, 175.8, 400, false]]) {
+    const p = karte(la, lo, km, { detail: 'high' }), pl = planGeometry(p);
+    ok(wantsOfficial(p) === soll, `${ort} ${km} km (Zoom ${chooseZoom(pl.bbox, pl.cellM)}): ${soll ? 'Mapterhorn' : 'Terrain Tiles'}`);
+    N.null(); const S = await laden(p), a = abstand(S, soll ? fein : grob);
+    ok(soll ? S.dem.source === 'mapterhorn' && !N.n.terrain && N.n.mapterhorn <= 36 && S.dem.w * S.dem.h < 3e6 && S.dem.coarse.length === 1 && a < (km > 100 ? 140 : 60) : S.dem.source === 'terrain-tiles' && !N.n.mapterhorn && S.dem.z <= (isDateline(pl.bbox) ? 7 : 14) && a < 60, `… ${JSON.stringify(N.n)}, ${S.dem.w} × ${S.dem.h} Punkte, höchstens ${zahl(a)} m daneben`);
+    N.null(); await laden(p, S); ok(!N.urls.length, '… noch einmal ohne neuen Abruf');
+  }
+  N.aus.add('mapterhorn'); const S = await laden(karte(-16.85, 179.99, 12)); N.aus.clear();
+  ok(S.dem.source === 'terrain-tiles' && S.dem.z === 7 && S.dem.outage, 'Mapterhorn nicht erreichbar: Terrain Tiles mit Zoom 7, mit Hinweis');
+  N.zurueck();
 }
 
 // ---------------------------------------------------------------------------

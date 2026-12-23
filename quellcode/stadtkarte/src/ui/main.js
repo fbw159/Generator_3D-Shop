@@ -6,7 +6,7 @@ import { FOOTWAY_MPMM } from '../core/features.js';
 import { printLines, PRINT_PROCESS_LABEL } from '../core/druck.js';
 import { candidates, probeBuildings, BUILDING_SOURCES } from '../core/laserdata.js';
 import { surfaceCandidates } from '../core/oberflaeche.js';
-import { mapterhornSources, mapterhornLabel, isNorth } from '../core/mapterhorn.js';
+import { mapterhornSources, mapterhornLabel, tilesWrong } from '../core/mapterhorn.js';
 import { setDracoSource } from '../core/decoders.js';
 import { MapView } from './mapview.js';
 import { Preview } from './preview.js';
@@ -426,7 +426,7 @@ async function probeLaser() {
     // langsame Dienste (USA) kommen erst dran, wenn die gesammelten Modelle dort nichts haben (loadTerrain)
     const direct = c.terrain.filter((s) => !s.slow);
     let label = null;
-    try { label = mapterhornLabel(await mapterhornSources(plan.bbox), direct, isNorth(plan.bbox)); } catch (e) { /* nicht erreichbar */ }
+    try { label = mapterhornLabel(await mapterhornSources(plan.bbox), direct, tilesWrong(plan.bbox)); } catch (e) { /* nicht erreichbar */ }
     const list = label ? direct : c.terrain;
     tRow = label ? ground(list.length ? `${names(list)} · ${esc(label)}` : esc(label)) : ground(names(list), list.length > 0);
     render();
