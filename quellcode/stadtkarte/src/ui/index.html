@@ -167,7 +167,7 @@
           <label>Größe<span class="unit"><input type="number" data-p="marker.size" min="3" max="30" step="0.5"><span>mm</span></span></label>
           <label>Höhe<span class="unit"><input type="number" data-p="marker.height" min="1" max="20" step="0.2"><span>mm</span></span></label>
         </div>
-        <p class="hint">Höhe über dem Land, mindestens. Stehen Gebäude direkt daneben höher, wird die Markierung 1 mm höher als diese.</p>
+        <p class="hint">Höhe über dem Land, mindestens. Stehen Häuser direkt daneben höher, wird die Markierung 1 mm höher als diese. Liegt sie auf einem Wahrzeichen oder einer Kirche, steht sie im Modell direkt daneben.</p>
       </details>
     </div>
   </details>
@@ -178,6 +178,10 @@
       <div class="field laser">
         <label class="switch"><input type="checkbox" data-p="laser.enabled"><span>Laserscan-Daten verwenden</span></label>
         <div class="laser-box" id="laser-info" aria-live="polite"></div>
+      </div>
+      <div class="field">
+        <label class="switch"><input type="checkbox" data-p="landmarks.enabled"><span>Wahrzeichen und Kirchen hervorheben</span></label>
+        <p class="hint">Bis 25 statt 14 mm hoch, andere hohe Häuser bis 18 mm. Rund 400 Bauwerke in Deutschland sind hinterlegt, 86 davon mit eigener Form; welche auf der Karte stehen, zeigt der Prüfbericht. Bis etwa 1:11.000.</p>
       </div>
       <div class="chips">
         <label class="chip"><input type="checkbox" data-p="include.buildings"><span>Gebäude</span></label>
@@ -226,7 +230,7 @@
         </div>
         <div class="field three">
           <label>Gebäude min.<span class="unit"><input type="number" data-p="layers.bldMin" min="0.2" max="5" step="0.2"><span>mm</span></span></label>
-          <label>Gebäude max.<span class="unit"><input type="number" data-p="layers.bldMax" min="2" max="60" step="0.2"><span>mm</span></span></label>
+          <label title="Bis hierher sind alle Gebäude maßstäblich hoch. Wahrzeichen und Kirchen dürfen 11 mm höher werden, andere hohe Häuser 4 mm (wenn „Wahrzeichen und Kirchen hervorheben“ an ist)">Gebäude max.<span class="unit"><input type="number" data-p="layers.bldMax" min="2" max="60" step="0.2"><span>mm</span></span></label>
           <label>Kleinstes Detail<span class="unit"><input type="number" data-p="minFeature" min="0.4" max="1.5" step="0.05"><span>mm</span></span></label>
         </div>
       </details>

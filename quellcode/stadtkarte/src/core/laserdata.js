@@ -16,6 +16,7 @@ import { collectContents, parseContent } from './tiles3d.js';
 import { ecefToGeo, projector } from './geodesy.js';
 import { mergeRoofFaces } from './roofs.js';
 import { readGeoTiff, tiffPart } from './tiff.js';
+import { terrarium } from './terrain.js';
 
 const YEAR = new Date().getFullYear();
 const D2R = Math.PI / 180;
@@ -165,7 +166,7 @@ export async function fetchOk(url, { signal, timeout = 60000, init } = {}) {
     return r;
   } catch (e) {
     if (signal && signal.aborted) throw new DOMException('Abgebrochen', 'AbortError');
-    if (e.name === 'AbortError') throw new Error(`${new URL(url).host} antwortet nicht (Zeitüberschreitung)`);
+    if (e.name === 'AbortError') throw Object.assign(new Error(`${new URL(url).host} antwortet nicht (Zeitüberschreitung)`), { timeout: true });
     throw e;
   } finally {
     clearTimeout(timer);
@@ -493,7 +494,7 @@ export function decodePixel(enc, R, G, B, A) {
     const v = -10000 + (R * 65536 + G * 256 + B) * 0.1;
     return v <= -9999 ? NaN : v;
   }
-  if (enc === 'terrarium') return R * 256 + G + B / 256 - 32768;
+  if (enc === 'terrarium') return terrarium(R, G, B);
   if (enc === 'gsi') {
     if (A === 0) return NaN;
     const x = R * 65536 + G * 256 + B;
@@ -811,8 +812,8 @@ export async function loadTerrain(bbox, cellM, { makeSampler, fallback, more, ..
   for (const src of list) if (!late.includes(src) && await take(src)) break;
   const covered = () => coverage(null, bbox, (la, lo) => { for (const d of layers) { const v = makeSampler(d)(la, lo); if (Number.isFinite(v)) return v; } return NaN; });
   const credits = used.map((s) => s.credit);
-  // Stadtkarte seit 3.2: Wo kein amtlicher Dienst (oder nur für einen Teil) etwas liefert, die gesammelten
-  // Geländemodelle weiterer Länder (mapterhorn.js). Die Topografie übergibt „more“ nicht.
+  // Stadtkarte seit 3.2, Topografie seit 3.4: Wo kein amtlicher Dienst (oder nur für einen Teil) etwas liefert,
+  // die gesammelten Geländemodelle weiterer Länder (mapterhorn.js).
   if (more && (!layers.length || covered() < 0.999)) {
     try {
       const dem = await more(box, cellM, used, ctx);

@@ -11,7 +11,8 @@ import { makeSampler } from '../core/sampler.js';
 import { clipRingLL, ringBoxLL, boxesHit } from '../core/raster.js';
 import { parseGpx, trackBbox, fmtDate } from '../core/gpx.js';
 import { candidates, loadTerrain } from '../../../stadtkarte/src/core/laserdata.js';
-import { newWorker, modelReady, dropBuilt, make3mfBytes, makeStlZip, download, fileSafe, fmtNum, parseCoords, PlaceFollower, sleep } from '../../../stadtkarte/src/ui/engine.js';
+import { loadMapterhorn, mapterhornSources, mapterhornLabel } from '../../../stadtkarte/src/core/mapterhorn.js';
+import { newWorker, modelReady, dropBuilt, make3mfBytes, makeStlZip, download, fileSafe, fmtNum, parseCoords, PlaceFollower, sleep, before } from '../../../stadtkarte/src/ui/engine.js';
 
 export { newWorker, modelReady, dropBuilt, make3mfBytes, makeStlZip, download, fileSafe, fmtNum, parseCoords, PlaceFollower, sleep };
 export const APP = 'Topografie-Generator';
@@ -104,33 +105,56 @@ export function effectiveDetail(p) {
   return phone || lowMem ? 'mid' : 'high';
 }
 
-/** Amtliche Geländemodelle (Laserscan), die für den Ausschnitt in Frage kommen (leer = Terrain Tiles). */
-export function officialFor(p, plan) {
-  if (!p.relief.official || p.groundWidth > OFFICIAL_MAX_M) return [];
-  return candidates(plan.bbox).terrain;
+/** Sollen die Höhen aus amtlichen Geländemodellen kommen (Schalter „Amtliche Höhen“, bis 25 km Kartenbreite)? */
+export const wantsOfficial = (p) => !!p.relief.official && p.groundWidth <= OFFICIAL_MAX_M;
+
+/** Länder mit eigenem Dienst, die für den Ausschnitt in Frage kommen (laserdata.js). */
+export const officialFor = (p, plan) => (wantsOfficial(p) ? candidates(plan.bbox).terrain : []);
+
+/**
+ * Für die Anzeige in Schritt 3: Bezeichnungen aller Geländemodelle im Ausschnitt. Welche es in den Ländern ohne eigenen
+ * Dienst gibt, fragt sie kurz bei Mapterhorn an; mitten in Deutschland wird nicht gefragt. Wirft, wenn Mapterhorn
+ * nicht antwortet.
+ */
+export async function officialLabels(p, plan) {
+  const all = officialFor(p, plan);
+  // langsame Dienste (USA) kommen erst dran, wenn die gesammelten Modelle dort nichts haben (loadTerrain)
+  const direct = all.filter((s) => !s.slow);
+  const label = mapterhornLabel(await mapterhornSources(plan.bbox), direct);
+  return label ? [...direct.map((s) => s.label), label] : all.map((s) => s.label);
 }
 
-/** Höhendaten laden bzw. aus dem Zwischenspeicher nehmen: amtliche Geländemodelle, wo es sie gibt, sonst Terrain Tiles. */
+/** Vorsatz „Höhen: “ mancher Quellen (USA, Japan) weglassen: Den schreibt model.js selbst davor. */
+const plainCredit = (cr) => (typeof cr === 'string' ? cr.replace(/^Höhen: /, '') : cr);
+
+/**
+ * Höhendaten laden bzw. aus dem Zwischenspeicher nehmen. Bis 25 km Kartenbreite die Geländemodelle der Länder: eigene
+ * Dienste (laserdata.js), sonst und für die Lücken Mapterhorn (mapterhorn.js, seit 3.4). Wo es nichts Genaueres gibt,
+ * auf größeren Karten und ohne „Amtliche Höhen“ die Terrain Tiles. dem.outage: Dienste, die nicht erreichbar waren.
+ */
 export async function ensureDem(S, p, plan, signal, busy = noop) {
   const cellM = plan.cellM;
-  const off = officialFor(p, plan);
-  const key = off.length ? 'amtlich:' + off.map((s) => s.id).join('+') : 'tiles';
-  if (S.dem && S.demKey === key && covers(S.dem.bbox, plan.bbox) && (off.length || S.dem.kind !== 'tiles' ? S.demCellM <= cellM * 1.01 : S.dem.z >= chooseZoom(plan.bbox, cellM))) return S.dem;
+  const official = wantsOfficial(p);
+  const key = official ? 'amtlich' : 'tiles';
+  const fine = (dem) => (dem.source === 'terrain-tiles' ? dem.z >= chooseZoom(plan.bbox, cellM) : S.demCellM <= cellM * 1.01);
+  if (S.dem && S.demKey === key && covers(S.dem.bbox, plan.bbox) && fine(S.dem)) return S.dem;
   busy('Höhendaten laden …', 0.04, 'load');
   const bbox = expand(plan.bbox, 0.03);
   const tiles = () => fetchDem(bbox, cellM, { signal, onProgress: (f) => busy(`Höhendaten laden … ${Math.round(f * 100)} %`, 0.04 + f * 0.16, 'load') });
   let dem = null;
-  S.demWarnings = [];
-  if (off.length) {
+  const outage = [];
+  if (official) {
     try {
-      dem = await loadTerrain(bbox, cellM, { signal, makeSampler, fallback: tiles, onProgress: (t, f) => busy(t, Math.min(0.2, f || 0.1), 'load'), onWarn: (t) => S.demWarnings.push(t) });
+      dem = await loadTerrain(bbox, cellM, { signal, makeSampler, more: loadMapterhorn, fallback: tiles, onProgress: (t, f) => busy(t, Math.min(0.2, f || 0.1), 'load'), onWarn: (t) => outage.push(t) });
     } catch (e) {
       if (e.name === 'AbortError') throw e;
-      S.demWarnings.push(`Amtliche Höhendaten nicht verfügbar (${e.message})`);
+      outage.push(`Amtliche Höhendaten: ${e.message}`);
     }
   }
   if (!dem) dem = await tiles();
   dem.bbox = bbox;
+  dem.credits = dem.credits.map(plainCredit);
+  if (outage.length) { dem.outage = outage; console.warn('Höhendaten:', outage.join('; ')); }
   S.dem = dem; S.demKey = key; S.demCellM = cellM;
   return dem;
 }
@@ -200,7 +224,6 @@ export async function buildTopo(S, pIn, { signal, busy = noop, toast = noop, onD
     if (e.name === 'AbortError') throw e;
     throw Object.assign(new Error(`${e.message}`), { daten: true });
   }
-  for (const w of S.demWarnings || []) console.warn('Höhendaten:', w);
   try {
     water = await ensureWater(S, p, plan, signal, busy, server);
   } catch (e) {
@@ -323,7 +346,16 @@ export function applyOrder(S, j) {
   if (!j || !j.params) throw new Error('Keine Auftragsdatei des Topografie-Generators');
   S.params = withDefaults(j.params);
   S.dem = null; S.demKey = null; S.demCellM = 0; S.water = null; S.track = null; S.waterNote = null;
-  if (j.dem && j.dem.dem) { S.dem = unpackDem(j.dem.dem); S.demKey = j.dem.key; S.demCellM = j.dem.cellM; }
+  if (j.dem && j.dem.dem) {
+    S.dem = unpackDem(j.dem.dem); S.demKey = j.dem.key; S.demCellM = j.dem.cellM;
+    // Aufträge bis 3.3 kennen Mapterhorn nicht und nennen im Schlüssel die Dienste, die sie gefragt haben („amtlich:…“).
+    // „tiles“ heißt dort auch: Für diesen Ort gab es keinen Dienst. Mit ihren gespeicherten Höhen entstehen sie wie
+    // damals, erst „Daten neu laden“ holt die genaueren.
+    if (before(j.version, 3, 4)) {
+      const plan = planGeometry(S.params);
+      if (/^amtlich:/.test(S.demKey) || (wantsOfficial(S.params) && !officialFor(S.params, plan).length)) S.demKey = 'amtlich';
+    }
+  }
   if (j.water && j.water.source) S.water = j.water;
   if (j.track && j.track.segments) S.track = j.track;
   if (!S.track) S.params.gpx.enabled = false;

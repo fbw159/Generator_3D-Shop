@@ -2,6 +2,7 @@
 // (Overpass) bis 60 km Kartenbreite, darüber aus Natural Earth. Alle Punkte als [lon, lat].
 // Aus Lennarts Topografie-Generator 4.0 (data.js); Gipfel, Orte und Skilifte gibt es hier nicht mehr.
 import { OVERPASS_SERVERS, PAUSEN, patience, fetchStart } from '../../../stadtkarte/src/core/osm.js';
+import { decodeTerrarium, fillFromCoarser } from '../../../stadtkarte/src/core/terrain.js';
 
 const D2R = Math.PI / 180;
 export const TERRAIN_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
@@ -70,13 +71,17 @@ async function loadTile(url, signal) {
   return null;
 }
 
-/** Höhenraster laden: { kind: 'tiles', z, tx0, ty0, w, h, data: Float32Array (m, NaN = keine Daten), … } */
+/**
+ * Höhenraster laden: { kind: 'tiles', z, tx0, ty0, w, h, data: Float32Array (m, NaN = keine Daten), … }. Leere und
+ * fehlende Kacheln kommen aus der nächstgröberen Zoomstufe (fillFromCoarser; filled: so viele Bildpunkte).
+ */
 export async function fetchDem(bbox, cellM, { signal, onProgress = noop } = {}) {
   const z = chooseZoom(bbox, cellM);
   const t = tileRange(bbox, z);
   const nxT = t.x1 - t.x0 + 1, nyT = t.y1 - t.y0 + 1;
   const w = nxT * 256, h = nyT * 256;
   const data = new Float32Array(w * h).fill(NaN);
+  const url = (Z, x, y) => TERRAIN_URL.replace('{z}', Z).replace('{x}', x).replace('{y}', y);
   const jobs = [];
   for (let ty = t.y0; ty <= t.y1; ty++) for (let tx = t.x0; tx <= t.x1; tx++) jobs.push([tx, ty]);
   let done = 0, failed = 0, got = 0;
@@ -86,18 +91,14 @@ export async function fetchDem(bbox, cellM, { signal, onProgress = noop } = {}) 
       const xw = ((tx % t.n) + t.n) % t.n;
       let px = null;
       try {
-        px = await loadTile(TERRAIN_URL.replace('{z}', z).replace('{x}', xw).replace('{y}', ty), signal);
+        px = await loadTile(url(z, xw, ty), signal);
       } catch (e) {
         if (e.name === 'AbortError') throw e;
         failed++;
       }
       if (px) {
         got++;
-        const ox = (tx - t.x0) * 256, oy = (ty - t.y0) * 256;
-        for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) {
-          const q = (j * 256 + i) * 4;
-          data[(oy + j) * w + ox + i] = px[q] * 256 + px[q + 1] + px[q + 2] / 256 - 32768;
-        }
+        decodeTerrarium(px, data, (tx - t.x0) * 256, (ty - t.y0) * 256, w);
       }
       done++;
       onProgress(done / (nxT * nyT));
@@ -105,7 +106,16 @@ export async function fetchDem(bbox, cellM, { signal, onProgress = noop } = {}) 
   };
   await Promise.all(Array.from({ length: 6 }, worker));
   if (!got) throw new Error('Höhendaten nicht erreichbar (Terrain Tiles). Bitte Internetverbindung prüfen und später erneut versuchen.');
-  return { kind: 'tiles', z, tx0: t.x0, ty0: t.y0, w, h, data, tiles: nxT * nyT, failed, bbox, cellM, source: 'terrain-tiles', credits: [null] };
+  const dem = { kind: 'tiles', z, tx0: t.x0, ty0: t.y0, w, h, data, tiles: nxT * nyT, failed, bbox, cellM, source: 'terrain-tiles', credits: [null] };
+  dem.filled = await fillFromCoarser(dem, async (Z, x, y) => {
+    let px = null;
+    try { px = await loadTile(url(Z, x, y), signal); } catch (e) { if (e.name === 'AbortError') throw e; }
+    if (!px) return null;
+    const out = new Float32Array(256 * 256);
+    decodeTerrarium(px, out, 0, 0, 256);
+    return out;
+  });
+  return dem;
 }
 
 // ---------------------------------------------------------------------------

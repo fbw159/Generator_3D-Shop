@@ -43,19 +43,71 @@ export function tileRange(bbox, z) {
   };
 }
 
-/** Terrarium: Höhe = R·256 + G + B/256 − 32768 (Meter). */
+// Bildpunkte ohne Farbe (0, 0, 0 = −32.768 m) heißen „keine Daten“: Einzelne Terrain Tiles sind auf den Zoomstufen
+// 14 und 15 ganz leer (gefunden am Ätna und in der Hohen Tatra). So tief liegt kein Ort der Erde, auch kein Meeresgrund.
+const EMPTY_M = -12000;
+
+/** Terrarium-Kodierung: Höhe = R·256 + G + B/256 − 32768 (Meter); leere Bildpunkte: NaN. */
+export function terrarium(r, g, b) {
+  const v = r * 256 + g + b / 256 - 32768;
+  return v > EMPTY_M ? v : NaN;
+}
+
 export function decodeTerrarium(rgba, out, ox, oy, stride) {
   for (let y = 0; y < TS; y++) {
     for (let x = 0; x < TS; x++) {
       const i = (y * TS + x) * 4;
-      out[(oy + y) * stride + ox + x] = rgba[i] * 256 + rgba[i + 1] + rgba[i + 2] / 256 - 32768;
+      out[(oy + y) * stride + ox + x] = terrarium(rgba[i], rgba[i + 1], rgba[i + 2]);
     }
   }
 }
 
 /**
+ * Lücken (NaN) eines Kachelrasters { z, tx0, ty0, w, h, data } aus den nächstgröberen Zoomstufen füllen, linear
+ * zwischen deren Bildpunkten. tile: async (z, x, y) => Float32Array (256 × 256, NaN = keine Daten) oder null.
+ * Alles andere im Raster bleibt, wie es ist. Rückgabe: Zahl der gefüllten Bildpunkte.
+ */
+export async function fillFromCoarser({ z, tx0, ty0, w, h, data }, tile, levels = 5) {
+  const cache = new Map();
+  const coarse = (Z, X, Y) => {
+    const n = 2 ** Z, x = ((X % n) + n) % n, key = `${Z}/${x}/${Y}`;
+    if (!cache.has(key)) cache.set(key, tile(Z, x, Y));
+    return cache.get(key);
+  };
+  const blocks = [];
+  for (let oy = 0; oy < h; oy += TS) for (let ox = 0; ox < w; ox += TS) {
+    let gap = false;
+    for (let j = 0; j < TS && !gap; j++) for (let q = (oy + j) * w + ox, e = q + TS; q < e; q++) if (!Number.isFinite(data[q])) { gap = true; break; }
+    if (gap) blocks.push([ox, oy]);
+  }
+  let filled = 0;
+  await Promise.all(blocks.map(async ([ox, oy]) => {
+    const tx = tx0 + ox / TS, ty = ty0 + oy / TS;
+    for (let up = 1; up <= levels && z - up >= 0; up++) {
+      const f = 1 / 2 ** up, X = Math.floor(tx * f), Y = Math.floor(ty * f);
+      const d = await coarse(z - up, X, Y);
+      if (!d) continue;
+      const cx = (tx * f - X) * TS, cy = (ty * f - Y) * TS; // Ecke der feinen Kachel in der gröberen
+      let left = 0;
+      for (let j = 0; j < TS; j++) {
+        const gy = Math.min(TS - 1, Math.max(0, cy + (j + 0.5) * f - 0.5)), j0 = Math.min(TS - 2, Math.floor(gy)), fy = gy - j0;
+        for (let i = 0; i < TS; i++) {
+          const q = (oy + j) * w + ox + i;
+          if (Number.isFinite(data[q])) continue;
+          const gx = Math.min(TS - 1, Math.max(0, cx + (i + 0.5) * f - 0.5)), i0 = Math.min(TS - 2, Math.floor(gx)), fx = gx - i0, k = j0 * TS + i0;
+          const v = (d[k] * (1 - fx) + d[k + 1] * fx) * (1 - fy) + (d[k + TS] * (1 - fx) + d[k + TS + 1] * fx) * fy;
+          if (Number.isFinite(v)) { data[q] = v; filled++; } else left++;
+        }
+      }
+      if (!left) break;
+    }
+  }));
+  return filled;
+}
+
+/**
  * Höhendaten für einen Ausschnitt laden (Browser). Rückgabe:
- * { bbox, z, tx0, ty0, w, h, data: Float32Array } – Raster in Kachelpixeln.
+ * { bbox, z, tx0, ty0, w, h, data: Float32Array } – Raster in Kachelpixeln (NaN = keine Daten).
  */
 export async function fetchDem(bbox, { signal, onProgress } = {}) {
   const z = chooseZoom(bbox);
@@ -64,28 +116,42 @@ export async function fetchDem(bbox, { signal, onProgress } = {}) {
   if (nx * ny > 36) throw new Error('Ausschnitt für das Gelände zu groß');
   const w = nx * TS, h = ny * TS;
   const data = new Float32Array(w * h);
+  const pixels = async (Z, tx, ty) => {
+    const url = TERRAIN_URL.replace('{z}', Z).replace('{x}', tx).replace('{y}', ty);
+    const res = await fetch(url, { signal, mode: 'cors' });
+    if (!res.ok) throw new Error(`Höhendaten: Server antwortet mit ${res.status}`);
+    // ohne Farbraumumrechnung: die Höhe steckt in den genauen RGB-Werten
+    const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(TS, TS) : Object.assign(document.createElement('canvas'), { width: TS, height: TS });
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(bmp, 0, 0);
+    return ctx.getImageData(0, 0, TS, TS).data;
+  };
   let done = 0;
   const jobs = [];
   for (let ty = r.ty0; ty <= r.ty1; ty++) {
     for (let tx = r.tx0; tx <= r.tx1; tx++) {
       jobs.push((async () => {
-        const url = TERRAIN_URL.replace('{z}', z).replace('{x}', tx).replace('{y}', ty);
-        const res = await fetch(url, { signal, mode: 'cors' });
-        if (!res.ok) throw new Error(`Höhendaten: Server antwortet mit ${res.status}`);
-        // ohne Farbraumumrechnung: die Höhe steckt in den genauen RGB-Werten
-        const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-        const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(TS, TS) : Object.assign(document.createElement('canvas'), { width: TS, height: TS });
-        const ctx = cv.getContext('2d', { willReadFrequently: true });
-        ctx.drawImage(bmp, 0, 0);
-        const px = ctx.getImageData(0, 0, TS, TS).data;
-        decodeTerrarium(px, data, (tx - r.tx0) * TS, (ty - r.ty0) * TS, w);
+        decodeTerrarium(await pixels(z, tx, ty), data, (tx - r.tx0) * TS, (ty - r.ty0) * TS, w);
         done++;
         if (onProgress) onProgress(done / jobs.length);
       })());
     }
   }
   await Promise.all(jobs);
-  return { bbox, z, tx0: r.tx0, ty0: r.ty0, w, h, data };
+  const dem = { bbox, z, tx0: r.tx0, ty0: r.ty0, w, h, data };
+  // leere Kacheln (siehe terrarium) aus der nächstgröberen Zoomstufe
+  await fillFromCoarser(dem, async (Z, X, Y) => {
+    try {
+      const out = new Float32Array(TS * TS);
+      decodeTerrarium(await pixels(Z, X, Y), out, 0, 0, TS);
+      return out;
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      return null; // dann aus der Zoomstufe darüber, sonst aus der Umgebung (terrainLevels)
+    }
+  });
+  return dem;
 }
 
 /**

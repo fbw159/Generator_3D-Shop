@@ -577,8 +577,36 @@ export function orderJson(S, p, withData = true, auftrag = null) {
   }, packReplacer);
 }
 
+/**
+ * Wahrzeichen auf der Karte (meta.landmarks aus model.js) für die Kundenversion: Namen, die wir nennen dürfen (ohne
+ * eingetragene Marken und ohne Bauwerke, deren Rechte angefragt sind), Hauptwerke zuerst, höchstens max.
+ * Ergebnis: „Berliner Dom, Nikolaikirche, Rotes Rathaus und 5 weitere“ oder ''.
+ */
+export function landmarkLine(list, max = 6) {
+  const names = [...new Set((list || []).filter((x) => x.zeigen).map((x) => x.name))];
+  if (!names.length) return '';
+  if (names.length === 1) return names[0];
+  // „und 1 weiteres“ lohnt nicht: dann alle nennen
+  const cut = names.length > max + 1 ? max : names.length;
+  const rest = names.length - cut;
+  return rest ? `${names.slice(0, cut).join(', ')} und ${rest} weitere` : `${names.slice(0, -1).join(', ')} und ${names[names.length - 1]}`;
+}
+
+/**
+ * Berührt die Markierung ein Wahrzeichen (meta.beside aus model.js)? { move: Sie steht direkt daneben, wo: „dem Wahrzeichen
+ * (Kölner Dom)“, „der Kirche“ …, was: „das Wahrzeichen (Kölner Dom)“ bzw. „ein Stück von der Kirche“ … (verdeckt sie, wenn
+ * sie stehen bleibt) } oder null. Namen nur, wenn wir sie nennen dürfen.
+ */
+export function besideLandmark(meta) {
+  const b = meta && meta.beside;
+  if (!b) return null;
+  const names = b.at.filter((x) => x.zeigen).map((x) => x.name), { wort } = b.at[0];
+  const wo = b.at.some((x) => x.name) ? `dem Wahrzeichen${names.length ? ` (${names.join(', ')})` : ''}` : `${wort === 'Gotteshaus' ? 'dem' : 'der'} ${wort}`;
+  return { move: b.move, wo, was: b.most ? wo.replace(/^dem /, 'das ').replace(/^der /, 'die ') : `ein Stück ${wo.replace(/^dem /, 'vom ').replace(/^der /, 'von der ')}` };
+}
+
 /** Ist die Version v („3.1“, „2.9.3“) älter als a.b? */
-function before(v, a, b) {
+export function before(v, a, b) {
   const [x, y] = String(v || '0').split('.').map((n) => parseInt(n, 10) || 0);
   return x < a || (x === a && (y || 0) < b);
 }
@@ -591,8 +619,12 @@ export function applyOrder(S, j) {
   if (!j || !j.params) throw new Error('Keine Auftragsdatei des Stadtkarten-Generators');
   // Aufträge aus Version 1.x kennen keinen Laserscan: so erzeugen, wie sie damals entstanden sind
   const old = !j.params.laser;
+  // Aufträge bis 3.2 kennen keine Wahrzeichen: Eine Nachbestellung soll aussehen wie das Original (intern in
+  // Schritt 6 „Karteninhalt“ einschaltbar)
+  const plain = !j.params.landmarks;
   S.params = withDefaults(j.params);
   if (old) S.params.laser = { ...S.params.laser, enabled: false };
+  if (plain) S.params.landmarks = { ...S.params.landmarks, enabled: false };
   if (j.osm && j.osm.text) S.osm = { detail: 'full', ...j.osm };
   S.dem = j.dem && j.dem.data ? { ...j.dem, data: b64ToF32(j.dem.data) } : null;
   S.lod2 = j.laser && j.laser.lod2 ? unpack(j.laser.lod2) : null;

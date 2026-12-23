@@ -183,6 +183,27 @@ function findKeyholes(O, I, shape, dims, fw) {
   return res.length === 2 ? res : [];
 }
 
+/** Lange Quellenzeile an den Kommas teilen, damit die Schrift der Rückseite so groß bleibt wie bei den Terrain Tiles. */
+export function wrapCredit(text, max = 56) {
+  const out = [''];
+  for (const w of text.split(/(?<=,) /)) {
+    const last = out[out.length - 1];
+    if (last && last.length + 1 + w.length > max) out.push(w); else out[out.length - 1] = last ? `${last} ${w}` : w;
+  }
+  return out;
+}
+
+/**
+ * Stecken in den Landflächen Höhen der Terrain Tiles? Hinter den Geländemodellen der Länder füllen sie die Lücken, und
+ * das ist oft nur das Meer – eben, ohne Höhen. nodes: (fn) => ruft fn(lat, lon) je Landknoten, bis fn true liefert.
+ */
+function tilesOnLand(dem, nodes) {
+  if (!dem || !(dem.credits || [null]).includes(null)) return false;
+  if (dem.kind !== 'stack') return true;
+  const own = makeSampler({ kind: 'stack', layers: dem.layers.filter((l) => l.source !== 'terrain-tiles') });
+  return nodes((lat, lon) => !Number.isFinite(own(lat, lon)));
+}
+
 function backText(lines, region, warnings) {
   const L = lines.filter((s) => s && s.trim());
   if (!L.length || !hasFont('fira-b')) return null;
@@ -483,6 +504,11 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     if (!inside[q]) continue;
     if (label[q] === 1) anySea = true; else land[q] = 1;
   }
+  const tilesUsed = tilesOnLand(dem, (fn) => {
+    for (let q = 0; q < N; q++) if (land[q] && fn(...proj.toLatLon(g.x0 + (q % nx) * c, g.y0 + Math.floor(q / nx) * c))) return true;
+    return false;
+  });
+  if (tilesUsed && dem.outage && dem.outage.length) warnings.push(`Genauere Höhen waren beim Laden nicht erreichbar (${dem.outage.join('; ')}). Dort stecken die gröberen Terrain Tiles – „Daten neu laden“ versucht es noch einmal.`);
   const st = terrainStats(elev, land, g, anySea);
   const rel = autoRelief(st, scale, dims.innerW, { adjust: p.relief.adjust, factor: p.relief.factor });
   const { lo, hi } = st;
@@ -773,7 +799,11 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   }
 
   // Rückseite: Quellen und Angaben, eingeprägt in den Sockel
-  const demCredits = dem ? (dem.credits || [null]) : [];
+  // Quelle der Höhen: ein Text, { kurz, lang } (mapterhorn.js: kurz auf die Rückseite, lang in Prüfbericht und
+  // LIESMICH.txt) oder null (Terrain Tiles). Haben hinter Mapterhorn die Terrain Tiles nur das Meer gefüllt, stecken sie
+  // nicht im Modell und werden nicht genannt; Aufträge ohne Mapterhorn behalten ihre Rückseite, wie sie war.
+  const viaMapterhorn = !!dem && dem.kind === 'stack' && dem.layers.some((l) => l.source === 'mapterhorn');
+  const demCredits = (dem ? (dem.credits || [null]) : []).filter((cr) => cr || tilesUsed || !viaMapterhorn);
   let backCS = null;
   if (p.back.enabled) {
     const gpxLines = gpxStats && p.gpx.backStats ? statLines(gpxStats, p.gpx.backStats, { name: p.gpx.name, date: p.gpx.date }) : [];
@@ -781,7 +811,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
       ...gpxLines,
       p.name ? `${p.name} · ${fmtCoord(p.center.lat, p.center.lon)}` : fmtCoord(p.center.lat, p.center.lon),
       `Maßstab 1:${fmtInt(plan.ratio)} · ${fmtHeights(exag)}`,
-      ...demCredits.filter(Boolean).map((cr) => 'Höhen: ' + cr),
+      ...demCredits.filter(Boolean).flatMap((cr) => (cr.kurz ? wrapCredit('Höhen: ' + cr.kurz) : 'Höhen: ' + cr)),
       ...(demCredits.includes(null) ? TERRAIN_BACK : []),
       water.source && (seaNote || lakes.length || !riverCS.isEmpty()) ? SOURCE_BACK[water.source] : '',
       p.back.custom || '',
@@ -915,13 +945,14 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   const assembled = finalParts.map((q) => ({ ...q, offset: [0, 0, 0] }));
 
   const credits = [];
-  for (const cr of demCredits.filter(Boolean)) credits.push('Höhendaten: ' + cr);
+  for (const cr of demCredits.filter(Boolean)) credits.push('Höhendaten: ' + (cr.lang || cr));
   if (demCredits.includes(null)) credits.push('Höhendaten: ' + TERRAIN_CREDIT);
   if (water.source && (seaNote || lakes.length || !riverCS.isEmpty())) credits.push(SOURCE_CREDIT[water.source]);
   // Großbritannien und Neuseeland: Die Quellenübersicht der Terrain Tiles nennt dort Vermerke mit „All rights
-  // reserved“ (DATENQUELLEN.md) – vor einem Verkauf prüfen. Gilt für Karten, deren Mitte dort liegt.
+  // reserved“ (DATENQUELLEN.md) – vor einem Verkauf prüfen. Gilt für Karten, deren Mitte dort liegt und deren Land
+  // wirklich Höhen der Terrain Tiles hat.
   const inBox = (s0, w0, n0, e0) => p.center.lat > s0 && p.center.lat < n0 && p.center.lon > w0 && p.center.lon < e0;
-  if (demCredits.includes(null) && (inBox(49.8, -7.8, 60.9, 1.9) || inBox(-47.6, 166, -34, 179))) {
+  if (tilesUsed && (inBox(49.8, -7.8, 60.9, 1.9) || inBox(-47.6, 166, -34, 179))) {
     const note = `Höhendaten ${p.center.lat > 0 ? 'Großbritannien' : 'Neuseeland'}: Die Terrain Tiles nennen dort einen Vermerk mit „All rights reserved“ – vor einem Verkauf die Bedingungen prüfen (DATENQUELLEN.md)`;
     warnings.push(note);
     credits.push('Achtung – ' + note);

@@ -31,6 +31,7 @@ from PIL import Image  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 KUNDE, INTERN = K.KUNDE, K.INTERN
+VERSION = '.'.join(json.load(open(os.path.join(Q, 'package.json'), encoding='utf-8'))['version'].split('.')[:2])
 OUT = os.path.join(HERE, 'tmp', 'e2e')
 os.makedirs(OUT, exist_ok=True)
 check, fails = K.check, K.fails
@@ -361,7 +362,7 @@ def intern(br, base, z, errors, zk, a, mk):
     an = alles.namelist()
     check({'vorschau.png', 'pruefbericht.json', 'auftrag.json', 'LIESMICH.txt'} <= set(an) and any(n.endswith('.3mf') for n in an) and any(n.endswith('_STL_Einzelteile.zip') for n in an), f'Intern: „Alles (.zip)“ vollständig ({an})')
     lies = alles.read('LIESMICH.txt').decode('utf-8')
-    check(all(t in lies for t in ['Topografie-Generator 3.2', 'Relief', 'Höhenfarben', 'Drucken:', 'Quellen']), 'Intern: LIESMICH mit Relief, Höhenfarben, Drucken und Quellen')
+    check(all(t in lies for t in [f'Topografie-Generator {VERSION}', 'Relief', 'Höhenfarben', 'Drucken:', 'Quellen']), 'Intern: LIESMICH mit Relief, Höhenfarben, Drucken und Quellen')
     ja = json.loads(alles.read('auftrag.json'))
     check(ja['auftrag']['nummer'] == a['nummer'] and ja['params']['zones']['natural'] is False, 'Intern: Auftragsdatei im Paket gehört zum erzeugten Modell und behält die Kundenangaben')
     with page.expect_download(timeout=60000) as d:

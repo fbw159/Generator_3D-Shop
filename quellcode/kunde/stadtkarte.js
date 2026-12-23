@@ -5,7 +5,8 @@
 // nur bis Maßstab 1:8.000 (features.js, FOOTWAY_MPMM), bei größeren Ausschnitten entfallen sie von selbst
 // (Text unter dem Regler und Zusammenfassung sagen es). Alles andere bleibt auf den Standardwerten
 // des Generators und kann im internen Generator nach dem Öffnen des Auftrags geändert werden. Rechenweg, Datenabruf und Auftragsdatei kommen aus der
-// internen Fassung (stadtkarte/src/ui/engine.js).
+// internen Fassung (stadtkarte/src/ui/engine.js). Wahrzeichen (seit 3.3) sind immer an; welche auf der Karte stehen, sagt
+// in der 3D-Ansicht die Zeile „Auf Ihrer Karte“ – ohne eingetragene Marken und ohne Bauwerke mit offener Rechtefrage.
 import { withDefaults, planGeometry, fmtCoord, DEFAULTS, applyPlace } from '../stadtkarte/src/core/model.js';
 import { BLOCK_MPMM } from '../stadtkarte/src/core/buildings.js';
 import { FOOTWAY_MPMM } from '../stadtkarte/src/core/features.js';
@@ -14,7 +15,7 @@ import { setDracoSource } from '../stadtkarte/src/core/decoders.js';
 import { Preview } from '../stadtkarte/src/ui/preview.js';
 import { PRESETS, STANDARD, feetSlot } from '../stadtkarte/src/ui/vorlagen.js';
 import { produkt } from '../gemeinsam/produkte.js';
-import { parseCoords, searchPlaces, buildMap, make3mfBytes, orderJson, modelReady, dropBuilt, PlaceFollower } from '../stadtkarte/src/ui/engine.js';
+import { parseCoords, searchPlaces, buildMap, make3mfBytes, orderJson, modelReady, dropBuilt, PlaceFollower, landmarkLine, besideLandmark } from '../stadtkarte/src/ui/engine.js';
 import { Sucher, GW_MIN, maxGroundWidth, FONT_FAMILY } from './sucher.js';
 import {
   $, $$, esc, fmtNum, busy, bindBusy, toast, orderNumber, orderInfo, packOrder, download, showDone, fileSafe, bindWishCounter,
@@ -317,6 +318,7 @@ function showPhase() {
   $('#btn-weiter').textContent = ansehen ? 'Auftrag abschicken' : 'Weiter zur 3D-Ansicht';
   if (ansehen) {
     renderSummary($('#zusammenfassung'), summary(S.builtParams));
+    renderMarkerNote();
     preview.resize();
     fitView();
     hint('Ziehen zum Drehen, Mausrad oder zwei Finger zum Zoomen.', 'Ziehen zum Drehen', false, 7000);
@@ -406,8 +408,23 @@ function freeWorker() {
   dropBuilt(S);
 }
 
+/** Wahrzeichen auf der gerechneten Karte (model.js, meta.landmarks). */
+const landmarksOnMap = () => (S.built && S.built.meta && S.built.meta.landmarks) || [];
+
+/** Steht die Markierung neben einem Wahrzeichen statt darauf (model.js), unter der Zusammenfassung erklären. */
+const markBeside = () => besideLandmark(S.built && S.built.meta);
+function renderMarkerNote() {
+  const el = $('#mk-wahrzeichen'), x = markBeside();
+  el.hidden = !x;
+  if (!x) return;
+  const [wer, er, ihn] = { star: ['Ihr Stern', 'er', 'ihn'], pin: ['Ihr Pin', 'er', 'ihn'] }[S.builtParams.marker.kind] || ['Ihr Herz', 'es', 'es'];
+  el.textContent = x.move ? `${wer} steht direkt neben ${x.wo}, damit das Bauwerk ganz zu sehen bleibt. Soll ${er} an einer anderen Stelle stehen, gehen Sie zurück und verschieben ${ihn} auf der Karte.`
+    : `${wer} verdeckt ${x.was}. Soll das Bauwerk ganz zu sehen sein, gehen Sie zurück und verschieben ${ihn} ein wenig.`;
+}
+
 function summary(p) {
   const plan = planGeometry(p);
+  const onMap = landmarkLine(landmarksOnMap()), am = markBeside();
   const stand = p.mount.feet ? (p.shape === 'circle' ? `mit Ständer zum Hinstellen (${FUSSFARBE[p.mount.feetColor] || 'weiß'})`
     : `mit Standfüßen zum Hinstellen (${FUSSFARBE[p.mount.feetColor] || 'weiß'})`) : 'zum Aufhängen (Schlüssellöcher)';
   const text = [p.text.top && `oben „${p.text.top}“`, p.text.bottom && `unten „${p.text.bottom}“`].filter(Boolean).join(', ');
@@ -417,11 +434,12 @@ function summary(p) {
     ['Produkt', '3D-Stadtkarte'],
     ['Ort', `${p.name || 'ohne Namen'} (${p.center.lat.toFixed(5)}, ${p.center.lon.toFixed(5)})`],
     ['Ausschnitt', `${fmtKm(p.groundWidth)} breit, Maßstab 1:${fmtNum(plan.ratio)}, ${p.include.footways && withPaths(plan) ? 'mit Fuß- und Radwegen' : 'ohne Fuß- und Radwege'}${widerThanNormal(p) ? ` – größerer Ausschnitt gewählt${plan.mpmm > BLOCK_MPMM ? ', Häuser als Blöcke' : ''}` : ''}`],
+    ...(onMap ? [['Auf Ihrer Karte', onMap]] : []),
     ['Form und Größe', `${SHAPES[p.shape]}, ${sizeLabel(p.shape, p.width)}`],
     ['Halterung', stand],
     ['Beschriftung', text ? `${text} (${font})` : 'ohne'],
     ['Farben', FARBEN],
-    ['Markierung', m.enabled ? `${MARKS[m.kind] || m.kind}${m.lat != null ? ` bei ${m.lat.toFixed(5)}, ${m.lon.toFixed(5)}` : ' in der Kartenmitte'}` : 'keine'],
+    ['Markierung', m.enabled ? `${MARKS[m.kind] || m.kind}${m.lat != null ? ` bei ${m.lat.toFixed(5)}, ${m.lon.toFixed(5)}` : ' in der Kartenmitte'}${am && am.move ? `, direkt neben ${am.wo}` : ''}` : 'keine'],
   ];
 }
 
@@ -510,6 +528,8 @@ function restore() {
   // Karteninhalte wie im Generator, Fuß- und Radwege immer an (seit 2.7, Wunsch 15.12.2026) – gezeichnet nur
   // bis 1:8.000 (features.js); auch ein früher gespeicherter Stand ohne sie bekommt sie.
   p.include = { ...DEFAULTS.include, footways: true };
+  // Wahrzeichen und Kirchen immer hervorheben (seit 3.3)
+  p.landmarks = { ...DEFAULTS.landmarks, enabled: true };
   if (p.marker.kind === 'dot') p.marker.kind = 'pin';   // früherer „Punkt“ (bis 2.5) wird zum Pin
   if (!['heart', 'star', 'pin'].includes(p.marker.kind)) p.marker.kind = 'heart';
   if (!FONTS.some((f) => f[0] === p.text.font)) p.text.font = 'fira-xb';

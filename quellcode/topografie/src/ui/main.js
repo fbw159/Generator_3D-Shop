@@ -8,7 +8,7 @@ import { printLines, PRINT_PROCESS_LABEL } from '../../../stadtkarte/src/core/dr
 import { Preview } from '../../../stadtkarte/src/ui/preview.js';
 import { MapView } from './mapview.js';
 import {
-  fmtNum, parseCoords, searchPlaces, widthForBbox, niceWidth, readGpx, fitToTrack, officialFor, buildTopo, landmasses, modelReady, dropBuilt,
+  fmtNum, parseCoords, searchPlaces, widthForBbox, niceWidth, readGpx, fitToTrack, officialFor, officialLabels, buildTopo, landmasses, modelReady, dropBuilt,
   make3mfBytes, makeStlZip, download, fileSafe, orderJson as packOrder, applyOrder,
 } from './engine.js';
 import { PRESETS, AUTO, SLOT_ROWS, KINDS } from './vorlagen.js';
@@ -23,7 +23,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 // ---------------------------------------------------------------------------
 const S = {
   params: withDefaults({}),
-  dem: null, demKey: null, demCellM: 0, demWarnings: [], // Höhendaten (engine.js, ensureDem)
+  dem: null, demKey: null, demCellM: 0, // Höhendaten (engine.js, ensureDem)
   water: null, waterNote: null, // Gewässer { source, bbox, sea, lakes, rivers … }
   track: null, // Strecke aus einer GPX-Datei (gpx.js)
   lands: null, // Landmassen auf der Karte { comps, mainId }
@@ -236,11 +236,31 @@ function refreshSelection() {
   $('#scale-info').innerHTML = `Maßstab <b>1:${fmtInt(plan.ratio)}</b> – 1 mm im Modell sind ${1 / plan.scale < 1000 ? fmtNum(1 / plan.scale) + ' m' : fmtNum(1 / plan.scale / 1000, 1) + ' km'}. Gelände ${fmtNum(d.innerW)} × ${fmtNum(d.innerH)} mm für ${fmtKm(plan.groundW)} × ${fmtKm(plan.groundH)}.`;
   const have = S.dem && S.dem.bbox && S.dem.bbox[0] <= plan.bbox[0] && S.dem.bbox[1] <= plan.bbox[1] && S.dem.bbox[2] >= plan.bbox[2] && S.dem.bbox[3] >= plan.bbox[3];
   $('#mapinfo').innerHTML = `<b>${esc(p.name || 'Topografie')}</b> · ${esc(shapeName(p.shape))} ${fmtNum(d.outerW)} × ${fmtNum(d.outerH)} mm<br>Maßstab 1:${fmtInt(plan.ratio)} · Mitte ${p.center.lat.toFixed(4)}, ${p.center.lon.toFixed(4)}<br>${have ? 'Höhendaten für diesen Ausschnitt sind geladen.' : 'Höhendaten und Gewässer werden beim Erzeugen geladen.'}`;
-  const off = officialFor(p, plan);
-  $('#official-info').textContent = !p.relief.official ? 'Aus: Höhen aus den freien Terrain Tiles (EU-DEM, SRTM u. a.).'
-    : p.groundWidth > OFFICIAL_MAX_M ? `Bei ${fmtKm(p.groundWidth)} Kartenbreite reichen die freien Höhendaten (Terrain Tiles) – amtliche Laserscan-Höhen gibt es bis 25 km.`
-      : off.length ? `Für diesen Ausschnitt: ${off.map((s) => s.label).join(' · ')}.` : 'Für diesen Ort gibt es keine amtlichen Laserscan-Höhen – es bleiben die freien Terrain Tiles.';
+  showHeightSource(p, plan);
   return plan;
+}
+
+let probeTimer = null, probed = '';
+/** Schritt 3: Woher kommen die Höhen? In Ländern ohne eigenen Dienst zeigt es erst eine kurze Anfrage (engine.js). */
+function showHeightSource(p, plan) {
+  const key = [p.relief.official, p.groundWidth, ...plan.bbox].join();
+  if (key === probed) return; // gleicher Ausschnitt: Die Anzeige stimmt noch
+  probed = key;
+  clearTimeout(probeTimer);
+  const show = (t) => { $('#official-info').textContent = t; };
+  if (!p.relief.official) { show('Aus: Höhen aus den freien Terrain Tiles (EU-DEM, SRTM u. a.).'); return; }
+  if (p.groundWidth > OFFICIAL_MAX_M) { show(`Bei ${fmtKm(p.groundWidth)} Kartenbreite reichen die freien Höhendaten (Terrain Tiles) – amtliche Laserscan-Höhen gibt es bis 25 km.`); return; }
+  const list = (labels) => `Für diesen Ausschnitt: ${labels.join(' · ')}.`;
+  const direct = officialFor(p, plan).map((s) => s.label);
+  show(direct.length ? list(direct) : 'Prüfe Geländemodelle …');
+  probeTimer = setTimeout(async () => {
+    let labels = direct, ok = true;
+    try { labels = await officialLabels(p, plan); } catch (e) { ok = false; }
+    if (key !== probed) return; // inzwischen gilt ein anderer Ausschnitt
+    if (!ok) probed = ''; // bei der nächsten Änderung noch einmal fragen
+    show(labels.length ? list(labels) : ok ? 'Für diesen Ort gibt es keine amtlichen Laserscan-Höhen – es bleiben die freien Terrain Tiles.'
+      : 'Die Geländemodelle für diesen Ort lassen sich gerade nicht abfragen. Ohne sie bleiben die freien Terrain Tiles.');
+  }, 700);
 }
 
 let saveTimer = null;

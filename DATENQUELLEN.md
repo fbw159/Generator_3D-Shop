@@ -1,6 +1,6 @@
 # Datenquellen der Stadtkarte und der Topografie
 
-Stand 22.12.2026 (Version 3.2). Alle Dienste werden direkt aus dem Browser abgerufen (kein eigener Server). Jeder unten genannte Dienst wurde mit echten Daten von einer github.io-Seite aus geprüft, die ersten am 11.12.2026, die neuen Länder am 22.12.2026. Ändert ein Anbieter seine Adresse, steht sie zentral in `quellcode/stadtkarte/src/core/`: `laserdata.js` (amtliche 3D-Gebäude, Geländemodelle), `oberflaeche.js` (Oberflächenmodelle zum Vermessen der Häuser), `mapterhorn.js` (Gelände weiterer Länder), `osm.js` (Kartendaten), `terrain.js` (freie Höhendaten).
+Stand 22.12.2026 (Version 3.3). Alle Dienste werden direkt aus dem Browser abgerufen (kein eigener Server). Jeder unten genannte Dienst wurde mit echten Daten von einer github.io-Seite aus geprüft, die ersten am 11.12.2026, die neuen Länder am 22.12.2026. Ändert ein Anbieter seine Adresse, steht sie zentral in `quellcode/stadtkarte/src/core/`: `laserdata.js` (amtliche 3D-Gebäude, Geländemodelle), `oberflaeche.js` (Oberflächenmodelle zum Vermessen der Häuser), `mapterhorn.js` (Gelände weiterer Länder), `osm.js` (Kartendaten), `terrain.js` (freie Höhendaten).
 
 **Quellenvermerk:** Alle Daten sind für gewerbliche Nutzung frei, verlangen aber eine Quellenangabe. Der Generator prägt die Vermerke der tatsächlich genutzten Quellen in die Rückseite der Karte und schreibt sie in Prüfbericht und `LIESMICH.txt`. **Zusätzlich gehört der Vermerk ins Angebot und auf den Beileger.** Orientierung, keine Rechtsberatung.
 
@@ -23,6 +23,21 @@ Stand 22.12.2026 (Version 3.2). Alle Dienste werden direkt aus dem Browser abger
 | Schweiz | swissBUILDINGS3D 3.0 (mit Gauben, Kaminen) | swisstopo, 3D Tiles (Draco): `3d.geo.admin.ch/ch.swisstopo.swissbuildings3d.3d/v1/tileset.json` | Freie Geodaten des Bundes (OGD), Quellenangabe Pflicht | „© swisstopo 2026 (swissBUILDINGS3D)“ |
 | Niederlande | 3D BAG LoD2.2 | TU Delft / 3DGI, 3D Tiles (meshopt): `data.3dbag.nl/v20250903/cesium3dtiles/lod22/tileset.json` | CC BY 4.0 | „© 3DBAG by tudelft3d and 3DGI, CC BY 4.0“ |
 | Frankreich | BD TOPO Gebäude: Grundriss, gemessene Höhe (`hauteur`), Bodenhöhe – flaches Dach | IGN Géoplateforme, WFS `data.geopf.fr/wfs/ows`, Layer `BDTOPO_V3:batiment` | Licence Ouverte 2.0 | „© IGN 2026 (BD TOPO®), Licence Ouverte 2.0“ |
+
+## Wahrzeichen (seit 3.3, nur Stadtkarte)
+
+Hier wird nichts live geladen: Die Angaben zu 400 Bauwerken in Deutschland liegen fest im Generator (`quellcode/stadtkarte/src/core/`). So kann keine fremde Änderung eine Karte verderben, und die Rechte sind je Bauwerk geprüft.
+
+| Was | Herkunft | Lizenz | Vermerk |
+|---|---|---|---|
+| 55 Formen aus 3D-Teilen (`building:part`), Datei `wahrzeichen_osm.js` | OpenStreetMap, Stand 22.12.2026, ausgewählt, vereinfacht, Höhen berichtigt, Spitzen ergänzt | **ODbL 1.0** – die Datei ist eine abgeleitete Datenbank und bleibt deshalb unter der ODbL; sie muss öffentlich zu haben sein (sie liegt in diesem Repository) | „Kartendaten © OpenStreetMap-Mitwirkende (ODbL)“ – steht schon auf jeder Karte |
+| 31 selbst gebaute Formen, Datei `wahrzeichen_formen.js` | eigene Arbeit aus einfachen Körpern, nach veröffentlichten Maßen | eigene Rechte | – |
+| 314 Bauwerke in amtlicher Form | 3D-Gebäude von basemap.de wie oben, nur der Höhenmaßstab ist anders | CC BY 4.0 | wie oben, schon eingeprägt |
+| Liste mit Lage, Höhe, Baujahren und Lebensdaten, Datei `wahrzeichen_liste.js` | Tatsachen aus Wikipedia, Wikidata und den amtlichen 3D-Gebäuden, einzeln nachgelesen; keine Texte übernommen | – | – |
+
+**Rechte an den Bauwerken selbst:** Neben der Lizenz der Daten zählt das Urheberrecht des Architekten. Die Panoramafreiheit (§ 59 UrhG) deckt Fotos und Bilder, keine 3D-Nachbildung. Deshalb steht nur in der Liste, was frei ist (Urheber über 70 Jahre tot oder historischer Bau); der Grund steht in jeder Zeile. Zwei Bauwerke zählen erst ab dem 1.1.2027 (Friedensengel München, Hauptbahnhof Stuttgart), der Generator achtet selbst auf das Datum. Für die neun Fernsehtürme der Deutschen Funkturm gilt bis zur Erlaubnis nur die amtliche Säule.
+
+**Nicht verwendet:** fertige Modelle von Printables, Thingiverse, MakerWorld oder aus dem 3D Model Repository – zu fein, Lizenzen unsicher, und Etsy verlangt eigene Entwürfe.
 
 ## Laserscan: Häuser vermessen (seit 3.2, nur Stadtkarte)
 

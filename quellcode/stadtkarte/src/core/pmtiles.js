@@ -41,6 +41,7 @@ export class PMTiles {
     this.url = url;
     this.getRange = getRange;
     this.dirs = new Map();
+    this.contents = new Map();
     this.head = null;
   }
 
@@ -72,7 +73,17 @@ export class PMTiles {
     return this.dirs.get(off);
   }
 
-  /** Inhalt einer Kachel (Bytes) oder null, wenn es sie nicht gibt. */
+  /** Inhalt ab off. Gleiche Kacheln stehen nur einmal im Archiv – sie werden auch nur einmal geholt. */
+  content(off, len, zip) {
+    if (!this.contents.has(off)) {
+      const p = this.bytes(off, len).then((b) => (zip === 2 ? gunzipSync(b) : b));
+      p.catch(() => this.contents.delete(off));
+      this.contents.set(off, p);
+    }
+    return this.contents.get(off);
+  }
+
+  /** Inhalt einer Kachel (Bytes, nicht verändern) oder null, wenn es sie nicht gibt. */
   async tile(z, x, y) {
     const H = await this.header();
     const id = tileId(z, x, y);
@@ -85,8 +96,7 @@ export class PMTiles {
       const E = e[f];
       if (E.run === 0) { off = H.leaves + E.off; len = E.len; continue; } // weiter im Unterverzeichnis
       if (id >= E.id + E.run) return null;
-      const b = await this.bytes(H.data + E.off, E.len);
-      return H.tileZip === 2 ? gunzipSync(b) : b;
+      return this.content(H.data + E.off, E.len, H.tileZip);
     }
     return null;
   }
