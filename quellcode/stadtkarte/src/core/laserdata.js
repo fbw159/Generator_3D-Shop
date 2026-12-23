@@ -562,7 +562,9 @@ async function loadRgbTiles(src, bbox, cellM, ctx) {
 /** Gültige Werte im Abstand r (Pixel) von einer Lücke ebenfalls verwerfen. */
 function erodeData(data, w, h, r) {
   const gap = new Uint8Array(w * h);
-  for (let i = 0; i < gap.length; i++) if (!Number.isFinite(data[i])) gap[i] = 1;
+  let any = false;
+  for (let i = 0; i < gap.length; i++) if (!Number.isFinite(data[i])) { gap[i] = 1; any = true; }
+  if (!any) return;
   // waagerecht und senkrecht ausdehnen (Quadrat 2r+1)
   const tmp = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -679,8 +681,9 @@ async function loadWmsBil(src, bbox, cellM, ctx) {
   if (buf.byteLength !== W * H * 4) throw new Error('unerwartete Antwort des Geländedienstes');
   const f = new Float32Array(buf.slice(0));
   for (let i = 0; i < f.length; i++) if (!(f[i] > -1000 && f[i] < 1e5)) f[i] = NaN;
-  // Am Rand der Daten mischt der Dienst echte Höhen mit „keine Daten“ (−99.999): einzelne Löcher, bis 3.500 m tief
-  erodeData(f, W, H, 2);
+  // Am Rand der Daten mischt der Dienst echte Höhen mit „keine Daten“ (−99.999): einzelne Löcher, bis 3.500 m tief.
+  // Zwei Bildpunkte und mindestens 10 m weit verwerfen (feiner als 5 m sind die Höhen im Gebirge oft nicht)
+  erodeData(f, W, H, Math.max(2, Math.ceil((10 * W) / wM)));
   return { kind: 'grid', epsg: 4326, x0: bbox[1], y1: bbox[2], dx: (bbox[3] - bbox[1]) / W, dy: (bbox[2] - bbox[0]) / H, nx: W, ny: H, data: f };
 }
 

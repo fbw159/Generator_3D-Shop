@@ -1,6 +1,6 @@
 # Datenquellen der Stadtkarte und der Topografie
 
-Stand 23.12.2026 (Version 3.4). Alle Dienste werden direkt aus dem Browser abgerufen (kein eigener Server). Jeder unten genannte Dienst wurde mit echten Daten von einer github.io-Seite aus geprüft, die ersten am 11.12.2026, die neuen Länder am 22.12.2026, die Höhen der Reliefkarte am 23.12.2026. Ändert ein Anbieter seine Adresse, steht sie zentral in `quellcode/stadtkarte/src/core/`: `laserdata.js` (amtliche 3D-Gebäude, Geländemodelle), `oberflaeche.js` (Oberflächenmodelle zum Vermessen der Häuser), `mapterhorn.js` (Gelände weiterer Länder), `osm.js` (Kartendaten), `terrain.js` (freie Höhendaten).
+Stand 23.12.2026 (Version 3.4.1). Alle Dienste werden direkt aus dem Browser abgerufen (kein eigener Server). Jeder unten genannte Dienst wurde mit echten Daten von einer github.io-Seite aus geprüft, die ersten am 11.12.2026, die neuen Länder am 22.12.2026, die Höhen der Reliefkarte am 23.12.2026. Ändert ein Anbieter seine Adresse, steht sie zentral in `quellcode/stadtkarte/src/core/`: `laserdata.js` (amtliche 3D-Gebäude, Geländemodelle), `oberflaeche.js` (Oberflächenmodelle zum Vermessen der Häuser), `mapterhorn.js` (Gelände weiterer Länder), `osm.js` (Kartendaten), `terrain.js` (freie Höhendaten).
 
 **Quellenvermerk:** Alle Daten sind für gewerbliche Nutzung frei, verlangen aber eine Quellenangabe. Der Generator prägt die Vermerke der tatsächlich genutzten Quellen in die Rückseite der Karte und schreibt sie in Prüfbericht und `LIESMICH.txt`. **Zusätzlich gehört der Vermerk ins Angebot und auf den Beileger.** Orientierung, keine Rechtsberatung.
 
@@ -80,6 +80,16 @@ Diese Länder haben keine frei abrufbaren 3D-Gebäude, aber ein **Oberflächenmo
 
 **Berichtigt in 3.2 (Stadtkarte und Topografie):** In Tschechien und den USA lag das Gelände falsch. Der Dienst dehnt den angefragten Ausschnitt von sich aus nach Norden und Süden (in Prag um 55 %, in New York um 32 %), der Generator rechnete aber mit dem angefragten – die Hügel saßen deshalb an der falschen Stelle. Jetzt wird der Ausschnitt unverzerrt angefordert und die Lage aus der Datei gelesen. Nachgeprüft am 22.12.2026 gegen ein zweites Geländemodell: Prag, Brünn, San Francisco, Zürich, Zermatt, Madrid, Granada, Paris, Grenoble, Maastricht und Kyoto liegen richtig.
 
+**Berichtigt in 3.4.1 (Stadtkarte und Topografie): falsche Höhen jenseits der Grenze.** Gefunden am 23.12.2026 beim Prüfen von Karten über Landesgrenzen; der Fehler steckt in allen früheren Versionen.
+
+| Dienst | Was er liefert | Was der Generator daraus macht |
+|---|---|---|
+| Tschechien | jenseits der Grenze 0 m, weiter weg „keine Daten“ | 0 m gilt als Lücke (`zeroNodata`; tiefer als 115 m liegt in Tschechien nichts) |
+| Spanien | jenseits der Grenze 0 m, auf dem Meer auch | Liegt dort nach den Terrain Tiles eine ganze Fläche höher als 5 m, gilt 0 m als Lücke, sonst als Meer (`zeroSea`, `zeroIsLand`) – Küstenkarten bleiben dadurch, wie sie waren |
+| Frankreich | Am Rand seiner Daten, einige Kilometer jenseits der Grenze, mischt er echte Höhen mit „keine Daten“ (−99.999): Löcher von einem Bildpunkt, bis 3.500 m tief | Die letzten zwei Bildpunkte am Rand zählen als Lücke (`erodeData`) |
+
+Die Lücken füllen das Geländemodell des Nachbarlandes (Mapterhorn) oder die Terrain Tiles. Beispiel Schneekoppe, 8 km: vorher 0–1.603 m und 121 Farbwechsel, jetzt 599–1.603 m und 29. Die Dienste der Niederlande, der Schweiz und Japans melden Lücken richtig, der deutsche ist seit 2.0 abgesichert. Code: `quellcode/stadtkarte/src/core/laserdata.js`.
+
 ### Weitere Länder über Mapterhorn (Stadtkarte seit 3.2, Topografie seit 3.4)
 
 [Mapterhorn](https://mapterhorn.com) sammelt die offenen Geländemodelle der Vermessungsämter in einem gemeinsamen Kachelsatz: `tiles.mapterhorn.com/{z}/{x}/{y}.webp`; welche Quellen in einem Gebiet stecken, steht in `download.mapterhorn.com/coverage-index.pmtiles`. Gewerbliche Nutzung ist erlaubt, zu nennen sind die Ämter. Der Generator fragt dort nur, wenn der eigene Dienst eines Landes nichts liefert oder keiner bekannt ist – in Deutschland also nie (nur in einem Streifen von 5 km an den Grenzen). In der Topografie gilt das bis 25 km Kartenbreite; darüber macht das feinere Gelände im Druck fast überall höchstens eine Schicht aus (0,2 mm, an zehn Orten gemessen).
@@ -87,21 +97,24 @@ Diese Länder haben keine frei abrufbaren 3D-Gebäude, aber ein **Oberflächenmo
 | Land | Raster |
 |---|---|
 | Dänemark | 0,4 m |
-| Luxemburg, Wallonien, Portugal (Madeira 10 m), Rumänien (teilweise) | 0,5 m |
+| Luxemburg, Wallonien, Portugal (Lücken im Nordosten; Madeira 10 m, Azoren gar nicht), Rumänien (nur teilweise: Retezat ja, Făgăraș, Bucegi und Bukarest nein) | 0,5 m |
+| Schweiz, wenn die Karte dem eigenen Dienst zu groß ist (ab etwa 5 km Breite) | 0,5 m |
 | Österreich, Schweden, Norwegen, Estland, Slowakei, Slowenien, Flandern, England, Wales, Schottland, Zypern, Neuseeland | 1 m |
 | Polen | 1–5 m |
-| Finnland, Kanada | 2 m |
-| Italien | 10 m überall, genauer in Südtirol (2,5 m), Lombardei, Piemont, Trentino (5 m), Aostatal, Sizilien (2 m) |
+| Finnland, Kanada (wo beflogen: Vancouver und Québec ja, Banff nein) | 2 m |
+| Italien | 10 m überall, genauer in Südtirol (2,5 m), Lombardei, Piemont, Trentino (5 m), Aostatal, Sizilien (2 m), Sardinien (1 m) |
 | Kanaren | 0,5–5 m |
-| Australien | 5 m |
-| Island 10 m, Lettland und Taiwan | 20 m |
+| Australien (Küsten und Ballungsräume; nicht Uluru und Snowy Mountains), Tasmanien | 5 m, 2 m |
+| Island, Färöer | 10 m |
+| Grönland (teilweise) | 2 m |
+| Lettland, Taiwan | 20 m |
 | USA | 1–10 m (schneller als der Dienst des USGS, der ist jetzt nur noch Reserve) |
 
-**Vermerk:** kurz auf der Rückseite, z. B. „Gelände: BEV, Copernicus (über Mapterhorn)“ (auf Reliefkarten „Höhen: …“), ausführlich mit Amt, Datensatz und Lizenz im Prüfbericht und in `LIESMICH.txt` – der ausführliche gehört ins Angebot und auf den Beileger. Für Irland, Griechenland, Kroatien, Ungarn, Bulgarien, Serbien, Malta, Litauen, die Ukraine und die Türkei hat auch Mapterhorn nur das weltweite 30-m-Modell; dort bleibt es bei den Terrain Tiles.
+**Vermerk:** kurz auf der Rückseite, z. B. „Gelände: BEV, Copernicus (über Mapterhorn)“ (auf Reliefkarten „Höhen: …“), ausführlich mit Amt, Datensatz und Lizenz im Prüfbericht und in `LIESMICH.txt` – der ausführliche gehört ins Angebot und auf den Beileger. Für Irland, Nordirland, die Isle of Man, Griechenland, Kroatien, Ungarn, Bulgarien, Serbien, Malta, Litauen, die Ukraine und die Türkei hat auch Mapterhorn nur das weltweite 30-m-Modell; dort bleibt es bei den Terrain Tiles.
 
 **Seit 3.4 robuster:** Das Verzeichnis der Quellen wird für jeden Ausschnitt bis 25 km gelesen, auch im hohen Norden (bis 3.3.1 war bei 64 Kacheln Schluss: Lofoten ab gut 20 km Breite). Antwortet der Dienst nicht, versucht es der Generator nach einer Sekunde noch einmal; nach 20 Sekunden ohne Antwort geht es mit den Terrain Tiles weiter. In der Topografie steht dann intern ein Hinweis im Prüfbericht, und „Daten neu laden“ holt die genaueren Höhen später.
 
-**So kombiniert der Generator die Quellen:** Zuerst die Quelle, die den Ort abdeckt. Löcher mitten in den Daten (im Geländemodell fehlen Gebäude und Wasser) werden aus der Umgebung gefüllt; am Rand der Daten (Ausland, offenes Meer) setzt er eine Quelle nur 30 m fort, dann folgt die nächste Quelle, danach Mapterhorn (Topografie seit 3.4) und zuletzt die freien Terrain Tiles. Der DGM5-Dienst liefert außerhalb Deutschlands Kacheln mit 0 m statt „keine Daten“ – diese Flächen und die zwei Pixel am Rand davon zählen als Lücke. Die Topografie setzt eine Quelle nicht fort, wenn Mapterhorn dahinter liegt: Ein Amt endet genau an der Grenze, dort geht es mit dem Nachbarn weiter. Am Watzmann liegen beide Modelle an der Grenze dadurch meist nur 2,5 m auseinander (im Druck 0,03 mm), in 3.3.1 waren es 13 m und an jedem zehnten Punkt mehr als 40 m (0,5 mm).
+**So kombiniert der Generator die Quellen:** Zuerst die Quelle, die den Ort abdeckt. Löcher mitten in den Daten (im Geländemodell fehlen Gebäude und Wasser) werden aus der Umgebung gefüllt; am Rand der Daten (Ausland, offenes Meer) setzt er eine Quelle nur 30 m fort, dann folgt die nächste Quelle, danach Mapterhorn (Topografie seit 3.4) und zuletzt die freien Terrain Tiles. Der DGM5-Dienst liefert außerhalb Deutschlands Kacheln mit 0 m statt „keine Daten“ – diese Flächen und die zwei Pixel am Rand davon zählen als Lücke (zu Tschechien, Spanien und Frankreich siehe oben). Die Topografie setzt eine Quelle nicht fort, wenn Mapterhorn dahinter liegt: Ein Amt endet genau an der Grenze, dort geht es mit dem Nachbarn weiter. Am Watzmann liegen beide Modelle an der Grenze dadurch meist nur 2,5 m auseinander (im Druck 0,03 mm), in 3.3.1 waren es 13 m und an jedem zehnten Punkt mehr als 40 m (0,5 mm).
 
 ## Topografie (seit Version 3.1, 21.12.2026)
 

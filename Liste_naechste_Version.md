@@ -86,6 +86,12 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 
 ## Erledigt
 
+- **23.12.2026:** Version 3.4.1 (interne Fassung und Kundenversion) – **richtige Höhen an Landesgrenzen**, gefunden beim Prüfen von 3.4 mit Karten aus zwanzig weiteren Ländern:
+  - **Tschechien** (`cuzk-dmr5g` in `stadtkarte/src/core/laserdata.js`): Der Dienst liefert jenseits der Grenze 0 m. Das gilt jetzt als Lücke (`zeroNodata`), dort folgt das Nachbarland. Schneekoppe 8 km: vorher 0–1.603 m, 26,4 mm, 121 Farbwechsel, 309 Minuten; jetzt 599–1.603 m, 22,1 mm, 29 Farbwechsel, 175 Minuten.
+  - **Spanien** (`cnig-mdt05`): 0 m heißt dort Meer oder Ausland. Liegt nach den Terrain Tiles Land dahinter, gilt es als Lücke (`zeroSea`, `zeroIsLand`). Mallorca ergibt genau dasselbe Modell wie vorher.
+  - **Frankreich** (`rgealti`): Am Rand der Daten mischt der Dienst echte Höhen mit „keine Daten“ – Löcher von einem Bildpunkt, bis 3.500 m tief (Monte Viso, Menton). Die letzten zwei Bildpunkte entfallen.
+  - Der Fehler steckt in allen früheren Versionen, in Topografie und Stadtkarte. Gespeicherte Aufträge bleiben, wie sie sind; „Daten neu laden“ holt die richtigen Höhen. Karten, die ganz in einem Land liegen, bestehen aus denselben Dreiecken wie in 3.4.
+  - **Tests:** `test_hoehen.mjs` Teil 9.
 - **23.12.2026:** Version 3.4 (interne Fassung und Kundenversion) – **genaue Höhen der neuen Länder in der Reliefkarte** (Punkt 3 der Liste, Go von Finn zu Punkt 65 der Aufgabenliste):
   - **Laden** (`ensureDem` in `topografie/src/ui/engine.js`): Bis 25 km Breite läuft `loadTerrain` immer, wenn „Amtliche Höhen“ an ist, und fragt nach den Diensten der Länder auch Mapterhorn. Vorher passierte das nur in Ländern mit eigenem Dienst. Der Schlüssel des Zwischenspeichers heißt nur noch `amtlich` oder `tiles`.
   - **Hoher Norden** (`stadtkarte/src/core/mapterhorn.js`): Die Grenze von 64 Kacheln ist weg, 25 km gehen überall (Lofoten 80 Kacheln, Spitzbergen 210). Gleiche Inhalte des Verzeichnisses werden nur einmal geladen. Dazu ein zweiter Versuch bei Aussetzern und 20 Sekunden Wartezeit.

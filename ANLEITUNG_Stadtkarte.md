@@ -6,7 +6,7 @@
 
 Ort suchen, Ausschnitt festlegen, Form, Größe, Rahmen, Beschriftung und Farben einstellen. Der Generator lädt die Kartendaten und baut daraus eine druckfertige 3D-Stadtkarte mit Gebäuden, Straßen, Wasser und Grünflächen. Heraus kommt eine Projektdatei für Bambu Studio (P1S, Filamente und Platten vorbelegt), dazu STL-Einzelteile, Vorschaubild und Prüfbericht.
 
-**Stadtkarte mit Laserscan · Generator 3D-Shop 3.4 · Stand 23.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
+**Stadtkarte mit Laserscan · Generator 3D-Shop 3.4.1 · Stand 23.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
 
 ---
 
@@ -66,7 +66,7 @@ Nur wenige Länder geben 3D-Gebäude so frei, dass der Generator sie laden kann.
 - **Nicht messbar** sind Neubauten nach der Befliegung, Häuser unter Baumkronen und winzige Schuppen – sie behalten ihre Höhe aus OpenStreetMap. Wie viele es sind, steht im Prüfbericht.
 - **Genauigkeit:** im Schnitt 0,2 m statt 1,9 m Fehler der Haushöhe (geprüft am Campus Südstadt gegen die amtlichen 3D-Gebäude).
 
-**Gelände:** Für die Länder ohne eigenen Dienst im Generator kommt es über die Sammlung Mapterhorn, meist mit 1 m Raster statt 30 m.
+**Gelände:** Für die Länder ohne eigenen Dienst im Generator kommt es über die Sammlung Mapterhorn, meist mit 1 m Raster statt 30 m. Liegt eine Karte über einer Landesgrenze, stimmen seit 3.4.1 beide Seiten: Bis dahin lag das Nachbarland von Tschechien und Spanien auf 0 m, und am Rand der französischen Daten gab es einzelne tiefe Löcher (z. B. Teschen, Tui und Valença, Menton). Ältere Aufträge von dort mit *Daten neu laden* (Schritt 8) auffrischen.
 
 **Kartenserver:** zuerst private.coffee, dann overpass-api.de; der russische Server ist raus. Sind beide ausgelastet, wartet der Generator und versucht es bis zu fünfmal neu (zusammen rund 80 Sekunden).
 
