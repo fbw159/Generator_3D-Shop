@@ -295,6 +295,7 @@ Die Tabelle stammt aus Versionen mit PLA Basic. Seit 3.0.1 rechnet der Generator
 - **Slicer** (Rechenkern von Bambu Studio 2.9.2, unsere Projektdateien): drei dieser Aufträge mit 3.8 und 3.9. Kiel 9 h 26 min statt 9 h 23 min, Hamburg 7 h 52 min statt 7 h 50 min, Kiel als Kreis 7 h 37 min statt 7 h 36 min; Gramm und Farbwechsel sind gleich, keine Warnung, der Reinigungsturm bleibt, wo er hingehört. Dabei fiel auf, dass der Prüfbericht zu kurze Zeiten nennt (siehe „Drucken“).
 - **Kundenversion:** Warnemünde, Blankenese und Travemünde behalten ihren Namen, auf See steht der Ort am Ufer. Fehlende Daten mit Hinweis und *Noch einmal laden*. Ein Auftrag aus Warnemünde, intern geöffnet: dieselben Teile, kein neuer Abruf.
 - **Neue Tests:** `test_ausfall.mjs` (fehlende Teile, veraltete Kartendaten), `test_inhalt.mjs` (Baulücken, Plätze, Brücken, Flüsse, Burgtürme, Siedlungsflächen), `test_ort.mjs` Teil H (Ortsteile, Küste). Alle bisherigen Tests laufen in beiden Fassungen durch.
+- **Online nach dem Hochladen** (24.12.2026): alle acht Seiten Byte für Byte gleich mit dem geprüften Bau. Intern Stralsund mit 900 m: Der Alte Markt ist schwarz mit seiner Insel in der Mitte, 1.317 Häuser, davon 1.209 amtlich, Prüfbericht ohne Fehler. Kundenversion Warnemünde mit 700 m: Überschrift WARNEMÜNDE, 900 Häuser, Quellen aufklappbar, kein Hinweis.
 
 **Version 3.7 (23.12.2026), Höhe der Wahrzeichen und Ort:**
 
