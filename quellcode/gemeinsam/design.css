@@ -79,6 +79,12 @@ textarea.input { height: auto; min-height: 104px; padding: 10px 12px; resize: ve
 .row > .input { flex: 1; min-width: 0; }
 .hint { margin: 8px 0 0; color: var(--ink-2); font-size: 13.5px; }
 .hint:empty { display: none; }
+/* Hinweis bei fehlenden Daten und Quellen der Kartendaten unter der 3D-Ansicht (Kundenversion) */
+#daten-hinweis { margin: 14px 0 16px; }
+.quellen { margin: 14px 0 0; color: var(--ink-2); font-size: 12.5px; }
+.quellen summary { cursor: pointer; }
+.quellen ul { margin: 6px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
+.quellen li + li { margin-top: 4px; }
 /* Haken (Ja/Nein-Feld) mit großer Tippfläche; 16 px Schrift, damit das iPhone nicht hineinzoomt */
 .haken { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 4px 0 0; font-size: 15px; font-weight: 500; cursor: pointer; }
 .haken input { flex: none; width: 22px; height: 22px; margin: 0; font-size: 16px; accent-color: var(--marine); cursor: pointer; }

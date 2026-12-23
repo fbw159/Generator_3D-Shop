@@ -218,7 +218,7 @@ ok(rep.issues.length === 0, `Prüfbericht ohne Fehler ${rep.issues.join('; ')}`)
 ok(c.lod2 >= 380 && c.lod2 <= 395, `${c.lod2} amtliche Gebäude (Experiment: 386)`);
 ok(c.buildingsOsm >= 50 && c.buildingsOsm <= 62, `${c.buildingsOsm} Gebäude aus OSM ergänzt (Experiment: 56)`);
 ok(m.terrain && m.terrain.range >= 11 && m.terrain.range <= 15, `Gelände ${m.terrain && m.terrain.range} m Höhenunterschied (Experiment: 13 m)`);
-ok(m.credits.length === 1 && m.credits[0] === `Gebäude und Gelände: ${credit}`, `Quellenvermerk: ${m.credits.join(' | ')}`);
+ok(m.credits.length === 2 && /^Lizenztexte: CC BY 4\.0: creativecommons/.test(m.credits[1]) && m.credits[0] === `Gebäude und Gelände: ${credit}`, `Quellenvermerk: ${m.credits.join(' | ')}`);
 fs.mkdirSync(path.join(OUT, 'stl'), { recursive: true });
 fs.writeFileSync(path.join(OUT, 'Campus_Laserscan.3mf'), make3mf(res).bytes);
 for (const [fn, b] of Object.entries(makeStlFiles(res))) fs.writeFileSync(path.join(OUT, 'stl', fn), b);

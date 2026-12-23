@@ -1,6 +1,7 @@
 // mapview.js – Kartenansicht der Topografie (Leaflet): Ausschnitt mit gebogenen Kanten (große Karten sind auf der
 // Webkarte verzerrt), Mittelpunkt, Markierung, Strecke und Landmassen zum Anklicken.
 import L from 'leaflet';
+import { BASEMAP_HTML } from '../../../stadtkarte/src/core/quellen.js';
 
 const TILES = {
   osm: {
@@ -11,7 +12,7 @@ const TILES = {
   bm: {
     name: 'basemap.de (nur Deutschland)',
     url: 'https://sgx.geodatenzentrum.de/wmts_basemapde/tile/1.0.0/de_basemapde_web_raster_farbe/default/GLOBAL_WEBMERCATOR/{z}/{y}/{x}.png',
-    opt: { maxZoom: 18, attribution: '© <a href="https://basemap.de" target="_blank" rel="noopener">basemap.de / BKG</a> (CC BY 4.0)' },
+    opt: { maxZoom: 18, attribution: BASEMAP_HTML },
   },
 };
 const SYM = { heart: '♥', star: '★', dot: '●', pin: '📍' };

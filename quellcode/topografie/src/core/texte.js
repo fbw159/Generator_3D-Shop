@@ -1,6 +1,6 @@
 // texte.js – Angaben zum erzeugten Modell als Text, für beide Oberflächen, LIESMICH.txt und den Prüfbericht.
 // Ohne Geometriekern. meta: Ergebnis von buildModel (meta), params: Einstellungen des erzeugten Modells.
-import { fmtInt, fmtFactor, fmtHeights, fmtKm } from './proj.js';
+import { fmtInt, fmtSpan, fmtFactor, fmtHeights, fmtKm } from './proj.js';
 
 const de = (v, d = 1) => String(Math.round(v * 10 ** d) / 10 ** d).replace('.', ',');
 
@@ -14,7 +14,7 @@ export function reliefWhy(meta) {
   const r = meta.relief || {};
   if (r.fixed) return 'Feste Überhöhung (Automatik aus).';
   const adj = r.adjust ? ` Regler ${r.adjust > 0 ? '+' : '−'}${Math.abs(r.adjust)} %.` : '';
-  const span = `${fmtInt(meta.lo)}–${fmtInt(meta.hi)} m`;
+  const span = fmtSpan(meta.lo, meta.hi);
   if (r.rule === 'flach') return `Gelände eben (${span}).${adj}`;
   if (r.rule === 'real') return `Automatik: Gelände ${span}, maßstabsgetreu ergibt das schon ${de(r.real)} mm – keine Überhöhung nötig.${adj}`;
   if (r.rule === 'gestaucht') return `Automatik: Gelände ${span}, maßstabsgetreu wären es ${de(r.real)} mm – etwas gestaucht, damit das Modell nicht zu hoch wird.${adj}`;
@@ -39,7 +39,7 @@ export function zoneText(meta, params) {
 export function modelLines(meta, params) {
   const out = [
     `Mitte: ${params.center.lat.toFixed(5)}, ${params.center.lon.toFixed(5)} · Breite ${fmtKm(meta.groundW)} · Maßstab 1:${fmtInt(meta.ratio)}`,
-    `${reliefText(meta)} (Gelände ${fmtInt(meta.lo)}–${fmtInt(meta.hi)} m).`,
+    `${reliefText(meta)} (Gelände ${fmtSpan(meta.lo, meta.hi)}).`,
     `Höhenfarben: ${zoneText(meta, params)}.`,
   ];
   if (meta.gpx) out.push(`Strecke: ${de(meta.gpx.distKm)} km${meta.gpx.up != null ? `, ${fmtInt(meta.gpx.up)} m bergauf` : ''}.`);

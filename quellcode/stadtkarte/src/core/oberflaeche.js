@@ -6,7 +6,7 @@
 // ergeben sich daraus gemessene Trauf- und Firsthöhen und die Dachform jedes Hauses (hausform.js).
 //
 // loadSurface lädt für den Ausschnitt die Raster aller passenden Quellen. Ergebnis:
-//   { sources: [id], label, credits: [Text], layers: [{ source, label, credit, cell, heightsOnly, dsm, dtm }] }
+//   { sources: [id], label, credits: [Vermerk], layers: [{ source, label, credit, cell, heightsOnly, dsm, dtm }] }
 //   dsm, dtm: Raster wie in terrain.js (kind 'grid'), Höhen in m; dtm null: dsm ist schon die Höhe über dem Boden.
 //   heightsOnly: nur die Höhe des Hauses ist brauchbar (grobes Raster, eine Zahl je Haus), nicht die Dachform.
 //   partial (Quelle): Das Land ist noch nicht überall beflogen; die Anzeige in der Seitenleiste sagt es dazu.
@@ -15,8 +15,8 @@
 import { fetchOk, getJson, getRange, pool, yieldUi, expand, projBox, fillHoles, loadWcs2, loadArcgis } from './laserdata.js';
 import { openCog, readWindow } from './cog.js';
 import { UMRISSE, touches } from './umrisse.js';
+import { VERMERK, schottland } from './quellen.js';
 
-const YEAR = new Date().getFullYear();
 const D2R = Math.PI / 180;
 const GEO_BZ = { url: 'https://geoservices9.civis.bz.it/geoserver/p_bz-Elevation/ows', server: 'geoserver', epsg: 25832, axes: ['E', 'N'] };
 const DHMV = { url: 'https://geo.api.vlaanderen.be/DHMV/wcs', epsg: 31370, axes: ['x', 'y'] };
@@ -30,7 +30,7 @@ export const SURFACE_SOURCES = [
     // Dateien von 50 × 50 km in ETRS89-LAEA, Name nach der Südwestecke; Stichtag 15.09.2025
     dsm: { kind: 'cog-raster', epsg: 3035, size: 50000, url: 'https://data.bev.gv.at/download/ALS/DSM/20250915/ALS_DSM_CRS3035RES50000mN{n}E{e}.tif' },
     dtm: { kind: 'cog-raster', epsg: 3035, size: 50000, url: 'https://data.bev.gv.at/download/ALS/DTM/20250915/ALS_DTM_CRS3035RES50000mN{n}E{e}.tif' },
-    credit: '© BEV 2025 (ALS-Höhenraster, Daten verändert), CC BY 4.0',
+    credit: VERMERK.bev,
     license: 'CC BY 4.0 (BEV – Bundesamt für Eich- und Vermessungswesen, Österreich)',
   },
   {
@@ -38,7 +38,7 @@ export const SURFACE_SOURCES = [
     label: 'Laserscan 0,5 m (Autonome Provinz Bozen)',
     dsm: { kind: 'wcs2', ...GEO_BZ, coverage: 'p_bz-Elevation__DigitalElevationModel-0.5m' },
     dtm: { kind: 'wcs2', ...GEO_BZ, coverage: 'p_bz-Elevation__DigitalTerrainModel-0.5m' },
-    credit: '© Autonome Provinz Bozen – Südtirol, CC0',
+    credit: VERMERK.bozen,
     license: 'CC0 (Autonome Provinz Bozen – Südtirol, Landeskartographie)',
   },
   {
@@ -46,7 +46,7 @@ export const SURFACE_SOURCES = [
     label: 'Laserscan DMP 1G (ČÚZK)',
     dsm: { kind: 'arcgis-image', url: 'https://ags.cuzk.gov.cz/arcgis2/rest/services/dmp1g/ImageServer/exportImage' },
     dtm: { kind: 'arcgis-image', url: 'https://ags.cuzk.gov.cz/arcgis2/rest/services/dmr5g/ImageServer/exportImage' },
-    credit: `© ČÚZK ${YEAR} (DMP 1G, DMR 5G), CC BY 4.0`,
+    credit: VERMERK.cuzk('DMP 1G, DMR 5G'),
     license: 'CC BY 4.0 (Český úřad zeměměřický a katastrální)',
   },
   {
@@ -54,7 +54,7 @@ export const SURFACE_SOURCES = [
     label: 'Laserscan 1 m (Kartverket)',
     dsm: { kind: 'arcgis-image', url: 'https://hoydedata.no/arcgis/rest/services/NHM_DOM_25833/ImageServer/exportImage' },
     dtm: { kind: 'arcgis-image', url: 'https://hoydedata.no/arcgis/rest/services/NHM_DTM_25833/ImageServer/exportImage' },
-    credit: `© Kartverket ${YEAR} (Nasjonal høydemodell), CC BY 4.0`,
+    credit: VERMERK.kartverket,
     license: 'CC BY 4.0 (Kartverket, Norwegen)',
   },
   {
@@ -63,7 +63,7 @@ export const SURFACE_SOURCES = [
     // letzter Rückstrahl (LZ): durchdringt Baumkronen eher als der erste
     dsm: { kind: 'wcs2', server: 'geoserver', epsg: 27700, axes: ['E', 'N'], url: EA('lidar-composite-digital-surface-model-last-return-dsm-1m'), coverage: '9ba4d5ac-d596-445a-9056-dae3ddec0178__Lidar_Composite_Elevation_LZ_DSM_1m' },
     dtm: { kind: 'wcs2', server: 'geoserver', epsg: 27700, axes: ['E', 'N'], url: EA('lidar-composite-digital-terrain-model-dtm-1m'), coverage: '13787b9a-26a4-4775-8523-806d13af58fc__Lidar_Composite_Elevation_DTM_1m' },
-    credit: `© Environment Agency ${YEAR}, Open Government Licence v3.0`,
+    credit: VERMERK.england,
     license: 'Open Government Licence v3.0 (Environment Agency copyright and/or database right)',
   },
   {
@@ -71,7 +71,7 @@ export const SURFACE_SOURCES = [
     label: 'LiDAR 1 m (Welsh Government)',
     dsm: { kind: 'cog', epsg: 27700, url: WALES + 'wales_dsm_32bit_cog.tif' },
     dtm: { kind: 'cog', epsg: 27700, url: WALES + 'wales_dtm_32bit_cog.tif' },
-    credit: `© Crown copyright ${YEAR} (Welsh Government), Open Government Licence v3.0`,
+    credit: VERMERK.wales,
     license: 'Open Government Licence v3.0 (Welsh Government, Natural Resources Wales)',
   },
   {
@@ -79,7 +79,7 @@ export const SURFACE_SOURCES = [
     label: 'LiDAR 0,5–1 m (Scottish Government)',
     dsm: { kind: 's3-osgb', epsg: 27700, product: 'dsm' },
     dtm: { kind: 's3-osgb', epsg: 27700, product: 'dtm' },
-    credit: `© Crown copyright Scottish Government, SEPA u. a., Open Government Licence v3.0`,
+    credit: VERMERK.schottland, // je Befliegung ein eigener: loadScotland
     license: 'Open Government Licence v3.0 (Scottish Government, SEPA, Scottish Water; Scottish Remote Sensing Portal)',
   },
   {
@@ -87,7 +87,7 @@ export const SURFACE_SOURCES = [
     label: 'DHM Vlaanderen II 1 m (Digitaal Vlaanderen)',
     dsm: { kind: 'wcs2', ...DHMV, coverage: 'DHMVII_DSM_1m' },
     dtm: { kind: 'wcs2', ...DHMV, coverage: 'DHMVII_DTM_1m' },
-    credit: 'Quelle: Digitaal Vlaanderen, DHM Vlaanderen II',
+    credit: VERMERK.flandern,
     license: 'Modellicentie Gratis Hergebruik (Digitaal Vlaanderen)',
   },
   {
@@ -96,7 +96,7 @@ export const SURFACE_SOURCES = [
     // schon Höhe über dem Boden, nur als Gebäude eingestufte Punkte – keine Bäume
     dsm: { kind: 'wcs2', url: 'https://wcs-mds.idee.es/mds', coverage: 'mdsn_e025', epsg: 25830, axes: ['x', 'y'] },
     dtm: null,
-    credit: 'MDSn © Instituto Geográfico Nacional (scne.es), CC BY 4.0',
+    credit: VERMERK.spanienHaeuser,
     license: 'CC BY 4.0 (IGN España, CNIG, scne.es)',
   },
   {
@@ -104,7 +104,7 @@ export const SURFACE_SOURCES = [
     label: 'Objekthöhen 5 m aus dem Laserscan (Maa- ja Ruumiamet)',
     dsm: { kind: 'wcs2', url: 'https://teenus.maaamet.ee/ows/wcs-dsm', coverage: 'ndsm-5', epsg: 3301, axes: ['x', 'y'] },
     dtm: null,
-    credit: `© Maa- ja Ruumiamet ${YEAR} (Estland)`,
+    credit: VERMERK.estland,
     license: 'Open-Data-Lizenz des estnischen Amtes für Land und Raum (Quelle und Datum nennen)',
   },
   {
@@ -112,7 +112,7 @@ export const SURFACE_SOURCES = [
     label: 'HRDEM Laserscan 1–2 m (NRCan)',
     dsm: { kind: 'stac-hrdem', epsg: 3979, product: 'dsm' },
     dtm: { kind: 'stac-hrdem', epsg: 3979, product: 'dtm' },
-    credit: 'Enthält Daten unter Open Government Licence – Canada (NRCan)',
+    credit: VERMERK.kanada,
     license: 'Open Government Licence – Canada 2.0 (Natural Resources Canada, HRDEM)',
   },
 ];
@@ -245,11 +245,17 @@ async function loadScotland(d, box, cell, ctx) {
   });
   if (!files.length) return null;
   files.sort((p, q) => p.rank - q.rank);
-  const grids = [];
+  const grids = [], dirs = [];
   for (const f of files.slice(0, 40)) {
-    try { grids.push(await cogWindow(f.url, d, box, cell, ctx)); } catch (e) { if (e.name === 'AbortError') throw e; }
+    try {
+      const g = await cogWindow(f.url, d, box, cell, ctx);
+      if (!g) continue;
+      grids.push(g);
+      dirs.push(SCOT_DIRS[f.rank]);
+    } catch (e) { if (e.name === 'AbortError') throw e; }
   }
-  return mosaic(grids);
+  const all = mosaic(grids);
+  return all && { ...all, credit: schottland(dirs) };
 }
 
 const LOADERS = {
@@ -297,10 +303,10 @@ export async function loadSurface(bbox, ctx = {}) {
         if (!dtm || share(dtm) < 0.01) continue;
         fillHoles(dtm.data, dtm.nx, dtm.ny, 12);
       }
-      layers.push({ source: src.id, label: src.label, country: src.country, credit: src.credit, cell, shift: src.shift || 2.5, heightsOnly: !!src.heightsOnly, dsm, dtm });
+      layers.push({ source: src.id, label: src.label, country: src.country, credit: dsm.credit || src.credit, cell, shift: src.shift || 2.5, heightsOnly: !!src.heightsOnly, dsm, dtm });
     } catch (e) {
       if (e.name === 'AbortError') throw e;
-      if (ctx.onWarn) ctx.onWarn(`${src.label}: ${e.message}`);
+      if (ctx.onWarn) ctx.onWarn(`${src.label}: ${e.message}`, { was: 'Gebäudehöhen', land: src.country, quelle: src.label, grund: e.message, teile: 0, spaeter: true });
     }
     await yieldUi();
   }

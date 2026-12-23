@@ -1,12 +1,12 @@
 // main.js – Oberfläche des Stadtkarten-Generators.
 import { zipSync, strToU8 } from 'fflate';
-import { DEFAULTS, withDefaults, planGeometry, fmtCoord, VERSION, applyPlace, forgetPlace } from '../core/model.js';
+import { DEFAULTS, withDefaults, planGeometry, fmtCoord, VERSION, applyPlace, autoPlaces, forgetPlace } from '../core/model.js';
 import { OVERPASS_SERVERS } from '../core/osm.js';
 import { FOOTWAY_MPMM } from '../core/features.js';
 import { printLines, PRINT_PROCESS_LABEL } from '../core/druck.js';
 import { candidates, probeBuildings, BUILDING_SOURCES } from '../core/laserdata.js';
 import { surfaceCandidates } from '../core/oberflaeche.js';
-import { mapterhornSources, mapterhornLabel } from '../core/mapterhorn.js';
+import { mapterhornSources, mapterhornLabel, tilesWrong } from '../core/mapterhorn.js';
 import { setDracoSource } from '../core/decoders.js';
 import { MapView } from './mapview.js';
 import { Preview } from './preview.js';
@@ -213,7 +213,7 @@ const follower = new PlaceFollower((place) => {
   writeForm();
   paramsChanged(false);
   if (!place) toast('Der Ort zu dieser Stelle ließ sich nicht bestimmen. Name und Text oben bitte selbst eintragen.', 7000);
-});
+}, { current: () => autoPlaces(S.params) });
 
 function refreshSelection() {
   const plan = planGeometry(S.params);
@@ -426,7 +426,7 @@ async function probeLaser() {
     // langsame Dienste (USA) kommen erst dran, wenn die gesammelten Modelle dort nichts haben (loadTerrain)
     const direct = c.terrain.filter((s) => !s.slow);
     let label = null;
-    try { label = mapterhornLabel(await mapterhornSources(plan.bbox), direct); } catch (e) { /* nicht erreichbar */ }
+    try { label = mapterhornLabel(await mapterhornSources(plan.bbox), direct, tilesWrong(plan.bbox)); } catch (e) { /* nicht erreichbar */ }
     const list = label ? direct : c.terrain;
     tRow = label ? ground(list.length ? `${names(list)} · ${esc(label)}` : esc(label)) : ground(names(list), list.length > 0);
     render();

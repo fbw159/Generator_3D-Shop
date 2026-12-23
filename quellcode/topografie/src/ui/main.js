@@ -1,6 +1,6 @@
 // main.js – Oberfläche der Topografie (interne Fassung). Aufbau und Aussehen wie die Stadtkarte.
 import { zipSync, strToU8 } from 'fflate';
-import { DEFAULTS, withDefaults, planGeometry, applyPalette, fmtCoord, fmtInt, fmtFactor, fmtHeights, fmtKm, VERSION, OFFICIAL_MAX_M, OSM_MAX_M, GROUND_MIN, GROUND_MAX } from '../core/proj.js';
+import { DEFAULTS, withDefaults, planGeometry, applyPalette, fmtCoord, fmtInt, fmtSpan, fmtFactor, fmtHeights, fmtKm, VERSION, OSM_MAX_M, LAKES_MAX_M, GROUND_MIN, GROUND_MAX } from '../core/proj.js';
 import { OVERPASS_SERVERS } from '../core/data.js';
 import { reliefText, reliefWhy, zoneText, modelLines } from '../core/texte.js';
 import { ZONES } from '../core/relief.js';
@@ -8,7 +8,7 @@ import { printLines, PRINT_PROCESS_LABEL } from '../../../stadtkarte/src/core/dr
 import { Preview } from '../../../stadtkarte/src/ui/preview.js';
 import { MapView } from './mapview.js';
 import {
-  fmtNum, parseCoords, searchPlaces, widthForBbox, niceWidth, readGpx, fitToTrack, officialFor, officialLabels, buildTopo, landmasses, modelReady, dropBuilt,
+  fmtNum, parseCoords, searchPlaces, needsNarrow, narrowHit, widthForBbox, niceWidth, readGpx, fitToTrack, wantsOfficial, officialFor, officialLabels, buildTopo, landmasses, modelReady, dropBuilt,
   make3mfBytes, makeStlZip, download, fileSafe, orderJson as packOrder, applyOrder,
 } from './engine.js';
 import { PRESETS, AUTO, SLOT_ROWS, KINDS } from './vorlagen.js';
@@ -141,7 +141,7 @@ function updateVisibility() {
   if (p.mount.feet && p.shape !== 'circle') mh.push('Standfüße: links und rechts neben den unteren Text stellen.');
   if (p.shape === 'circle') mh.push('Standfüße gibt es nur für eckige Formen.');
   $('#mount-hint').textContent = mh.join(' ');
-  const src = p.groundWidth <= OSM_MAX_M ? 'Bis 60 km Kartenbreite kommen die Gewässer aus OpenStreetMap, darüber aus Natural Earth.' : 'Gewässer aus Natural Earth (ab 60 km Kartenbreite): Meer, große Seen und Flüsse.';
+  const src = p.groundWidth <= OSM_MAX_M ? 'Bis 60 km Kartenbreite kommen die Gewässer aus OpenStreetMap, darüber aus Natural Earth.' : `Gewässer aus Natural Earth (ab 60 km Kartenbreite): Meer, große Seen und Flüsse.${p.groundWidth <= LAKES_MAX_M ? ' Große Seen bekommen bis 120 km ihr genaues Ufer aus OpenStreetMap.' : ''}`;
   $('#water-src').textContent = src;
   for (const b of $$('#gw-chips button')) b.classList.toggle('on', Math.abs(+b.dataset.km * 1000 - p.groundWidth) < 1);
   updateSummaries();
@@ -249,7 +249,7 @@ function showHeightSource(p, plan) {
   clearTimeout(probeTimer);
   const show = (t) => { $('#official-info').textContent = t; };
   if (!p.relief.official) { show('Aus: Höhen aus den freien Terrain Tiles (EU-DEM, SRTM u. a.).'); return; }
-  if (p.groundWidth > OFFICIAL_MAX_M) { show(`Bei ${fmtKm(p.groundWidth)} Kartenbreite reichen die freien Höhendaten (Terrain Tiles) – amtliche Laserscan-Höhen gibt es bis 25 km.`); return; }
+  if (!wantsOfficial(p, plan)) { show(`Bei ${fmtKm(p.groundWidth)} Kartenbreite reichen die freien Höhendaten (Terrain Tiles) – amtliche Laserscan-Höhen gibt es bis 25 km.`); return; }
   const list = (labels) => `Für diesen Ausschnitt: ${labels.join(' · ')}.`;
   const direct = officialFor(p, plan).map((s) => s.label);
   show(direct.length ? list(direct) : 'Prüfe Geländemodelle …');
@@ -346,6 +346,12 @@ async function doSearch() {
 function pickResult(it) {
   const p = S.params;
   S.search = it;
+  if (needsNarrow(it)) {
+    // Land mit Überseegebieten: erst nach dem Hauptland sehen (ein neuer Treffer geht vor)
+    setStatus('Umriss laden …');
+    narrowHit(it).then((m) => { if (S.search !== it) return; setStatus(''); pickResult({ ...m, osm: null }); });
+    return;
+  }
   p.center = { lat: +it.lat.toFixed(5), lon: +it.lon.toFixed(5) };
   p.mark.lat = null; p.mark.lon = null;
   p.land = { drop: [], keepOnly: null, keep: [], keepWhole: true };
@@ -465,7 +471,7 @@ function dataInfo() {
   if (S.dem) out.push(`Höhen: ${S.dem.label || (S.dem.kind === 'tiles' ? `Terrain Tiles, Zoomstufe ${S.dem.z}` : 'geladen')}.`);
   if (S.water && S.water.source) {
     const srv = OVERPASS_SERVERS.find((s) => s.url === S.water.server);
-    out.push(S.water.source === 'osm' ? `Gewässer: OpenStreetMap (${srv ? srv.name.replace(/ \(Standard\)$/, '') : 'Overpass'}), ${fmtNum(S.water.lakes.length)} Seen, ${fmtNum(S.water.rivers.length)} Flussabschnitte.` : `Gewässer: Natural Earth, ${fmtNum(S.water.lakes.length)} Seen, ${fmtNum(S.water.rivers.length)} Flüsse.`);
+    out.push(S.water.source === 'osm' ? `Gewässer: OpenStreetMap (${srv ? srv.name.replace(/ \(Standard\)$/, '') : 'Overpass'}), ${fmtNum(S.water.lakes.length)} Seen, ${fmtNum(S.water.rivers.length)} Flussabschnitte.` : `Gewässer: Natural Earth${S.water.lakesFrom ? ', große Seen aus OpenStreetMap' : ''}, ${fmtNum(S.water.lakes.length)} Seen, ${fmtNum(S.water.rivers.length)} Flüsse.`);
   }
   if (S.waterNote) out.push(`Gewässer fehlen (${S.waterNote}).`);
   $('#data-info').textContent = out.join(' ') || 'Noch keine Daten geladen.';
@@ -586,7 +592,7 @@ function renderReport(res) {
   }).join('');
   $('#report').innerHTML = `
     <h2>Prüfbericht – ${esc(p.name || 'Topografie')}</h2>
-    <p class="hint">Maßstab 1:${fmtInt(m.ratio)} · Ausschnitt ${esc(fmtKm(m.groundW))} × ${esc(fmtKm(m.groundH))} · Außenmaß ${fmtNum(m.dims.outerW, 1)} × ${fmtNum(m.dims.outerH, 1)} mm · Gelände ${fmtInt(m.lo)}–${fmtInt(m.hi)} m · ${m.lakes ? fmtNum(m.lakes) + (m.lakes === 1 ? ' See' : ' Seen') : 'keine Seen'}${m.sea ? ', Meer' : ''}${m.rivers ? ', Flüsse' : ''}</p>
+    <p class="hint">Maßstab 1:${fmtInt(m.ratio)} · Ausschnitt ${esc(fmtKm(m.groundW))} × ${esc(fmtKm(m.groundH))} · Außenmaß ${fmtNum(m.dims.outerW, 1)} × ${fmtNum(m.dims.outerH, 1)} mm · Gelände ${fmtSpan(m.lo, m.hi)} · ${m.lakes ? fmtNum(m.lakes) + (m.lakes === 1 ? ' See' : ' Seen') : 'keine Seen'}${m.sea ? ', Meer' : ''}${m.rivers ? ', Flüsse' : ''}</p>
     <div class="sum">
       <div class="kpi"><span>Material gesamt (Richtwert)</span><b>~${fmtNum(totalG)} g</b></div>
       <div class="kpi"><span>Druckzeit gesamt (Richtwert)</span><b>~${fmtTime(totalT)}</b></div>

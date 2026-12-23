@@ -265,6 +265,7 @@ export function extractFeatures(osm, proj, box, opt = {}) {
     piers: [], // {outer, inner} | {pts, w}
     pierLines: [],
     roadCuts: [], // {pts, w} – nicht gezeichnete Straßen, die Häuserblöcke trennen
+    footBridges: [], // {pts, w} – Brücken von Fuß- und Radwegen, wo die Wege selbst entfallen (seit 3.9; model.js zeichnet die über Gewässer)
     builtUp: [], // {outer, inner} – Siedlungsflächen (nur bei sehr großen Ausschnitten)
     // paths: gezeichnete Fuß- und Radwege (in roads mitgezählt)
     counts: { buildings: 0, estHeights: 0, roads: 0, paths: 0, rail: 0, water: 0, green: 0, piers: 0, roadsHidden: 0 },
@@ -305,7 +306,7 @@ export function extractFeatures(osm, proj, box, opt = {}) {
       if (bh.est) out.counts.estHeights++;
       continue;
     }
-    if (t.highway && (t.area === 'yes' || t['area:highway'])) {
+    if (t.highway && (t.area === 'yes' || t['area:highway'] || t.type === 'multipolygon')) {
       const cls = ROAD_CLASSES[t.highway] || ROAD_CLASSES[t['area:highway']];
       if (!cls) continue;
       if (cls[2] === 'path' && !opt.footways) continue;
@@ -317,7 +318,7 @@ export function extractFeatures(osm, proj, box, opt = {}) {
     }
     if (opt.builtUp && t.landuse && BUILT_UP.includes(t.landuse)) {
       const g = areaRings(a);
-      if (g) out.builtUp.push(g);
+      if (g) out.builtUp.push({ ...g, areaM2: Math.max(0, g.outer.reduce((x, r) => x + ringArea(r), 0) - g.inner.reduce((x, r) => x + ringArea(r), 0)) / (s * s) });
       continue;
     }
     if (isWaterArea(t)) {
@@ -355,6 +356,11 @@ export function extractFeatures(osm, proj, box, opt = {}) {
       if (isTunnel(t)) continue;
       if (['construction', 'proposed', 'abandoned', 'razed'].includes(t.highway)) continue;
       const st = roadStyle(cls, mpmm, { ...opt, highway: t.highway });
+      if (grp === 'path' && !st.draw && t.bridge && t.bridge !== 'no' && mpmm <= 40) {
+        const q = simplifyLine(P(l.coords), tolLine);
+        if (q.length > 1 && hit(bboxOf(q), box)) out.footBridges.push({ pts: q, w: Math.max(cls[0] * s * wf, cls[1]) });
+        continue;
+      }
       if (!st.draw && !st.cut) continue;
       const pts = simplifyLine(P(l.coords), tolLine);
       if (pts.length < 2 || !hit(bboxOf(pts), box)) continue;
@@ -389,7 +395,7 @@ export function extractFeatures(osm, proj, box, opt = {}) {
       if (pts.length < 2 || !hit(bboxOf(pts), box)) continue;
       let wm = parseLength(t.width);
       if (!(wm > 0.5 && wm < 500)) wm = def[0];
-      out.waterLines.push({ pts, w: Math.max(wm * s, def[1]) });
+      out.waterLines.push({ pts, w: Math.max(wm * s, def[1]), river: t.waterway === 'river' || t.waterway === 'canal' });
       out.counts.water++;
       continue;
     }

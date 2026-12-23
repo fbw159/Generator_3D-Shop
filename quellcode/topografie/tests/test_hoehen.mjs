@@ -7,7 +7,7 @@
 //   4. Quellenvermerk: kurz auf der Rückseite, ausführlich in Prüfbericht und LIESMICH.txt
 //   5. Anzeige der Quelle in Schritt 3
 //   6. Leere Kacheln der Terrain Tiles: aus der nächstgröberen Zoomstufe gefüllt (Topografie und Stadtkarte)
-//   7. „All rights reserved“ (Großbritannien, Neuseeland) nur, wenn dort wirklich Terrain Tiles im Land stecken
+//   7. Quellen der Terrain Tiles nur, wenn sie wirklich im Land stecken; Großbritannien mit Vermerk statt Warnung (seit 3.9)
 //   8. Mapterhorn fällt aus: Terrain Tiles wie bisher, Hinweis im Prüfbericht
 //   9. Grenzen: Tschechien und Spanien liefern jenseits der Grenze 0 m, Frankreich am Rand Löcher (Topografie, Stadtkarte)
 //  10. Flaches Land (seit 3.5): doppelt so hoch, wo die Höhen den nackten Boden zeigen; Aufträge bis 3.4.1 wie damals
@@ -87,7 +87,9 @@ for (const [ort, la, lo, hoch] of [['Lofoten', 68.25, 14.6, 1], ['Lofoten hochka
   const s = await mapterhornSources([84.6, 10, 84.95, 14]); // am Rand der Webkarten-Projektion
   ok(s.length === 1 && s[0].id === 'glo30', 'bis 85° Breite');
   N.null(); const S = await laden(karte(82.9, 20, 25));
-  ok(S.dem.source === 'terrain-tiles' && !S.dem.outage, 'offenes Meer bei 83° Nord: Terrain Tiles, ohne Fehler');
+  ok(S.dem.source === 'mapterhorn' && !S.dem.outage && !N.n.terrain, 'offenes Meer bei 83° Nord: GLO-30 über Mapterhorn (seit 3.9), ohne Fehler');
+  N.null(); N.meer = () => true; const M = await laden(karte(82.9, 20, 25)); N.meer = () => false;
+  ok(M.dem.layers.map((l) => l.source).join() === 'mapterhorn,terrain-tiles' && !M.dem.outage, '… gibt es dort keine Kacheln: Terrain Tiles, ohne Fehler');
 }
 
 // ---------------------------------------------------------------------------
@@ -156,7 +158,7 @@ console.log('4. Quellenvermerk');
   const H = karte(51.8, 10.6, 8), J = await laden(H), rj = bauen(H, J.dem);
   ok(/^Höhen: © GeoBasis-DE \/ BKG \d{4} \(Daten verändert\), CC BY 4\.0$/m.test(rj.back) && /^Höhendaten: © GeoBasis-DE/m.test(rj.lang), 'Harz: Quelle wie bisher');
   const T = karte(35.36, 138.73, 8), K = await laden(T);
-  ok(K.dem.source === 'gsi-dem5a' && /^Höhen: Geospatial Information Authority of Japan \(GSI\)$/m.test(bauen(T, K.dem).back), 'Japan: „Höhen:“ steht nur einmal davor');
+  ok(K.dem.source === 'gsi-dem5a' && /^Höhen: Geospatial Information Authority of Japan \(GSI\),\sbearbeitet$/m.test(bauen(T, K.dem).back), 'Japan: „Höhen:“ steht nur einmal davor');
 }
 
 console.log('5. Anzeige');
@@ -226,12 +228,14 @@ console.log('6. Leere Kacheln');
   N.leer = () => false;
 }
 
-console.log('7. „All rights reserved“');
+console.log('7. Quellen der Terrain Tiles');
 {
   const p = karte(56.797, -5.0, 15, { detail: 'mid' }), S = await laden(p), warnt = (r) => r.warnings.some((w) => /All rights reserved/.test(w));
   ok(S.dem.source === 'mapterhorn' && !warnt(bauen(p, S.dem)), 'Ben Nevis mit dem schottischen Geländemodell: keine Warnung');
   const T = await laden({ ...p, relief: { ...p.relief, official: false } }), rt = bauen(T.params, T.dem);
-  ok(warnt(rt) && /Achtung/.test(rt.lang), 'Ben Nevis mit Terrain Tiles: Warnung wie bisher');
+  ok(!warnt(rt) && !/Achtung/.test(rt.lang + rt.back) && /Terrain Tiles/.test(rt.lang), 'Ben Nevis mit Terrain Tiles: Vermerk, keine Warnung mehr');
+  const E = await laden(karte(54.45, -3.2, 15, { detail: 'mid', relief: { official: false } })), re = bauen(E.params, E.dem);
+  ok(!warnt(re) && /© Environment Agency.*\(Open Government Licence v3\.0\)/.test(re.lang) && /nationalarchives\.gov\.uk/.test(re.lang) && !/Environment Agency/.test(rt.lang), 'England: Vermerk der Environment Agency mit Lizenz, in Schottland nicht');
   // im Westen fehlen Kacheln von Mapterhorn (dort beginnt eine bei 5,0977° West), dahinter liegen die Terrain Tiles
   const rand = -5.0977;
   N.meer = (z, x) => ((x + 1) / 2 ** z) * 360 - 180 <= rand + 1e-3;
@@ -240,7 +244,7 @@ console.log('7. „All rights reserved“');
   ok(L.dem.kind === 'stack' && L.dem.credits.includes(null), 'Karte mit Lücken: Stapel aus Geländemodell und Terrain Tiles');
   const meer = bauen(p, L.dem, kueste(p, rand + 0.005)), land = bauen(p, L.dem);
   ok(!warnt(meer) && !/Terrain Tiles/.test(meer.back + meer.lang) && /über Mapterhorn/.test(meer.back), 'Terrain Tiles nur im Meer: keine Warnung, nicht genannt');
-  ok(warnt(land) && /Terrain Tiles/.test(land.back) && /Terrain Tiles/.test(land.lang), 'Terrain Tiles auch im Land: Warnung und Quellenvermerk');
+  ok(!warnt(land) && /Terrain Tiles/.test(land.back) && /Terrain Tiles/.test(land.lang), 'Terrain Tiles auch im Land: Quellenvermerk');
   // Aufträge ohne Mapterhorn: Die Rückseite nennt die Terrain Tiles auch dann, wenn sie nur das Meer füllen (wie bisher)
   const alt = { ...L.dem, credits: ['© Amt', null], layers: L.dem.layers.map((l, i) => (i ? l : { ...l, source: 'basemap-de-dgm5' })) };
   ok(TERRAIN_BACK.every((t) => bauen(p, alt, kueste(p, rand + 0.005)).back.includes(t)), 'früherer Auftrag: Rückseite unverändert');
@@ -315,7 +319,7 @@ console.log('9. Grenzen');
   const strand = 3.2; N.spanien = (la, lo) => lo < strand; N.weltweit = (h, la, lo) => (lo < strand + 60 / 85400 ? h : -20);
   N.null(); S = await laden(karte(39.95, strand, 8));
   const kueste0 = (s) => [0.001, 0.004, 0.008].every((d) => s(39.95, strand + d) === 0 && Math.abs(s(39.95, strand - d) - fein(39.95, strand - d)) < 6);
-  ok(quellen(S.dem) === 'cnig-mdt05' && kueste0(makeSampler(S.dem)) && S.dem.credits.join() === 'MDT05 © Instituto Geográfico Nacional (scne.es), CC BY 4.0', 'Mallorca: 0 m ist das Meer und bleibt, nur die spanische Quelle');
+  ok(quellen(S.dem) === 'cnig-mdt05' && kueste0(makeSampler(S.dem)) && S.dem.credits.length === 1 && /scne\.es/.test(S.dem.credits[0].kurz), 'Mallorca: 0 m ist das Meer und bleibt, nur die spanische Quelle');
   T = await stadt(39.95, strand, 1500);
   ok(quellen(T.dem) === 'cnig-mdt05' && kueste0(T.s), '… Stadtkarte genauso');
   N.weltweit = (h) => h; N.spanien = () => true; N.null();

@@ -7,19 +7,20 @@
 // des Generators und kann im internen Generator nach dem Öffnen des Auftrags geändert werden. Rechenweg, Datenabruf und Auftragsdatei kommen aus der
 // internen Fassung (stadtkarte/src/ui/engine.js). Wahrzeichen (seit 3.3) sind immer an; welche auf der Karte stehen, sagt
 // in der 3D-Ansicht die Zeile „Auf Ihrer Karte“ – ohne eingetragene Marken und ohne Bauwerke mit offener Rechtefrage.
-import { withDefaults, planGeometry, fmtCoord, DEFAULTS, applyPlace, forgetPlace } from '../stadtkarte/src/core/model.js';
+import { withDefaults, planGeometry, fmtCoord, DEFAULTS, applyPlace, autoPlaces, forgetPlace } from '../stadtkarte/src/core/model.js';
 import { BLOCK_MPMM } from '../stadtkarte/src/core/buildings.js';
 import { FOOTWAY_MPMM } from '../stadtkarte/src/core/features.js';
 import { printLines } from '../stadtkarte/src/core/druck.js';
+import { OSM_CREDIT } from '../stadtkarte/src/core/quellen.js';
 import { setDracoSource } from '../stadtkarte/src/core/decoders.js';
 import { Preview } from '../stadtkarte/src/ui/preview.js';
 import { PRESETS, STANDARD, feetSlot } from '../stadtkarte/src/ui/vorlagen.js';
 import { produkt } from '../gemeinsam/produkte.js';
-import { parseCoords, searchPlaces, buildMap, make3mfBytes, orderJson, modelReady, dropBuilt, PlaceFollower, landmarkLine, besideLandmark } from '../stadtkarte/src/ui/engine.js';
+import { parseCoords, searchPlaces, buildMap, make3mfBytes, orderJson, modelReady, dropBuilt, dropFailed, PlaceFollower, landmarkLine, besideLandmark } from '../stadtkarte/src/ui/engine.js';
 import { Sucher, GW_MIN, maxGroundWidth, FONT_FAMILY } from './sucher.js';
 import {
   $, $$, esc, fmtNum, busy, bindBusy, toast, orderNumber, orderInfo, packOrder, download, showDone, fileSafe, bindWishCounter,
-  renderSummary, zoomCamera, isMemoryError, runStart, runEnd, runCrashed, watchRuns,
+  renderSummary, renderDataNote, renderCredits, zoomCamera, isMemoryError, runStart, runEnd, runCrashed, watchRuns,
 } from './auftrag.js';
 
 const STORE = 'kunde.stadtkarte.v1';
@@ -324,6 +325,7 @@ function showPhase() {
   if (ansehen) {
     renderSummary($('#zusammenfassung'), summary(S.builtParams));
     renderMarkerNote();
+    renderData();
     preview.resize();
     fitView();
     hint('Ziehen zum Drehen, Mausrad oder zwei Finger zum Zoomen.', 'Ziehen zum Drehen', false, 7000);
@@ -421,6 +423,19 @@ function freeWorker() {
 /** Wahrzeichen auf der gerechneten Karte (model.js, meta.landmarks). */
 const landmarksOnMap = () => (S.built && S.built.meta && S.built.meta.landmarks) || [];
 
+/** Quellenvermerke der gerechneten Karte (quellen.js): 3D-Ansicht und LIESMICH.txt. */
+const credits = () => [OSM_CREDIT, ...((S.built && S.built.meta && S.built.meta.credits) || [])];
+
+/** Was beim Laden fehlte (engine.js, dataNotes), einfach gesagt, und die Quellen der Karte. */
+function renderData() {
+  renderDataNote($('#daten-hinweis'), (S.built.notes && S.built.notes.kunde) || '', async () => {
+    if (S.busy) return;
+    dropFailed(S);
+    if (await build() || modelReady(S)) showPhase(); else toDesign();
+  });
+  renderCredits($('#quellen'), credits());
+}
+
 /** Steht die Markierung neben einem Wahrzeichen statt darauf (model.js), unter der Zusammenfassung erklären. */
 const markBeside = () => besideLandmark(S.built && S.built.meta);
 function renderMarkerNote() {
@@ -471,9 +486,8 @@ async function submit() {
     if (widerThanNormal(p)) info.grosserAusschnitt = true;   // bewusst über die normale Grenze hinaus
     busy(title, 'Auftragspaket packen …', 0.92);
     const json = orderJson(S, p, true, info);
-    const credits = ['Kartendaten © OpenStreetMap-Mitwirkende, verfügbar unter der Open Database License (ODbL), openstreetmap.org/copyright', ...((S.built.meta && S.built.meta.credits) || [])];
     const pkg = packOrder(info, {
-      mf, mfName: `${nummer}_Stadtkarte_${fileSafe(p.name) || 'Karte'}.3mf`, json, png, credits,
+      mf, mfName: `${nummer}_Stadtkarte_${fileSafe(p.name) || 'Karte'}.3mf`, json, png, credits: credits(), hinweise: S.built.notes.intern,
       mfWhat: 'druckfertiges Projekt für Bambu Studio (P1S, Filamente, Platten und Druckeinstellungen vorbelegt)',
       drucken: printLines(S.built.report, p),
     });
@@ -552,7 +566,7 @@ function restore() {
 
 function init() {
   const saved = restore();
-  S.follower = new PlaceFollower(onPlace);
+  S.follower = new PlaceFollower(onPlace, { current: () => autoPlaces(S.params) });
   // Gespeicherter Stand: einmal nachsehen, ob der Ort noch zur Kartenmitte passt (bis 2.8 blieb er nach dem
   // Neuladen hängen); neuer Besuch: Rostock ist bekannt
   if (saved && S.params.name) S.follower.check(S.params.center.lat, S.params.center.lon);

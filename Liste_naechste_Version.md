@@ -18,6 +18,8 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - **Japan:** PLATEAU bietet 3D-Gebäude (LoD2) für rund 300 Städte als 3D Tiles; je Stadt eine eigene Adresse, bräuchte den Katalog.
    - **Frankreich:** Gebäudehöhen aus dem LiDAR HD (IGN) statt der flachen Dächer; Dienst noch nicht geprüft.
    - **Neuseeland:** Oberflächenmodell ist da, braucht einen Dekoder für die Kompression LERC.
+   - **Deutschland, Dachhöhen aus dem 1-m-Laserscan** (Probeabruf aus dem Browser am 23.12.2026): Kirchtürme sind in den amtlichen 3D-Gebäuden bis 25 m zu niedrig, das Oberflächenmodell hat die echte Höhe. Frei abrufbar: Nordrhein-Westfalen (`www.wcs.nrw.de/geobasis/wcs_nw_dom`, Ebene `nw_dom`), Mecklenburg-Vorpommern (`www.geodaten-mv.de/dienste/dom_wcs`, `mv_dom1`), Brandenburg mit Berlin (`isk.geobasis-bb.de/ows/bdom_wcs`, `bb_bdom`), Niedersachsen (`dom.stac.lgln.niedersachsen.de`, Dateien). Für den Browser gesperrt, also erst mit eigenem Webspace: Hessen, Bayern, Baden-Württemberg.
+   - **Hamburg in LoD3** (`www.daten-hamburg.de/gdi3d/datasource-data/LoD3_untexturiert/tileset.json`, dl-de/by-2-0): viel genauer (Michel 127 statt 33 m hoch), aber 32 MB für 300 × 330 m. Lohnt sich nur für einzelne Bauwerke.
    - Was sonst geprüft und nicht nutzbar ist: `DATENQUELLEN.md`, letzter Abschnitt.
 
 4. **Kundenversion: vom Testbetrieb zum echten Shop** (Stand 11.12.2026)
@@ -44,6 +46,7 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - **Seen in vielen Höhen** – In seenreichen Gebirgen liegt in fast jeder Schicht Wasserfarbe (Jotunheimen: 85 statt 49 Farbwechsel). Idee: Seen farbig nur bis zur Rahmenhöhe oder nur die großen, wie bei den Flüssen; heute nennt der Hinweis die Ursache, Abhilfe ist „Relief flacher“ oder „Seen aus“.
    - **Alter Name nach Koordinaten oder weitem Verschieben** (gesehen am 23.12.2026) – Name und Überschrift kommen nur aus der Suche. Wer danach Koordinaten eingibt oder die Karte weit wegschiebt, behält den alten Namen („Zugspitze“ für eine Karte vom Harz), auch im Auftrag. Eine Ortsabfrage wie in der Stadtkarte passt hier nicht, weil große Karten keinen Ort haben. Idee: Liegt die Mitte außerhalb des gefundenen Gebiets, automatische Einträge leeren, mit Hinweis.
    - **Unterirdische Bäche weglassen** (gesehen am 22.12.2026 in San Francisco, 18 km) – Die Reliefkarte zeichnet auch verrohrte Bäche und Flüsse, die man vor Ort nicht sieht (`tunnel=culvert`); die Stadtkarte lässt sie weg. Ansatz: dieselbe Regel wie in `quellcode/stadtkarte/src/core/features.js` beim Einlesen in `quellcode/topografie/src/core/data.js`.
+   - **Genauere Höhen für kleine Karten in Deutschland** (gemessen am 23.12.2026) – Mapterhorn hat das 1-m-Geländemodell aller Bundesländer, der Generator nimmt bisher das DGM5. Bis etwa 3 km Kartenbreite werden Felsen und steile Hänge damit um 0,2 bis 0,5 mm genauer (Königstein, Zugspitze); im Flachland und auf größeren Karten sieht man nichts davon.
    - **Probedruck** – Projektdatei in Bambu Studio öffnen; Stand auf den Füßen, Schlüssellöcher, Lesbarkeit der Rückseite, Plattform der Markierung, natürliche Übergänge im Druck. Danach **Material- und Zeitformel für Reliefkarten eichen** (heute Formel der Stadtkarte).
    - **Rahmen als eigenes Teil** (Wunsch Lennart, 20.12.2026) – Rahmen in jeder Farbe ohne die 14 Farbwechsel, auch in anderem Material. Vorlage ist der „Bilderrahmen“ der Stadtkarte. Vorher klären: wie die Karte hält (eingedrückt, eingelegt, geklebt), ob einteilig als Wahl bleibt, wohin Schrift, Schlüssellöcher und Standfüße kommen.
    - **Strecke als Einlage** (Wunsch Lennart, 21.12.2026) – GPX-Strecke separat drucken und in eine Rinne legen: jede Farbe ohne Farbwechsel in der Karte (eine rote Strecke am Berg kostet heute einen Wechsel je Schicht, im Test 107 statt 32). Idee: Leiste mit ebener Unterseite und geländefolgender Oberseite, Rinne mit 0,2–0,3 mm Spiel je Seite, lange Touren in Abschnitte teilen; Passung mit einer Probe drucken.
@@ -56,7 +59,6 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - **Kundenversion, falls gewünscht:** zweiter Regler „Fels und Schnee“, „Nur die Landmasse in der Mitte“ für Inseln, Strecke wahlweise in Landfarbe (ohne Farbwechsel), Ständer für den Kreis, Hinweis oder Aufpreis bei roter Strecke. Heute schreiben Kund:innen das ins Wunschfeld, wir stellen es intern ein.
    - **Zurückgestellt am 21.12.2026:** Gipfel, Orte und Skilifte (die Karte soll einfach und hochwertig wirken; der Code steht in Lennarts Repository, Version 4.0). Detailgrad von Hand wählen (heute automatisch: Handy 400, sonst 520 Punkte).
    - **Ideen aus Lennarts Liste:** Trennlinie, um über Land verbundene Gebiete zu trennen (Afrika vom Sinai); größere Karten aus mehreren Teilen; Meeresboden; Pisten in Pistenfarben; Farben nach Landbedeckung oder Ländern; steile Felswände ohne Schnee; echte Gletscherflächen.
-   - **Karten aus Großbritannien und Neuseeland:** vor dem ersten Verkauf die Bedingungen der Höhendaten prüfen (DATENQUELLEN.md). Seit 3.4 betrifft das nur noch Karten über 25 km Breite; darunter kommen die Höhen aus den frei nutzbaren Geländemodellen der Länder.
 
 7. **Stadtkarte: Karte weiter herauszoomen, ohne den Ausschnitt zu vergrößern** (gewünscht am 20.12.2026)
    - Beim Bewegen auf der Karte lässt sich heute nicht weit genug herauszoomen, um sich zu orientieren und zu einem anderen Ort zu wandern. Gewünscht: Die Hintergrundkarte lässt sich deutlich weiter herauszoomen (z. B. bis Stadt-, Region- oder Landesebene); der Ausschnitt fürs Modell bleibt auf den bisherigen Höchstwerten (intern bis etwa 10 km, Kundenversion je nach Größe bzw. bis 5 km mit „Größeren Ausschnitt erlauben“) und wird dann einfach kleiner auf der Karte angezeigt.
@@ -67,11 +69,39 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - **Probedruck** – zuerst die Testplatte (`node stadtkarte/tests/testplatte_wahrzeichen.mjs <ziel.3mf>`: fünf Stäbe von 0,8 bis 2,0 mm Dicke und 20 mm Höhe, zwölf Wahrzeichen im Maßstab der Karte, etwa 35 Minuten; seit 3.7 mit den neuen Höhen), dann eine ganze Karte, z. B. Rostock, danach ein Versandtest. Je nach Ergebnis Mindestdicke (`slim`, `tip`, `RATIO` in `form.js`, `TIP`, `FULL` in `spitzen.js`) oder Höhe (`hoehe.js`) anpassen.
    - **Fernsehtürme der Deutschen Funkturm** (Berlin, Hamburg, Köln, Frankfurt, Düsseldorf, Dortmund, Mannheim, Nürnberg, Dresden) – Erlaubnis ist seit 22.12.2026 angefragt. Kommt sie, bekommen die freigegebenen Türme eine eigene Form: Teile in `wahrzeichen_formen.js`, in der Liste `a: 1` entfernen, Rechte-Text ändern.
    - **Zehn Bauwerke brauchen noch eine eigene Form.** Sechs sind deshalb noch nicht in der Liste: Neues Schloss Herrenchiemsee, Müngstener Brücke, Basteibrücke, Göltzschtalbrücke, Eisenbahnhochbrücke Rendsburg, Kaiserthermen Trier. Vier stehen in der Liste, sind aber nur ein schlichter Klotz, weil im amtlichen Modell das Wichtigste fehlt: Schloss Drachenburg (`X31`, Türme), Schloss Wolfenbüttel (`NI03`, Hausmannsturm), Völklinger Hütte (`SL01`, Hochöfen), Schloss Braunschweig (`BS1`, Quadriga).
+   - **Kröpeliner Tor** (Rostock) – mit 12,4 mm Höhe und 1,7 mm Breite schlanker, als der Plan erlaubt (höchstens 6 : 1). Nach dem Probedruck entscheiden, ob es niedriger oder breiter wird.
+   - **Weitere Bauwerke** (Vorschläge aus dem Prüflauf vom 23.12.2026, Rechte vor dem Bauen prüfen) – Mecklenburg-Vorpommern: Klappbrücke Wieck, Hubbrücke Karnin, Burg Stargard, Festung Dömitz, Theater Putbus, Stadttore in Teterow, Malchin, Friedland und Grimmen. Große Städte: Lübeck (Rathaus, Heiligen-Geist-Hospital, Salzspeicher), Köln (drei Stadttore), München (Karlstor, Sendlinger Tor), Nürnberg (vier Tortürme), Potsdam (Schloss Babelsberg, Marmorpalais), Wuppertal (Schwebebahn).
    - **Turmhaube der Garnisonkirche Potsdam** – soll 2027 aufgesetzt werden; danach die Form ergänzen.
    - **Ab 1.1.2027 von selbst dabei:** Friedensengel München und Hauptbahnhof Stuttgart (der Generator achtet auf das Datum).
-   - **Andere Länder:** Die Liste gilt für Deutschland. Kirchen werden schon überall erkannt. Als Nächstes Österreich und die Schweiz; Rechte dort neu prüfen (jedes Land hat eigene Regeln).
+   - **Andere Länder:** Die Liste gilt für Deutschland. Kirchen werden schon überall erkannt. Als Nächstes Österreich und die Schweiz; Rechte dort neu prüfen (jedes Land hat eigene Regeln). Zuerst lohnen sich Eiffelturm, Kolosseum, Big Ben, Tower Bridge, Karlsbrücke, Stephansdom, Kapellbrücke und der Schiefe Turm von Pisa.
+
+9. **Druckzeit eichen** (gefunden am 24.12.2026, Stadtkarte und Reliefkarte)
+   - Die Zeit im Prüfbericht kommt aus einer Formel, die an PrusaSlicer geeicht ist (`export.js`, `SWAP_SECONDS` in `checks.js` unter `quellcode/stadtkarte/src/core/`). Der Rechenkern von Bambu Studio 2.9.2 kommt mit unseren Projektdateien meist auf deutlich mehr:
+
+     | Karte | Prüfbericht | Slicer |
+     |---|---|---|
+     | Kiel, Quadrat 21 cm, 84 Wechsel | 6 h 15 min, 263 g | 9 h 26 min, 247 g |
+     | Hamburg, Quadrat 21 cm, 66 Wechsel | 5 h 34 min, 233 g | 7 h 52 min, 223 g |
+     | Kiel, Kreis 21 cm, 66 Wechsel | 5 h 18 min, 214 g | 7 h 37 min, 205 g |
+     | Relief Tirol, Quadrat 20 cm, 45 Wechsel | 4 h 1 min, 177 g | 6 h 10 min, 171 g |
+     | Relief Tirol, Kreis 19 cm, 28 Wechsel | 2 h 45 min, 154 g | 4 h 35 min, 139 g |
+     | Relief Insel, Quadrat 20 cm, 40 Wechsel | 4 h 11 min, 127 g | 4 h 3 min, 130 g |
+
+   - Der größte Teil sind die Farbwechsel: Jeder kostet mit Laden, Spülen und Turm rund 160 Sekunden, die Formel rechnet mit 80. Auch die Mehrkosten für Gelände, viele Seen und die rote Strecke sind deshalb zu niedrig angegeben.
+   - Zu tun: an etwa zehn Karten je Generator neu eichen, danach die Zeiten in den Anleitungen und in der Preisliste nachziehen. Modelle und Druckdateien ändern sich dadurch nicht.
 
 ## Erledigt
+
+- **24.12.2026:** Version 3.9 (interne Fassung und Kundenversion) – **Fehler aus dem großen Prüflauf behoben** (46 Stadtkarten und 40 Reliefkarten mit echten Daten, Go von Finn für alle Punkte):
+  - **Stadtkarte, Inhalt** (`features.js`, `buildings.js`, `model.js`): Häuser in Baulücken, Plätze und Grünflächen mit Insel (Relationen), Fußgängerbrücken über Wasser ab 1:8.000, dünne Burgtürme und Dachreiter, Flüsse zwischen Häuserblöcken, Siedlungsflächen auf sehr großen Ausschnitten.
+  - **Datenabruf** (`tiles3d.js`, `osm.js`, `ui/engine.js`): neue Adresse für die 3D-Gebäude der Niederlande (`latest`, gilt für jede neue Ausgabe); fehlt beim Amt ein Teil, wird der Rest trotzdem genutzt; Kartendaten älter als 30 Tage kommen nur, wenn kein Server neuere hat. Prüfbericht, `LIESMICH.txt` und die Kundenversion sagen es (`dataNotes`).
+  - **Ort:** Ortsteile behalten ihren Namen (Warnemünde), auf dem Wasser vor der Küste gibt es kein „Küstengewässer …“ mehr.
+  - **Reliefkarte** (`topografie/src/core/relief.js`, `sampler.js`, `data.js`, `proj.js`): hoher Norden und Datumsgrenze aus Mapterhorn statt aus den Terrain Tiles (Island lag 67 m zu hoch, in Fidschi lagen Inseln doppelt; `tilesWrong` in `mapterhorn.js`), Inseln auf dem 180. Längengrad ganz (`joinWater`), Land unter dem Meeresspiegel (`belowSea`), Hauptland bei der Ländersuche, Fels an elf Vulkanen (`LAVA`), Ufer großer Seen bis 120 km Kartenbreite aus OpenStreetMap.
+  - **Quellenvermerke** (`quellen.js`): kurz auf der Rückseite, ausführlich mit Lizenz, Änderungshinweis und Adressen in Prüfbericht, `LIESMICH.txt` und Kundenversion. Die Warnung für Großbritannien und Neuseeland ist weg, die Daten dürfen verkauft werden.
+  - **Wahrzeichen:** Hof der Zitadelle Spandau offen, Porta Westfalica ohne die neue Ringterrasse, keine geschützten Namen mehr im Quelltext der Kundenseite.
+  - **Alte Aufträge:** fünf echte Aufträge (2.0 bis 2.9.2) verglichen: gleich bis auf Häuser, die vorher fehlten, und die neue Zeile auf der Rückseite. Reliefkarten sind Dreieck für Dreieck gleich.
+  - **Tests:** neu `test_ausfall.mjs`, `test_inhalt.mjs`, `test_gebiet.mjs`, `test_ort.mjs` Teil H.
+  - **Offen daraus:** In Görlitz fehlt beim BKG eine Datei der 3D-Gebäude (`t_1347.json` antwortet mit 404, sie deckt fast die ganze Stadt ab) – dem BKG melden. Beide Kartenserver waren an diesem Abend stundenlang ausgelastet, private.coffee lieferte zeitweise den Stand vom 1. Juni 2026 (Punkt 4, eigener Webspace).
 
 - **23.12.2026:** Version 3.8 (interne Fassung und Kundenversion) – **Lithophanie überarbeitet** (Punkt 5 und die Notizen zu den ersten Testdrucken, Go von Finn; noch nicht gedruckt):
   - **Dunkle Fotos** hellt der Generator von selbst auf, bis das Bild im Mittel knapp 1,9 mm dick ist (`liftDark` in `lithophanie/src/core/image.js`). Gemessen wird nur der sichtbare Teil. Intern mit Regler und Vergleich vorher/nachher, in der Kundenversion mit einem kurzen Satz.

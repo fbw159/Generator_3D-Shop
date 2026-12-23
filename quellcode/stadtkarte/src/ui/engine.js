@@ -4,7 +4,7 @@
 // Die Oberflächen zeigen nur an. Der Zustand liegt in einem Objekt S (osm, dem, lod2, surf, ldem, worker,
 // built, builtParams, builtWorker …), das die Oberfläche anlegt und hierher übergibt.
 import { planGeometry, bboxCovers, withDefaults, VERSION } from '../core/model.js';
-import { buildQuery, OVERPASS_SERVERS, PAUSEN, patience, fetchStart } from '../core/osm.js';
+import { buildQuery, askOverpass, ageDays, MAX_AGE_DAYS, sleep, fetchStart } from '../core/osm.js';
 import { DETAIL_RANK } from '../core/features.js';
 import { fetchDem, chooseZoom, makeSampler } from '../core/terrain.js';
 import { aggregation } from '../core/buildings.js';
@@ -13,6 +13,7 @@ import { surfaceCandidates, loadSurface } from '../core/oberflaeche.js';
 import { loadMapterhorn } from '../core/mapterhorn.js';
 import { loadDecoder } from '../core/decoders.js';
 
+export { sleep };
 export const fmtNum = (v, d = 0) => Number(v).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const noop = () => {};
 
@@ -27,8 +28,33 @@ export function parseCoords(q) {
   return Math.abs(lat) <= 85 && Math.abs(lon) <= 180 ? { lat, lon } : null;
 }
 
+/**
+ * Ortsname ohne Klammerzusatz („Lindau (Bodensee)“, „Triberg (Kernstadt)“): Auf dem Rahmen zählt jeder Buchstabe.
+ * Frankfurt (Oder) behält seinen, ohne ihn wäre es eine andere Stadt.
+ */
+export function plainPlace(name) {
+  const n = String(name || '').trim();
+  if (/^Frankfurt \(Oder\)$/i.test(n)) return n;
+  return n.replace(/\s*\([^)]*\)/g, '').replace(/\s{2,}/g, ' ').trim() || n;
+}
+
+/** Vor Mecklenburg-Vorpommern steht im Feld „city“ statt eines Ortes „Küstengewässer einschließlich Anteil am Festlandsockel“. */
+const isSea = (n) => /^Küsten(gewässer|meer)|Festlandsockel/i.test(n);
+
 export function placeName(a, fallback) {
-  return a.city || a.town || a.village || a.municipality || a.suburb || a.county || fallback || '';
+  return plainPlace([a.city, a.town, a.village, a.municipality, a.suburb, a.county].find((n) => n && !isSea(n)) || fallback);
+}
+
+/**
+ * Suchtreffer, die selbst ein Ort sind (Stadt, Dorf, Ortsteil, Insel, Kap): Sie geben der Karte ihren Namen – wer
+ * „Warnemünde“ sucht, bekommt WARNEMÜNDE und nicht ROSTOCK (seit 3.9). Bei Adressen, Läden und Sehenswürdigkeiten bleibt
+ * es bei der Stadt.
+ */
+const PLACE_TYPES = new Set(['city', 'town', 'village', 'municipality', 'hamlet', 'suburb', 'borough', 'quarter', 'neighbourhood',
+  'city_district', 'district', 'island', 'islet', 'isolated_dwelling', 'locality', 'croft', 'cape']);
+export function hitPlace(name, type, address) {
+  const own = PLACE_TYPES.has(type) && name && !isSea(name) && !/[:;]/.test(name) ? plainPlace(name) : '';
+  return own || placeName(address, name);
 }
 
 /**
@@ -40,7 +66,7 @@ export async function searchPlaces(q) {
     const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&accept-language=de&q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
-    return j.map((x) => ({ lat: +x.lat, lon: +x.lon, name: x.display_name, place: placeName(x.address || {}, x.name), type: x.type }));
+    return j.map((x) => ({ lat: +x.lat, lon: +x.lon, name: x.display_name, place: hitPlace(x.name, x.addresstype || x.type, x.address || {}), type: x.type }));
   } catch (e) {
     try {
       const r = await fetch(`https://photon.komoot.io/api/?limit=8&lang=de&q=${encodeURIComponent(q)}`);
@@ -48,7 +74,7 @@ export async function searchPlaces(q) {
       return (j.features || []).map((f) => {
         const pr = f.properties || {};
         const name = [pr.name, pr.street && (pr.street + (pr.housenumber ? ' ' + pr.housenumber : '')), pr.postcode, pr.city, pr.country].filter(Boolean).join(', ');
-        return { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], name, place: pr.city || pr.name || '' };
+        return { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], name, place: hitPlace(pr.name, pr.osm_key === 'place' ? pr.osm_value : pr.type, { city: pr.city }) };
       });
     } catch (e2) {
       throw e;
@@ -60,24 +86,31 @@ export async function searchPlaces(q) {
 // Ort in der Kartenmitte (Rückwärtssuche, seit 2.9)
 // ---------------------------------------------------------------------------
 /**
- * Ort zu einem Punkt (Stadt, Gemeinde oder Dorf wie bei der Suche) oder null, wenn dort keiner ist (z. B. auf See).
- * Nominatim mit zoom=14 liefert die ganze Adresskette (Stadtteil, Stadt …), placeName() wählt daraus denselben Ort wie
- * die Suche. Antwortet Nominatim nicht, wird Photon gefragt; antworten beide nicht, wirft die Funktion einen Fehler.
+ * Ort zu einem Punkt (Stadt, Gemeinde oder Dorf) oder null, wenn dort keiner ist (z. B. auf See).
+ * Nominatim mit zoom=16 liefert die ganze Adresskette der nächsten Straße (Ortsteil, Stadt …), placeName() wählt daraus
+ * die Stadt. keep (seit 3.9): bisherige Orte der Karte – kommt einer in der Kette vor, gilt er weiter. So bleibt
+ * „Warnemünde“ (Stadtteil von Rostock) stehen, wenn man die Karte dort ein Stück verschiebt. Bis 3.8 war es zoom=14:
+ * Vor der Küste Mecklenburg-Vorpommerns kam dann „Küstengewässer einschließlich Anteil am Festlandsockel“ als Stadt.
+ * Antwortet Nominatim nicht, wird Photon gefragt; antworten beide nicht, wirft die Funktion einen Fehler.
  */
-export async function reversePlace(lat, lon, signal) {
+export async function reversePlace(lat, lon, signal, keep = []) {
   const ask = async (url) => {
     const r = await fetchStart(url, { headers: { Accept: 'application/json' } }, signal, 4000);
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
   };
+  const same = (a, b) => plainPlace(a).toUpperCase() === plainPlace(b).toUpperCase();
+  const known = (chain) => { for (const k of keep) for (const n of chain) if (n && same(n, k)) return plainPlace(n); return ''; };
+  const LEVELS = ['hamlet', 'locality', 'isolated_dwelling', 'neighbourhood', 'quarter', 'suburb', 'borough', 'city_district', 'island', 'village', 'town', 'city', 'municipality'];
   try {
-    const j = await ask(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=14&accept-language=de&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`);
-    return (j && !j.error && placeName(j.address || {}, '')) || null;
+    const j = await ask(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=16&accept-language=de&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`);
+    const a = (j && !j.error && j.address) || {};
+    return known(LEVELS.map((k) => a[k])) || placeName(a, '') || null;
   } catch (e) {
     if (signal && signal.aborted) throw e;
     const j = await ask(`https://photon.komoot.io/reverse?limit=1&lang=de&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`);
     const pr = ((j.features || [])[0] || {}).properties || {};
-    return pr.city || pr.town || pr.village || pr.locality || null;
+    return known([pr.locality, pr.district, pr.village, pr.town, pr.city]) || placeName({ city: pr.city, town: pr.town, village: pr.village || pr.locality }, '') || null;
   }
 }
 
@@ -97,8 +130,9 @@ const distM = (a, b) => Math.hypot((a.lat - b.lat) * 111320, (a.lon - b.lon) * 1
  * er immer stehen („Hamburg“ für eine Karte von Rostock, 23.12.2026).
  */
 export class PlaceFollower {
-  constructor(onPlace, { minMove = 500, near = 3000, delay = 1000, again = [1500, 5000, 15000] } = {}) {
-    Object.assign(this, { onPlace, minMove, near, delay, again });
+  /** current: () => Orte, die gerade auf der Karte stehen (autoPlaces) – liegt die neue Mitte noch darin, bleiben sie. */
+  constructor(onPlace, { minMove = 500, near = 3000, delay = 1000, again = [1500, 5000, 15000], current = () => [] } = {}) {
+    Object.assign(this, { onPlace, minMove, near, delay, again, current });
     this.ref = null; // hier gilt der Ort; null: Ort unbekannt
     this.job = null; // laufende Nachfrage
   }
@@ -167,7 +201,7 @@ export class PlaceFollower {
     job.tries++;
     let place = null, failed = false;
     try {
-      place = await reversePlace(job.lat, job.lon, job.ctrl.signal);
+      place = await reversePlace(job.lat, job.lon, job.ctrl.signal, this.current());
     } catch (e) { failed = true; }
     if (this.job !== job) return; // inzwischen verworfen
     if (failed && job.again.length) {
@@ -198,79 +232,23 @@ export function expandBbox(b, f) {
   return [b[0] - dl, b[1] - dn, b[2] + dl, b[3] + dn];
 }
 
-/** Wartet ms Millisekunden; bricht mit AbortError ab, wenn signal abgebrochen wird. */
-export function sleep(ms, signal) {
-  return new Promise((res, rej) => {
-    const t = setTimeout(res, ms);
-    if (signal) signal.addEventListener('abort', () => { clearTimeout(t); rej(new DOMException('Abgebrochen', 'AbortError')); }, { once: true });
-  });
-}
-
-/** Fehlermeldung aus einer Overpass-Antwort im HTML-Format („runtime error: …“). */
-function overpassError(text) {
-  const plain = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-  const m = plain.match(/Error\s*:\s*(.{0,140})/i);
-  return m ? m[1].trim() : 'Antwort ist kein JSON';
-}
-
 /** Sind die geladenen Kartendaten für diesen Ausschnitt (und Maßstab) ausreichend? */
 export function osmFresh(S, plan) {
   return !!(S.osm && bboxCovers(S.osm.bbox, plan.bbox) && DETAIL_RANK[S.osm.detail || 'full'] >= DETAIL_RANK[plan.detail]);
 }
 
 /**
- * Kartendaten laden. opts.server: bevorzugter Overpass-Server (URL), opts.busy(text, frac, art): Fortschritt
- * (art 'load' beim Laden, 'wait' beim Warten auf ausgelastete Server).
- * Die öffentlichen Overpass-Server sind oft kurz ausgelastet: alle Server der Reihe nach, dann nach einer
- * Pause wieder von vorn (PAUSEN in osm.js).
+ * Kartendaten laden (askOverpass in osm.js). opts.server: bevorzugter Overpass-Server (URL), opts.busy(text, frac, art):
+ * Fortschritt (art 'load' beim Laden, 'wait' beim Warten auf ausgelastete Server).
  */
 export async function fetchOsm(bbox, signal, detail = 'full', opts = {}) {
   const busy = opts.busy || noop;
-  const q = buildQuery(bbox, { detail });
-  const sel = opts.server;
-  const order = [OVERPASS_SERVERS.find((s) => s.url === sel), ...OVERPASS_SERVERS.filter((s) => s.url !== sel)].filter(Boolean);
-  let errors = [];
-  for (let round = 0; round <= PAUSEN.length; round++) {
-    if (round > 0) {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) break; // Gerät ohne Internet: nicht warten
-      for (let sec = PAUSEN[round - 1]; sec > 0; sec--) {
-        busy(`Die Kartenserver sind gerade ausgelastet – neuer Versuch in ${sec} s …`, 0.02, 'wait');
-        await sleep(1000, signal);
-      }
-    }
-    errors = [];
-    for (const srv of order) {
-      try {
-        busy(`Kartendaten laden (${srv.name}) …`, 0.02, 'load');
-        const r = await fetchStart(srv.url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, signal, patience(srv === order[order.length - 1], round));
-        if (!r.ok) throw new Error(`antwortet mit ${r.status}${r.status === 429 ? ' (zu viele Anfragen)' : r.status === 504 || r.status === 502 ? ' (ausgelastet)' : ''}`);
-        const reader = r.body.getReader();
-        const chunks = [];
-        let got = 0;
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          chunks.push(value);
-          got += value.length;
-          busy(`Kartendaten laden (${srv.name}) … ${fmtNum(got / 1e6, 1)} MB`, Math.min(0.3, 0.02 + got / 6e7), 'load');
-        }
-        const buf = new Uint8Array(got);
-        let o = 0;
-        for (const c of chunks) { buf.set(c, o); o += c.length; }
-        const text = new TextDecoder().decode(buf);
-        if (!text.trim().startsWith('{')) throw new Error(overpassError(text));
-        const head = text.slice(0, 2000);
-        const remark = (text.slice(-3000).match(/"remark"\s*:\s*"([^"]+)"/) || [])[1];
-        if (remark && /error|timed out|out of memory/i.test(remark)) throw new Error(remark);
-        const ts = (head.match(/"timestamp_osm_base"\s*:\s*"([^"]+)"/) || [])[1] || '';
-        return { bbox, text, server: srv.url, fetched: new Date().toISOString(), timestamp: ts, bytes: got, detail };
-      } catch (e) {
-        if (e.name === 'AbortError') throw e;
-        errors.push(`${srv.name.replace(/ \(Standard\)$/, '')}: ${e.message}`);
-      }
-    }
-  }
-  throw new Error(`Kartendaten konnten nicht geladen werden (${errors.join('; ')}). Bitte in ein paar Minuten noch einmal versuchen.`);
+  const r = await askOverpass(buildQuery(bbox, { detail }), {
+    signal, server: opts.server,
+    onLoad: (name, got) => busy(got ? `Kartendaten laden (${name}) … ${fmtNum(got / 1e6, 1)} MB` : `Kartendaten laden (${name}) …`, Math.min(0.3, 0.02 + got / 6e7), 'load'),
+    onWait: (sec) => busy(`Die Kartenserver sind gerade ausgelastet – neuer Versuch in ${sec} s …`, 0.02, 'wait'),
+  });
+  return { bbox, text: r.text, server: r.server, fetched: new Date().toISOString(), timestamp: r.timestamp, bytes: r.bytes, detail };
 }
 
 // ---------------------------------------------------------------------------
@@ -283,12 +261,71 @@ export const terrainCellM = (plan) => Math.min(2, Math.max(0.5, plan.dims.innerW
 /** Größte Kartenbreite mit Einzelhäusern (1:11.000) für die gewählte Form und Größe. */
 export const maxSingleWidth = (plan) => Math.floor((11 * plan.dims.innerW) / 50) * 50;
 
-function laserCtx(signal, base, busy) {
+/** ausfall: Hier landen Quellen, die gar nicht oder nur teilweise geantwortet haben (laserdata.js, onWarn). */
+function laserCtx(signal, base, busy, ausfall = []) {
   return {
     signal,
     loadDecoder,
     onProgress: (t, f) => busy(t, base + (f || 0) * 0.08, 'load'),
-    onWarn: (t) => console.warn('Laserscan:', t),
+    onWarn: (t, info) => { console.warn('Laserscan:', t); if (info) ausfall.push(info); },
+  };
+}
+
+/** Geladene Daten mit dem, was dabei fehlte (dataNotes). */
+const loaded = (bbox, ausfall, more) => ({ bbox, fetched: new Date().toISOString(), ...more, ...(ausfall.length ? { ausfall } : {}) });
+
+/** Daten vergessen, bei denen eine Quelle nicht erreichbar war: Das nächste Modell holt sie neu („Noch einmal laden“). */
+export function dropFailed(S) {
+  for (const k of ['lod2', 'surf', 'ldem']) if (S[k] && S[k].ausfall) S[k] = null;
+  if (S.osm && oldMap(S.osm)) S.osm = null;
+}
+
+/** Waren die Kartendaten beim Abruf schon älter als erlaubt (osm.js, MAX_AGE_DAYS)? */
+const oldMap = (osm) => { const d = ageDays(osm.timestamp, osm.fetched); return d != null && d > MAX_AGE_DAYS; };
+
+/**
+ * Was beim Laden fehlte oder veraltet ist (seit 3.9, vorher stand es nur in der Konsole). meta: Angaben zum Modell
+ * (model.js) – ein Dienst des Nachbarlandes, der hier kein Haus beigesteuert hätte, ist keine Meldung wert.
+ * flat: Es gab gar keine Höhen, die Karte ist flach.
+ * Ergebnis: { intern: [Text], kunde: Text } – intern für Prüfbericht und LIESMICH.txt, kunde (leer: nichts zu sagen) für
+ * die 3D-Ansicht der Kundenversion, ohne Dienste und Quellen; daneben steht dort „Noch einmal laden“ (dropFailed).
+ */
+export function dataNotes(S, p, meta, flat = false) {
+  const intern = [], kunde = [];
+  const again = ' „Daten neu laden“ versucht es noch einmal.';
+  const list = (x) => (p.laser && p.laser.enabled && x && x.ausfall) || [];
+  const single = singleHouses(planGeometry(p)) && p.include.buildings !== false;
+  // Häuser ohne amtliche Form und ohne Messung: Erst ab 3 % fehlt wirklich etwas
+  const c = (meta && meta.counts) || {}, all = c.buildings || 0;
+  const fromOsm = meta && meta.lod2 ? c.buildingsOsm || 0 : all, missing = fromOsm > 0.03 * all;
+  for (const a of single && missing ? list(S.lod2) : []) {
+    intern.push(a.teile ? `${a.quelle}: ${a.teile === 1 ? 'Ein Teil fehlt' : `${a.teile} Teile fehlen`} (${a.grund}). Dort kommen die Häuser aus OpenStreetMap, mit angenommenen Dächern.${a.spaeter ? again : ' Der Anbieter hat diese Daten nicht.'}`
+      : `${a.quelle}: nicht erreichbar (${a.grund}). Die Häuser kommen aus OpenStreetMap, mit angenommenen Dächern.${a.spaeter ? again : ''}`);
+    if (a.spaeter) kunde.push('Häuser');
+  }
+  for (const a of single && fromOsm - (c.measured || 0) > 0.03 * all ? list(S.surf) : []) {
+    intern.push(`${a.quelle}: nicht erreichbar (${a.grund}). Höhen und Dächer der Häuser kommen aus OpenStreetMap oder sind angenommen.${again}`);
+    if (a.spaeter) kunde.push('Häuser');
+  }
+  // Gelände: nur sagen, wenn deshalb wirklich die gröberen Höhen auf der Karte sind
+  const dem = p.terrain && p.terrain.enabled && S.ldem && S.ldem.dem;
+  const why = list(S.ldem).map((a) => `${a.quelle}: ${a.grund}`).join('; ');
+  if (flat) intern.push(`Es waren keine Höhendaten erreichbar${why ? ` (${why})` : ''}. Die Karte ist deshalb flach.${again}`);
+  else if (why && (!dem || (dem.credits || []).includes(null))) {
+    intern.push(`Genaues Gelände war nicht erreichbar (${why}). Dort stecken die gröberen Terrain Tiles.${again}`);
+    kunde.push('Höhen');
+  }
+  const old = !!S.osm && oldMap(S.osm);
+  const tag = old ? new Date(S.osm.timestamp).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '';
+  if (old) intern.push(`Die Kartendaten sind vom ${tag}: Einen Server mit neueren gab es beim Laden nicht. Neue Häuser und Straßen können fehlen.${again}`);
+  const what = [...new Set(kunde)];
+  return {
+    intern,
+    kunde: [
+      what.length ? `Die genauen Daten für ${what.join(' und ')} waren gerade nicht vollständig erreichbar. Ein Teil der Karte ist deshalb einfacher dargestellt.` : '',
+      flat ? 'Die Höhen waren gerade nicht erreichbar. Die Karte ist deshalb flach.' : '',
+      old ? `Die Kartendaten sind vom ${tag}. Was danach gebaut wurde, kann fehlen.` : '',
+    ].filter(Boolean).join(' '),
   };
 }
 
@@ -296,9 +333,9 @@ function laserCtx(signal, base, busy) {
 export async function ensureLod2(S, plan, signal, busy = noop) {
   if (S.lod2 && bboxCovers(S.lod2.bbox, plan.bbox)) return S.lod2.data;
   busy('Amtliche 3D-Gebäude suchen …', 0.04, 'load');
-  const bbox = expandBbox(plan.bbox, 0.04);
-  const data = await loadBuildings(bbox, laserCtx(signal, 0.04, busy));
-  S.lod2 = { bbox, fetched: new Date().toISOString(), data };
+  const bbox = expandBbox(plan.bbox, 0.04), ausfall = [];
+  const data = await loadBuildings(bbox, laserCtx(signal, 0.04, busy, ausfall));
+  S.lod2 = loaded(bbox, ausfall, { data });
   return data;
 }
 
@@ -309,9 +346,9 @@ export async function ensureLod2(S, plan, signal, busy = noop) {
 export async function ensureSurface(S, plan, signal, busy = noop) {
   if (S.surf && bboxCovers(S.surf.bbox, plan.bbox)) return S.surf.data;
   busy('Gebäudehöhen aus dem Laserscan suchen …', 0.12, 'load');
-  const bbox = expandBbox(plan.bbox, 0.04);
-  const data = await loadSurface(bbox, laserCtx(signal, 0.12, busy));
-  S.surf = { bbox, fetched: new Date().toISOString(), data };
+  const bbox = expandBbox(plan.bbox, 0.04), ausfall = [];
+  const data = await loadSurface(bbox, laserCtx(signal, 0.12, busy, ausfall));
+  S.surf = loaded(bbox, ausfall, { data });
   return data;
 }
 
@@ -320,9 +357,9 @@ export async function ensureLaserDem(S, plan, signal, busy = noop) {
   const cellM = terrainCellM(plan);
   if (S.ldem && bboxCovers(S.ldem.bbox, plan.bbox) && S.ldem.cellM <= cellM * 1.05) return S.ldem.dem;
   busy('Gelände aus dem Laserscan laden …', 0.2, 'load');
-  const bbox = expandBbox(plan.bbox, 0.05);
-  const dem = await loadTerrain(bbox, cellM, { ...laserCtx(signal, 0.2, busy), makeSampler, more: loadMapterhorn, fallback: () => fetchDem(bbox, { signal }) });
-  S.ldem = { bbox, cellM, fetched: new Date().toISOString(), dem };
+  const bbox = expandBbox(plan.bbox, 0.05), ausfall = [];
+  const dem = await loadTerrain(bbox, cellM, { ...laserCtx(signal, 0.2, busy, ausfall), makeSampler, more: loadMapterhorn, fallback: () => fetchDem(bbox, { signal }) });
+  S.ldem = loaded(bbox, ausfall, { cellM, dem });
   return dem;
 }
 
@@ -436,8 +473,8 @@ export function newWorker(S, onProgress = noop) {
  * (die Kundenversion zeigt dann nur „Kartendaten laden …“), 'wait' wenn die Kartenserver ausgelastet sind,
  * sonst beim Rechnen –, toast(text, ms),
  * onData() nach einem neuen Kartenabruf, server (bevorzugter Overpass-Server).
- * Ergebnis: Antwort des Rechenprozesses (meshes, plates, meta, report, warnings); außerdem
- * S.built, S.builtParams, S.builtWorker und S.laserNote gesetzt.
+ * Ergebnis: Antwort des Rechenprozesses (meshes, plates, meta, report, warnings), dazu notes (dataNotes: was beim Laden
+ * fehlte; steht auch in warnings); außerdem S.built, S.builtParams, S.builtWorker und S.laserNote gesetzt.
  */
 export async function buildMap(S, p, { signal, forceFetch = false, busy = noop, toast = noop, onData = noop, server } = {}) {
   const plan = planGeometry(p);
@@ -452,6 +489,7 @@ export async function buildMap(S, p, { signal, forceFetch = false, busy = noop, 
   if (laser && singleHouses(plan) && p.include.buildings !== false && candidates(plan.bbox).buildings.length) {
     try {
       lod2 = await ensureLod2(S, plan, signal, busy);
+      if (!lod2 && S.lod2.ausfall) S.laserNote = 'Die amtlichen 3D-Gebäude waren nicht erreichbar';
     } catch (e) {
       if (e.name === 'AbortError') throw e;
       S.laserNote = `Die amtlichen 3D-Gebäude waren nicht erreichbar (${e.message})`;
@@ -492,6 +530,9 @@ export async function buildMap(S, p, { signal, forceFetch = false, busy = noop, 
   const transfer = [];
   const demMsg = demForWorker(dem, transfer);
   const res = await w.call({ type: 'build', osmText: S.osm.text, params: JSON.parse(JSON.stringify(p)), dem: demMsg, lod2: lod2 || null, surface: surfaceForWorker(surface, transfer) }, transfer, 'build');
+  const flat = !!(p.terrain && p.terrain.enabled && !dem); // gar keine Höhen: ein Hinweis statt der Meldung aus model.js
+  res.notes = dataNotes(S, p, res.meta, flat);
+  res.warnings = [...res.notes.intern, ...(flat ? res.warnings.filter((t) => !/^Gelände ist eingeschaltet, aber/.test(t)) : res.warnings)];
   S.built = res;
   S.builtParams = JSON.parse(JSON.stringify(p));
   S.builtWorker = w;

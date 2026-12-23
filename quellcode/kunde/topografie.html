@@ -144,12 +144,14 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
         <p class="hint" id="relief-info"></p>
       </section>
       <dl class="zusammenfassung" id="zusammenfassung"></dl>
+      <p class="hint" id="daten-hinweis" hidden></p>
       <section class="step" id="s-wunsch">
         <h2>Ihre Wünsche<small>optional</small></h2>
         <label class="field"><span>Was sollen wir noch beachten? <span class="count" id="wunsch-n"></span></span>
           <textarea class="input" id="wunsch" maxlength="1000" rows="4" placeholder="z. B. „Bitte ohne die Nachbarinsel“ oder „Den Stern genau auf die Hütte“"></textarea></label>
       </section>
-      <p class="testbetrieb">Die Farben können am Bildschirm etwas anders wirken als das Filament. Höhendaten: amtliche Geländemodelle der Vermessung (teils über Mapterhorn), sonst Terrain Tiles; Gewässer © OpenStreetMap-Mitwirkende bzw. Natural Earth. Testbetrieb: Aufträge werden noch nicht übertragen, sondern als Datei gespeichert.</p>
+      <details class="quellen" id="quellen"></details>
+      <p class="testbetrieb">Die Farben können am Bildschirm etwas anders wirken als das Filament. Testbetrieb: Aufträge werden noch nicht übertragen, sondern als Datei gespeichert.</p>
     </div>
     <div class="leiste-fuss">
       <div class="was"><b id="fuss-was"></b><span id="fuss-wo"></span></div>

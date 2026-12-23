@@ -283,6 +283,7 @@ def main():
         ortsabfrage['art'] = 'da'
 
         # ------------------------------------------------------------ 8. Interne Fassung
+        page.close()   # sonst fragt die Kundenseite im Hintergrund weiter nach dem Ort (Punkt 7) und zählt in Punkt 9 mit
         ip = ctx.new_page()
         ip.on('pageerror', lambda e: errors.append('intern: ' + str(e)))
         ip.goto(f'{base}/intern/stadtkarte.html')

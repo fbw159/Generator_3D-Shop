@@ -3,6 +3,7 @@
 // die Karte darunter – was im Rahmen liegt, wird gedruckt. Mitte und Kartenbreite (in Metern) ergeben
 // sich aus Kartenmitte und Zoomstufe.
 import L from 'leaflet';
+import { BASEMAP_HTML } from '../stadtkarte/src/core/quellen.js';
 import { shapeDims, shapePoints, CRADLE_FRONT } from '../stadtkarte/src/core/shapes.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -34,7 +35,7 @@ export const FONT_FAMILY = { 'fira-xb': 'Karte Fira', archivo: 'Karte Archivo', 
 
 const TILES = {
   osm: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 21, maxNativeZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a>' }],
-  bm: ['https://sgx.geodatenzentrum.de/wmts_basemapde/tile/1.0.0/de_basemapde_web_raster_farbe/default/GLOBAL_WEBMERCATOR/{z}/{y}/{x}.png', { maxZoom: 21, maxNativeZoom: 18, attribution: '© <a href="https://basemap.de" target="_blank" rel="noopener">basemap.de / BKG</a> (CC BY 4.0)' }],
+  bm: ['https://sgx.geodatenzentrum.de/wmts_basemapde/tile/1.0.0/de_basemapde_web_raster_farbe/default/GLOBAL_WEBMERCATOR/{z}/{y}/{x}.png', { maxZoom: 21, maxNativeZoom: 18, attribution: BASEMAP_HTML }],
 };
 
 const el = (name, attrs = {}, parent = null) => {

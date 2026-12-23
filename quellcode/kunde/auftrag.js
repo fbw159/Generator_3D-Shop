@@ -10,7 +10,7 @@
 import { zipSync, strToU8 } from 'fflate';
 
 export const SHOP = '3D-Druckservice Rostock';
-export const KUNDEN_VERSION = '3.8';
+export const KUNDEN_VERSION = '3.9';
 
 export const $ = (s) => document.querySelector(s);
 export const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -128,7 +128,7 @@ export function fileSafe(n) {
     .normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
 }
 
-function readme(info, files, credits, drucken) {
+function readme(info, files, credits, drucken, hinweise) {
   const L = [];
   const when = new Date(info.eingang).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   L.push(`Auftrag ${info.nummer} – ${info.produkt}`);
@@ -150,6 +150,11 @@ function readme(info, files, credits, drucken) {
     for (const d of drucken) L.push('  ' + d);
     L.push('');
   }
+  if (hinweise && hinweise.length) {
+    L.push('Vor dem Druck beachten:');
+    for (const h of hinweise) L.push('  ' + h);
+    L.push('');
+  }
   L.push('Bearbeiten: Im Generator 3D-Shop (interne Fassung) oben links „Auftrag öffnen“ wählen und diese');
   L.push('ZIP-Datei oder auftrag.json laden. Der passende Generator öffnet sich mit allen Einstellungen,');
   L.push('der Wunsch steht oben in der Seitenleiste.');
@@ -164,7 +169,8 @@ function readme(info, files, credits, drucken) {
 
 /**
  * Auftragspaket packen. parts: { mf (Bytes der 3MF), mfName, mfWhat (Beschreibung der 3MF, sonst Standard),
- * json (Text), png (Bytes), credits, drucken (Zeilen zum Drucken für LIESMICH.txt) }.
+ * json (Text), png (Bytes), credits, drucken (Zeilen zum Drucken für LIESMICH.txt), hinweise (was beim Laden der Daten
+ * fehlte, seit 3.9) }.
  * Ergebnis: { bytes, name }.
  */
 export function packOrder(info, parts) {
@@ -177,7 +183,7 @@ export function packOrder(info, parts) {
   const z = {
     [parts.mfName]: [parts.mf, { level: 0 }],
     'auftrag.json': strToU8(parts.json),
-    'LIESMICH.txt': strToU8(readme(info, files, parts.credits, parts.drucken)),
+    'LIESMICH.txt': strToU8(readme(info, files, parts.credits, parts.drucken, parts.hinweise)),
   };
   if (parts.png) z['vorschau.png'] = [parts.png, { level: 0 }];
   return { bytes: zipSync(z, { level: 6 }), name: `Auftrag_${info.nummer}.zip` };
@@ -217,6 +223,26 @@ export function showDone(info, png, zipName, onAgain) {
 /** Zusammenfassung (Liste aus [Bezeichnung, Wert]) in ein dl-Element schreiben. */
 export function renderSummary(el, rows) {
   el.innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+}
+
+/** Hinweis unter der 3D-Ansicht, wenn beim Laden Daten fehlten: Text und Knopf „Noch einmal laden“; ohne Text ausgeblendet. */
+export function renderDataNote(el, text, onAgain) {
+  el.hidden = !text;
+  el.textContent = text ? `${text} ` : '';
+  if (!text) return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'btn small quiet';
+  b.id = 'daten-neu';
+  b.textContent = 'Noch einmal laden';
+  b.addEventListener('click', onAgain);
+  el.appendChild(b);
+}
+
+/** Quellen der Karten- und Höhendaten unter der 3D-Ansicht: aufklappbar (<details>), Internetadressen als Links. */
+export function renderCredits(el, credits) {
+  const link = (t) => esc(t).replace(/(^|[\s(])((?:www\.)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[\w./-]*[\w/])?)(?=[\s),.;]|$)/g, (m, pre, u) => `${pre}<a href="https://${u}" target="_blank" rel="noopener">${u}</a>`);
+  el.innerHTML = `<summary>Quellen der Kartendaten</summary><ul>${credits.map((c) => `<li>${link(c)}</li>`).join('')}</ul>`;
 }
 
 /**

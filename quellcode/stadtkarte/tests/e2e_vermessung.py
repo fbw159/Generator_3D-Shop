@@ -4,7 +4,7 @@
 #   1. Interne Fassung: Anzeige der Datenquellen, erster Kartenserver defekt (wie private.coffee am 22.12.2026),
 #      Modell, Quellenvermerke, Auftragsdatei hin und zurück ohne neuen Abruf, Laserscan aus, großer Ausschnitt
 #   2. Kundenversion: Koordinaten eingeben, 3D-Ansicht, Ladeanzeige ohne Dienste, Auftrag abschicken
-#   3. BEV nicht erreichbar: Karte entsteht aus OpenStreetMap
+#   3. BEV nicht erreichbar: Karte entsteht aus OpenStreetMap; keine Höhendienste: flache Karte mit Hinweis (Kundenversion)
 # Aufruf (im Ordner quellcode, nach node build.mjs /tmp/intern && node build.mjs --kunde /tmp/kunde):
 #   python3 stadtkarte/tests/e2e_vermessung.py /tmp/kunde /tmp/intern
 import array, functools, http.server, json, os, re, shutil, socketserver, struct, subprocess, sys, tempfile, threading, time, zipfile, zlib
@@ -97,7 +97,7 @@ def main():
     base = f'http://127.0.0.1:{httpd.server_address[1]}'
     leer = lambda: {'coffee': 0, 'overpass': 0, 'bev': 0, 'bev_bytes': 0, 'mh': 0, 'index': 0, 'terrarium': 0, 'other': []}
     st = leer()
-    zustand = {'coffee_kaputt': True, 'bev_weg': False}
+    zustand = {'coffee_kaputt': True, 'bev_weg': False, 'hoehen_weg': False}
 
     def teil(r, data):
         m = re.match(r'bytes=(\d+)-(\d+)', r.request.headers.get('range', ''))
@@ -130,6 +130,8 @@ def main():
             h = re.match(r'bytes=(\d+)-(\d+)', r.request.headers.get('range', 'bytes=0-0'))
             st['bev_bytes'] += int(h.group(2)) - int(h.group(1)) + 1
             return teil(r, BEV[m.group(1)])
+        if zustand['hoehen_weg'] and ('mapterhorn.com' in u or 'elevation-tiles-prod' in u):
+            return r.abort()
         if 'download.mapterhorn.com/coverage-index' in u:
             st['index'] += 1
             return teil(r, INDEX)
@@ -187,7 +189,7 @@ def main():
         check(m['c'].get('measured', 0) > 0.97 * m['c']['buildings'] > 800, f"{m['c'].get('measured')} von {m['c']['buildings']} Häusern vermessen")
         check(m['s']['shift']['dx'] == 0 and m['s']['shift']['dy'] == 0 and m['s']['shift']['fit'] > 0.8, f"Laserscan liegt richtig (Übereinstimmung {m['s']['shift']['fit']:.2f}, Versatz {m['s']['shift']['dx']} / {m['s']['shift']['dy']} m)")
         check(not m['issues'], f"Prüfbericht ohne Fehler {m['issues']}")
-        check(any(c.startswith('Gebäudehöhen: © BEV 2025') for c in m['credits']) and any('Mapterhorn' in c and 'Bundesamt für Eich- und Vermessungswesen' in c for c in m['credits']), 'Quellenvermerke für Höhen und Gelände')
+        check(any(c.startswith('Gebäudehöhen: © BEV') and 'data.bev.gv.at' in c for c in m['credits']) and any('mapterhorn.com' in c and 'Eich- und Vermessungswesen' in c for c in m['credits']), f"Quellenvermerke für Höhen und Gelände {m['credits']}")
         check('BEV' in m['dem'] and m['terrain'] and m['terrain']['levels'] > 4, f"Gelände: {m['dem']}, {m['terrain'] and m['terrain']['levels']} Stufen")
         check(st['bev_bytes'] < 12e6 and st['bev'] < 40, f"Aus den BEV-Dateien gelesen: {st['bev_bytes'] / 1e6:.1f} MB in {st['bev']} Anfragen")
         page.wait_for_timeout(1000)
@@ -279,6 +281,35 @@ def main():
         fertig(p3)
         m5 = p3.evaluate(META)
         check(m5['s'] is None and m5['c']['buildings'] > 800 and not m5['issues'] and 'BEV' in m5['dem'], f"Karte entsteht trotzdem: {m5['c']['buildings']} Gebäude aus OpenStreetMap, Gelände {m5['dem']}")
+        p3.close()
+
+        # Kundenversion ohne jeden Höhendienst: flache Karte mit Hinweis, „Noch einmal laden“ holt die Höhen nach
+        st.update(leer()); zustand.update(bev_weg=False, hoehen_weg=True)
+        k = ctx.new_page()
+        k.on('pageerror', lambda e: errors.append('kunde 3: ' + str(e)))
+        k.goto(f'{base}/kunde/stadtkarte.html')
+        k.wait_for_function('window.__kunde !== undefined', timeout=30000)
+        k.wait_for_timeout(500)
+        k.fill('#q', f"{info['lat']}, {info['lon']}")
+        k.click('#btn-suche')
+        k.wait_for_function(f"Math.abs(window.__kunde.S.params.center.lat - {info['lat']}) < 0.001 && window.__kunde.S.params.name === 'Innsbruck'", timeout=8000)
+        k.wait_for_timeout(1200)
+        k.evaluate("(c) => { const s = window.__kunde.sucher(); s.setSection(c, 560); s._moved(true); }", {'lat': info['lat'], 'lon': info['lon']})
+        k.wait_for_timeout(1500)
+        k.click('#btn-weiter')
+        da = "window.__kunde.S.phase === 'ansehen' && window.__kunde.S.built && !window.__kunde.S.busy"
+        k.wait_for_function(da, timeout=300000)
+        t = k.inner_text('#daten-hinweis')
+        flach = k.evaluate('window.__kunde.S.built.meta.terrain')
+        intern = k.evaluate('window.__kunde.S.built.notes.intern')
+        check(flach is None and t.startswith('Die Höhen waren gerade nicht erreichbar. Die Karte ist deshalb flach.') and 'Noch einmal laden' in t, f'Kundenversion ohne Höhendienste: flache Karte, mit Hinweis ({t[:90]!r})')
+        check(len(intern) == 1 and 'Mapterhorn' in intern[0] and 'deshalb flach' in intern[0], f'… für LIESMICH.txt und Prüfbericht mit dem Grund ({intern})')
+        zustand['hoehen_weg'] = False
+        k.click('#daten-neu')
+        k.wait_for_function(f"({da}) && window.__kunde.S.built.meta.terrain", timeout=120000)
+        k.wait_for_timeout(500)
+        check(k.is_hidden('#daten-hinweis') and st['mh'] > 0 and st['coffee'] == 1, '„Noch einmal laden“: Das Gelände ist da, der Hinweis weg, die Kartendaten nicht neu geladen')
+        k.close()
         fremd = [u for u in st['other']]
         br.close()
         check(not errors, f'keine Fehler auf den Seiten {errors[:3]}')

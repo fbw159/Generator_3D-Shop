@@ -55,10 +55,11 @@ export function targetRelief(delta, innerW, low = 0) {
 
 /**
  * Kennzahlen des Geländes im Ausschnitt.
- * elev: Höhen (m) je Knoten, land: 1 = Land im Ausschnitt (kein Meer), g = { nx, ny, c (mm) }, sea: Meer im Ausschnitt.
+ * elev: Höhen (m) je Knoten, land: 1 = Land im Ausschnitt (kein Meer), g = { nx, ny, c (mm) }, sea: Meer im Ausschnitt,
+ * level: Höhe des Meeresspiegels (m, belowSea).
  * Rückgabe: { n, lo, hi, hiR, delta, slopeQ (m je mm: das steilste halbe Prozent), sorted (Landhöhen aufsteigend) }
  */
-export function terrainStats(elev, land, g, sea) {
+export function terrainStats(elev, land, g, sea, level = 0) {
   const { nx, ny, c } = g;
   let n = 0;
   for (let q = 0; q < land.length; q++) if (land[q]) n++;
@@ -67,7 +68,7 @@ export function terrainStats(elev, land, g, sea) {
   for (let q = 0; q < land.length; q++) if (land[q]) sorted[t++] = elev[q];
   sorted.sort();
   if (!n) return { n: 0, lo: 0, hi: 0, hiR: 0, delta: 0, slopeQ: 0, sorted };
-  const lo = sea ? Math.min(0, sorted[0]) : sorted[0];
+  const lo = sea ? Math.min(level, sorted[0]) : sorted[0];
   const hi = sorted[n - 1];
   // robuste Obergrenze: einzelne Ausreißer der Höhendaten sollen die Automatik nicht bestimmen
   const hiR = Math.max(quantile(sorted, 0.9995), lo + 0.85 * (hi - lo));
@@ -98,6 +99,71 @@ export function bumpShare(h, rough, dry, nx, ny) {
   let k = 0;
   for (let q = 0; q < h.length; q++) if (dry[q] && rough[q] && Math.abs(h[q] - ground[q]) > RELIEF.BUMP) k++;
   return k / n;
+}
+
+/**
+ * Land unter dem Meeresspiegel (seit 3.9): Flevoland liegt 4 m darunter, das Tote Meer 430 m. Bis 3.8 galt alles unter null
+ * als 0 m, denn an Küsten, in Mündungen und Häfen stecken in den Höhendaten auch Meeres- und Flusstiefen. Die Tiefen zählen
+ * nur, wenn mindestens SHARE des trockenen Landes mehr als M Meter unter null liegt, gemessen abseits der Ufer (RIM Zellen vom
+ * Meer, BANK von Seen und Flüssen). Dann gilt: Ufer und Gewässer liegen nie tiefer als das tiefste Land in der Nähe (NEAR
+ * Zellen), Seen und Flüsse selbst höchstens DIP Meter darunter.
+ */
+export const BELOW = { M: 1.5, SHARE: 0.02, RIM: 3, BANK: 2, NEAR: 6, DIP: 3, SALT: -10 };
+
+/** Maske (1 = dabei) um r Zellen erweitern. */
+function grow(mask, nx, ny, r) {
+  let m = mask;
+  for (let k = 0; k < r; k++) {
+    const next = Uint8Array.from(m);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const q = j * nx + i;
+      if (!m[q] && ((i && m[q - 1]) || (i < nx - 1 && m[q + 1]) || (j && m[q - nx]) || (j < ny - 1 && m[q + nx]))) next[q] = 1;
+    }
+    m = next;
+  }
+  return m;
+}
+
+/** Kleinster Wert im Fenster von (2r + 1)² Knoten. */
+function boxMin(v, nx, ny, r) {
+  const tmp = new Float64Array(v.length), out = new Float64Array(v.length);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let m = Infinity; for (let k = Math.max(0, i - r); k <= Math.min(nx - 1, i + r); k++) if (v[j * nx + k] < m) m = v[j * nx + k]; tmp[j * nx + i] = m; }
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let m = Infinity; for (let k = Math.max(0, j - r); k <= Math.min(ny - 1, j + r); k++) if (tmp[k * nx + i] < m) m = tmp[k * nx + i]; out[j * nx + i] = m; }
+  return out;
+}
+
+/**
+ * h: Höhen (m, auch negativ) je Knoten, sea / wet: 1 = Meer / See oder Fluss, inside: 1 = auf der Karte.
+ * Rückgabe: { h: neue Höhen, level: Meeresspiegel (0; am Kaspischen Meer etwa −28 m) } oder null: Hier zählt nichts unter null.
+ */
+export function belowSea(h, sea, wet, inside, nx, ny) {
+  const N = h.length, B = BELOW, coast = grow(sea, nx, ny, B.RIM), bank = grow(wet, nx, ny, B.BANK);
+  const firm = (q) => !coast[q] && !bank[q]; // festes Land abseits der Ufer
+  let dry = 0, deep = 0;
+  for (let q = 0; q < N; q++) if (inside[q] && !sea[q] && !wet[q]) { dry++; if (firm(q) && h[q] < -B.M) deep++; }
+  if (!dry || deep < B.SHARE * dry) return null;
+  // tiefstes Land in der Nähe, vom festen Land aus in Ufer und Gewässer hinein fortgesetzt
+  const near = boxMin(h.map((v, q) => (firm(q) ? v : Infinity)), nx, ny, B.NEAR), low = new Float64Array(N).fill(NaN), land = [];
+  let front = [];
+  for (let q = 0; q < N; q++) if (firm(q)) { low[q] = near[q]; front.push(q); if (inside[q]) land.push(h[q]); }
+  while (front.length) {
+    const add = new Map();
+    for (const q of front) {
+      const i = q % nx;
+      for (const r of [i ? q - 1 : -1, i < nx - 1 ? q + 1 : -1, q - nx, q + nx]) if (r >= 0 && r < N && Number.isNaN(low[r]) && !(add.get(r) <= low[q])) add.set(r, low[q]);
+    }
+    front = [];
+    for (const [r, v] of add) { low[r] = v; front.push(r); }
+  }
+  // Meeresspiegel: null – nur am Kaspischen Meer liegt die ganze Küste weit darunter
+  const rim = [];
+  for (let q = 0; q < N; q++) if (coast[q] && !sea[q] && !wet[q]) rim.push(Math.max(h[q], low[q]));
+  rim.sort((a, b) => a - b);
+  const mid = rim.length ? rim[rim.length >> 1] : 0, level = mid < B.SALT ? mid : 0;
+  const floor = quantile(Float64Array.from(land).sort(), 0.0005); // einzelne Ausreißer der Daten zählen nicht
+  const out = new Float64Array(N);
+  for (let q = 0; q < N; q++) out[q] = sea[q] ? level : Math.max(floor, firm(q) ? h[q] : Math.max(h[q], Math.min(0, low[q] - (wet[q] ? B.DIP : 0))));
+  return { h: out, level };
 }
 
 /**
@@ -173,6 +239,44 @@ export function climateLines(lat) {
   return { tree, snow, rock: tree + ROCK_SHARE * (snow - tree) };
 }
 
+/**
+ * Vulkane, an denen der Fels viel tiefer beginnt, als es das Klima erwarten lässt: Lava und Asche lassen kaum etwas wachsen
+ * (seit 3.9; bis dahin war der Ätna bis 3.250 m grün und am Teide gab es gar keinen Fels). [Breite, Länge, Umkreis in km, Fels
+ * ab m]; die Höhen sind Richtwerte nach Satellitenbild und Baumgrenze.
+ */
+export const LAVA = [
+  [37.75, 15.0, 25, 2200], // Ätna
+  [40.82, 14.43, 5, 1000], // Vesuv
+  [38.79, 15.21, 3, 650], // Stromboli
+  [28.27, -16.64, 20, 2300], // Teide
+  [38.47, -28.4, 8, 1900], // Pico (Azoren)
+  [14.95, -24.34, 12, 1800], // Fogo (Kap Verde)
+  [35.36, 138.73, 15, 2500], // Fuji
+  [19.82, -155.47, 25, 3100], // Mauna Kea
+  [19.47, -155.6, 30, 2600], // Mauna Loa
+  [20.71, -156.22, 12, 2500], // Haleakalā
+  [-21.24, 55.71, 10, 2050], // Piton de la Fournaise (Réunion)
+];
+
+/** Felsgrenze (m) durch Lava an einem Ort oder Infinity. list: LAVA oder die Einträge in der Nähe (lavaNear). */
+export function lavaLine(lat, lon, list = LAVA) {
+  let m = Infinity;
+  for (const [la, lo, km, rock] of list) {
+    let d = Math.abs(lon - lo);
+    if (d > 180) d = 360 - d;
+    if (Math.hypot((lat - la) * 110.6, d * 111.3 * Math.cos((la * Math.PI) / 180)) <= km && rock < m) m = rock;
+  }
+  return m;
+}
+
+/** Einträge aus LAVA, deren Umkreis in den Bereich [s, w, n, e] reicht. */
+export function lavaNear([s, w, n, e]) {
+  return LAVA.filter(([la, lo, km]) => {
+    const dy = km / 110.6, dx = km / (111.3 * Math.cos((la * Math.PI) / 180));
+    return la + dy > s && la - dy < n && [lo, lo + 360, lo - 360].some((l) => l + dx > w && l - dx < e);
+  });
+}
+
 export const ZONES = {
   // Je gröber das Raster, desto niedriger erscheinen Gipfel und Kämme (gemittelte Höhen): Was in der Natur über
   // der Grenze liegt, verschwindet im Raster darunter. Ausgleich je Knoten: die Streuung der Höhen in seiner
@@ -230,7 +334,8 @@ export function localSpread(elev, land, nx, ny, r) {
  * Grenzen in Metern für die Karte: eine Höhe je Grenze, passend zum Klima aller Stellen der Karte.
  * elev: Höhen (m), land: Landmaske, g = { nx, ny }, latOf: Breitengrad (Zahl: überall gleich, sonst Funktion des Knotens),
  * cellM: Rasterweite des Modells in der Natur (m), dataM: Rasterweite der Höhendaten (m),
- * opt: { rock, snow (ein/aus), shift (−50 … +50 %), lo (tiefster Punkt, m) }.
+ * opt: { rock, snow (ein/aus), shift (−50 … +50 %), lo (tiefster Punkt, m), lava (Funktion des Knotens: Felsgrenze durch
+ * Lava in m oder Infinity) }.
  * Rückgabe: { rock: m | null, snow: m | null, auto: { rock, snow } (ohne Regler), clim: { tree, rock, snow } (Mitte der
  * Karte), gen (mittlerer Ausgleich in m dort, wo er zählt) }
  */
@@ -255,7 +360,8 @@ export function zoneLines(elev, land, g, latOf, cellM, dataM, opt = {}) {
     for (let t = 0; t < n; t++) {
       const q = idx[t];
       const gen = spread ? Math.min(Zc.GEN_MAX, kGen * spread[q]) : 0;
-      const lim = (fixed ? cFix : climateLines(latOf(q)))[key];
+      let lim = (fixed ? cFix : climateLines(latOf(q)))[key];
+      if (opt.lava && key === 'rock') lim = Math.min(lim, opt.lava(q));
       if (elev[q] + gen >= lim) { truth[t] = 1; above++; genSum += gen; genN++; }
     }
     if (!above) return null;

@@ -6,7 +6,8 @@
 // Aufbau (Z nach oben, Rückseite liegt auf dem Druckbett):
 //   0 … zW                 Sockel in Rahmenfarbe (Rückseite mit eingeprägtem Quellenhinweis); zW = base − 0,8 mm
 //   zW …                   Gelände in Landfarbe als durchgehendes Relief (Höhe × Überhöhung)
-//   base                   Meeresspiegel (Meer eben), tiefstes Land LIFT darüber
+//   base                   Meeresspiegel (Meer eben), tiefstes Land LIFT darüber; liegt Land unter null, dann ist base dessen
+//                          tiefster Punkt minus LIFT, und das Meer steht entsprechend höher (zSea)
 //   Seen eben, Flüsse folgen dem Gelände; beide liegen DW tiefer als das Ufer.
 //   Gewässer in eigener Farbe: die obersten TW Millimeter über den Wasserflächen.
 //   Fels und Schnee        ab ihrer Grenze; mit natürlichem Rand liegen zwei Farben nur in wenigen Schichten nebeneinander
@@ -21,10 +22,11 @@ import { swapEstimate, towerEstimate, flushMatrix, primeVolume, plateDensity, fi
 import { layoutPlate } from '../../../stadtkarte/src/core/platte.js';
 import { outline, KEYHOLE, keyholeProfile, footProfile, FOOT, markerShape } from '../../../stadtkarte/src/core/shapes.js';
 import { inRing } from '../../../stadtkarte/src/core/umrisse.js';
-import { planGeometry, fmtCoord, fmtInt, fmtFactor, fmtHeights, VERSION } from './proj.js';
+import { tilesCredit, licenseLine } from '../../../stadtkarte/src/core/quellen.js';
+import { planGeometry, nearLon, fmtCoord, fmtInt, fmtFactor, fmtHeights, VERSION } from './proj.js';
 import { makeSampler } from './sampler.js';
 import { fillGaps, gaussBlur, signedArea, simplifyLine, simplifyRing, clipRingLL, ringBoxLL, boxesHit, strokeContours, rasterize, contours, components } from './raster.js';
-import { terrainStats, autoRelief, bumpShare, zoneLines, naturalOffsets, zoneMask, ZONES, RELIEF } from './relief.js';
+import { terrainStats, autoRelief, bumpShare, belowSea, BELOW, lavaNear, lavaLine, zoneLines, naturalOffsets, zoneMask, ZONES, RELIEF } from './relief.js';
 import { trackStats, statLines } from './gpx.js';
 
 export { VERSION };
@@ -46,8 +48,9 @@ const KEY_MIN_FRAME = 7.0; // Rahmenhöhe für Schlüssellöcher (Kanal 4,8 mm +
 const BASE_MIN = 1.6; // dünnster Sockel bis zum Meeresspiegel (mm)
 
 export const TERRAIN_BACK = ['Höhen: Terrain Tiles (Mapzen) – EU-DEM (Copernicus),', 'SRTM, GMTED2010 (USGS), ETOPO1 (NOAA) u. a.'];
-export const TERRAIN_CREDIT = 'Terrain Tiles (Mapzen, AWS Open Data) – EU-DEM: produced using Copernicus data and information funded by the European Union; SRTM, GMTED2010 und 3DEP courtesy of the U.S. Geological Survey; ETOPO1: U.S. National Oceanic and Atmospheric Administration; weitere Quellen siehe DATENQUELLEN.md';
-export const SOURCE_BACK = { osm: 'Gewässer © OpenStreetMap-Mitwirkende (ODbL)', ne10: 'Gewässer: Natural Earth (gemeinfrei)', ne50: 'Gewässer: Natural Earth (gemeinfrei)' };
+export const SOURCE_BACK = { osm: 'Gewässer © OpenStreetMap-Mitwirkende (ODbL), openstreetmap.org/copyright', ne10: 'Gewässer: Natural Earth (gemeinfrei)', ne50: 'Gewässer: Natural Earth (gemeinfrei)' };
+// ab 60 km mit großen Seen aus OpenStreetMap (water.lakesFrom, seit 3.9)
+const MIXED_BACK = 'Gewässer: Natural Earth, © OpenStreetMap-Mitwirkende (ODbL), openstreetmap.org/copyright';
 export const SOURCE_CREDIT = { osm: 'Gewässer: © OpenStreetMap-Mitwirkende, verfügbar unter der Open Database License (ODbL), openstreetmap.org/copyright', ne10: 'Gewässer: Natural Earth (naturalearthdata.com), gemeinfrei', ne50: 'Gewässer: Natural Earth (naturalearthdata.com), gemeinfrei' };
 
 const q2 = (v) => Math.max(0, Math.round(v * 5) / 5);
@@ -283,16 +286,20 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   // Höhen, in denen Wald und Häuser stecken: Terrain Tiles und die Flächen, für die auch Mapterhorn nur GLO-30 hat
   const rough = new Uint8Array(N), isTiles = demLayers.map((l) => (l.source || 'terrain-tiles') === 'terrain-tiles');
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const q = j * nx + i, [lat, lon] = proj.toLatLon(g.x0 + i * c, g.y0 + j * c);
+    const q = j * nx + i, ll = proj.toLatLon(g.x0 + i * c, g.y0 + j * c), lat = ll[0], lon = nearLon(ll[1], p.center.lon);
     latOf[q] = lat;
     if (dem) raw[q] = NaN;
     for (let k = 0; k < samplers.length; k++) { const v = samplers[k](lat, lon); if (Number.isFinite(v)) { raw[q] = v; from[q] = k; if (isTiles[k] || (demLayers[k].coarse || []).some((f) => inRing(lat, lon, f))) rough[q] = 1; break; } }
   }
   const gaps = fillGaps(raw, nx, ny);
   if (gaps > 0.02 * N) warnings.push(`Für ${Math.round((100 * gaps) / N)} % der Fläche fehlen Höhendaten – dort aus der Umgebung ergänzt`);
+  // Höhen unter null: erst einmal 0 m; ob dort Land liegt, zeigt sich, wenn Meer und Gewässer bekannt sind (belowSea)
+  let deep = null;
+  if (dem && dem.below) for (let q = 0; q < N && !deep; q++) if (raw[q] < -BELOW.M) deep = Float64Array.from(raw);
   for (let q = 0; q < N; q++) raw[q] = Math.max(0, raw[q]);
   const sig = [0, 0.7, 1.6][p.relief.smooth | 0] || 0;
-  const elev = sig ? gaussBlur(raw, nx, ny, sig) : Float64Array.from(raw);
+  const smooth = (h) => (sig ? gaussBlur(h, nx, ny, sig) : Float64Array.from(h));
+  let elev = smooth(raw);
 
   // Gewässer in mm
   progress('Gewässer', 0.12);
@@ -319,7 +326,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     return out;
   };
   const minArea = Math.max(0.8, 6 * c * c);
-  let seaCS = G.empty2(), seaNote = '';
+  let seaCS = G.empty2(), seaNote = '', seaOk = !!(p.water.sea && water.source);
   if (p.water.sea && water.sea) {
     if (water.sea.coast) {
       const ways = [];
@@ -329,7 +336,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
       }
       if (ways.length) {
         const cw = coastWater(ways, box);
-        for (const pr of cw.problems.slice(0, 2)) warnings.push(pr);
+        for (const pr of cw.problems.slice(0, 2)) { warnings.push(pr); seaOk = false; }
         const isl = cw.islands.length ? G.poly2(cw.islands, 'NonZero') : G.empty2();
         seaCS = cw.fullBox ? G.diff2(boxCS, isl) : G.diff2(G.poly2(cw.water, 'NonZero'), isl);
       }
@@ -354,7 +361,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
       cs = G.diff2(cs, seaCS);
       cs = G.clean2(G.opened(cs, Math.min(0.8, 2 * c)), minArea);
       if (cs.isEmpty()) continue;
-      lakes.push({ cs, river: !!lk.river, name: lk.name || '' });
+      lakes.push({ cs, river: !!lk.river, name: lk.name || '', osm: water.source === 'osm' || !!lk.osm });
     }
   }
   let riverCS = G.empty2();
@@ -506,7 +513,14 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   for (let q = 0; q < N; q++) if (land[q] && from[q] < 255) usedLayer[from[q]] = true;
   const tilesUsed = demLayers.some((l, k) => usedLayer[k] && (l.source || 'terrain-tiles') === 'terrain-tiles');
   if (tilesUsed && dem.outage && dem.outage.length) warnings.push(`Genauere Höhen waren beim Laden nicht erreichbar (${dem.outage.join('; ')}). Dort stecken die gröberen Terrain Tiles – „Daten neu laden“ versucht es noch einmal.`);
-  const st = terrainStats(elev, land, g, anySea);
+  // Land unter dem Meeresspiegel (dem.below, engine.js; ältere Aufträge: nein) – nur, wo sicher ist, was Meer ist
+  let level = 0;
+  if (deep && seaOk) {
+    const sea = Uint8Array.from(label, (v) => (v === 1 ? 1 : 0)), wet = Uint8Array.from(label, (v, q) => (v > 1 || (riverMask[q] && v !== 1) ? 1 : 0));
+    const b = belowSea(deep, sea, wet, inside, nx, ny);
+    if (b) { raw.set(b.h); elev = smooth(raw); level = b.level; }
+  }
+  const st = terrainStats(elev, land, g, anySea, level);
   // Flaches Land wird höher, wenn die Höhen den nackten Boden zeigen (dem.flat, engine.js; ältere Aufträge: nein)
   const bumps = dem && dem.flat ? bumpShare(raw, rough, land.map((v, q) => (v && !label[q] && !riverMask[q] ? 1 : 0)), nx, ny) : null;
   const flat = bumps !== null && bumps <= RELIEF.BUMPS ? dem.flat : RELIEF.K_NOISE;
@@ -519,6 +533,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   // Höhen (mm) je Knoten
   const Z = new Float64Array(N);
   for (let q = 0; q < N; q++) Z[q] = base + LIFT + (elev[q] - lo) * k;
+  const zSea = base + (level - Math.min(level, lo)) * k; // Meeresspiegel: so weit über dem tiefsten Land, wie er wirklich liegt
   const lakeInfo = [];
   lakes.forEach((lk) => {
     if (!lk.nodes.length) { lakeInfo.push(null); return; }
@@ -526,14 +541,14 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     const P10 = vals[Math.floor(0.1 * (vals.length - 1))], P80 = vals[Math.floor(0.8 * (vals.length - 1))];
     // Natural-Earth-Seen sind große, echte Seen: immer eben. OSM: eben, wenn die Höhendaten im See
     // kaum schwanken (sonst z. B. Stausee-Kette oder Fluss am Hang).
-    const flat = !lk.river && (water.source !== 'osm' || (P80 - P10) * k <= 1.0);
+    const flat = !lk.river && (!lk.osm || (P80 - P10) * k <= 1.0);
     lk.flat = flat;
     const zl = Math.max(base, base + LIFT + (Math.max(lo, P10) - lo) * k - DW);
     for (const q of lk.nodes) Z[q] = flat ? zl : Math.max(base, Z[q] - DW);
     lakeInfo.push({ flat, level: P10 });
   });
   for (let q = 0; q < N; q++) {
-    if (label[q] === 1) Z[q] = base;
+    if (label[q] === 1) Z[q] = zSea;
     else if (riverMask[q] && label[q] === 0) Z[q] = Math.max(base, Z[q] - DW);
   }
   let zTop = 0;
@@ -590,7 +605,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     // Die Wasserfarbe endet 0,3 mm über dem Spiegel – sonst zöge sie sich an steilen Ufern (Fjord, Stausee) die
     // Böschung hinauf und läge in vielen Schichten (jede kostet einen Farbwechsel).
     const LV = new Float64Array(N).fill(NaN);
-    for (let q = 0; q < N; q++) if (label[q] === 1) LV[q] = base;
+    for (let q = 0; q < N; q++) if (label[q] === 1) LV[q] = zSea;
     for (const lk of lakes) if (lk.flat) for (const q of lk.nodes) LV[q] = Z[q];
     for (let pass = 0; pass < 2; pass++) {
       const add = [];
@@ -708,7 +723,10 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   if ((wantRock || wantSnow) && st.n && hi > lo + 1) {
     progress('Fels und Schnee', 0.62);
     const wide = plan.groundW > 150000;
-    const zl = zoneLines(elev, land, g, wide ? (q) => latOf[q] : p.center.lat, c / scale, demCellM(dem, p.center.lat), { rock: wantRock, snow: wantSnow, shift: p.zones.shift, lo });
+    // Vulkane im Ausschnitt (dem.lava, engine.js; ältere Aufträge: nein)
+    const vulkane = dem && dem.lava ? lavaNear(plan.bbox) : [];
+    const lava = vulkane.length ? (q) => { const i = q % nx, [la, lo] = proj.toLatLon(g.x0 + i * c, g.y0 + ((q - i) / nx) * c); return lavaLine(la, lo, vulkane); } : null;
+    const zl = zoneLines(elev, land, g, wide ? (q) => latOf[q] : p.center.lat, c / scale, demCellM(dem, p.center.lat), { rock: wantRock, snow: wantSnow, shift: p.zones.shift, lo, lava });
     zoneInfo.clim = { tree: Math.round(zl.clim.tree), rock: Math.round(zl.clim.rock), snow: Math.round(zl.clim.snow) };
     zoneInfo.auto = { rock: zl.auto.rock != null ? Math.round(zl.auto.rock) : null, snow: zl.auto.snow != null ? Math.round(zl.auto.snow) : null };
     const zOf = (m) => q2(base + LIFT + (m - lo) * k);
@@ -805,6 +823,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   const viaMapterhorn = demLayers.length > 1 && demLayers.some((l) => l.source === 'mapterhorn');
   const demCredits = (dem ? (dem.credits || [null]) : []).filter((cr, k) => !viaMapterhorn || usedLayer[k]);
   const demLabel = !dem ? '' : viaMapterhorn ? demLayers.filter((l, k) => usedLayer[k]).map((l) => l.label || 'Terrain Tiles').join(' · ') : dem.label || '';
+  const mixed = water.source !== 'osm' && lakes.some((l) => l.osm);
   let backCS = null, backLines = [];
   if (p.back.enabled) {
     const gpxLines = gpxStats && p.gpx.backStats ? statLines(gpxStats, p.gpx.backStats, { name: p.gpx.name, date: p.gpx.date }) : [];
@@ -812,9 +831,9 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
       ...gpxLines,
       p.name ? `${p.name} · ${fmtCoord(p.center.lat, p.center.lon)}` : fmtCoord(p.center.lat, p.center.lon),
       `Maßstab 1:${fmtInt(plan.ratio)} · ${fmtHeights(exag)}`,
-      ...demCredits.filter(Boolean).flatMap((cr) => (cr.kurz ? wrapCredit('Höhen: ' + cr.kurz) : 'Höhen: ' + cr)),
+      ...demCredits.filter(Boolean).flatMap((cr) => (cr.kurz ? wrapCredit('Höhen: ' + cr.kurz, /Mapterhorn/.test(cr.kurz) ? 56 : 64) : 'Höhen: ' + cr)),
       ...(demCredits.includes(null) ? TERRAIN_BACK : []),
-      water.source && (seaNote || lakes.length || !riverCS.isEmpty()) ? SOURCE_BACK[water.source] : '',
+      ...(water.source && (seaNote || lakes.length || !riverCS.isEmpty()) ? (mixed ? wrapCredit(MIXED_BACK, 64) : wrapCredit(SOURCE_BACK[water.source])) : []),
       p.back.custom || '',
     ].filter((s) => s && s.trim());
     backCS = backText(backLines, G.offset2(innerCS, -4, 'Round', 32), warnings);
@@ -947,28 +966,22 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
 
   const credits = [];
   for (const cr of demCredits.filter(Boolean)) credits.push('Höhendaten: ' + (cr.lang || cr));
-  if (demCredits.includes(null)) credits.push('Höhendaten: ' + TERRAIN_CREDIT);
+  if (demCredits.includes(null)) credits.push('Höhendaten: ' + tilesCredit(plan.bbox, (demLayers.find((l) => (l.source || 'terrain-tiles') === 'terrain-tiles') || {}).z));
   if (water.source && (seaNote || lakes.length || !riverCS.isEmpty())) credits.push(SOURCE_CREDIT[water.source]);
-  // Großbritannien und Neuseeland: Die Quellenübersicht der Terrain Tiles nennt dort Vermerke mit „All rights
-  // reserved“ (DATENQUELLEN.md) – vor einem Verkauf prüfen. Gilt für Karten, deren Mitte dort liegt und deren Land
-  // wirklich Höhen der Terrain Tiles hat.
-  const inBox = (s0, w0, n0, e0) => p.center.lat > s0 && p.center.lat < n0 && p.center.lon > w0 && p.center.lon < e0;
-  if (tilesUsed && (inBox(49.8, -7.8, 60.9, 1.9) || inBox(-47.6, 166, -34, 179))) {
-    const note = `Höhendaten ${p.center.lat > 0 ? 'Großbritannien' : 'Neuseeland'}: Die Terrain Tiles nennen dort einen Vermerk mit „All rights reserved“ – vor einem Verkauf die Bedingungen prüfen (DATENQUELLEN.md)`;
-    warnings.push(note);
-    credits.push('Achtung – ' + note);
-  }
+  if (mixed) credits.push(SOURCE_CREDIT.osm.replace('Gewässer', 'Große Seen'));
+  const licenses = licenseLine(credits); // Adressen der Lizenztexte
+  if (licenses) credits.push(licenses);
 
   const vol = finalParts.reduce((s, q) => s + G.vol3(q.mesh), 0);
   const meta = {
     version: VERSION, ratio: plan.ratio, scale, groundW: plan.groundW, groundH: plan.groundH,
     dims: { outerW: r1(dims.outerW), outerH: r1(dims.outerH), innerW: r1(dims.innerW), innerH: r1(dims.innerH) },
     // Relief: Überhöhung, Höhe, Regel der Automatik und was sie begrenzt hat
-    exaggeration: exag, reliefMM, lo, hi, zTop, base,
+    exaggeration: exag, reliefMM, lo, hi, zTop, base, seaLevel: anySea ? level : null,
     relief: { auto: rel.auto, rule: rel.rule, limit: rel.limit, flat, bumps: bumps === null ? null : Math.round(1000 * bumps) / 10, target: r1(rel.target), real: r1(rel.real), adjust: p.relief.adjust, fixed: p.relief.factor > 0, slope: st.slopeQ ? r1(k * st.slopeQ) : 0 },
     heights: { base, sole: zW, frame: p.frame.enabled ? Zf : 0, top: r1(Math.max(zTop, markTop)) }, frameW: fw,
     cell: c, nodes: N, source: water.source || null, demZoom: dem && dem.z != null ? dem.z : null,
-    demSource: dem ? dem.source || 'terrain-tiles' : null, demLabel, demCredits,
+    demSource: dem ? dem.source || 'terrain-tiles' : null, demLabel, demCredits, outage: tilesUsed && dem.outage && dem.outage.length ? dem.outage : null,
     lakes: lakes.length, flatLakes: lakeInfo.filter((x) => x && x.flat).length, sea: !seaCS.isEmpty(), rivers: !riverCS.isEmpty(), riverColor: riverNote,
     waterArea: waterCS.isEmpty() ? 0 : G.inter2(waterCS, innerCS).area(),
     zones: zoneInfo, land: { total: comps.length, dropped: drop.size }, mark: markInfo, gpx: gpxStats, gpxStyle: gpxOn ? p.gpx.style : null,

@@ -15,7 +15,8 @@ import { textStraight, textArc, hasFont } from './text.js';
 import { shapeDims, shapePoints, outline, inset, ring, markerShape, keyholeProfile, KEYHOLE, footProfile, cradleSolid, CRADLE_FRONT, FOOT } from './shapes.js';
 import { layerFilaments, swapEstimate, towerEstimate, primeVolume, plateDensity, flushMatrix, BED, EXCLUDE, SWAP_SECONDS, TOWER } from './checks.js';
 import { buildBuildings, aggregation, csPerimeter, COL_GAP } from './buildings.js';
-import { terrainLevels, TERRAIN_BACK, TERRAIN_CREDIT, rasterCells } from './terrain.js';
+import { terrainLevels, TERRAIN_BACK, rasterCells } from './terrain.js';
+import { OSM_BACK, tilesCredit, licenseLine, wrapBack } from './quellen.js';
 import { buildLod2, prepareLod2 } from './lod2.js';
 import { surfaceField, findShift, measureHouses, MIN_FIT } from './hausform.js';
 import { heightRule } from './hoehe.js';
@@ -27,7 +28,7 @@ import { placeOne, layoutPlate, towerRange, PLACE, PURGE } from './platte.js';
 // Plattenbelegung (seit 3.1 in platte.js, auch für die Topografie)
 export { placeOne, towerRange, PLACE, PURGE };
 
-export const VERSION = '3.8';
+export const VERSION = '3.9';
 
 // Markierung über den Gebäuden daneben (seit 2.9.2): Umkreis um den Umriss und Überstand in mm
 export const MARKER = { near: 2, over: 1 };
@@ -130,6 +131,11 @@ export function applyPlace(p, place) {
   const top = place.toUpperCase();
   if (!p.text.topManual && p.text.top !== top) { p.text.top = top; changed = true; }
   return changed;
+}
+
+/** Ortsnamen, die gerade von selbst gesetzt sind (Name des Auftrags, Überschrift) – für PlaceFollower (engine.js). */
+export function autoPlaces(p) {
+  return [!p.nameManual && p.name, !p.text.topManual && p.text.top].filter(Boolean);
 }
 
 /**
@@ -672,6 +678,14 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
   // ---- Straßen (vor den Gebäuden: bei kleinem Maßstab trennen sie die Häuserblöcke) ----
   progress('Straßen', 0.12);
   let roadsRaw = G.empty2();
+  if (F && p.include.roads !== false && F.footBridges.length && !water.isEmpty()) {
+    // Fuß- und Radwegbrücken ab 1:8.000: nur solche, die mindestens 1 mm weit über Wasser führen
+    for (const b of F.footBridges) {
+      const cs = G.poly2(addStrokes([b], []), 'NonZero'), over = G.inter2(cs, water).area();
+      G.free(cs);
+      if (over >= b.w) { F.roads.push({ ...b, grp: 'path' }); counts.footBridges = (counts.footBridges || 0) + 1; }
+    }
+  }
   if (F && p.include.roads !== false && (F.roads.length || F.roadAreas.length)) {
     const c = addStrokes(F.roads, []);
     addAreas(F.roadAreas, c);
@@ -683,6 +697,18 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
   if (F && p.include.roads !== false) {
     const cc = F.roadCuts.length ? G.inter2(G.poly2(addStrokes(F.roadCuts, []), 'NonZero'), G.offset2(MA, 2)) : null;
     cutters = G.union2([roadsRaw, cc].filter(Boolean));
+  }
+  if (agg && F && !water.isEmpty()) {
+    // Flüsse und Kanäle trennen die Häuserblöcke wie Straßen (seit 3.9; bis 3.8 lagen Blöcke über Flüssen bis etwa 25 m
+    // Breite, z. B. der Pegnitz in Nürnberg). Häuser, die wirklich über dem Wasser stehen, bleiben.
+    const rc = addAreas(F.waterAreas, []);
+    addStrokes(F.waterLines.filter((l) => l.river), rc);
+    if (rc.length) {
+      const houses = addAreas(F.buildings, []);
+      let river = G.inter2(G.poly2(rc, 'NonZero'), water);
+      if (houses.length) river = G.diff2(river, G.poly2(houses, 'NonZero'));
+      cutters = cutters ? G.union2([cutters, river]) : river;
+    }
   }
 
   // ---- Gebäude ----
@@ -730,7 +756,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     counts.lod2 = lod.stats.buildings;
     // Gebäude, die im LoD2 fehlen (Neubauten, Sonderbauten): Grundriss und Höhe aus OSM (oder aus dem Laserscan)
     if (F && F.buildings.length) {
-      const cover = G.offset2(LM ? G.union2([lod.all, LM.foot]) : lod.all, 0.3, 'Miter');
+      const cover = LM ? G.union2([lod.all, LM.foot]) : lod.all;
       // Jedes OSM-Gebäude nur mit den LoD2-Grundrissen in seiner Nähe vergleichen: Der Schnitt mit allen
       // Grundrissen der Karte kostete je Gebäude rund 20 ms – bei 2 km Kartenbreite (5.000 OSM-Gebäude)
       // fast zwei Minuten.
@@ -743,8 +769,14 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
         const cs = G.inter2(G.poly2([...b.outer.map((r) => orient(r, true)), ...b.inner.map((r) => orient(r, false))], 'NonZero'), MA);
         const a = cs.area();
         if (a < 0.05) continue;
-        const local = near(G.bounds2(cs));
-        if (local.length && G.inter2(cs, G.poly2(local, 'Positive')).area() > 0.3 * a) continue;
+        // Verglichen wird mit den Grundrissen, wie sie sind: Bis 3.8 waren sie um 0,3 mm vergrößert, und Häuser in
+        // schmalen Baulücken fielen weg (Köln: 23 von 3.191). Für Splitter unter 20 m² bleibt es bei der Zugabe
+        const small = a / (scale * scale) < 20, bb = G.bounds2(cs), m = small ? 0.3 : 0;
+        const local = near([bb[0] - m, bb[1] - m, bb[2] + m, bb[3] + m]);
+        if (local.length) {
+          const l = G.poly2(local, 'Positive');
+          if (G.inter2(cs, small ? G.offset2(l, 0.3, 'Miter') : l).area() > 0.3 * a) continue;
+        }
         const hl = extra.lod2Fill ? extra.lod2Fill(b.outer[0]) : null;
         let h = b.h, src = b.src;
         if (hl && hl.n >= 4) {
@@ -772,8 +804,11 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     }
   } else if (F && p.include.buildings !== false) {
     let list = F.buildings, aggUse = agg;
-    if (!list.length && F.builtUp.length) {
-      // sehr großer Ausschnitt: Siedlungsflächen statt Einzelgebäuden (flach, 0,6 mm)
+    const sizeOf = (l) => l.reduce((x, b) => x + (b.areaM2 || 0), 0);
+    if (F.builtUp.length && sizeOf(F.builtUp) > sizeOf(list)) {
+      // sehr großer Ausschnitt: Siedlungsflächen statt Einzelgebäuden (flach, 0,6 mm). Einzelne Gebäude stecken in den
+      // Daten trotzdem manchmal (etwa eine Siedlungsfläche, die auch als Gebäude eingetragen ist) und zählen dann nicht –
+      // bis 3.8 genügte eines, und die ganze Bebauung fehlte (Rostock 9 km, Münster 10 km)
       const h = 0.6 / (scale * Lr.bldScale);
       list = F.builtUp.map((a) => ({ ...a, h, est: true, src: 'default', part: false, kind: 'builtup', roof: {}, areaM2: 1e9 }));
       aggUse = { enlarge: 0, close: 0.4 };
@@ -838,34 +873,38 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
   // ---- Quellenangaben (Rückseite, Projektdatei) ----
   // Amtliche Daten: je Stelle eine Zeile („Gebäude und Gelände: © …“). Gelände aus den Terrain Tiles
   // (auch als Lückenfüller): die bisherige Zeile TERRAIN_BACK.
-  const creditList = []; // { what: [], text, full }
+  const creditList = [], fullList = []; // { what: [], text } – kurz für die Rückseite, ausführlich für Prüfbericht und LIESMICH.txt
+  const addTo = (list, what, text) => {
+    const c = list.find((x) => x.text === text);
+    if (c) { if (!c.what.includes(what)) c.what.push(what); } else list.push({ what: [what], text });
+  };
   const addCredit = (what, credit) => {
     if (!credit) return;
-    const text = credit.kurz || credit; // Quelle mit kurzer und ausführlicher Fassung (mapterhorn.js) oder ein Text
-    const c = creditList.find((x) => x.text === text);
-    if (c) { if (!c.what.includes(what)) c.what.push(what); } else creditList.push({ what: [what], text, full: credit.lang || null });
+    addTo(creditList, what, credit.kurz || credit); // { kurz, lang } (quellen.js) oder ein Text (Aufträge bis 3.8)
+    addTo(fullList, what, credit.lang || credit.kurz || credit);
   };
   if (lod) for (const c of lodData.credits || [lodData.credit]) addCredit('Gebäude', c);
   // vermessene Häuser: nur Quellen, die zu dieser Karte wirklich etwas beigetragen haben
   if (mess && counts.measured) surf.layers.forEach((l, k) => { if (mess.layers[k]) addCredit('Gebäudehöhen', l.credit); });
-  let tilesUsed = false;
+  let tilesUsed = false, tilesZ = 14;
   if (terrain) {
     const dc = extra.dem && extra.dem.credits;
     if (dc && dc.length) { for (const c of dc) { if (c) addCredit('Gelände', c); else tilesUsed = true; } } else tilesUsed = true;
+    const tl = extra.dem && (extra.dem.layers || [extra.dem]).find((l) => l && l.source === 'terrain-tiles');
+    if (tl && tl.z) tilesZ = tl.z;
   }
-  const credits = creditList.map((c) => `${c.what.join(' und ')}: ${c.text}`);
-  // Prüfbericht und LIESMICH.txt nennen manche Quellen ausführlicher als die Rückseite der Karte
-  const fullCredit = new Map(creditList.filter((c) => c.full).map((c) => [`${c.what.join(' und ')}: ${c.text}`, `${c.what.join(' und ')}: ${c.full}`]));
-  fullCredit.set(TERRAIN_BACK, TERRAIN_CREDIT);
-  if (tilesUsed) credits.push(TERRAIN_BACK);
+  const line = (c) => `${c.what.join(' und ')}: ${c.text}`;
+  const credits = creditList.map(line), creditsFull = fullList.map(line);
+  if (tilesUsed) { credits.push(TERRAIN_BACK); creditsFull.push(`Höhendaten: ${tilesCredit(plan.bbox, tilesZ)}`); }
+  const licenses = licenseLine(creditsFull); // Adressen der Lizenztexte
 
   // ---- Rückseitentext ----
   let backCS = null;
   if (p.back.enabled) {
     const c = proj.toLatLon(0, 0);
     // Reihenfolge wie bisher: OSM, (amtliche Quellen), Koordinaten und Maßstab, (Terrain Tiles), eigene Zeile
-    const lines = ['Kartendaten © OpenStreetMap-Mitwirkende (ODbL)'];
-    for (const cr of credits) if (cr !== TERRAIN_BACK) lines.push(cr);
+    const lines = [...OSM_BACK];
+    for (const cr of credits) if (cr !== TERRAIN_BACK) lines.push(...wrapBack(cr));
     lines.push(`${fmtCoord(c[0], c[1])}  ·  Maßstab 1:${fmtInt(plan.ratio)}`);
     if (credits.includes(TERRAIN_BACK)) lines.push(TERRAIN_BACK);
     if (p.back.custom && p.back.custom.trim()) lines.push(p.back.custom.trim());
@@ -1231,8 +1270,8 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     surface: mess ? { ...mess, sources: surf.sources, label: surf.layers.filter((l, k) => mess.layers[k]).map((l) => l.label).join(' · ') || surf.label } : null,
     demSource: terrain && extra.dem ? (extra.dem.source || 'terrain-tiles') : null,
     demLabel: terrain && extra.dem ? (extra.dem.label || null) : null,
-    credits: credits.map((c) => fullCredit.get(c) || c),
-    credit: credits.map((c) => fullCredit.get(c) || c).join(' · ') || null,
+    credits: licenses ? [...creditsFull, licenses] : creditsFull,
+    credit: creditsFull.join(' · ') || null,
     standFront: feet.length ? footFront : null,
   };
   return { plates, assembled, meta, warnings, params: p, plan: { bbox: plan.bbox } };

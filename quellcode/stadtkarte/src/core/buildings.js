@@ -294,9 +294,26 @@ export function buildBuildings(bl, ctx) {
     }
   }
 
+  // Türme und Burgen als Ring (Außenmauer mit Loch): Ist die Mauer dünner als die kleinste druckbare Breite, wächst sie auf
+  // diese Breite – bis 3.8 verschwand das ganze Bauwerk (Conwy Castle ab etwa 1:6.000). Rückgabe: neue Ringe oder null.
+  const thicker = (outer, inner) => {
+    let A = 0;
+    for (const r of outer) A += Math.abs(signedArea(r));
+    for (const r of inner) A -= Math.abs(signedArea(r));
+    const L = perimeter(outer) + perimeter(inner);
+    const w = (2 * A) / L, lim = minF - (agg ? 2 * agg.enlarge : 0); // mittlere Wandstärke; Blöcke wachsen ohnehin
+    if (!(w > 0) || w >= lim * 1.2) return null;
+    const cs = G.poly2(outer.concat(inner), 'NonZero');
+    if (G.opened(cs, lim, 12, 'Miter').area() >= 0.5 * cs.area()) return null; // der größere Teil ist breit genug
+    const q = G.offset2(cs, (lim * 1.06 - Math.min(w, lim)) / 2, 'Miter').toPolygons();
+    return { outer: q.filter((r) => signedArea(r) > 0), inner: q.filter((r) => signedArea(r) < 0) };
+  };
+
   for (const b of bl) {
-    const outer = b.outer.map((r) => orient(r, true));
-    const inner = b.inner.map((r) => orient(r, false));
+    let outer = b.outer.map((r) => orient(r, true));
+    let inner = b.inner.map((r) => orient(r, false));
+    const thick = inner.length ? thicker(outer, inner) : null;
+    if (thick && thick.outer.length) ({ outer, inner } = thick);
     const bb = bboxOf(outer.flat());
     const kb = ctx.baseLevel ? ctx.baseLevel(b, bb) : 0;
     stats.buildings++;
@@ -330,7 +347,11 @@ export function buildBuildings(bl, ctx) {
     }
     // Umriss, der von Gebäudeteilen überdeckt wird: nur der Rest, flach
     if (!b.part && !mess && P && hitsPart(bb)) {
-      const cs = G.diff2(G.poly2(outer.concat(inner), 'NonZero'), P);
+      const whole = G.poly2(outer.concat(inner), 'NonZero');
+      let cs = G.diff2(whole, P);
+      // Bleibt neben den Teilen nur ein zu dünner Rand (Kapelle mit Dachreiter, Turm mit Laterne), steht der ganze Umriss:
+      // Bis 3.8 fiel dann das Bauwerk weg, wo es keine amtlichen Häuser gibt (Nikolaiturm Görlitz)
+      if (!cs.isEmpty() && G.opened(cs, minF, 12, 'Miter').area() < 0.5 * cs.area() && G.opened(whole, minF, 12, 'Miter').area() >= 0.5 * whole.area()) cs = whole;
       if (!cs.isEmpty()) {
         const kT = Math.max(1, Math.round(clampTop(b.h * vz, b) / G.LAYER));
         lev(kb + kT).cs.push(cs);

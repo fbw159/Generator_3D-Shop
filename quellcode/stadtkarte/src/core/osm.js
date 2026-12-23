@@ -43,21 +43,124 @@ export async function fetchStart(url, init, signal, ms) {
   }
 }
 
+/** Wartet ms Millisekunden; bricht mit AbortError ab, wenn signal abgebrochen wird. */
+export function sleep(ms, signal) {
+  return new Promise((res, rej) => {
+    const t = setTimeout(res, ms);
+    if (signal) signal.addEventListener('abort', () => { clearTimeout(t); rej(new DOMException('Abgebrochen', 'AbortError')); }, { once: true });
+  });
+}
+
+/** Fehlermeldung aus einer Overpass-Antwort im HTML-Format („runtime error: …“). */
+function overpassError(text) {
+  const plain = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  const m = plain.match(/Error\s*:\s*(.{0,140})/i);
+  return m ? m[1].trim() : 'Antwort ist kein JSON';
+}
+
+/**
+ * So alt (Tage) dürfen Kartendaten höchstens sein; ältere gibt es nur, wenn kein Server neuere hat (seit 3.9).
+ * private.coffee lieferte am 22. und 23.12.2026 Daten vom Mai bis Juli – neue Häuser fehlten, ohne dass es jemand merkte.
+ */
+export const MAX_AGE_DAYS = 30;
+
+/** Alter der Kartendaten in Tagen: Stand (timestamp_osm_base) gegen den Zeitpunkt des Abrufs; null: unbekannt. */
+export function ageDays(timestamp, at = Date.now()) {
+  const a = Date.parse(timestamp || ''), b = typeof at === 'number' ? at : Date.parse(at || '');
+  return Number.isFinite(a) && Number.isFinite(b) ? (b - a) / 864e5 : null;
+}
+
+const standOf = new Map(); // Server -> Stand seiner Daten, in dieser Sitzung gesehen
+const isOld = (timestamp, maxAge) => { const d = ageDays(timestamp); return d != null && d > maxAge; };
+
+/**
+ * Overpass-Abfrage für Stadtkarte und Topografie: alle Server der Reihe nach (server: bevorzugter), dann nach einer Pause
+ * (PAUSEN) wieder von vorn, denn die öffentlichen Server sind oft kurz ausgelastet. Hat ein Server nur alte Daten
+ * (maxAge in Tagen), wird der nächste gefragt, höchstens drei Runden lang; hat keiner neuere, gelten die alten.
+ * onLoad(Name, Bytes) beim Laden, onWait(Sekunden) in den Pausen. brief: für Daten, ohne die es zur Not auch geht – kurze
+ * Pausen, nach 30 s keine neue Runde mehr, je Server höchstens 45 s bis zur Antwort (zusammen 75 s) und 12 MB (mehr:
+ * e.zuviel). Der Bodensee brauchte am 23.12.2026 bei ausgelastetem Server 55 s, sonst wenige Sekunden.
+ * Ergebnis: { text, server, timestamp, bytes }; Fehler, wenn kein Server antwortet.
+ */
+export async function askOverpass(query, { signal, server = null, maxAge = MAX_AGE_DAYS, what = 'Kartendaten', brief = false, onLoad = () => {}, onWait = () => {} } = {}) {
+  const first = [OVERPASS_SERVERS.find((s) => s.url === server), ...OVERPASS_SERVERS.filter((s) => s.url !== server)].filter(Boolean);
+  // Server mit bekannt alten Daten zuletzt fragen
+  const late = (s) => (isOld(standOf.get(s.url), maxAge) ? 1 : 0);
+  const order = first.slice().sort((a, b) => late(a) - late(b));
+  const pauses = brief ? [3, 5, 8, 12] : PAUSEN, t0 = Date.now(), spent = () => Date.now() - t0;
+  let errors = [], old = null;
+  for (let round = 0; round <= (old ? 2 : pauses.length); round++) {
+    if (round > 0) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) break; // Gerät ohne Internet: nicht warten
+      if (brief && spent() + pauses[round - 1] * 1000 > 30000) break;
+      for (let sec = pauses[round - 1]; sec > 0; sec--) {
+        onWait(sec);
+        await sleep(1000, signal);
+      }
+    }
+    errors = [];
+    for (const srv of order) {
+      if (old && isOld(standOf.get(srv.url), maxAge)) continue;
+      const name = srv.name.replace(/ \(Standard\)$/, '');
+      try {
+        onLoad(srv.name, 0);
+        const wait = brief ? Math.max(5000, Math.min(45000, 75000 - spent())) : old ? 60000 : patience(srv === order[order.length - 1], round);
+        const r = await fetchStart(srv.url, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, signal, wait);
+        if (!r.ok) throw new Error(`antwortet mit ${r.status}${r.status === 429 ? ' (zu viele Anfragen)' : r.status >= 502 ? ' (ausgelastet)' : ''}`);
+        const reader = r.body.getReader();
+        const chunks = [];
+        let got = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          got += value.length;
+          if (brief && got > 12e6) { reader.cancel().catch(() => {}); throw Object.assign(new Error('zu viele Daten'), { zuviel: true }); }
+          onLoad(srv.name, got);
+        }
+        const buf = new Uint8Array(got);
+        let o = 0;
+        for (const c of chunks) { buf.set(c, o); o += c.length; }
+        const text = new TextDecoder().decode(buf);
+        if (!text.trim().startsWith('{')) throw new Error(overpassError(text));
+        const remark = (text.slice(-3000).match(/"remark"\s*:\s*"([^"]+)"/) || [])[1];
+        if (remark && /error|timed out|out of memory/i.test(remark)) throw new Error(remark);
+        const timestamp = (text.slice(0, 2000).match(/"timestamp_osm_base"\s*:\s*"([^"]+)"/) || [])[1] || '';
+        const res = { text, server: srv.url, timestamp, bytes: got };
+        standOf.set(srv.url, timestamp);
+        if (!isOld(timestamp, maxAge)) return res;
+        if (!old || old.timestamp < timestamp) old = res;
+      } catch (e) {
+        if (e.name === 'AbortError' || e.zuviel) throw e;
+        errors.push(`${name}: ${e.message}`);
+      }
+    }
+    if (old && order.every((s) => isOld(standOf.get(s.url), maxAge))) break; // neuere hat keiner
+  }
+  if (old) return old;
+  throw new Error(`${what} konnten nicht geladen werden (${errors.join('; ')}). Bitte in ein paar Minuten noch einmal versuchen.`);
+}
+
 const HW_MAJOR = 'motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link';
 const HW_MINOR = 'residential|unclassified|living_street|road|busway|pedestrian';
 
 /**
  * Overpass-QL für einen Ausschnitt [süd, west, nord, ost]. opts.detail (nach Maßstab):
- * full – alles; medium – ohne Fuß-/Radwege; low – ohne Zufahrten; coarse – nur Hauptstraßen,
+ * full – alles; medium – ohne Fuß-/Radwege (nur ihre Brücken); low – ohne Zufahrten; coarse – nur Hauptstraßen,
  * Siedlungsflächen statt Gebäuden.
  */
 export function buildQuery(bbox, opts = {}) {
   const [s, w, n, e] = bbox.map((v) => +v.toFixed(7));
   const timeout = opts.timeout || 180;
   const detail = opts.detail || 'full';
-  const hw = detail === 'full' ? 'way["highway"];'
-    : detail === 'medium' ? `way["highway"~"^(${HW_MAJOR}|${HW_MINOR}|service)$"];`
-      : detail === 'low' ? `way["highway"~"^(${HW_MAJOR}|${HW_MINOR})$"];`
+  // Plätze mit Brunnen, Denkmal oder Insel sind Flächen mit Loch (Relationen): Alter Markt Stralsund, Rathausmarkt Hamburg.
+  // Brücken von Fuß- und Radwegen kommen auch dann mit, wenn die Wege selbst entfallen – gezeichnet werden die über
+  // Gewässer (features.js, footBridges). Beides seit 3.9.
+  const squares = 'relation["highway"~"^(pedestrian|living_street|residential|unclassified)$"]["type"="multipolygon"];';
+  const bridges = 'way["highway"~"^(footway|path|cycleway|steps|bridleway|track)$"]["bridge"]["bridge"!="no"];';
+  const hw = detail === 'full' ? 'way["highway"];\n  relation["highway"]["type"="multipolygon"];'
+    : detail === 'medium' ? `way["highway"~"^(${HW_MAJOR}|${HW_MINOR}|service)$"];\n  ${squares}\n  ${bridges}`
+      : detail === 'low' ? `way["highway"~"^(${HW_MAJOR}|${HW_MINOR})$"];\n  ${squares}\n  ${bridges}`
         : `way["highway"~"^(${HW_MAJOR})$"];`;
   const bld = detail === 'coarse'
     ? `way["landuse"~"^(residential|commercial|retail|industrial)$"];
@@ -76,9 +179,9 @@ export function buildQuery(bbox, opts = {}) {
   way["waterway"~"^(riverbank|dock|river|canal|stream|tidal_channel|ditch|drain)$"];
   relation["waterway"~"^(riverbank|dock)$"];
   way["landuse"~"^(reservoir|basin|forest|grass|meadow|recreation_ground|village_green|allotments|cemetery|orchard|vineyard|greenfield|flowerbed|plant_nursery)$"];
-  relation["landuse"~"^(reservoir|basin|forest|grass|meadow|recreation_ground|village_green|allotments|cemetery)$"];
+  relation["landuse"~"^(reservoir|basin|forest|grass|meadow|recreation_ground|village_green|allotments|cemetery|orchard|vineyard|greenfield|flowerbed|plant_nursery)$"];
   way["leisure"~"^(park|garden|playground|pitch|golf_course|dog_park|common)$"];
-  relation["leisure"~"^(park|garden|pitch|golf_course|common)$"];
+  relation["leisure"~"^(park|garden|playground|pitch|golf_course|dog_park|common)$"];
   way["amenity"="grave_yard"];
   way["man_made"~"^(pier|breakwater|groyne)$"];
   relation["man_made"="pier"];

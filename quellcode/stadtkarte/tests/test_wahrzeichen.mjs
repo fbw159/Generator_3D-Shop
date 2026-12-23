@@ -251,7 +251,8 @@ const params = (o = {}) => ({
   marker: { enabled: false }, ...o,
 });
 const build = (o, x = { lod2 }) => buildModel(osm, params(o), () => {}, x);
-const hashOf = (res) => { const h = crypto.createHash('md5'); for (const a of res.assembled) { const m = G.meshArrays(a.mesh); h.update(a.key); h.update(Buffer.from(m.positions.buffer, m.positions.byteOffset, m.positions.byteLength)); h.update(Buffer.from(m.indices.buffer, m.indices.byteOffset, m.indices.byteLength)); } return h.digest('hex'); };
+// Der Sockel zählt nicht mit: Seit 3.9 steht auf der Rückseite die Adresse openstreetmap.org/copyright
+const hashOf = (res) => { const h = crypto.createHash('md5'); for (const a of res.assembled) { if (a.key === 'base') continue; const m = G.meshArrays(a.mesh); h.update(a.key); h.update(Buffer.from(m.positions.buffer, m.positions.byteOffset, m.positions.byteLength)); h.update(Buffer.from(m.indices.buffer, m.indices.byteOffset, m.indices.byteLength)); } return h.digest('hex'); };
 const part = (res, key) => res.assembled.filter((q) => q.key === key);
 /** Höchster Punkt eines Teils in einem Kreis um (x, y) in m vom Tor aus, in mm über dem Land. */
 const topAt = (res, keys, x, y, r = 8, turn = 0) => {
@@ -269,7 +270,7 @@ const VZ = (182 / 1500) * DEFAULTS.layers.bldScale; // mm je m
 const RULE = heightRule(DEFAULTS.layers, true), TOR = RULE.of(RULE.cap, true); // so hoch wird ein kleines Wahrzeichen höchstens
 {
   const r = build({ landmarks: { enabled: false } }), h = hashOf(r);
-  ok(h === '88011908d2e49c5d00175decd7e138e5', `abgeschaltet: Netze Byte für Byte wie in Version 3.2 (${h.slice(0, 8)})`);
+  ok(h === '48c02574a984db94ca466e79b7b76a77', `abgeschaltet: Netze Byte für Byte wie in Version 3.2 (${h.slice(0, 8)})`);
   ok(r.meta.landmarks === null && !part(r, 'landmark').length, 'abgeschaltet: keine Wahrzeichen im Modell');
   ok(near(topAt(r, ['buildings'], -170, 100), 14, 0.05) && near(topAt(r, ['buildings'], 150, 100), 14, 0.05), 'abgeschaltet: Kirchturm und Hochhaus bei 14 mm');
   G.freeAll();
@@ -418,18 +419,18 @@ console.log('E. Markierung neben dem Wahrzeichen (seit 3.3.1)');
   }
   {
     // Weit weg von jedem Wahrzeichen: dieselben Dreiecke wie in 3.3 (nur ihre Reihenfolge hängt vom Speicher ab). Tor und
-    // Kirche sehen seit 3.7 anders aus, Gebäude und Wahrzeichen zählen deshalb nicht mit
+    // Kirche sehen seit 3.7 anders aus, Gebäude und Wahrzeichen zählen deshalb nicht mit, ebenso der Sockel (Rückseite seit 3.9 neu)
     const kanon = (res) => {
       const h = crypto.createHash('md5');
       for (const a of res.assembled) {
-        if (a.key === 'buildings' || a.key === 'landmark') continue;
+        if (a.key === 'buildings' || a.key === 'landmark' || a.key === 'base') continue;
         const { positions: P, indices: I } = G.meshArrays(a.mesh), T = [], v = (i) => `${P[3 * i]},${P[3 * i + 1]},${P[3 * i + 2]}`;
         for (let t = 0; t < I.length; t += 3) { const q = [v(I[t]), v(I[t + 1]), v(I[t + 2])], k = q.indexOf([...q].sort()[0]); T.push([q[k], q[(k + 1) % 3], q[(k + 2) % 3]].join(' ')); }
         h.update(`${a.key}\n${T.sort().join('\n')}`);
       }
       return h.digest('hex');
     };
-    const alt = { heart: 'fe7fbcca4c9d9911fa5cb88637195789', pin: 'da920762c37a8251f268cdf536e2268b' };
+    const alt = { heart: 'bc1313296f7f6198b33056093ace1c3a', pin: 'bff57b15f32fb0f585e086718d4e6c26' };
     ok(Object.entries(alt).every(([kind, h]) => { const q = mit(kind, 90, -20), g = kanon(q.r) === h; G.freeAll(); return g; }), 'Herz und Pin auf einem Wohnhaus: Dreieck für Dreieck wie in Version 3.3');
   }
   {
