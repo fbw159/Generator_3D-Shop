@@ -77,8 +77,9 @@ const isOld = (timestamp, maxAge) => { const d = ageDays(timestamp); return d !=
  * Overpass-Abfrage für Stadtkarte und Topografie: alle Server der Reihe nach (server: bevorzugter), dann nach einer Pause
  * (PAUSEN) wieder von vorn, denn die öffentlichen Server sind oft kurz ausgelastet. Hat ein Server nur alte Daten
  * (maxAge in Tagen), wird der nächste gefragt, höchstens drei Runden lang; hat keiner neuere, gelten die alten.
- * onLoad(Name, Bytes) beim Laden, onWait(Sekunden) in den Pausen. brief: für Daten, ohne die es zur Not auch geht – nur eine
- * Runde, je Server höchstens 25 s bis zur Antwort und 12 MB.
+ * onLoad(Name, Bytes) beim Laden, onWait(Sekunden) in den Pausen. brief: für Daten, ohne die es zur Not auch geht – kurze
+ * Pausen, nach 30 s keine neue Runde mehr, je Server höchstens 45 s bis zur Antwort (zusammen 75 s) und 12 MB (mehr:
+ * e.zuviel). Der Bodensee brauchte am 23.12.2026 bei ausgelastetem Server 55 s, sonst wenige Sekunden.
  * Ergebnis: { text, server, timestamp, bytes }; Fehler, wenn kein Server antwortet.
  */
 export async function askOverpass(query, { signal, server = null, maxAge = MAX_AGE_DAYS, what = 'Kartendaten', brief = false, onLoad = () => {}, onWait = () => {} } = {}) {
@@ -86,11 +87,13 @@ export async function askOverpass(query, { signal, server = null, maxAge = MAX_A
   // Server mit bekannt alten Daten zuletzt fragen
   const late = (s) => (isOld(standOf.get(s.url), maxAge) ? 1 : 0);
   const order = first.slice().sort((a, b) => late(a) - late(b));
+  const pauses = brief ? [3, 5, 8, 12] : PAUSEN, t0 = Date.now(), spent = () => Date.now() - t0;
   let errors = [], old = null;
-  for (let round = 0; round <= (brief ? 0 : old ? 2 : PAUSEN.length); round++) {
+  for (let round = 0; round <= (old ? 2 : pauses.length); round++) {
     if (round > 0) {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) break; // Gerät ohne Internet: nicht warten
-      for (let sec = PAUSEN[round - 1]; sec > 0; sec--) {
+      if (brief && spent() + pauses[round - 1] * 1000 > 30000) break;
+      for (let sec = pauses[round - 1]; sec > 0; sec--) {
         onWait(sec);
         await sleep(1000, signal);
       }
@@ -101,7 +104,7 @@ export async function askOverpass(query, { signal, server = null, maxAge = MAX_A
       const name = srv.name.replace(/ \(Standard\)$/, '');
       try {
         onLoad(srv.name, 0);
-        const wait = brief ? 25000 : old ? 60000 : patience(srv === order[order.length - 1], round);
+        const wait = brief ? Math.max(5000, Math.min(45000, 75000 - spent())) : old ? 60000 : patience(srv === order[order.length - 1], round);
         const r = await fetchStart(srv.url, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, signal, wait);
         if (!r.ok) throw new Error(`antwortet mit ${r.status}${r.status === 429 ? ' (zu viele Anfragen)' : r.status >= 502 ? ' (ausgelastet)' : ''}`);
         const reader = r.body.getReader();
@@ -112,7 +115,7 @@ export async function askOverpass(query, { signal, server = null, maxAge = MAX_A
           if (done) break;
           chunks.push(value);
           got += value.length;
-          if (brief && got > 12e6) { reader.cancel().catch(() => {}); throw new Error('zu viele Daten'); }
+          if (brief && got > 12e6) { reader.cancel().catch(() => {}); throw Object.assign(new Error('zu viele Daten'), { zuviel: true }); }
           onLoad(srv.name, got);
         }
         const buf = new Uint8Array(got);
@@ -128,7 +131,7 @@ export async function askOverpass(query, { signal, server = null, maxAge = MAX_A
         if (!isOld(timestamp, maxAge)) return res;
         if (!old || old.timestamp < timestamp) old = res;
       } catch (e) {
-        if (e.name === 'AbortError') throw e;
+        if (e.name === 'AbortError' || e.zuviel) throw e;
         errors.push(`${name}: ${e.message}`);
       }
     }

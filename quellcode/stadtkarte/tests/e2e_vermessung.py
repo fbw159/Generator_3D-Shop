@@ -187,7 +187,7 @@ def main():
         check(m['c'].get('measured', 0) > 0.97 * m['c']['buildings'] > 800, f"{m['c'].get('measured')} von {m['c']['buildings']} Häusern vermessen")
         check(m['s']['shift']['dx'] == 0 and m['s']['shift']['dy'] == 0 and m['s']['shift']['fit'] > 0.8, f"Laserscan liegt richtig (Übereinstimmung {m['s']['shift']['fit']:.2f}, Versatz {m['s']['shift']['dx']} / {m['s']['shift']['dy']} m)")
         check(not m['issues'], f"Prüfbericht ohne Fehler {m['issues']}")
-        check(any(c.startswith('Gebäudehöhen: © BEV 2025') for c in m['credits']) and any('Mapterhorn' in c and 'Bundesamt für Eich- und Vermessungswesen' in c for c in m['credits']), 'Quellenvermerke für Höhen und Gelände')
+        check(any(c.startswith('Gebäudehöhen: © BEV') and 'data.bev.gv.at' in c for c in m['credits']) and any('mapterhorn.com' in c and 'Eich- und Vermessungswesen' in c for c in m['credits']), f"Quellenvermerke für Höhen und Gelände {m['credits']}")
         check('BEV' in m['dem'] and m['terrain'] and m['terrain']['levels'] > 4, f"Gelände: {m['dem']}, {m['terrain'] and m['terrain']['levels']} Stufen")
         check(st['bev_bytes'] < 12e6 and st['bev'] < 40, f"Aus den BEV-Dateien gelesen: {st['bev_bytes'] / 1e6:.1f} MB in {st['bev']} Anfragen")
         page.wait_for_timeout(1000)

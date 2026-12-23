@@ -14,7 +14,7 @@ import { makeSampler } from '../src/core/sampler.js';
 import { buildModel, LIFT } from '../src/core/model.js';
 import { belowSea, lavaLine, lavaNear, LAVA } from '../src/core/relief.js';
 import { modelLines, reliefWhy } from '../src/core/texte.js';
-import { mainPart, narrowHit, needsNarrow, widthForBbox, ensureDem, ensureWater, wantsOfficial, officialLabels, orderJson, applyOrder } from '../src/ui/engine.js';
+import { mainPart, narrowHit, needsNarrow, widthForBbox, ensureDem, ensureWater, dropFailed, wantsOfficial, officialLabels, orderJson, applyOrder } from '../src/ui/engine.js';
 import { isNorth, loadMapterhorn } from '../../stadtkarte/src/core/mapterhorn.js';
 import { freeAll, vol3 } from '../../stadtkarte/src/core/geo.js';
 
@@ -154,9 +154,12 @@ console.log('4. Große Seen über 60 km');
   const osm = { version: 0.6, osm3s: { timestamp_osm_base: new Date().toISOString() }, elements: [
     { type: 'relation', id: 1, tags: { natural: 'water', water: 'lake', name: 'See' }, members: [{ type: 'way', role: 'outer', geometry: geom(ell(2000, 20000, 6000, 0, 0, 0.05)) }, { type: 'way', role: 'inner', geometry: geom(ell(200, 1500, 800, 3000, 0)) }] },
     { type: 'way', id: 2, tags: { natural: 'water', name: 'Neuer Stausee' }, geometry: geom(ell(100, 4000, 3000, 28000, -20000)) }] };
-  let overpass = [], aus = false;
+  let overpass = [], aus = 0, gross = false; // aus: so viele Abfragen lang sind die Server ausgelastet
   globalThis.fetch = async (u, o) => {
-    if (/overpass/.test(u)) { overpass.push(decodeURIComponent(o.body)); return aus ? new Response('', { status: 504 }) : new Response(JSON.stringify(osm)); }
+    if (/overpass/.test(u)) {
+      overpass.push(decodeURIComponent(o.body));
+      return overpass.length <= aus ? new Response('', { status: 504 }) : new Response(gross ? new Uint8Array(13e6) : JSON.stringify(osm));
+    }
     return new Response(JSON.stringify({ features: /lakes$/.test(u.replace('.geojson', '')) ? [NE(nah), NE(klein)] : /_land/.test(u) ? [{ geometry: { type: 'Polygon', coordinates: [kasten(-20, 30, 40, 70)] }, properties: {} }] : [] }));
   };
   const holen = async (km, S = {}, more = {}) => { const p = karte(C.lat, C.lon, km, more); S.params = p; const w = await ensureWater(S, p, planGeometry(p)); return { S, w, p }; };
@@ -174,10 +177,21 @@ console.log('4. Große Seen über 60 km');
   ok(Math.abs(neu.area - soll) < 0.03 * soll && neu.lakes === 3, `Seefläche ${zahl(neu.area)} mm² (soll ${zahl(soll)}; grob waren es ${zahl(alt.area)})`);
   overpass = []; ({ w } = await holen(130)); ok(!overpass.length && !w.lakesFrom, `130 km: nur Natural Earth (Grenze ${LAKES_MAX_M / 1000} km)`);
   overpass = []; ({ w } = await holen(80, {}, { water: { lakes: false } })); ok(!overpass.length, 'Seen aus: keine Abfrage');
-  aus = true; overpass = []; const t0 = Date.now(); ({ w } = await holen(80));
-  ok(overpass.length === 2 && !w.lakesFrom && w.lakes.length === 2 && Date.now() - t0 < 3000, 'Kartenserver aus: je Server ein Versuch, dann Natural Earth – ohne Warten');
+  // Kartenserver ausgelastet: kurze Pausen, höchstens eine halbe Minute (hier im Zeitraffer)
+  const uhr = globalThis.setTimeout; let pause = 0;
+  globalThis.setTimeout = (f, ms, ...a) => { if (ms === 1000) pause++; return uhr(f, (ms || 0) / 200, ...a); };
+  aus = 4; overpass = []; ({ w } = await holen(80));
+  ok(overpass.length === 5 && w.lakesFrom === 'osm' && !w.lakesMissing && pause === 8, `Kartenserver kurz ausgelastet: nach ${pause} s Pause doch noch die genauen Seen`);
+  aus = 99; overpass = []; pause = 0; ({ S, w } = await holen(80));
+  ok(overpass.length === 10 && !w.lakesFrom && w.lakesMissing && w.lakes.length === 2 && pause === 28, `Kartenserver länger ausgelastet: nach ${pause} s Pause Natural Earth, mit Vermerk`);
+  dropFailed(S); aus = 0; overpass = [];
+  ok(S.water === null && (await ensureWater(S, p, planGeometry(p))).lakesFrom === 'osm', '… „Noch einmal laden“ holt sie');
+  dropFailed(S); ok(S.water && S.water.lakesFrom === 'osm', '… und danach nichts mehr');
+  gross = true; overpass = []; ({ w } = await holen(80));
+  ok(overpass.length === 1 && !w.lakesFrom && !w.lakesMissing, 'über 12 MB: gleich Natural Earth, ohne Vermerk (ein neuer Versuch hilft nicht)');
+  gross = false; globalThis.setTimeout = uhr;
   // nur kleine Seen auf der Karte: keine Abfrage
-  aus = false; overpass = []; const weg = nah.splice(0, nah.length, ...ell(8, 1500, 1000)); _test.forget(); ({ w } = await holen(80));
+  overpass = []; const weg = nah.splice(0, nah.length, ...ell(8, 1500, 1000)); _test.forget(); ({ w } = await holen(80));
   ok(!overpass.length && weg.length === 8, 'nur kleine Seen: keine Abfrage');
   // Zuordnung: Nachbarsee bleibt
   const m = mergeLakes([{ rings: [ell(8, 20000, 6000)] }, { rings: [klein] }], [{ rings: [ell(100, 20000, 6000)], osm: true }]);

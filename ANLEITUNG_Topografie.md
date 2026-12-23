@@ -4,7 +4,7 @@
 
 Gebiet suchen, Breite wählen (1 km bis 6.000 km – vom Tal bis Europa), Form und Größe einstellen, „Modell erzeugen“. Der Generator lädt Höhendaten und Gewässer und baut daraus eine druckfertige Reliefkarte mit Rahmen, Beschriftung und Rückseite. Heraus kommt eine Projektdatei für Bambu Studio (P1S, Filamente, Platten und Druckeinstellungen vorbelegt), dazu STL-Einzelteile, Vorschaubild und Prüfbericht.
 
-**Generator 3D-Shop 3.8 · Stand 23.12.2026** · Teil des Generator 3D-Shop (Startseite → *Topografie erstellen*), Kundenversion: *3D-Reliefkarte*. Grundlage ist der Topografie-Generator 4.0 von Lennart ([github.com/lennartbrokate-hue/Topographie-Generator-](https://github.com/lennartbrokate-hue/Topographie-Generator-), dort unverändert); seit dem Treffen vom 21.12.2026 wird er hier weitergebaut. Rechenkern für Flächen und Körper, Projektdatei, Prüfungen, Plattenbelegung, Schlüssellöcher und Standfüße teilt sie sich mit der Stadtkarte. Mit nachgebildeten Diensten und online mit echten Daten getestet (siehe „Stand der Prüfung“) – noch ohne Bambu Studio und ohne Probedruck.
+**Generator 3D-Shop 3.9 · Stand 23.12.2026** · Teil des Generator 3D-Shop (Startseite → *Topografie erstellen*), Kundenversion: *3D-Reliefkarte*. Grundlage ist der Topografie-Generator 4.0 von Lennart ([github.com/lennartbrokate-hue/Topographie-Generator-](https://github.com/lennartbrokate-hue/Topographie-Generator-), dort unverändert); seit dem Treffen vom 21.12.2026 wird er hier weitergebaut. Rechenkern für Flächen und Körper, Projektdatei, Prüfungen, Plattenbelegung, Schlüssellöcher und Standfüße teilt sie sich mit der Stadtkarte. Mit nachgebildeten Diensten und online mit echten Daten getestet (siehe „Stand der Prüfung“) – noch ohne Bambu Studio und ohne Probedruck.
 
 **Standardfarben** (Bambu PLA Matte, Standardpalette): **Weiß** für Rahmen, Sockel und Schnee, **Marineblau** für Gewässer, Schrift und Markierung, **Grün** fürs Land, **Grau** für Fels. Eine farbige Strecke (GPX) ist **Rot** und nimmt den Platz von Grau – mehr als vier Farben fasst ein AMS nicht.
 
@@ -86,8 +86,9 @@ Mit echten Daten gemessen am 23.12.2026, Quadrat 200 mm (vorher = bis 3.4.1):
 | Rügen, 75 km | 163 m | 4,6 → 5,7 mm | 25 → 25 | 229 → 230 min |
 
 - **Wo es bei 0,04 mm je Höhenmeter bleibt:** auf Karten über 25 km Breite, mit ausgeschalteten amtlichen Höhen und überall dort, wo grobe Höhen auf mehr als 2 % des Landes über 5 m aus dem Boden ringsum ragen – etwa an der Grenze zu Ungarn oder Belarus, wo es kein freies Geländemodell gibt. Strände, Watt und Bodden stören nicht.
+- **Land unter dem Meeresspiegel (seit 3.9):** Bis 3.8 lag alles unter null auf 0 m. Jetzt zählt die echte Höhe, wenn mindestens 2 % des Landes mehr als 1,5 m unter null liegen: am Toten Meer −408 bis 1.291 m statt 0 bis 1.291 m (120 km, Relief 12,5 statt 9,5 mm), in Flevoland die Polder unter dem IJsselmeer. Das Meer steht dann entsprechend höher als das tiefste Land. Meeres- und Flusstiefen in den Höhendaten bleiben außen vor, normale Küstenkarten sind unverändert. Regel: `belowSea` in `relief.js`.
 - **Steile kleine Karten (seit 3.6 genauer):** Gestaucht wird in Schritten von 0,01 statt 0,05. Ein Gipfel auf 4 bis 12 km Breite liegt damit höchstens etwa 0,5 mm neben seiner Zielhöhe, vorher waren es bis zu 3 mm. An 13 Gipfeln gemessen macht das 0,8 mm weniger bis 0,5 mm mehr Höhe, zwei Farbwechsel weniger bis vier mehr und drei Minuten weniger bis sechs mehr – zu sehen ist es kaum. Triglav, 8 km: 27,4 statt 26,9 mm (0,61- statt 0,6-fach), Matterhorn, 5 km: 26,6 statt 27,4 mm. Zwischen 0,9- und 1,1-fach wird eine Karte weiterhin genau maßstabsgetreu.
-- **Gespeicherte Aufträge** behalten ihre Reliefhöhe, auch die aus 3.5. „Daten neu laden“ (*Auftrag und Daten*) stellt sie auf die neue um.
+- **Gespeicherte Aufträge** behalten ihre Reliefhöhe und ihre Farbgrenzen, auch die aus 3.8. „Daten neu laden“ (*Auftrag und Daten*) stellt sie auf die neue um.
 
 ### Fels und Schnee
 
@@ -98,6 +99,7 @@ Mit echten Daten gemessen am 23.12.2026, Quadrat 200 mm (vorher = bis 3.4.1):
 - **Kleine Flecken** unter 1,5 mm² und Zonen unter 12 mm² entfallen. Reicht nichts hoch genug, bleibt alles grün; die Seite nennt dann, ab welcher Höhe es Fels und Schnee gäbe.
 - Der **Regler** schiebt beide Grenzen tiefer („mehr“) oder höher („weniger“) – ganz rechts um 35 % der Höhe über dem tiefsten Punkt. **Fels grau** und **Schnee weiß** lassen sich einzeln abschalten.
 - Bei Karten über 150 km Breite gilt der Breitengrad jedes Punktes (in Europa liegt die Schneegrenze in Norwegen tiefer als in den Alpen).
+- **Vulkane (seit 3.9):** Auf Lava und Asche wächst kaum etwas, der Fels beginnt dort viel tiefer als nach dem Klima. Elf Vulkane haben deshalb eine eigene Grenze: Ätna 2.200 m (bis 3.8 ab 3.250 m), Fuji 2.500 m (3.510 m) und Teide 2.300 m (vorher gar kein Fels), dazu Vesuv, Stromboli, Pico, Fogo, Mauna Kea, Mauna Loa, Haleakalā und Piton de la Fournaise. Das kostet meist sieben bis neun Farbwechsel mehr. Liste: `LAVA` in `relief.js`.
 - **Grenze der Automatik:** Die Tabelle kennt nur den Breitengrad. Im Binnenland Skandinaviens liegt die echte Schneegrenze höher als an der Küste – Jotunheimen (60 km) wird mit Schnee ab 1.570 m zu 30 % weiß und mit Fels ab 1.100 m zur Hälfte grau. Wirkt das zu winterlich: Regler auf „weniger“.
 
 ### Natürliche Übergänge
@@ -110,9 +112,9 @@ Eine Höhenlinie als Farbgrenze wirkt hart. Mit **Übergänge: Natürlich** (Sta
 
 ## Die acht Schritte
 
-1. **Gebiet** – Suche (Gebirge, Insel, Ort, Land oder Koordinaten); hat der Treffer einen Umriss, stellt er die Breite ein. Kartenbreite per Regler, Feld oder Schnellwahl (Tal 15 km, Gebirge 60 km, Region 250 km, Land 900 km, Europa 4.000 km). Auf der Karte am ⊕ verschieben. **Inseln und Küsten ausblenden:** „Landmassen zeigen“ färbt jede Landmasse ein – antippen macht sie zu Meer. „Nur die Landmasse in der Mitte“ behält die Mitte und alle Inseln, die ganz auf der Karte liegen; was der Kartenrand anschneidet (gegenüberliegendes Festland), wird Meer.
+1. **Gebiet** – Suche (Gebirge, Insel, Ort, Land oder Koordinaten); hat der Treffer einen Umriss, stellt er die Breite ein. Bei Ländern mit Gebieten in Übersee zählt seit 3.9 nur das Hauptland (Frankreich mit Korsika, Norwegen ohne Spitzbergen, Spanien mit Balearen, ohne Kanaren). Kartenbreite per Regler, Feld oder Schnellwahl (Tal 15 km, Gebirge 60 km, Region 250 km, Land 900 km, Europa 4.000 km). Auf der Karte am ⊕ verschieben. **Inseln und Küsten ausblenden:** „Landmassen zeigen“ färbt jede Landmasse ein – antippen macht sie zu Meer. „Nur die Landmasse in der Mitte“ behält die Mitte und alle Inseln, die ganz auf der Karte liegen; was der Kartenrand anschneidet (gegenüberliegendes Festland), wird Meer.
 2. **Form und Größe** – Quadrat, Rechteck, Kreis, Sechseck; Breite (Standard 200 mm), beim Rechteck auch die Höhe.
-3. **Relief und Höhenfarben** – die zwei Regler der Automatik, Fels und Schnee an/aus, Übergänge natürlich oder gerade. *Feineinstellungen:* feste Überhöhung, Sockel (bis zum Meeresspiegel, Standard 2 mm), Glättung, amtliche Höhen (Geländemodell der Vermessung, bis 25 km Breite). Darunter steht, was es für den gewählten Ausschnitt gibt, zum Beispiel „Geländemodell 1 m aus dem Laserscan (ARSO, über Mapterhorn)“ – siehe „Höhendaten“.
+3. **Relief und Höhenfarben** – die zwei Regler der Automatik, Fels und Schnee an/aus, Übergänge natürlich oder gerade. *Feineinstellungen:* feste Überhöhung, Sockel (bis zum Meeresspiegel, Standard 2 mm), Glättung, amtliche Höhen (Geländemodell der Vermessung, bis 25 km Breite, im hohen Norden bis etwa 40 km). Darunter steht, was es für den gewählten Ausschnitt gibt, zum Beispiel „Geländemodell 1 m aus dem Laserscan (ARSO, über Mapterhorn)“ – siehe „Höhendaten“.
 4. **Gewässer** – Meer, Seen (eben), Flüsse farbig, eingetieft oder aus; Bäche (nur bis 60 km). *Feineinstellungen:* Flussbreite, „Flüsse auch oberhalb des Rahmens farbig“.
 5. **Strecke** – GPX-Datei laden (auch per Ziehen ins Fenster), Ausschnitt anpassen. Darstellung **Rot** (erhaben, eigene Farbe), **Erhaben** in Landfarbe oder **Eingetieft**. Start ● und Ziel ■. Rückseite: Name, Datum, Strecke, Höhenmeter, Dauer und Tempo.
 6. **Markierung** – Herz, Stern, Punkt oder Pin, in der Kartenmitte, auf dem Suchergebnis oder frei gezogen. Gedruckt als ebene Plattform mit farbiger Deckschicht (siehe „Farbwechsel“).
@@ -136,9 +138,11 @@ Laut Treffen vom 21.12.2026 kommt die Reliefkarte erst in **Phase 2** in den Sho
 | Kartenbreite | Quelle | Raster |
 |---|---|---|
 | bis 25 km, „Amtliche Höhen“ an (Standard) | Geländemodell der Vermessung: Deutschland, Niederlande, Frankreich, Spanien, Tschechien, Japan und kleine Karten der Schweiz direkt beim Amt; seit 3.4 über die Sammlung Mapterhorn auch die Schweiz ab etwa 5 km Breite, Österreich, Italien (Südtirol, Trentino, Aostatal, Lombardei, Piemont, Sizilien, Sardinien besonders genau), Slowenien, Slowakei, Polen, Norwegen, Schweden, Finnland, Dänemark, Färöer, Island, Estland, Lettland, England, Wales, Schottland, Belgien, Luxemburg, Portugal, Zypern, USA, Neuseeland, Taiwan; nur teilweise Rumänien, Kanada, Australien und Grönland | 0,4–5 m, in Italien stellenweise, auf Island und den Färöern 10 m, in Lettland und Taiwan 20 m |
+| nördlich von 60° (seit 3.9), bis etwa 40 km | wie oben über Mapterhorn; wo es kein Geländemodell gibt (Russland, große Teile Kanadas), das weltweite Modell Copernicus GLO-30 | 1–30 m |
 | größer, oder ein Land ohne freies Geländemodell (Irland mit Nordirland, Griechenland, Kroatien, Ungarn, Bulgarien, Serbien, Malta, Litauen, Ukraine, Türkei u. a.) | Terrain Tiles, weltweit | etwa 30 m, in manchen Ländern 10 m |
 
 - **Warum nur bis 25 km?** Ein Rasterpunkt der Karte ist dort schon rund 50 m breit. An zehn Orten gemessen macht das feinere Gelände bei 40 km Breite fast überall höchstens eine Schicht aus (0,2 mm).
+- **Hoher Norden (berichtigt in 3.9):** Die feinen Terrain Tiles zählen dort ihre Höhen nicht ab dem Meeresspiegel. Island lag auf Karten zwischen 25 und 40 km Breite 67 m zu hoch, die Färöer 53 m, Tromsø und Spitzbergen gut 30 m, Finnland 18 m; Nordkanada bis 42 m zu tief. Jetzt kommen die Höhen dort aus Mapterhorn. Esja bei Reykjavík: 908 m auf der Karte, 914 m in Wirklichkeit.
 - **Mitten in Deutschland** wird Mapterhorn nicht gefragt; das Gelände kommt wie bisher aus dem DGM5 (5 m). Nur an den Grenzen liefert es das Gelände auf der anderen Seite.
 - **An Landesgrenzen** kommt jedes Land aus seinen eigenen Daten. Berichtigt in 3.4.1: Jenseits der Grenzen von Tschechien und Spanien lag das Gelände bis dahin auf 0 m, am Rand der französischen Daten gab es tiefe Löcher – in allen Versionen davor und ohne Warnung. Die Schneekoppe (8 km) hatte so 0–1.603 m und 121 Farbwechsel, jetzt sind es 599–1.603 m und 29. Aufträge von dort, die mit 3.4 oder früher entstanden sind, mit „Daten neu laden“ auffrischen.
 - **Fällt Mapterhorn aus,** entsteht die Karte aus den Terrain Tiles. Intern steht das im Prüfbericht („Genauere Höhen waren beim Laden nicht erreichbar …“), auch bei Kundenaufträgen; „Daten neu laden“ versucht es noch einmal.
@@ -183,7 +187,8 @@ Alt gegen neu, mit echten Daten gemessen am 23.12.2026 (Quadrat 200 mm; alt = �
 - **Raster:** etwa 520 Punkte über die Breite (am Handy 400; ein Auftrag vom Handy behält sein Raster, damit intern genau dasselbe Modell entsteht). Tiefstes Land 0,4 mm über dem Meeresspiegel; Seen eben und Flüsse je 0,4 mm unter dem Ufer.
 - **Projektion:** flächentreue Azimutalprojektion um die Kartenmitte – auch Europa ohne die Verzerrung der Webkarte. (Die Auswahl auf der Karte zeigt den Ausschnitt deshalb bei großen Karten mit gebogenen Kanten.)
 - **Mit Schlüssellöchern** wächst der Sockel mit dem Rahmen (5 statt 2 mm): Das Gelände sitzt immer gleich tief im Rahmen.
-- **Höhen:** bis 25 km Breite amtliche Geländemodelle, wo es sie gibt, sonst Terrain Tiles (siehe „Höhendaten“). **Gewässer:** bis 60 km OpenStreetMap, darüber Natural Earth.
+- **Höhen:** bis 25 km Breite amtliche Geländemodelle, wo es sie gibt, sonst Terrain Tiles (siehe „Höhendaten“). **Gewässer:** bis 60 km OpenStreetMap, darüber Natural Earth. Große Seen (ab 60 mm² auf der Karte) bekommen seit 3.9 bis 120 km Breite ihr genaues Ufer aus OpenStreetMap, zum Beispiel der Bodensee mit der Reichenau. Antworten die Kartenserver gut eine Minute lang nicht, bleibt es beim groben Ufer aus Natural Earth; das steht im Prüfbericht und in `LIESMICH.txt`, „Daten neu laden“ versucht es noch einmal.
+- **Datumsgrenze (seit 3.9):** Karten über den 180. Längengrad (Fidschi, Taveuni) entstehen wie überall. Vorher fehlten dort die Gewässer, und Inseln waren zu niedrig.
 
 ## Farbwechsel – was sie kostet
 
@@ -214,7 +219,7 @@ Typisch ohne Strecke: 25–50 Farbwechsel. Die Markierung sitzt am Steilhang etw
 
 - Die Quellen der Höhendaten und Gewässer stehen auf der Rückseite, im Prüfbericht und in `LIESMICH.txt`. **Sie gehören auch ins Angebot und auf den Beileger** – vollständige Texte in [DATENQUELLEN.md](DATENQUELLEN.md).
 - **Geländemodelle über Mapterhorn:** Auf der Rückseite steht der kurze Vermerk („Höhen: ARSO, Copernicus (über Mapterhorn)“), im Prüfbericht und in `LIESMICH.txt` der ausführliche mit Amt, Datensatz und Lizenz. Der ausführliche gehört ins Angebot.
-- **Großbritannien und Neuseeland:** Die Terrain Tiles nennen dort Vermerke mit „All rights reserved“. Der Generator warnt, wenn auf einer solchen Karte wirklich Terrain Tiles stecken: über 25 km Breite, mit ausgeschalteten amtlichen Höhen oder nach einem Ausfall. Vor einem Verkauf dann die Bedingungen prüfen.
+- **Großbritannien und Neuseeland:** Die Warnung vor „All rights reserved“ ist seit 3.9 weg. Der Satz gehört zum vorgeschriebenen Vermerk; die Daten stehen unter der Open Government Licence und CC BY 3.0 und dürfen verkauft werden (nachgelesen am 23.12.2026).
 - **GPX-Dateien** von Kund:innen nur für den Auftrag verwenden und danach löschen (Datenschutzerklärung). Fremde Routen aus Tourenportalen nicht als Motiv übernehmen.
 
 ## Stand der Prüfung (23.12.2026)

@@ -56,7 +56,6 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - **Kundenversion, falls gewünscht:** zweiter Regler „Fels und Schnee“, „Nur die Landmasse in der Mitte“ für Inseln, Strecke wahlweise in Landfarbe (ohne Farbwechsel), Ständer für den Kreis, Hinweis oder Aufpreis bei roter Strecke. Heute schreiben Kund:innen das ins Wunschfeld, wir stellen es intern ein.
    - **Zurückgestellt am 21.12.2026:** Gipfel, Orte und Skilifte (die Karte soll einfach und hochwertig wirken; der Code steht in Lennarts Repository, Version 4.0). Detailgrad von Hand wählen (heute automatisch: Handy 400, sonst 520 Punkte).
    - **Ideen aus Lennarts Liste:** Trennlinie, um über Land verbundene Gebiete zu trennen (Afrika vom Sinai); größere Karten aus mehreren Teilen; Meeresboden; Pisten in Pistenfarben; Farben nach Landbedeckung oder Ländern; steile Felswände ohne Schnee; echte Gletscherflächen.
-   - **Karten aus Großbritannien und Neuseeland:** vor dem ersten Verkauf die Bedingungen der Höhendaten prüfen (DATENQUELLEN.md). Seit 3.4 betrifft das nur noch Karten über 25 km Breite; darunter kommen die Höhen aus den frei nutzbaren Geländemodellen der Länder.
 
 7. **Stadtkarte: Karte weiter herauszoomen, ohne den Ausschnitt zu vergrößern** (gewünscht am 20.12.2026)
    - Beim Bewegen auf der Karte lässt sich heute nicht weit genug herauszoomen, um sich zu orientieren und zu einem anderen Ort zu wandern. Gewünscht: Die Hintergrundkarte lässt sich deutlich weiter herauszoomen (z. B. bis Stadt-, Region- oder Landesebene); der Ausschnitt fürs Modell bleibt auf den bisherigen Höchstwerten (intern bis etwa 10 km, Kundenversion je nach Größe bzw. bis 5 km mit „Größeren Ausschnitt erlauben“) und wird dann einfach kleiner auf der Karte angezeigt.
@@ -72,6 +71,16 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - **Andere Länder:** Die Liste gilt für Deutschland. Kirchen werden schon überall erkannt. Als Nächstes Österreich und die Schweiz; Rechte dort neu prüfen (jedes Land hat eigene Regeln).
 
 ## Erledigt
+
+- **23.12.2026:** Version 3.9 (interne Fassung und Kundenversion) – **Fehler aus dem großen Prüflauf behoben** (46 Stadtkarten und 40 Reliefkarten mit echten Daten, Go von Finn für alle Punkte):
+  - **Stadtkarte, Inhalt** (`features.js`, `buildings.js`, `model.js`): Häuser in Baulücken, Plätze und Grünflächen mit Insel (Relationen), Fußgängerbrücken über Wasser ab 1:8.000, dünne Burgtürme und Dachreiter, Flüsse zwischen Häuserblöcken, Siedlungsflächen auf sehr großen Ausschnitten.
+  - **Datenabruf** (`tiles3d.js`, `osm.js`, `ui/engine.js`): neue Adresse für die 3D-Gebäude der Niederlande (`latest`, gilt für jede neue Ausgabe); fehlt beim Amt ein Teil, wird der Rest trotzdem genutzt; Kartendaten älter als 30 Tage kommen nur, wenn kein Server neuere hat. Prüfbericht, `LIESMICH.txt` und die Kundenversion sagen es (`dataNotes`).
+  - **Ort:** Ortsteile behalten ihren Namen (Warnemünde), auf dem Wasser vor der Küste gibt es kein „Küstengewässer …“ mehr.
+  - **Reliefkarte** (`topografie/src/core/relief.js`, `sampler.js`, `data.js`, `proj.js`): hoher Norden aus Mapterhorn statt aus den Terrain Tiles (Island lag 67 m zu hoch), Land unter dem Meeresspiegel (`belowSea`), Datumsgrenze, Hauptland bei der Ländersuche, Fels an elf Vulkanen (`LAVA`), Ufer großer Seen bis 120 km Kartenbreite aus OpenStreetMap.
+  - **Quellenvermerke** (`quellen.js`): kurz auf der Rückseite, ausführlich mit Lizenz, Änderungshinweis und Adressen in Prüfbericht, `LIESMICH.txt` und Kundenversion. Die Warnung für Großbritannien und Neuseeland ist weg, die Daten dürfen verkauft werden.
+  - **Wahrzeichen:** Hof der Zitadelle Spandau offen, Porta Westfalica ohne die neue Ringterrasse, keine geschützten Namen mehr im Quelltext der Kundenseite.
+  - **Alte Aufträge:** fünf echte Aufträge (2.0 bis 2.9.2) verglichen: gleich bis auf Häuser, die vorher fehlten, und die neue Zeile auf der Rückseite. Reliefkarten sind Dreieck für Dreieck gleich.
+  - **Tests:** neu `test_ausfall.mjs`, `test_inhalt.mjs`, `test_gebiet.mjs`, `test_ort.mjs` Teil H.
 
 - **23.12.2026:** Version 3.8 (interne Fassung und Kundenversion) – **Lithophanie überarbeitet** (Punkt 5 und die Notizen zu den ersten Testdrucken, Go von Finn; noch nicht gedruckt):
   - **Dunkle Fotos** hellt der Generator von selbst auf, bis das Bild im Mittel knapp 1,9 mm dick ist (`liftDark` in `lithophanie/src/core/image.js`). Gemessen wird nur der sichtbare Teil. Intern mit Regler und Vergleich vorher/nachher, in der Kundenversion mit einem kurzen Satz.

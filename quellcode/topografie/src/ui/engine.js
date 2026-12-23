@@ -238,9 +238,10 @@ export async function ensureDem(S, p, plan, signal, busy = noop) {
   return dem;
 }
 
-/** Höhen vergessen, bei denen eine genauere Quelle nicht erreichbar war: Das nächste Modell holt sie neu („Noch einmal laden“). */
+/** Daten vergessen, bei denen eine genauere Quelle nicht erreichbar war: Das nächste Modell holt sie neu („Noch einmal laden“). */
 export function dropFailed(S) {
   if (S.dem && S.dem.outage) S.dem = null;
+  if (S.water && S.water.lakesMissing) S.water = null;
 }
 
 /** Ringe am Abrufbereich abschneiden und Koordinaten auf 1 m runden – hält Zwischenspeicher und Auftragsdatei klein. */
@@ -295,6 +296,7 @@ export async function ensureWater(S, p, plan, signal, busy = noop, server = null
       } catch (e) {
         if (e.name === 'AbortError') throw e;
         console.warn('Seen aus OpenStreetMap:', e.message);
+        if (!e.zuviel) w.lakesMissing = true; // ein neuer Versuch lohnt sich (buildTopo sagt es)
       }
     }
   }
@@ -355,10 +357,13 @@ export async function buildTopo(S, pIn, { signal, busy = noop, toast = noop, onD
   const msg = { type: 'build', params: p, dem: demForWorker(dem, transfer), water: water && water.source ? { source: water.source, lakesFrom: water.lakesFrom, sea: water.sea, lakes: water.lakes, rivers: water.rivers } : null, track: p.gpx.enabled && S.track ? S.track : null };
   const res = await w.call(msg, transfer, 'build');
   if (S.waterNote) res.warnings.unshift(`Gewässer fehlen: ${S.waterNote}`);
+  const rough = !!(water && water.lakesMissing && res.meta.lakes);
+  if (rough) res.warnings.push('Große Seen nur grob: Die Kartenserver waren beim Laden ausgelastet, das Ufer kommt aus Natural Earth. „Daten neu laden“ versucht es noch einmal.');
   // Was beim Laden fehlte (wie dataNotes der Stadtkarte): intern für LIESMICH.txt, kunde für die 3D-Ansicht dort
   res.notes = {
-    intern: res.warnings.filter((t) => /^(Gewässer fehlen|Genauere Höhen waren beim Laden nicht erreichbar)/.test(t)),
-    kunde: res.meta.outage ? 'Die genauen Höhen waren gerade nicht erreichbar. Das Relief zeigt deshalb weniger Einzelheiten.' : '',
+    intern: res.warnings.filter((t) => /^(Gewässer fehlen|Große Seen nur grob|Genauere Höhen waren beim Laden nicht erreichbar)/.test(t)),
+    kunde: [res.meta.outage && 'Die genauen Höhen waren gerade nicht erreichbar. Das Relief zeigt deshalb weniger Einzelheiten.',
+      rough && 'Das genaue Ufer der Seen war gerade nicht erreichbar. Es ist deshalb einfacher dargestellt.'].filter(Boolean).join(' '),
   };
   S.built = res;
   S.builtParams = res.params || p;
