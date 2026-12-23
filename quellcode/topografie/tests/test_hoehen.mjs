@@ -23,6 +23,7 @@ import { reliefWhy } from '../src/core/texte.js';
 import { ensureDem, orderJson, applyOrder, officialLabels } from '../src/ui/engine.js';
 import { mapterhornSources, mapterhornCredit, loadMapterhorn, _test } from '../../stadtkarte/src/core/mapterhorn.js';
 import { loadTerrain } from '../../stadtkarte/src/core/laserdata.js';
+import { OHNE_MODELL, inRing } from '../../stadtkarte/src/core/umrisse.js';
 import { fetchDem as stadtDem, chooseZoom as stadtZoom, makeSampler as stadtSampler, terrarium, dropBroken } from '../../stadtkarte/src/core/terrain.js';
 import { freeAll } from '../../stadtkarte/src/core/geo.js';
 
@@ -363,12 +364,22 @@ console.log('10. Flaches Land');
 
   // Mapterhorn, aber kein Geländemodell im Nachbarland: Dort steckt GLO-30 mit seinen Wäldern
   const glo = async (la, lo, km, f) => { const r = karte(la, lo, km); N.sammlung = f; const L = await laden(r); N.sammlung = null; return [r, L]; };
-  let [r, L] = await glo(47.7, 17.16, 12, (x, la, lo) => (lo > 17.2266 ? wald(x, la, lo) : x)); m = flach(r, L.dem);
-  ok(L.dem.source === 'mapterhorn' && L.dem.coarse.length > 0 && wie(m, r, ALT) && m.relief.bumps > 2, `Grenze zu einem Land ohne Geländemodell: ${hoch(m)}`);
+  const ohne = (la, lo) => OHNE_MODELL.some((f) => inRing(la, lo, f));
+  const wo = { drin: [[47.87, 17.27], [47.99, 17.2], [45.81, 15.98], [48.62, 22.29], [52.56, 23.81], [54.71, 20.51], [55.73, 26.25], [57.82, 28.33], [59.37, 28.28], [60.71, 28.75]],
+    draussen: [[47.775, 17.035], [48.15, 17.11], [45.9, 15.59], [49.78, 22.77], [52.7, 23.85], [54.36, 19.68], [54.31, 22.3], [55.87, 26.53], [57.77, 26.95], [59.37, 28.1], [61.06, 28.19], [54.1, 12.1], [47.05, 9.6], [60, 10]] };
+  ok(wo.drin.every((x) => ohne(...x)) && !wo.draussen.some((x) => ohne(...x)), `Umrisse der Länder ohne Geländemodell: ${wo.drin.length + wo.draussen.length} Orte auf der richtigen Seite`);
+  let [r, L] = await glo(47.72, 17.08, 12, (x, la, lo) => (ohne(la, lo) ? wald(x, la, lo) : x)); m = flach(r, L.dem);
+  ok(L.dem.source === 'mapterhorn' && L.dem.coarse.length === 1 && wie(m, r, ALT) && m.relief.bumps > 2, `Andau, Grenze zu Ungarn: ${hoch(m)}`);
   T = await oeffnen(JSON.parse(orderJson(L, r, true)));
   ok(!N.urls.length && flach(r, T.dem).reliefMM.toFixed(1) === m.reliefMM.toFixed(1), '… auch aus dem Auftrag');
-  [r, L] = await glo(47.7, 17.16, 12, null); m = flach(r, L.dem);
-  ok(L.dem.coarse.length > 0 && wie(m, r, NEU) && m.relief.bumps === 0, `… dort nur Felder: ${hoch(m)}`);
+  [r, L] = await glo(47.85, 16.72, 12, null); m = flach(r, L.dem);
+  ok(L.dem.source === 'mapterhorn' && !L.dem.coarse && wie(m, r, NEU), `Neusiedler See, ganz in Österreich: ${hoch(m)}`);
+  // … und ganze Kacheln, für die das Verzeichnis nichts anderes nennt (hier östlich von 16,3477° Ost)
+  const kante = 16.3477;
+  [r, L] = await glo(51, 16.28, 12, (x, la, lo) => (lo > kante ? wald(x, la, lo) : x)); m = flach(r, L.dem);
+  ok(L.dem.source === 'mapterhorn' && L.dem.coarse.length > 0 && wie(m, r, ALT) && m.relief.bumps > 2, `Land mit Lücken im Geländemodell: ${hoch(m)}`);
+  [r, L] = await glo(51, 16.28, 12, null); m = flach(r, L.dem);
+  ok(L.dem.coarse.length > 0 && wie(m, r, NEU) && m.relief.bumps < 2, `… dort nur Felder: ${hoch(m)}`);
   [r, L] = await glo(68.25, 12.1, 15, (x, la, lo) => (lo < 11.953 ? wald(x, la, lo) : x)); m = flach(r, L.dem);
   const meer = flach(r, L.dem, kueste(r, 11.96));
   ok(wie(m, r, ALT) && meer.relief.flat === NEU && meer.relief.bumps === 0, `Küste: GLO-30 nur im Meer zählt nicht (${hoch(meer)})`);

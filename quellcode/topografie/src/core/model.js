@@ -20,6 +20,7 @@ import { coastWater } from '../../../stadtkarte/src/core/coast.js';
 import { swapEstimate, towerEstimate, flushMatrix, primeVolume, plateDensity, fixDegenerates, layerFilaments, TOWER, SWAP_SECONDS } from '../../../stadtkarte/src/core/checks.js';
 import { layoutPlate } from '../../../stadtkarte/src/core/platte.js';
 import { outline, KEYHOLE, keyholeProfile, footProfile, FOOT, markerShape } from '../../../stadtkarte/src/core/shapes.js';
+import { inRing } from '../../../stadtkarte/src/core/umrisse.js';
 import { planGeometry, fmtCoord, fmtInt, fmtFactor, fmtHeights, VERSION } from './proj.js';
 import { makeSampler } from './sampler.js';
 import { fillGaps, gaussBlur, signedArea, simplifyLine, simplifyRing, clipRingLL, ringBoxLL, boxesHit, strokeContours, rasterize, contours, components } from './raster.js';
@@ -281,12 +282,11 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   const from = new Uint8Array(N).fill(255);
   // Höhen, in denen Wald und Häuser stecken: Terrain Tiles und die Flächen, für die auch Mapterhorn nur GLO-30 hat
   const rough = new Uint8Array(N), isTiles = demLayers.map((l) => (l.source || 'terrain-tiles') === 'terrain-tiles');
-  const inBoxes = (boxes, lat, lon) => { for (const b of boxes) if (lat >= b[0] && lon >= b[1] && lat <= b[2] && lon <= b[3]) return true; return false; };
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const q = j * nx + i, [lat, lon] = proj.toLatLon(g.x0 + i * c, g.y0 + j * c);
     latOf[q] = lat;
     if (dem) raw[q] = NaN;
-    for (let k = 0; k < samplers.length; k++) { const v = samplers[k](lat, lon); if (Number.isFinite(v)) { raw[q] = v; from[q] = k; if (isTiles[k] || (demLayers[k].coarse && inBoxes(demLayers[k].coarse, lat, lon))) rough[q] = 1; break; } }
+    for (let k = 0; k < samplers.length; k++) { const v = samplers[k](lat, lon); if (Number.isFinite(v)) { raw[q] = v; from[q] = k; if (isTiles[k] || (demLayers[k].coarse || []).some((f) => inRing(lat, lon, f))) rough[q] = 1; break; } }
   }
   const gaps = fillGaps(raw, nx, ny);
   if (gaps > 0.02 * N) warnings.push(`Für ${Math.round((100 * gaps) / N)} % der Fläche fehlen Höhendaten – dort aus der Umgebung ergänzt`);

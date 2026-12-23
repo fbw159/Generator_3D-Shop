@@ -11,7 +11,7 @@
 // dessen eigener Dienst schon geliefert hat (laserdata.js, TERRAIN_SOURCES).
 import { getBuffer, getRange, pool, rgba, decodePixel, lon2tile, lat2tile } from './laserdata.js';
 import { PMTiles } from './pmtiles.js';
-import { DE_INNEN, within } from './umrisse.js';
+import { DE_INNEN, OHNE_MODELL, within, clipRing } from './umrisse.js';
 
 const TILES = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';
 const INDEX = 'https://download.mapterhorn.com/coverage-index.pmtiles';
@@ -54,10 +54,11 @@ async function twice(fn, signal) {
 /** Kachelspalte: über die Datumsgrenze hinweg geht es bei 0 weiter. */
 const wrapX = (x, z) => { const n = 2 ** z; return ((x % n) + n) % n; };
 
-/** Fläche einer Kachel: [s, w, n, e]. */
-const tileBox = (z, x, y) => {
+/** Umriss einer Kachel: [Breite, Länge, …] wie in umrisse.js. */
+const tileRing = (z, x, y) => {
   const lat = (v) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * v) / 2 ** z))) * 180) / Math.PI, lon = (v) => (v / 2 ** z) * 360 - 180;
-  return [lat(y + 1), lon(x), lat(y), lon(x + 1)].map((v) => Math.round(v * 1e6) / 1e6);
+  const s = lat(y + 1), w = lon(x), n = lat(y), e = lon(x + 1);
+  return [s, w, s, e, n, e, n, w];
 };
 
 let index = null;
@@ -65,7 +66,8 @@ let index = null;
 /**
  * Quellen im Ausschnitt: [{ id, res, name, producer, license, website }], feinste zuerst. In Deutschland (bis auf
  * den Streifen an den Grenzen) ohne Abfrage leer: Dort liefern die deutschen Dienste.
- * Dazu .coarse: [[s, w, n, e], …] – Flächen, für die es auch hier nur GLO-30 gibt (Wald und Häuser sind darin Hügel).
+ * Dazu .coarse: Flächen [Breite, Länge, …], für die es auch hier nur GLO-30 gibt (Wald und Häuser sind darin Hügel) – ganze
+ * Kacheln laut Verzeichnis und Nachbarländer ohne Geländemodell. An deren Grenze nennt das Verzeichnis beide Quellen.
  */
 export async function mapterhornSources(bbox) {
   if (within(DE_INNEN, bbox)) return Object.assign([], { coarse: [] });
@@ -89,13 +91,14 @@ export async function mapterhornSources(bbox) {
         }
         seen.set(b, fine);
       }
-      if (!b || !seen.get(b)) coarse.push(tileBox(BASE_Z, x, y));
+      if (!b || !seen.get(b)) coarse.push(tileRing(BASE_Z, x, y));
     });
   } catch (e) {
     if (index === archive) index = null; // beim nächsten Mal von vorn (auch falls die Datei inzwischen eine neue ist)
     throw e;
   }
-  return Object.assign([...all.values()].sort((a, b) => a.res - b.res || (a.id < b.id ? -1 : 1)), { coarse });
+  for (const f of OHNE_MODELL) { const c = clipRing(f, bbox); if (c.length > 4) coarse.push(c); }
+  return Object.assign([...all.values()].sort((a, b) => a.res - b.res || (a.id < b.id ? -1 : 1)), { coarse: coarse.map((c) => c.map((v) => Math.round(v * 1e5) / 1e5)) });
 }
 
 /** Quellenvermerk: kurz (Rückseite der Karte) und ausführlich (Prüfbericht, LIESMICH.txt). */
