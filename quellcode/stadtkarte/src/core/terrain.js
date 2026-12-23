@@ -104,6 +104,40 @@ export function dropBroken(data, w, h, cell) {
   }
 }
 
+const SOFT = 48; // so viele Bildpunkte weit läuft der Unterschied zwischen feiner und gröberer Zoomstufe aus
+
+/**
+ * Gefüllte Stellen (own = 0) an ihre Nachbarn anschließen: Die gröbere Zoomstufe liegt dort einige Meter anders, sonst
+ * stünde im Relief eine schnurgerade Kante. Der Unterschied am Rand läuft nach innen aus.
+ */
+function softenEdges(data, w, h, own) {
+  const N = w * h, off = new Float32Array(N), seen = own.slice();
+  let front = [];
+  const around = (q) => { const x = q % w; return [x > 0 ? -1 : 0, x < w - 1 ? 1 : 0, q >= w ? -w : 0, q < N - w ? w : 0]; };
+  for (let q = 0; q < N; q++) {
+    if (own[q] || !Number.isFinite(data[q])) continue;
+    let s = 0, n = 0;
+    for (const a of around(q)) if (a && own[q + a]) {
+      const b = q + 2 * a, further = b >= 0 && b < N && own[b] && Number.isFinite(data[b]);
+      s += (further ? 2 * data[q + a] - data[b] : data[q + a]) - data[q]; n++; // Höhe des Nachbarn, um einen Bildpunkt verlängert
+    }
+    if (n) { off[q] = s / n; front.push(q); }
+  }
+  // von Ring zu Ring nach innen; dabei gleichen sich die Unterschiede entlang des Rings an (sonst gäbe es Streifen)
+  for (const q of front) seen[q] = 1;
+  for (let k = 0; k < SOFT && front.length; k++) {
+    const ring = new Set(front), even = front.map((q) => { let s = 2 * off[q], n = 2; for (const a of around(q)) if (a && ring.has(q + a)) { s += off[q + a]; n++; } return s / n; });
+    front.forEach((q, i) => { off[q] = even[i]; });
+    const next = [];
+    for (const q of front) {
+      data[q] += off[q] * (1 - k / SOFT);
+      for (const a of around(q)) if (a && !seen[q + a] && Number.isFinite(data[q + a])) { seen[q + a] = 1; next.push(q + a); }
+    }
+    for (const q of next) { let s = 0, n = 0; for (const a of around(q)) if (a && ring.has(q + a)) { s += off[q + a]; n++; } off[q] = s / n; }
+    front = next;
+  }
+}
+
 /**
  * Kachelraster der Terrain Tiles { z, tx0, ty0, w, h, data } in Ordnung bringen: unmögliche Werte verwerfen und Lücken
  * aus der nächstgröberen Zoomstufe füllen (ist sie dort auch leer: aus der darüber), linear zwischen deren Bildpunkten.
@@ -125,6 +159,9 @@ export async function repairTiles({ z, tx0, ty0, w, h, data }, tile) {
     for (let j = 0; j < TS && !gap; j++) for (let q = (oy + j) * w + ox, e = q + TS; q < e; q++) if (!Number.isFinite(data[q])) { gap = true; break; }
     if (gap) blocks.push([ox, oy]);
   }
+  if (!blocks.length) return 0;
+  const own = new Uint8Array(w * h);
+  for (let q = 0; q < own.length; q++) own[q] = Number.isFinite(data[q]) ? 1 : 0;
   let filled = 0;
   await Promise.all(blocks.map(async ([ox, oy]) => {
     const tx = tx0 + ox / TS, ty = ty0 + oy / TS;
@@ -147,6 +184,7 @@ export async function repairTiles({ z, tx0, ty0, w, h, data }, tile) {
       if (!left) break;
     }
   }));
+  if (filled) softenEdges(data, w, h, own);
   return filled;
 }
 

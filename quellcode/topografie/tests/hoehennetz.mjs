@@ -69,7 +69,7 @@ function kachel(z, x, y, n, kuppen, enc = 'terrarium', aendern = null) {
 
 /**
  * Netz einschalten. Rückgabe N: N.n zählt die Abrufe je Dienst, N.leer(z, x, y) bestimmt leere Terrain Tiles,
- * N.naht(z, x, i) deren falsche Höhe in Spalte i (0 = keine), N.meer(z, x, y) fehlende Mapterhorn-Kacheln, N.aus = Set
+ * N.naht(z, x, i, h) deren falsche Höhe in Spalte i (0 = keine), N.meer(z, x, y) fehlende Mapterhorn-Kacheln, N.aus = Set
  * der Dienste, die mit 503 antworten, N.wackelt = so viele Abrufe von Mapterhorn scheitern noch; N.zurueck() stellt
  * fetch wieder her.
  */
@@ -99,7 +99,7 @@ export function hoehennetz() {
     }
     const [z, x, y] = (u.match(/\/(\d+)\/(\d+)\/(\d+)\.\w+$/) || []).slice(1).map(Number);
     if (dienst === 'mapterhorn') return z > 16 || N.meer(z, x, y) ? new Response('', { status: 404 }) : bild(kachel(z, x, y, 512, true));
-    if (dienst === 'terrain') return bild(N.leer(z, x, y) ? new Uint8Array(256 * 256 * 4) : kachel(z, x, y, 256, false, 'terrarium', (h, la, lo, i) => N.naht(z, x, i) || h));
+    if (dienst === 'terrain') return bild(N.leer(z, x, y) ? new Uint8Array(256 * 256 * 4) : kachel(z, x, y, 256, false, 'terrarium', (h, la, lo, i) => N.naht(z, x, i, h) || h));
     if (dienst === 'dgm5') return bild(kachel(z, x, y, 512, true, 'mapbox', de));
     if (dienst === 'gsi') return bild(kachel(z, x, y, 256, true, 'gsi'));
     return new Response('nicht da', { status: 404 });

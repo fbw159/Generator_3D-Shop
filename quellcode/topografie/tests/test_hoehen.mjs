@@ -182,6 +182,11 @@ console.log('6. Leere Kacheln');
   const naht = await fetchDem(plan.bbox, plan.cellM);
   let tief = 0; for (let q = 0; q < voll.data.length; q++) tief = Math.max(tief, Math.abs(naht.data[q] - voll.data[q]));
   ok(tief < 5, `… mit Rinne in der Naht: höchstens ${zahl(tief)} m daneben`);
+  // Die gröbere Zoomstufe liegt anders (hier 12 m höher): kein Absatz am Rand der Lücke, innen ihre Höhe
+  N.naht = (Z, x, i, h) => (Z === 13 ? h + 12 : 0);
+  const soft = await fetchDem(plan.bbox, plan.cellM), y0 = 300;
+  const at = (x, i) => soft.data[y0 * soft.w + (x - soft.tx0) * 256 + i] - voll.data[y0 * soft.w + (x - soft.tx0) * 256 + i];
+  ok(Math.abs(at(8874, 0)) < 1e-6 && Math.abs(at(8873, 255)) < 0.5 && Math.abs(at(8875, 0)) < 0.5 && Math.abs(at(8873, 120) - 12) < 0.5 && Math.abs(at(8873, 240) - at(8873, 239)) < 0.5, `… 12 m Unterschied zur gröberen Zoomstufe laufen aus (${[255, 240, 220, 207, 120].map((i) => zahl(at(8873, i))).join(' / ')} m)`);
   N.naht = () => 0;
   N.leer = (Z, x) => (Z === 14 && xs.has(x)) || (Z === 13 && xs.has(x * 2 + 1));
   const zwei = await fetchDem(plan.bbox, plan.cellM);
