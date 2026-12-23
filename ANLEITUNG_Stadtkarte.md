@@ -6,7 +6,7 @@
 
 Ort suchen, Ausschnitt festlegen, Form, Größe, Rahmen, Beschriftung und Farben einstellen. Der Generator lädt die Kartendaten und baut daraus eine druckfertige 3D-Stadtkarte mit Gebäuden, Straßen, Wasser und Grünflächen. Heraus kommt eine Projektdatei für Bambu Studio (P1S, Filamente und Platten vorbelegt), dazu STL-Einzelteile, Vorschaubild und Prüfbericht.
 
-**Stadtkarte mit Laserscan · Generator 3D-Shop 3.3.1 · Stand 23.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
+**Stadtkarte mit Laserscan · Generator 3D-Shop 3.4 · Stand 23.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
 
 ---
 
@@ -242,7 +242,7 @@ Die Tabelle stammt aus Versionen mit PLA Basic. Seit 3.0.1 rechnet der Generator
 
 - **Kartendaten:** OpenStreetMap, Lizenz ODbL. Gedruckte Karten dürfen verkauft werden, verlangt ist aber eine Quellenangabe – auf Verpackung bzw. Beileger, im Angebot und, soweit möglich, am Produkt selbst. Der Generator prägt „Kartendaten © OpenStreetMap-Mitwirkende (ODbL)“ in die Rückseite.
 - **Laserscan-Daten:** amtliche Daten unter freien Lizenzen (CC BY 4.0, CC0, Licence Ouverte, OGD …), gewerbliche Nutzung erlaubt, Quellenvermerk Pflicht. Der Generator prägt den passenden Vermerk in die Rückseite und nennt ihn im Prüfbericht. Einzelheiten in [DATENQUELLEN.md](DATENQUELLEN.md).
-- **Freie Höhendaten** (ohne Laserscan): Terrain Tiles mit EU-DEM (Copernicus) und SRTM (USGS); Vermerk „Höhen: EU-DEM (Copernicus), SRTM (USGS), Terrain Tiles“.
+- **Freie Höhendaten** (ohne Laserscan): Terrain Tiles mit EU-DEM (Copernicus) und SRTM (USGS); Vermerk „Höhen: EU-DEM (Copernicus), SRTM (USGS), Terrain Tiles“. An einigen Orten fehlen dort ganze Streifen (z. B. am Ätna); seit 3.4 füllt der Generator sie aus der gröberen Zoomstufe, vorher lag das Gelände dort auf 0 m.
 - **Wahrzeichen (seit 3.3):** Als eigene Form kommt nur auf die Karte, was frei ist: Der Architekt ist über 70 Jahre tot, oder es ist ein historischer Bau. Die Panoramafreiheit (§ 59 UrhG) gilt für Fotos und Bilder, nicht für 3D-Nachbildungen. Zu jedem Bauwerk steht der Grund in `wahrzeichen_liste.js`; ein automatischer Test prüft die Jahreszahlen. 56 Formen stammen aus OpenStreetMap (ODbL, gleicher Quellenvermerk wie die Karte).
 - **Geschützte Namen:** Berliner Fernsehturm, Hamburger Fernsehturm, Elbphilharmonie, Frauenkirche Dresden, Semperoper, Allianz Arena, Zollverein, Ostseestadion, Neuschwanstein, Sanssouci, Nymphenburg, Linderhof und Burg Eltz sind als Marke eingetragen – nicht in Titel, Suchwörter, Produktbilder oder Werbung schreiben. Der Prüfbericht erinnert daran, wenn eines davon auf der Karte steht und in der Liste ist. Die übrigen Namen sind nicht einzeln im Markenregister nachgeschlagen: Vor Werbung mit einem Bauwerksnamen dort nachsehen (register.dpma.de).
 - **Auftragsdateien** enthalten die Rohdaten. Intern nutzen, nicht öffentlich weitergeben.

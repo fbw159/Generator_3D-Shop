@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node build.mjs",
     "build:kunde": "node build.mjs --kunde",
-    "test": "node stadtkarte/tests/build_variants.mjs && node stadtkarte/tests/test_turm.mjs && node stadtkarte/tests/test_laserscan.mjs && node stadtkarte/tests/test_vermessung.mjs && node stadtkarte/tests/test_daecher.mjs && node stadtkarte/tests/test_wege.mjs && node stadtkarte/tests/test_pin.mjs && node stadtkarte/tests/test_wahrzeichen.mjs && node stadtkarte/tests/test_fuesse.mjs && node lithophanie/tests/test_geometry.mjs 0.3 && node lithophanie/tests/test_druck.mjs && node topografie/tests/test_relief.mjs && node topografie/tests/test_modell.mjs && node topografie/tests/test_groessen.mjs"
+    "test": "node stadtkarte/tests/build_variants.mjs && node stadtkarte/tests/test_turm.mjs && node stadtkarte/tests/test_laserscan.mjs && node stadtkarte/tests/test_vermessung.mjs && node stadtkarte/tests/test_daecher.mjs && node stadtkarte/tests/test_wege.mjs && node stadtkarte/tests/test_pin.mjs && node stadtkarte/tests/test_wahrzeichen.mjs && node stadtkarte/tests/test_fuesse.mjs && node lithophanie/tests/test_geometry.mjs 0.3 && node lithophanie/tests/test_druck.mjs && node topografie/tests/test_relief.mjs && node topografie/tests/test_hoehen.mjs && node topografie/tests/test_modell.mjs && node topografie/tests/test_groessen.mjs"
   },
   "license": "UNLICENSED",
   "dependencies": {

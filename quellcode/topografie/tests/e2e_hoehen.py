@@ -172,7 +172,10 @@ def kunde(br, base, errors, aus):
     page.wait_for_function("window.__kunde.S.phase === 'ansehen' && window.__kunde.S.built && !window.__kunde.S.busy", timeout=300000)
     r = page.evaluate("() => ({ q: window.__kunde.S.dem.source, m: window.__kunde.S.built.meta, issues: window.__kunde.S.built.report.issues })")
     check(gw <= 25000 and r['q'] == ('terrain-tiles' if aus else 'mapterhorn') and not r['issues'], f"{wo}: Karte {gw / 1000:.1f} km aus {'den Terrain Tiles' if aus else 'dem Geländemodell'}")
-    text = page.inner_text('body').replace(page.inner_text('.testbetrieb'), '')   # dort stehen die Datenquellen allgemein
+    text = page.inner_text('body')
+    for t in page.query_selector_all('.testbetrieb'):   # dort stehen die Datenquellen allgemein
+        if t.is_visible():
+            text = text.replace(t.inner_text(), '')
     check('Mapterhorn' not in text and 'Terrain Tiles' not in text and 'nicht erreichbar' not in text and 'Genauere' not in text, f'{wo}: kein Hinweis auf Ausfälle')
     page.screenshot(path=f"{OUT}/h02_kunde{'_ausfall' if aus else ''}.png")
     with page.expect_download(timeout=300000) as d:

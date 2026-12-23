@@ -15,7 +15,6 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - Im Experiment „Campus AUF“ entstanden Bäume aus Oberflächen- minus Geländemodell. Erst wieder aufnehmen, wenn eine Darstellung gefunden ist, die im Druck gut wirkt (z. B. nur große Baumgruppen, eigene Farbe).
 
 3. **Weitere Länder für den Laserscan** (Stand 22.12.2026, nach Version 3.2)
-   - **Topografie:** Die neuen Höhendaten (Mapterhorn) nutzt bisher nur die Stadtkarte. Auf Finns Go in `quellcode/topografie/src/ui/engine.js` beim Aufruf von `loadTerrain` `more: loadMapterhorn` übergeben; Quellenvermerke, Anzeige in der Leiste, Anleitung und Tests nachziehen.
    - **Japan:** PLATEAU bietet 3D-Gebäude (LoD2) für rund 300 Städte als 3D Tiles; je Stadt eine eigene Adresse, bräuchte den Katalog.
    - **Frankreich:** Gebäudehöhen aus dem LiDAR HD (IGN) statt der flachen Dächer; Dienst noch nicht geprüft.
    - **Neuseeland:** Oberflächenmodell ist da, braucht einen Dekoder für die Kompression LERC.
@@ -34,8 +33,23 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - Offen: Bei Formen mit festem Seitenverhältnis (Herz, Kreis, Lampe) bleibt der Rahmen gebunden; frei nur bei Rechteck/Oval – oder ändert der Rahmen dort gleich die Bildmaße?
 
 6. **Topografie: nächste Schritte** (seit 3.1 im Generator 3D-Shop, 21.12.2026)
-   - **Online mit echten Daten** – am 21. und 22.12.2026 geprüft (Zugspitze, Garmisch mit amtlichen Höhen, Rügen, Mecklenburg, Deutschland, Europa, Jotunheimen, eine Testlinie als GPX-Strecke durchs Reintal zur Zugspitze; Kundenversion Watzmann): ohne Fehler, Werte in `ANLEITUNG_Topografie.md`. Offen: eine echte aufgezeichnete Tour (mit Höhen und Zeiten), der Auftragsweg der Kundenversion bis „Auftrag öffnen“, echte Handys.
+   - **Online mit echten Daten** – am 21. und 22.12.2026 geprüft (Zugspitze, Garmisch mit amtlichen Höhen, Rügen, Mecklenburg, Deutschland, Europa, Jotunheimen, eine Testlinie als GPX-Strecke durchs Reintal zur Zugspitze; Kundenversion Watzmann): ohne Fehler, Werte in `ANLEITUNG_Topografie.md`. Am 23.12.2026 mit 3.4 auch der Auftragsweg: in der Kundenversion abgeschickt, intern geöffnet, dasselbe Modell. Offen: eine echte aufgezeichnete Tour (mit Höhen und Zeiten), echte Handys.
    - **Rote Strecke am Berg** – kostet einen Farbwechsel je Schicht, über die sie steigt (Zugspitze durchs Reintal: 162 statt 52 Farbwechsel, laut Prüfbericht 2¾ Stunden und 66 g mehr). Die Kundenversion druckt Strecken immer rot. Zu entscheiden: Aufpreis, Wahl „in Landfarbe“ für Kund:innen oder die Strecke als Einlage (unten).
+   - **Automatische Reliefhöhe nachstellen** (Vorschläge Claude, 23.12.2026 – warten auf Finns Entscheidung)
+     - *Flaches Land höher (Hauptvorschlag):* Die Bremse `K_NOISE` lässt höchstens 0,04 mm je Höhenmeter zu, weil in den Terrain Tiles Wälder und Häuser als Hügel stecken (Darß 21,6 m statt 10,9 m im Laserscan). Kommt die Karte aus einem Geländemodell, könnte sie 0,08 mm erlauben; mit Terrain Tiles bliebe es bei 0,04. Gemessen mit echten Daten, Quadrat 200 mm:
+
+       | Karte | heute: Relief, Farbwechsel, Druckzeit | mit 0,08 |
+       |---|---|---|
+       | Darß, 10 km | 0,5 mm · 16 · 216 min | 1,0 mm · 19 · 219 min |
+       | Skagen, 10 km | 1,0 mm · 19 · 219 min | 1,9 mm · 25 · 227 min |
+       | Warnemünde, 10 km | 1,1 mm · 22 · 227 min | 2,2 mm · 31 · 238 min |
+       | Hiddensee, 8 km | 2,6 mm · 24 · 229 min | 3,9 mm · 25 · 231 min |
+       | Müritz, 20 km | 2,6 mm · 31 · 230 min | 4,2 mm · 33 · 231 min |
+       | Rostock, 15 km | 2,7 mm · 31 · 228 min | 3,9 mm · 30 · 225 min |
+       | Hamburg, 20 km | 3,5 mm · 28 · 233 min | 4,2 mm · 29 · 234 min |
+
+     - *Kliffküsten und Hügelland etwas höher:* Bei 100 bis 160 m Höhenunterschied begrenzt nicht die Bremse, sondern das Ziel von 2 % der Breite (`G_MIN`). Mit 3 %: Königsstuhl 8 km 5,9 statt 4,5 mm (37 statt 33 Farbwechsel, 5 min mehr), Møns Klint 8 km 6,2 statt 4,6 mm (36 statt 32, 6 min mehr), Kühlung 15 km 6,1 statt 4,6 mm (31 statt 29, 1 min mehr).
+     - *Feiner runden beim Stauchen:* Unter 1-fach rundet die Automatik auf 0,05. Mit den genaueren Höhen rutschen Triglav 8 km (0,65 → 0,6) und Kriváň 5 km (0,6 → 0,55) eine Stufe tiefer und werden gut 1 mm flacher, obwohl die Gipfel höher sind. Schritte von 0,01 würden das vermeiden, ohne nennenswert mehr Farbwechsel oder Zeit (noch nicht gemessen).
    - **Fels und Schnee im Binnenland Skandinaviens** – Die Klimatabelle (`SNOW_N`, `TREE_N` in `quellcode/topografie/src/core/relief.js`) kennt nur den Breitengrad und passt zur norwegischen Küste. Jotunheimen (60 km) wird damit zu 30 % weiß und zur Hälfte grau; die echte Schneegrenze liegt dort einige hundert Meter höher. Idee: Schneegrenze mit dem Abstand zur Küste anheben oder den Anteil von Fels und Schnee begrenzen (Vorsicht: Aletsch und Island sind zu Recht sehr weiß). Bis dahin: Regler „Fels und Schnee“ auf „weniger“.
    - **Seen in vielen Höhen** – In seenreichen Gebirgen liegt in fast jeder Schicht Wasserfarbe (Jotunheimen: 85 statt 49 Farbwechsel). Idee: Seen farbig nur bis zur Rahmenhöhe oder nur die großen, wie bei den Flüssen; heute nennt der Hinweis die Ursache, Abhilfe ist „Relief flacher“ oder „Seen aus“.
    - **Unterirdische Bäche weglassen** (gesehen am 22.12.2026 in San Francisco, 18 km) – Die Reliefkarte zeichnet auch verrohrte Bäche und Flüsse, die man vor Ort nicht sieht (`tunnel=culvert`); die Stadtkarte lässt sie weg. Ansatz: dieselbe Regel wie in `quellcode/stadtkarte/src/core/features.js` beim Einlesen in `quellcode/topografie/src/core/data.js`.
@@ -51,7 +65,7 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - **Kundenversion, falls gewünscht:** zweiter Regler „Fels und Schnee“, „Nur die Landmasse in der Mitte“ für Inseln, Strecke wahlweise in Landfarbe (ohne Farbwechsel), Ständer für den Kreis, Hinweis oder Aufpreis bei roter Strecke. Heute schreiben Kund:innen das ins Wunschfeld, wir stellen es intern ein.
    - **Zurückgestellt am 21.12.2026:** Gipfel, Orte und Skilifte (die Karte soll einfach und hochwertig wirken; der Code steht in Lennarts Repository, Version 4.0). Detailgrad von Hand wählen (heute automatisch: Handy 400, sonst 520 Punkte).
    - **Ideen aus Lennarts Liste:** Trennlinie, um über Land verbundene Gebiete zu trennen (Afrika vom Sinai); größere Karten aus mehreren Teilen; Meeresboden; Pisten in Pistenfarben; Farben nach Landbedeckung oder Ländern; steile Felswände ohne Schnee; echte Gletscherflächen.
-   - **Karten aus Großbritannien und Neuseeland:** vor dem ersten Verkauf die Bedingungen der Höhendaten prüfen (DATENQUELLEN.md).
+   - **Karten aus Großbritannien und Neuseeland:** vor dem ersten Verkauf die Bedingungen der Höhendaten prüfen (DATENQUELLEN.md). Seit 3.4 betrifft das nur noch Karten über 25 km Breite; darunter kommen die Höhen aus den frei nutzbaren Geländemodellen der Länder.
 
 7. **Stadtkarte: Karte weiter herauszoomen, ohne den Ausschnitt zu vergrößern** (gewünscht am 20.12.2026)
    - Beim Bewegen auf der Karte lässt sich heute nicht weit genug herauszoomen, um sich zu orientieren und zu einem anderen Ort zu wandern. Gewünscht: Die Hintergrundkarte lässt sich deutlich weiter herauszoomen (z. B. bis Stadt-, Region- oder Landesebene); der Ausschnitt fürs Modell bleibt auf den bisherigen Höchstwerten (intern bis etwa 10 km, Kundenversion je nach Größe bzw. bis 5 km mit „Größeren Ausschnitt erlauben“) und wird dann einfach kleiner auf der Karte angezeigt.
@@ -66,8 +80,24 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - **Ab 1.1.2027 von selbst dabei:** Friedensengel München und Hauptbahnhof Stuttgart (der Generator achtet auf das Datum).
    - **Andere Länder:** Die Liste gilt für Deutschland. Kirchen werden schon überall erkannt. Als Nächstes Österreich und die Schweiz; Rechte dort neu prüfen (jedes Land hat eigene Regeln).
 
+9. **Auftrag öffnen: Karte bleibt am alten Ort stehen** (Fehler, gesehen am 23.12.2026 in der Topografie, der Code der Stadtkarte ist gleich)
+   - Öffnet man einen Auftrag über die Startseite, zeigt die Hintergrundkarte weiter den Ort, an dem man zuletzt war. Einstellungen, Daten und Modell stimmen; „Auftrag laden“ auf der Seite selbst zeigt den richtigen Ort.
+   - Ursache: Beim Start zoomt die Karte noch auf den gespeicherten Ort (etwa eine Viertelsekunde), und Leaflet überhört währenddessen den Sprung zum Auftrag. Abhilfe: beim Start ohne Bewegung springen – `fitBounds(…, { animate: false })` beim ersten `mapView.fitTo` in `topografie/src/ui/main.js` und `stadtkarte/src/ui/main.js`, dazu eine Prüfung im Browser-Test.
+
 ## Erledigt
 
+- **23.12.2026:** Version 3.4 (interne Fassung und Kundenversion) – **genaue Höhen der neuen Länder in der Reliefkarte** (Punkt 3 der Liste, Go von Finn zu Punkt 65 der Aufgabenliste):
+  - **Laden** (`ensureDem` in `topografie/src/ui/engine.js`): Bis 25 km Breite läuft `loadTerrain` immer, wenn „Amtliche Höhen“ an ist, und fragt nach den Diensten der Länder auch Mapterhorn. Vorher passierte das nur in Ländern mit eigenem Dienst. Der Schlüssel des Zwischenspeichers heißt nur noch `amtlich` oder `tiles`.
+  - **Hoher Norden** (`stadtkarte/src/core/mapterhorn.js`): Die Grenze von 64 Kacheln ist weg, 25 km gehen überall (Lofoten 80 Kacheln, Spitzbergen 210). Gleiche Inhalte des Verzeichnisses werden nur einmal geladen. Dazu ein zweiter Versuch bei Aussetzern und 20 Sekunden Wartezeit.
+  - **Alte Aufträge** (`applyOrder`): Aufträge aus 3.1 bis 3.3.1 ergeben ohne Abruf dasselbe Modell (mit den alten Fassungen erzeugt und Netz für Netz verglichen). „Daten neu laden“ holt die neuen Höhen.
+  - **Quellenvermerk** (`core/model.js`): kurz auf der Rückseite, höchstens 56 Zeichen je Zeile, ausführlich in Prüfbericht und `LIESMICH.txt`. Genannt wird nur, was im Ausschnitt steckt.
+  - **Anzeige:** Schritt 3 nennt die echte Quelle für den Ausschnitt.
+  - **Leere Kacheln und Gräben der Terrain Tiles** (`terrarium`, `dropBroken`, `repairTiles` in `stadtkarte/src/core/terrain.js`): gelten als Lücke, gefüllt aus der nächstgröberen Zoomstufe, mit weichem Übergang – in Topografie und Stadtkarte.
+  - **Warnung „All rights reserved“** (Großbritannien, Neuseeland) nur noch, wenn Terrain Tiles auf der Karte stecken.
+  - **Ausfall von Mapterhorn:** Karte aus den Terrain Tiles, intern mit Hinweis im Prüfbericht.
+  - **Stufe an der Grenze** (`exactEdge` in `laserdata.js`): Das deutsche Geländemodell wurde 30 m über die Grenze fortgesetzt und lag dort am Watzmann meist 13 m, an jedem zehnten Punkt über 40 m neben den Höhen dahinter. In der Topografie endet es jetzt genau an der Grenze; der Unterschied beträgt meist 2,5 m.
+  - **Nebenbei:** Auf Karten in den USA und Japan stand auf der Rückseite „Höhen: Höhen: …“.
+  - **Tests:** `topografie/tests/test_hoehen.mjs` (in `npm test`), `topografie/tests/e2e_hoehen.py`, Testbündel für echte Daten `topografie/tests/browser/`. Messwerte in `ANLEITUNG_Topografie.md`.
 - **23.12.2026:** Version 3.3.1 (interne Fassung und Kundenversion) – **Markierung neben dem Wahrzeichen statt schwarzes Bauwerk** (Entscheidung von Finn, 22.12.2026):
   - **Regel** (`core/markierung.js`, Werte in `BESIDE`): Berührt Herz, Stern oder Punkt ein Wahrzeichen oder eine Kirche, rückt es an die nächste freie Stelle direkt daneben (1 mm Luft; lieber auf einen Platz als auf Häuser oder ins Wasser, lieber an die Seite als davor oder dahinter). Beim Pin zählt die Spitze. Das Bauwerk bleibt ganz und in der Farbe der Gebäude; in 3.3 wurde es schwarz (Köln: 185 statt 70 Farbwechsel).
   - **Weißer Rand** von 0,8 mm um eine verschobene Markierung, weil Plätze schwarz sind wie ihre Spitze.

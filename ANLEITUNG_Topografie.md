@@ -4,7 +4,7 @@
 
 Gebiet suchen, Breite wählen (1 km bis 6.000 km – vom Tal bis Europa), Form und Größe einstellen, „Modell erzeugen“. Der Generator lädt Höhendaten und Gewässer und baut daraus eine druckfertige Reliefkarte mit Rahmen, Beschriftung und Rückseite. Heraus kommt eine Projektdatei für Bambu Studio (P1S, Filamente, Platten und Druckeinstellungen vorbelegt), dazu STL-Einzelteile, Vorschaubild und Prüfbericht.
 
-**Generator 3D-Shop 3.1 · Stand 21.12.2026** · Teil des Generator 3D-Shop (Startseite → *Topografie erstellen*), Kundenversion: *3D-Reliefkarte*. Grundlage ist der Topografie-Generator 4.0 von Lennart ([github.com/lennartbrokate-hue/Topographie-Generator-](https://github.com/lennartbrokate-hue/Topographie-Generator-), dort unverändert); seit dem Treffen vom 21.12.2026 wird er hier weitergebaut. Rechenkern für Flächen und Körper, Projektdatei, Prüfungen, Plattenbelegung, Schlüssellöcher und Standfüße teilt sie sich mit der Stadtkarte. Mit nachgebildeten Diensten und online mit echten Daten getestet (siehe „Stand der Prüfung“) – noch ohne Bambu Studio und ohne Probedruck.
+**Generator 3D-Shop 3.4 · Stand 23.12.2026** · Teil des Generator 3D-Shop (Startseite → *Topografie erstellen*), Kundenversion: *3D-Reliefkarte*. Grundlage ist der Topografie-Generator 4.0 von Lennart ([github.com/lennartbrokate-hue/Topographie-Generator-](https://github.com/lennartbrokate-hue/Topographie-Generator-), dort unverändert); seit dem Treffen vom 21.12.2026 wird er hier weitergebaut. Rechenkern für Flächen und Körper, Projektdatei, Prüfungen, Plattenbelegung, Schlüssellöcher und Standfüße teilt sie sich mit der Stadtkarte. Mit nachgebildeten Diensten und online mit echten Daten getestet (siehe „Stand der Prüfung“) – noch ohne Bambu Studio und ohne Probedruck.
 
 **Standardfarben** (Bambu PLA Matte, Standardpalette): **Weiß** für Rahmen, Sockel und Schnee, **Marineblau** für Gewässer, Schrift und Markierung, **Grün** fürs Land, **Grau** für Fels. Eine farbige Strecke (GPX) ist **Rot** und nimmt den Platz von Grau – mehr als vier Farben fasst ein AMS nicht.
 
@@ -82,7 +82,7 @@ Eine Höhenlinie als Farbgrenze wirkt hart. Mit **Übergänge: Natürlich** (Sta
 
 1. **Gebiet** – Suche (Gebirge, Insel, Ort, Land oder Koordinaten); hat der Treffer einen Umriss, stellt er die Breite ein. Kartenbreite per Regler, Feld oder Schnellwahl (Tal 15 km, Gebirge 60 km, Region 250 km, Land 900 km, Europa 4.000 km). Auf der Karte am ⊕ verschieben. **Inseln und Küsten ausblenden:** „Landmassen zeigen“ färbt jede Landmasse ein – antippen macht sie zu Meer. „Nur die Landmasse in der Mitte“ behält die Mitte und alle Inseln, die ganz auf der Karte liegen; was der Kartenrand anschneidet (gegenüberliegendes Festland), wird Meer.
 2. **Form und Größe** – Quadrat, Rechteck, Kreis, Sechseck; Breite (Standard 200 mm), beim Rechteck auch die Höhe.
-3. **Relief und Höhenfarben** – die zwei Regler der Automatik, Fels und Schnee an/aus, Übergänge natürlich oder gerade. *Feineinstellungen:* feste Überhöhung, Sockel (bis zum Meeresspiegel, Standard 2 mm), Glättung, amtliche Laserscan-Höhen (bis 25 km Breite: Deutschland, Schweiz, Niederlande, Frankreich, Spanien, Tschechien, USA, Japan).
+3. **Relief und Höhenfarben** – die zwei Regler der Automatik, Fels und Schnee an/aus, Übergänge natürlich oder gerade. *Feineinstellungen:* feste Überhöhung, Sockel (bis zum Meeresspiegel, Standard 2 mm), Glättung, amtliche Höhen (Geländemodell der Vermessung, bis 25 km Breite). Darunter steht, was es für den gewählten Ausschnitt gibt, zum Beispiel „Geländemodell 1 m aus dem Laserscan (ARSO, über Mapterhorn)“ – siehe „Höhendaten“.
 4. **Gewässer** – Meer, Seen (eben), Flüsse farbig, eingetieft oder aus; Bäche (nur bis 60 km). *Feineinstellungen:* Flussbreite, „Flüsse auch oberhalb des Rahmens farbig“.
 5. **Strecke** – GPX-Datei laden (auch per Ziehen ins Fenster), Ausschnitt anpassen. Darstellung **Rot** (erhaben, eigene Farbe), **Erhaben** in Landfarbe oder **Eingetieft**. Start ● und Ziel ■. Rückseite: Name, Datum, Strecke, Höhenmeter, Dauer und Tempo.
 6. **Markierung** – Herz, Stern, Punkt oder Pin, in der Kartenmitte, auf dem Suchergebnis oder frei gezogen. Gedruckt als ebene Plattform mit farbiger Deckschicht (siehe „Farbwechsel“).
@@ -101,6 +101,41 @@ Laut Treffen vom 21.12.2026 kommt die Reliefkarte erst in **Phase 2** in den Sho
 
 ---
 
+## Höhendaten: woher und wie genau
+
+| Kartenbreite | Quelle | Raster |
+|---|---|---|
+| bis 25 km, „Amtliche Höhen“ an (Standard) | Geländemodell der Vermessung: Deutschland, Schweiz, Niederlande, Frankreich, Spanien, Tschechien, Japan direkt beim Amt; seit 3.4 über die Sammlung Mapterhorn auch Österreich, Italien (Südtirol, Trentino, Aostatal, Lombardei, Piemont, Sizilien besonders genau), Slowenien, Slowakei, Polen, Rumänien (teilweise), Norwegen, Schweden, Finnland, Dänemark, Island, Estland, Lettland, Großbritannien, Belgien, Luxemburg, Portugal, Zypern, USA, Kanada, Australien, Neuseeland, Taiwan | 0,4–5 m, in Italien stellenweise und in Island 10 m, in Lettland und Taiwan 20 m |
+| größer, oder ein Land ohne freies Geländemodell (Irland, Griechenland, Kroatien, Ungarn, Bulgarien, Serbien, Malta, Litauen, Ukraine, Türkei u. a.) | Terrain Tiles, weltweit | etwa 30 m, in manchen Ländern 10 m |
+
+- **Warum nur bis 25 km?** Ein Rasterpunkt der Karte ist dort schon rund 50 m breit. An zehn Orten gemessen macht das feinere Gelände bei 40 km Breite fast überall höchstens eine Schicht aus (0,2 mm).
+- **Mitten in Deutschland** wird Mapterhorn nicht gefragt; das Gelände kommt wie bisher aus dem DGM5 (5 m). Nur an den Grenzen liefert es das Gelände auf der anderen Seite.
+- **Fällt Mapterhorn aus,** entsteht die Karte aus den Terrain Tiles. Intern steht das im Prüfbericht („Genauere Höhen waren beim Laden nicht erreichbar …“), auch bei Kundenaufträgen; „Daten neu laden“ versucht es noch einmal.
+- **Aufträge bis 3.3.1** ergeben weiter genau dasselbe Modell, ohne neuen Abruf. Erst „Daten neu laden“ (*Auftrag und Daten*) holt die neuen Höhen.
+- **Lücken in den Terrain Tiles:** Am Ätna, in der Hohen Tatra und an anderen Stellen fehlen dort ganze Streifen. Seit 3.4 füllt der Generator sie aus der gröberen Zoomstufe; vorher wurden daraus ohne Warnung 0 m (Karten bis etwa 7 km Breite). Einzelheiten in [DATENQUELLEN.md](DATENQUELLEN.md).
+
+<p><img src="bilder/topografie/hoehen_alt_neu.png" width="100%" alt="Triglav, Langkofel und Ätna: oben aus den Terrain Tiles, unten aus dem Laserscan mit scharfen Graten und deutlichen Kratern"></p>
+
+Alt gegen neu, mit echten Daten gemessen am 23.12.2026 (Quadrat 200 mm; alt = „Amtliche Höhen“ aus, also Terrain Tiles):
+
+| Karte | Gipfel in echt | höchster Punkt im Modell alt → neu | Relief alt → neu | Farbwechsel | Druckzeit (Richtwert) | mindestens eine Schicht Unterschied |
+|---|---|---|---|---|---|---|
+| Triglav, 8 km | 2.864 m | 2.777 → 2.856 m | 28,0 → 26,9 mm (0,65- → 0,6-fach) | 45 → 44 | 185 → 192 min | auf 47 % der Fläche |
+| Triglav, 15 km | 2.864 m | 2.772 → 2.844 m | 23,2 → 23,9 mm | 50 → 50 | 219 → 224 min | 34 % |
+| Kriváň (Hohe Tatra), 5 km | 2.495 m | 2.450 → 2.489 m | 27,9 → 26,6 mm (0,6- → 0,55-fach) | 66 → 64 | 222 → 224 min | 37 % |
+| Langkofel (Dolomiten), 8 km | 3.181 m | 3.130 → 3.161 m | 26,1 → 26,7 mm | 59 → 59 | 231 → 233 min | 26 % |
+| Langkofel, 15 km | 3.181 m | 3.128 → 3.150 m | 21,2 → 21,5 mm | 63 → 65 | 247 → 250 min | 20 % |
+| Watzmann, 15 km (der deutsche Teil war schon in 3.3.1 so genau) | 2.713 m | 2.648 → 2.686 m | 22,2 → 22,6 mm | 56 → 56 | 244 → 247 min | 25 % |
+| Ätna, 5 km | rund 3.350 m, ändert sich mit den Ausbrüchen | 3.320 → 3.319 m | 26,0 → 26,2 mm | 26 → 28 | 151 → 152 min | 24 % |
+| Møns Klint, 8 km | 143 m | 139 → 140 m | 4,6 → 4,6 mm | 34 → 32 | 236 → 233 min | 22 % des Landes |
+| Großglockner, 8 km | 3.798 m | 3.783 → 3.783 m | 28,3 → 28,3 mm | 58 → 57 | 222 → 221 min | 15 % |
+| Ben Nevis, 15 km | 1.345 m | 1.327 → 1.340 m | 15,6 → 15,7 mm | 49 → 49 | 237 → 237 min | 7 % des Landes |
+| Lofoten, 25 km | – | 1.080 → 1.095 m | 9,9 → 10,0 mm | 52 → 52 | 273 → 280 min | 5 % des Landes |
+
+**Was man davon sieht:** auf Karten bis etwa 15 km Breite schärfere Grate, steilere Wände und klarere Täler, dazu Gipfel, die bis zu 1 mm höher stehen. In Österreich und Norwegen ist der Unterschied klein, weil die Terrain Tiles dort schon ein gutes Modell enthalten. Bei 25 km sieht man fast nichts mehr. Fels und Schnee liegen gleich (höchstens 1 Prozentpunkt Unterschied), Farbwechsel ±2, Druckzeit höchstens 7 Minuten mehr. Die Höhen laden schneller als vorher (0,1–0,7 statt 0,9–1,7 s), die Auftragsdatei bleibt etwa gleich groß (0,3–3,4 MB, an der deutschen Grenze bis 4,5 MB). Der höchste Punkt im Modell liegt etwas unter dem Gipfel, weil ein Rasterpunkt das Gelände in seinem Umkreis mittelt.
+
+**Die Automatik** stellt mit den genaueren Höhen dieselbe Überhöhung ein, nur zwei steile kleine Karten rutschen beim Runden eine Stufe tiefer (Triglav und Kriváň).
+
 ## Aufbau des Modells
 
 ```
@@ -116,7 +151,7 @@ Laut Treffen vom 21.12.2026 kommt die Reliefkarte erst in **Phase 2** in den Sho
 - **Raster:** etwa 520 Punkte über die Breite (am Handy 400; ein Auftrag vom Handy behält sein Raster, damit intern genau dasselbe Modell entsteht). Tiefstes Land 0,4 mm über dem Meeresspiegel; Seen eben und Flüsse je 0,4 mm unter dem Ufer.
 - **Projektion:** flächentreue Azimutalprojektion um die Kartenmitte – auch Europa ohne die Verzerrung der Webkarte. (Die Auswahl auf der Karte zeigt den Ausschnitt deshalb bei großen Karten mit gebogenen Kanten.)
 - **Mit Schlüssellöchern** wächst der Sockel mit dem Rahmen (5 statt 2 mm): Das Gelände sitzt immer gleich tief im Rahmen.
-- **Höhen:** bis 25 km Breite amtliche Laserscan-Modelle, wo es sie gibt, sonst Terrain Tiles. **Gewässer:** bis 60 km OpenStreetMap, darüber Natural Earth.
+- **Höhen:** bis 25 km Breite amtliche Geländemodelle, wo es sie gibt, sonst Terrain Tiles (siehe „Höhendaten“). **Gewässer:** bis 60 km OpenStreetMap, darüber Natural Earth.
 
 ## Farbwechsel – was sie kostet
 
@@ -146,15 +181,20 @@ Typisch ohne Strecke: 25–50 Farbwechsel. Die Markierung sitzt am Steilhang etw
 ## Recht und Quellen
 
 - Die Quellen der Höhendaten und Gewässer stehen auf der Rückseite, im Prüfbericht und in `LIESMICH.txt`. **Sie gehören auch ins Angebot und auf den Beileger** – vollständige Texte in [DATENQUELLEN.md](DATENQUELLEN.md).
-- **Großbritannien und Neuseeland:** Die Terrain Tiles nennen dort Vermerke mit „All rights reserved“. Liegt die Kartenmitte dort, warnt der Generator – vor einem Verkauf die Bedingungen prüfen.
+- **Geländemodelle über Mapterhorn:** Auf der Rückseite steht der kurze Vermerk („Höhen: ARSO, Copernicus (über Mapterhorn)“), im Prüfbericht und in `LIESMICH.txt` der ausführliche mit Amt, Datensatz und Lizenz. Der ausführliche gehört ins Angebot.
+- **Großbritannien und Neuseeland:** Die Terrain Tiles nennen dort Vermerke mit „All rights reserved“. Der Generator warnt, wenn auf einer solchen Karte wirklich Terrain Tiles stecken: über 25 km Breite, mit ausgeschalteten amtlichen Höhen oder nach einem Ausfall. Vor einem Verkauf dann die Bedingungen prüfen.
 - **GPX-Dateien** von Kund:innen nur für den Auftrag verwenden und danach löschen (Datenschutzerklärung). Fremde Routen aus Tourenportalen nicht als Motiv übernehmen.
 
-## Stand der Prüfung (22.12.2026)
+## Stand der Prüfung (23.12.2026)
 
+- **Höhendaten aus 3.4, mit echten Daten vor dem Hochladen gerechnet** (23.12.2026, Rechenkern der gebauten Seite im Browser): elf Karten alt gegen neu, siehe Tabelle unter „Höhendaten“, alle Prüfberichte ohne Fehler. Dazu Aoraki in Neuseeland (12 km, 3.698 m im Modell, in echt 3.724 m, keine Lizenz-Warnung mehr) und acht Karten im Flachland von Skagen bis Hamburg. Am Watzmann ist an der Grenze zwischen deutschem und österreichischem Geländemodell keine Stufe zu sehen (Unterschied im Druck meist 0,03 mm, in 3.3.1 waren es 0,14 mm und stellenweise 0,5 mm). **Unverändert:** Zugspitze 40 km besteht aus genau denselben Dreiecken wie in 3.3.1, Garmisch 12 km weicht nur an 37 von 267.000 Punkten um weniger als 0,001 mm ab; Reliefhöhe, Fels und Farbwechsel sind gleich.
+- **Online nach dem Hochladen von 3.4** (23.12.2026, beide Seiten auf GitHub Pages, Byte für Byte gleich mit dem geprüften Bau): intern Triglav 8 km (816–2.856 m, 26,9 mm, 44 Wechsel) und Brocken 8 km (nur DGM5, Mapterhorn wird nicht gefragt); Kundenversion Langkofel 10 km (1.214–3.159 m, 22,8 mm, 65 Wechsel). Diesen Auftrag abgeschickt und über die Startseite intern geöffnet: dasselbe Modell bis auf das letzte Dreieck, kein neuer Abruf. Prüfberichte ohne Fehler.
+- **Aufträge früherer Versionen:** mit 3.1, 3.2, 3.3 und 3.3.1 erzeugt und in 3.4 geöffnet – dieselben Netze, kein Abruf.
+- **Höhendaten in den automatischen Tests:** `test_hoehen.mjs` (welche Quelle wo, hoher Norden, alte Aufträge, Vermerke, leere Kacheln und Gräben, Übergang an der Grenze, Ausfall) und `e2e_hoehen.py` (dasselbe in beiden Fassungen im Browser, Netz nachgebildet).
 - **Rechenkern (Node, in `npm test`):** Automatik (`test_relief.mjs`), 18 Modellvarianten aus echten Höhen (Tirol) und einer künstlichen Insel – alle Formen, Schlüssellöcher, Standfüße, Strecke rot und eingetieft, beide Regler an den Anschlägen, gerade Grenzen, Landmassen (auch vom Kartenrand angeschnitten), ein- und zweifarbig: Netze geschlossen, keine Überschneidung der Farbteile, Projektdateien mit `verify3mf` und lib3mf ohne Fehler (`test_modell.mjs`, `pruefe_dateien.py`). Dazu alle Größen der Kundenversion mit Reinigungsturm und die Markierung am Hang (`test_groessen.mjs`).
 - **Große Karten mit echten Küsten und Flüssen** (Natural Earth, Höhen aus ETOPO): Deutschland, Europa mit „Nur die Landmasse in der Mitte“, Rügen, Island, Skandinavien, Italien, Alpen, Neuseeland (mit Lizenz-Hinweis), Mittelmeer 6.000 km – ohne Fehler, 26–60 Farbwechsel.
 - **Browser (Chrome, Netz nachgebildet):** Kundenversion am Rechner und am Handy (Touch), Auftrag in der internen Fassung öffnen (auch der vom Handy: dasselbe Modell ohne neuen Abruf), beide Regler, Downloads, Landmassen, Ausfall der Gewässer-Dienste – 116 Prüfungen ohne Fehler. Die Tests von Stadtkarte, Lithophanie und Kundenversion laufen unverändert durch.
 - **Online mit echten Daten** (21.12.2026 abends und in der Nacht zum 22.12., Chrome am Rechner, beide Seiten auf GitHub Pages): interne Fassung – Zugspitze 40 km (13,2 mm, Fels ab 2.125 m auf 6 % der Fläche, 13 Seen, 42 Farbwechsel), Garmisch 12 km mit amtlichem DGM5 (25 mm, 50 Wechsel), Rügen 75 km mit „Nur die Landmasse in der Mitte“ (Festland wird Meer, Hiddensee bleibt, 25 Wechsel), Mecklenburg 60 km (97 Seen, 31 Wechsel), Deutschland 900 km (41 Wechsel), Europa 4.000 km (Afrika wird Meer, 42 Wechsel), Jotunheimen 60 km (85 Wechsel, siehe oben; der Hinweis nennt „Seen in vielen Höhen (Wasserfarbe in 38 Schichten über dem Rahmen)“), Strecke als GPX-Datei ohne Höhen (Testlinie Garmisch–Reintal–Zugspitze, 361 Punkte, 22 km: Der Ausschnitt stellt sich auf die Strecke ein – 13 km –, die Höhen kommen aus dem amtlichen Geländemodell, Relief 24,4 mm, 0,8-fach gestaucht; rot 162 Wechsel, in Landfarbe 52). Kundenversion – Suche „Watzmann“, Herz, 3D-Ansicht (11,6 mm, 49 Wechsel), Regler +30 % (15 mm). Alle Prüfberichte ohne Fehler; Rechnen 10–23 s, mit Laden der Daten 40–100 s. Die online abgerufenen Seiten sind Byte für Byte gleich mit dem geprüften Bau.
-- **Offen:** echte Handys, Bambu Studio, Probedruck (Stand auf den Füßen, Schlüssellöcher, Lesbarkeit der Rückseite, Plattform der Markierung); eine echte aufgezeichnete Tour (mit Höhen und Zeiten) und der Auftragsweg der Kundenversion bis „Auftrag öffnen“ mit echten Daten; die Höhen für Fels und Schnee im Binnenland Skandinaviens.
+- **Offen:** wie die feineren Grate im Druck wirken; echte Handys, Bambu Studio, Probedruck (Stand auf den Füßen, Schlüssellöcher, Lesbarkeit der Rückseite, Plattform der Markierung); eine echte aufgezeichnete Tour (mit Höhen und Zeiten); die Höhen für Fels und Schnee im Binnenland Skandinaviens.
 
 Wünsche für die nächste Version stehen in [Liste_naechste_Version.md](Liste_naechste_Version.md) – darunter der Rahmen als eigenes Teil und die Strecke als Einlage (beides von Lennart).
