@@ -10,6 +10,7 @@
 //   w: 1          klein: darf bis 1,6-fach größer werden, wenn Platz ist (g: 1 auch, wenn es eng ist)
 //   s: [ab, h]    Turm im amtlichen Modell zu niedrig: Teile über ab m werden bis h m gestreckt
 //   p: [x, y, …]  weitere amtliche Gebäude, die dazugehören (Meter nach Osten und Norden vom Punkt aus)
+//   o: h          offener Hof: Dachflächen unter h m sind im amtlichen Modell nur eine Bodenplatte und entfallen (seit 3.9)
 //   m: 1          Name ist als Marke eingetragen: nicht zeigen und nicht damit werben
 //   a: 1          Rechte angefragt (Deutsche Funkturm): nur Höhe der amtlichen Form, keine eigene Form, Name nicht zeigen
 //   ab: 'JJJJ-MM-TT'  Rechte laufen an diesem Tag ab, vorher zählt der Eintrag nicht
@@ -32,7 +33,7 @@ export const LISTE = [
   ['B17', 'Schloss Bellevue', 'Berlin', 52.517376, 13.352533, 22, 'Boumann † 1803', { p: [92, 16, 98, 9] }],
   ['X21', 'Neue Synagoge', 'Berlin', 52.524979, 13.394315, 44, 'Knoblauch † 1865, Stüler † 1865'],
   ['X22', 'Bode-Museum', 'Berlin', 52.521658, 13.395043, 49, 'Ihne † 1917'],
-  ['X24', 'Zitadelle Spandau', 'Berlin', 52.540252, 13.21179, 32, 'Historischer Bau'],
+  ['X24', 'Zitadelle Spandau', 'Berlin', 52.540252, 13.21179, 32, 'Historischer Bau', { o: 2.5 }],
   ['P01', 'Schloss Sanssouci', 'Potsdam', 52.40417, 13.038435, 11, 'Knobelsdorff † 1753. Name auch als Marke eingetragen', { m: 1, p: [32, 30, -36, 28] }],
   ['P02', 'Neues Palais', 'Potsdam', 52.401307, 13.015897, 55, 'Büring † 1788, Manger † 1790', { p: [0, 1] }],
   ['P03', 'Nikolaikirche', 'Potsdam', 52.396295, 13.060946, 77, 'Schinkel † 1841, Persius † 1845, Stüler † 1865'],
@@ -87,7 +88,7 @@ export const LISTE = [
   ['MS2', 'Lambertikirche', 'Münster', 51.962896, 7.62888, 90, 'Hilger Hertel † 1890, Bernhard Hertel † 1927'],
   ['MS3', 'Schloss', 'Münster', 51.963612, 7.613132, 23, 'Schlaun † 1773'],
   ['DT1', 'Hermannsdenkmal', 'Detmold', 51.91167, 8.83944, 53.4, 'Bandel † 1876', { w: 1 }],
-  ['PW1', 'Kaiser-Wilhelm-Denkmal', 'Porta Westfalica', 52.2454, 8.9053, 80, 'Schmitz † 1916'],
+  ['PW1', 'Kaiser-Wilhelm-Denkmal', 'Porta Westfalica', 52.2454, 8.9053, 50, 'Schmitz † 1916. Nicht dabei: Ringterrasse mit Besucherzentrum (Neubau 2018, Büro Bastian)'],
   ['BI1', 'Sparrenburg', 'Bielefeld', 52.014891, 8.5269, 37, 'Historischer Bau. Nicht dabei: Besucherzentrum von Dudler (lebt)', { p: [-4, -24, -8, 7] }],
   ['X31', 'Schloss Drachenburg', 'Königswinter', 50.668769, 7.206301, 23, 'Bau von 1884'],
   ['HB1', 'Rathaus', 'Bremen', 53.076072, 8.807759, 32, 'Historischer Bau'],

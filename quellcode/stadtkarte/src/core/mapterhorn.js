@@ -7,11 +7,12 @@
 // Welche Quellen in einem Gebiet stecken, steht je Kachel der Zoomstufe 12 in coverage-index.pmtiles.
 //
 // Wo es nur das weltweite Modell Copernicus GLO-30 gibt (30 m), bringt Mapterhorn nichts Neues: Dann
-// bleibt es bei den Terrain Tiles wie bisher. Dasselbe gilt, wenn alle Quellen aus einem Land stammen,
-// dessen eigener Dienst schon geliefert hat (laserdata.js, TERRAIN_SOURCES).
+// bleibt es bei den Terrain Tiles wie bisher – außer im hohen Norden (isNorth). Dasselbe gilt, wenn alle Quellen
+// aus einem Land stammen, dessen eigener Dienst schon geliefert hat (laserdata.js, TERRAIN_SOURCES).
 import { getBuffer, getRange, pool, rgba, decodePixel, lon2tile, lat2tile } from './laserdata.js';
 import { PMTiles } from './pmtiles.js';
 import { DE_INNEN, OHNE_MODELL, within, clipRing } from './umrisse.js';
+import { GLO30 } from './quellen.js';
 
 const TILES = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';
 const INDEX = 'https://download.mapterhorn.com/coverage-index.pmtiles';
@@ -19,26 +20,53 @@ const TS = 512;
 const BASE_Z = 12; // so fein gibt es Kacheln überall
 const MAX_RES = 20; // gröbere Quellen (GLO-30) zählen nicht als Laserscan
 const WAIT = 20000; // so lange auf eine Antwort warten (ms); danach gilt Mapterhorn als nicht erreichbar
+
+/**
+ * Hoher Norden (seit 3.9): Die feinen Terrain Tiles (ab Zoom 11) stammen dort meist aus ArcticDEM, und dessen Höhen zählen
+ * ab dem Ellipsoid statt ab dem Meeresspiegel. Island lag dadurch 67 m zu hoch, Spitzbergen, Tromsø und Kiruna 30 m, Nordkanada
+ * bis 42 m zu tief. Hier gilt deshalb auch GLO-30, wenn es nichts Genaueres gibt.
+ */
+export const isNorth = (bbox) => bbox[2] > 59.9;
 // Kacheln werden nach Norden schmaler: Eine 25 km breite Karte braucht im Verzeichnis der Quellen in den Alpen rund 30,
 // auf den Lofoten 80, auf Spitzbergen 210 und in Nordgrönland über 800. Fast alle haben denselben Inhalt, und der wird
 // nur einmal geladen (pmtiles.js).
 const MAX_INDEX = 3000;
 
 // Kurzname für die Rückseite der Karte und Lizenz; dazu das Land (Vorsilbe der Kennung), damit ein Land,
-// dessen eigener Dienst schon geliefert hat, nicht doppelt geladen wird.
+// dessen eigener Dienst schon geliefert hat, nicht doppelt geladen wird. Die Vorsilbe zählt nur, wenn danach höchstens die
+// Rasterweite und ein, zwei Buchstaben kommen („us1ba“, „es5a“): Bis 3.8 hieß Israel („isr10“) auf der Karte „Island“,
+// Spitzbergen („nosvalbard“) „Kartverket“ und die Färöer („dkfaroe“) „Klimadatastyrelsen“.
 const NAMES = {
   at1: 'BEV', at10: 'geoland.at', atburgenland: 'Land Burgenland', atkaernten: 'Land Kärnten', atoberoesterreich: 'Land Oberösterreich', atsalzburg: 'Land Salzburg',
-  beflanders: 'Digitaal Vlaanderen', bewallonie: 'SPW Wallonie', cy: 'Republik Zypern', dk: 'Klimadatastyrelsen', ee: 'Maa- ja Ruumiamet', fi: 'Maanmittauslaitos',
-  is: 'Island (NÍ)', itbozen: 'Provinz Bozen', itlombardia: 'Regione Lombardia', itpiemonte: 'Regione Piemonte', itaosta: 'Valle d\'Aosta', itsicily: 'Regione Siciliana',
-  ittrentino: 'Provincia di Trento', tinitaly: 'INGV (TINITALY)', aalv: 'LGIA', lu: 'ACT Luxemburg', no: 'Kartverket', pl: 'GUGiK', pt: 'DGT Portugal', ptmadeira: 'Madeira (DROTE)',
-  ro: 'ANCPI', se: 'Lantmäteriet', si: 'ARSO', sk: 'ÚGKK SR', ukengland: 'Environment Agency', ukscotland: 'Scottish Government', ukwales: 'Welsh Government',
-  glo30: 'Copernicus', es: 'scne.es', cz: 'ČÚZK', cahrdem: 'NRCan', nz: 'LINZ', us: 'USGS', usgs: 'USGS',
+  beflanders: 'Digitaal Vlaanderen', bewallonie: 'SPW Wallonie', cy: 'Republik Zypern', dk: 'Klimadatastyrelsen', dkfaroe: 'Umhvørvisstovan (Färöer)', dkgreenland: 'Klimadatastyrelsen',
+  ee: 'Maa- ja Ruumiamet', fi: 'Maanmittauslaitos', is: 'Náttúrufræðistofnun (Island)', isr: 'ASTER GDEM (METI, NASA)',
+  itbozen: 'Provinz Bozen', itlombardia: 'Regione Lombardia', itpiemonte: 'Regione Piemonte', itaosta: 'Valle d\'Aosta', itsicily: 'Regione Siciliana',
+  itsardegnacostiera: 'Regione Sardegna', itsardegnaurban: 'Regione Sardegna',
+  ittrentino: 'Provincia di Trento', tinitaly: 'INGV (TINITALY)', aalv: 'LGIA', aatw: 'MOI Taiwan', lu: 'ACT Luxemburg', no: 'Kartverket', nosvalbard: 'Norsk Polarinstitutt', pl: 'GUGiK', pt: 'DGT Portugal', ptmadeira: 'Madeira (DROTE)',
+  ro: 'ANCPI', rw: 'NLA Ruanda', se: 'Lantmäteriet', si: 'ARSO', sk: 'ÚGKK SR', ukengland: 'Environment Agency', ukscotland: 'Scottish Government', ukwales: 'Welsh Government',
+  glo30: 'Copernicus', es: 'scne.es', esmdt50: 'scne.es', cz: 'ČÚZK', cahrdem: 'NRCan', nz: 'LINZ', us: 'USGS', usgs3dep13: 'USGS', jpdem: 'GSI Japan', autas: 'LIST Tasmanien',
 };
 const COUNTRY = { de: 'DE', ch: 'CH', swiss: 'CH', nl: 'NL', fr: 'FR', es: 'ES', cz: 'CZ', us: 'US', jp: 'JP' };
 
+/** Kurzname zu einer Kennung: genau dieser Eintrag oder der einer Vorsilbe, nach der nur Rasterweite und Blatt kommen. */
+const nameOf = (id) => {
+  for (let n = id.length; n > 0; n--) if (NAMES[id.slice(0, n)] !== undefined && /^\d*[a-z]{0,2}$/.test(id.slice(n))) return NAMES[id.slice(0, n)];
+  return null;
+};
+/** Land zu einer Kennung (nur Länder mit eigenem Dienst). */
 const byPrefix = (table, id) => {
   for (let n = id.length; n > 0; n--) if (table[id.slice(0, n)] !== undefined) return table[id.slice(0, n)];
   return null;
+};
+
+// Vorgeschriebener Wortlaut, wo Amt, Datensatz und Lizenz nicht genügen
+const PFLICHT = {
+  glo30: GLO30,
+  ukengland: '© Environment Agency copyright and/or database right 2022. All rights reserved.',
+  ukscotland: 'Crown copyright Scottish Government, SEPA and Scottish Water (2012)',
+  cahrdem: 'Contains information licensed under the Open Government Licence – Canada.',
+  isr: 'ASTER GDEM is a product of METI and NASA.',
+  jpdem: '国土地理院の基盤地図情報（数値標高モデル）を加工して作成',
 };
 
 /** Ein zweiter Versuch bei kurzen Aussetzern: Sonst fiele die ganze Karte auf die gröberen Daten zurück. */
@@ -104,11 +132,12 @@ export async function mapterhornSources(bbox) {
 /** Quellenvermerk: kurz (Rückseite der Karte) und ausführlich (Prüfbericht, LIESMICH.txt). */
 export function mapterhornCredit(sources) {
   const short = [];
-  for (const s of sources) { const n = byPrefix(NAMES, s.id) || s.short || s.producer || s.id; if (!short.includes(n)) short.push(n); }
+  for (const s of sources) { const n = nameOf(s.id) || s.short || s.producer || s.id; if (!short.includes(n)) short.push(n); }
   const lic = (s) => String(s.license || '').replace(/^Creative Commons.*\((CC BY[^)]*)\)$/i, '$1');
+  const must = [...new Set(sources.map((s) => byPrefix(PFLICHT, s.id)).filter(Boolean))];
   return {
     kurz: `${short.join(', ')} (über Mapterhorn)`,
-    lang: `Geländemodelle über Mapterhorn (mapterhorn.com), Daten verändert: ${sources.map((s) => `${s.producer || s.short} – ${s.name} [${lic(s)}]`).join('; ')}`,
+    lang: `Geländemodelle über Mapterhorn (mapterhorn.com), Daten verändert: ${sources.map((s) => `${s.producer || s.short} – ${s.name} [${lic(s)}]`).join('; ')}${must.length ? `. ${must.join(' ')}` : ''}`,
   };
 }
 
@@ -118,11 +147,14 @@ function freshSources(sources, used) {
   return sources.filter((s) => s.res <= MAX_RES && !have.has(byPrefix(COUNTRY, s.id)));
 }
 
-/** Bezeichnung für die Oberfläche (die feinsten Modelle im Ausschnitt) oder null, wenn es nichts Genaueres als GLO-30 gibt. */
-export function mapterhornLabel(sources, used = []) {
+/**
+ * Bezeichnung für die Oberfläche (die feinsten Modelle im Ausschnitt) oder null, wenn es nichts Genaueres als GLO-30 gibt.
+ * north (isNorth): Dort zählt auch GLO-30.
+ */
+export function mapterhornLabel(sources, used = [], north = false) {
   const fresh = freshSources(sources, used), res = fresh.length && fresh[0].res;
-  if (!res) return null;
-  const names = [...new Set(fresh.filter((s) => s.res === res).map((s) => byPrefix(NAMES, s.id) || s.short))];
+  if (!res) return north && sources.length ? 'Geländemodell 30 m (Copernicus GLO-30, über Mapterhorn)' : null;
+  const names = [...new Set(fresh.filter((s) => s.res === res).map((s) => nameOf(s.id) || s.short))];
   return `Geländemodell ${String(res).replace('.', ',')} m${res <= 5 ? ' aus dem Laserscan' : ''} (${names.join(', ')}, über Mapterhorn)`;
 }
 
@@ -164,15 +196,17 @@ async function tileData(z, x, y, ctx, cache) {
 
 /**
  * Gelände für den Ausschnitt laden (Format wie fetchDem: kind 'tiles') oder null, wenn es dort nichts
- * Genaueres als GLO-30 oder nur Quellen bereits genutzter Länder gibt. used: Quellen aus TERRAIN_SOURCES,
- * die schon etwas geliefert haben.
+ * Genaueres als GLO-30 (im hohen Norden genügt es) oder nur Quellen bereits genutzter Länder gibt. used: Quellen aus
+ * TERRAIN_SOURCES, die schon etwas geliefert haben.
  */
 export async function loadMapterhorn(bbox, cellM, used = [], ctx = {}) {
-  const sources = await mapterhornSources(bbox);
+  const sources = await mapterhornSources(bbox), north = isNorth(bbox);
   const fresh = freshSources(sources, used);
-  if (!fresh.length) return null;
+  if (!fresh.length && !(north && sources.length)) return null;
+  // nur GLO-30: Wald und Häuser stecken überall darin (eine Fläche statt vieler einzelner Kacheln)
+  const coarse = fresh.length ? sources.coarse : [[bbox[0] - 1, bbox[1] - 1, bbox[0] - 1, bbox[3] + 1, bbox[2] + 1, bbox[3] + 1, bbox[2] + 1, bbox[1] - 1]];
   const lat = (bbox[0] + bbox[2]) / 2;
-  const target = Math.max(fresh[0].res, cellM / 1.5);
+  const target = Math.max(fresh.length ? fresh[0].res : 30, cellM / 1.5);
   let z = Math.round(Math.log2((156543.03 * Math.cos((lat * Math.PI) / 180)) / (TS / 256) / target));
   z = Math.max(BASE_Z - 2, Math.min(16, z));
   let r;
@@ -200,8 +234,8 @@ export async function loadMapterhorn(bbox, cellM, used = [], ctx = {}) {
   });
   return {
     kind: 'tiles', z: z + 1, tx0, ty0, w, h, data, bbox,
-    source: 'mapterhorn', label: mapterhornLabel(sources, used),
-    credits: [mapterhornCredit(sources)], sources: sources.map((s) => s.id), ...(sources.coarse.length ? { coarse: sources.coarse } : {}),
+    source: 'mapterhorn', label: mapterhornLabel(sources, used, north),
+    credits: [mapterhornCredit(sources)], sources: sources.map((s) => s.id), ...(coarse.length ? { coarse } : {}),
   };
 }
 

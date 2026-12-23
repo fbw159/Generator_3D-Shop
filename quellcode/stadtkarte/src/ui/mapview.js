@@ -1,5 +1,6 @@
 // mapview.js – Kartenansicht (Leaflet) mit Ausschnitt, Mittelpunkt und Markierung.
 import L from 'leaflet';
+import { BASEMAP_HTML } from '../core/quellen.js';
 
 const TILES = {
   osm: {
@@ -10,7 +11,7 @@ const TILES = {
   bm: {
     name: 'basemap.de (nur Deutschland)',
     url: 'https://sgx.geodatenzentrum.de/wmts_basemapde/tile/1.0.0/de_basemapde_web_raster_farbe/default/GLOBAL_WEBMERCATOR/{z}/{y}/{x}.png',
-    opt: { maxZoom: 19, maxNativeZoom: 18, attribution: '© <a href="https://basemap.de" target="_blank" rel="noopener">basemap.de / BKG</a> (CC BY 4.0)' },
+    opt: { maxZoom: 19, maxNativeZoom: 18, attribution: BASEMAP_HTML },
   },
 };
 

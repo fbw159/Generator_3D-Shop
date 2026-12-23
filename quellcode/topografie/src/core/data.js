@@ -1,7 +1,7 @@
 // data.js – Datenabruf der Topografie im Browser: Höhendaten (Terrain Tiles), Gewässer aus OpenStreetMap
 // (Overpass) bis 60 km Kartenbreite, darüber aus Natural Earth. Alle Punkte als [lon, lat].
 // Aus Lennarts Topografie-Generator 4.0 (data.js); Gipfel, Orte und Skilifte gibt es hier nicht mehr.
-import { OVERPASS_SERVERS, PAUSEN, patience, fetchStart } from '../../../stadtkarte/src/core/osm.js';
+import { OVERPASS_SERVERS, askOverpass, sleep } from '../../../stadtkarte/src/core/osm.js';
 import { decodeTerrarium, repairTiles } from '../../../stadtkarte/src/core/terrain.js';
 
 const D2R = Math.PI / 180;
@@ -14,12 +14,7 @@ export { OVERPASS_SERVERS };
 
 const noop = () => {};
 
-export function sleep(ms, signal) {
-  return new Promise((res, rej) => {
-    const t = setTimeout(res, ms);
-    if (signal) signal.addEventListener('abort', () => { clearTimeout(t); rej(new DOMException('Abgebrochen', 'AbortError')); }, { once: true });
-  });
-}
+export { sleep };
 
 // ---------------------------------------------------------------------------
 // Höhendaten: Terrain Tiles (Terrarium-PNG, AWS Open Data)
@@ -73,10 +68,11 @@ async function loadTile(url, signal) {
 
 /**
  * Höhenraster laden: { kind: 'tiles', z, tx0, ty0, w, h, data: Float32Array (m, NaN = keine Daten), … }. Leere und
- * fehlende Kacheln kommen aus der nächstgröberen Zoomstufe (repairTiles; filled: so viele Bildpunkte).
+ * fehlende Kacheln kommen aus der nächstgröberen Zoomstufe (repairTiles; filled: so viele Bildpunkte). maxZoom: feinste
+ * erlaubte Zoomstufe.
  */
-export async function fetchDem(bbox, cellM, { signal, onProgress = noop } = {}) {
-  const z = chooseZoom(bbox, cellM);
+export async function fetchDem(bbox, cellM, { signal, onProgress = noop, maxZoom = 14 } = {}) {
+  const z = Math.min(maxZoom, chooseZoom(bbox, cellM));
   const t = tileRange(bbox, z);
   const nxT = t.x1 - t.x0 + 1, nyT = t.y1 - t.y0 + 1;
   const w = nxT * 256, h = nyT * 256;
@@ -121,6 +117,33 @@ export async function fetchDem(bbox, cellM, { signal, onProgress = noop } = {}) 
 // ---------------------------------------------------------------------------
 // Gewässer aus OpenStreetMap (Overpass)
 // ---------------------------------------------------------------------------
+/** Bereich [s, w, n, e] an der Datumsgrenze teilen: [{ box, shift }] – shift: so viele Grad kommen zu den Längen der Antwort dazu. */
+export function splitDateline([s, w, n, e]) {
+  if (e > 180) return [{ box: [s, w, n, 180], shift: 0 }, { box: [s, -180, n, e - 360], shift: 360 }];
+  if (w < -180) return [{ box: [s, -180, n, e], shift: 0 }, { box: [s, w + 360, n, 180], shift: -360 }];
+  return [{ box: [s, w, n, e], shift: 0 }];
+}
+
+/**
+ * Gewässer mehrerer Teilbereiche (splitDateline) zusammenfügen: Längen verschieben, Küstenlinien an der Datumsgrenze über
+ * ihre Breite verknüpfen (dort liegen auf beiden Seiten verschiedene Knoten an derselben Stelle).
+ */
+export function joinWater(parts) {
+  if (parts.length === 1 && !parts[0].shift) return parts[0].water;
+  const out = { lakes: [], rivers: [], coast: [] };
+  for (const { water, shift } of parts) {
+    const mv = (pts) => pts.map(([x, y]) => [x + shift, y]);
+    for (const l of water.lakes) out.lakes.push({ ...l, rings: l.rings.map(mv) });
+    for (const r of water.rivers) out.rivers.push({ ...r, pts: mv(r.pts) });
+    for (const c of water.coast) {
+      const nodes = c.nodes && c.nodes.slice();
+      if (nodes) for (const k of [0, nodes.length - 1]) { const p = c.pts[k ? c.pts.length - 1 : 0]; if (Math.abs(Math.abs(p[0]) - 180) < 1e-5) nodes[k] = `d${p[1].toFixed(5)}`; }
+      out.coast.push({ nodes, pts: mv(c.pts) });
+    }
+  }
+  return out;
+}
+
 /** Abfrage: Seen ab einem Mindestumfang, breite Flüsse als Fläche, Flüsse, Kanäle, Küste. */
 export function buildQuery(bbox, minPerimM, opt = {}) {
   const b = `${bbox[0].toFixed(5)},${bbox[1].toFixed(5)},${bbox[2].toFixed(5)},${bbox[3].toFixed(5)}`;
@@ -137,46 +160,55 @@ export function buildQuery(bbox, minPerimM, opt = {}) {
   return `[out:json][timeout:120][maxsize:400000000];\n(\n  ${lines.join('\n  ')}\n);\nout geom qt;`;
 }
 
-function overpassError(text) {
-  const plain = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-  const m = plain.match(/Error\s*:\s*(.{0,140})/i);
-  return m ? m[1].trim() : 'Antwort ist kein JSON';
+/** Abfrage nur der großen Seen (Umfang ab minPerimM) samt Inseln, für Karten über 60 km (mergeLakes). */
+export function buildLakeQuery(bbox, minPerimM) {
+  const b = bbox.map((v) => v.toFixed(5)).join(','), L = Math.round(minPerimM), no = '["water"!~"^(river|canal|stream|oxbow|lock|wastewater|fishpond|harbour|lagoon)$"]';
+  return `[out:json][timeout:120][maxsize:200000000];\n(\n  way["natural"="water"]${no}(if: length() > ${L})(${b});\n  relation["natural"="water"]${no}(if: length() > ${L})(${b});\n);\nout geom qt;`;
+}
+
+/** Fläche eines Sees (m²) aus seinen Ringen [[lon, lat], …]; der größte Ring zählt. */
+export function lakeArea(l) {
+  let best = 0;
+  for (const r of l.rings) {
+    let a = 0, la = 0;
+    for (let i = 0, n = r.length; i < n; i++) { const p = r[i], q = r[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; la += p[1]; }
+    best = Math.max(best, Math.abs(a / 2) * 111320 ** 2 * Math.cos((la / Math.max(1, r.length)) * D2R));
+  }
+  return best;
 }
 
 /**
- * Overpass-Abfrage: alle Server der Reihe nach, dann nach einer Pause wieder von vorn (wie bei der Stadtkarte, osm.js).
- * busy(text, art): art 'load' beim Laden, 'wait' beim Warten auf ausgelastete Server. server: bevorzugter Server (URL).
+ * Seen aus Natural Earth (coarse) durch dieselben aus OpenStreetMap (fine) ersetzen: Ein grober See fällt weg, wenn ein
+ * feiner an seiner Stelle liegt – mindestens ein Sechstel seiner Uferpunkte oder seine Mitte sind darin.
  */
-export async function fetchOverpass(query, { signal, busy = noop, what = 'Gewässer', server = null } = {}) {
-  const order = [OVERPASS_SERVERS.find((s) => s.url === server), ...OVERPASS_SERVERS.filter((s) => s.url !== server)].filter(Boolean);
-  let errors = [];
-  for (let round = 0; round <= PAUSEN.length; round++) {
-    if (round > 0) {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) break; // Gerät ohne Internet: nicht warten
-      for (let sec = PAUSEN[round - 1]; sec > 0; sec--) {
-        busy(`Die Kartenserver sind gerade ausgelastet – neuer Versuch in ${sec} s …`, 'wait');
-        await sleep(1000, signal);
-      }
-    }
-    errors = [];
-    for (const srv of order) {
-      const name = srv.name.replace(/ \(Standard\)$/, '');
-      try {
-        busy(`${what} laden (${name}) …`, 'load');
-        const r = await fetchStart(srv.url, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, signal, patience(srv === order[order.length - 1], round));
-        if (!r.ok) throw new Error(`antwortet mit ${r.status}${r.status === 429 ? ' (zu viele Anfragen)' : r.status >= 502 ? ' (ausgelastet)' : ''}`);
-        const text = await r.text();
-        if (!text.trim().startsWith('{')) throw new Error(overpassError(text));
-        const j = JSON.parse(text);
-        if (j.remark && /error|timed out|out of memory/i.test(j.remark)) throw new Error(j.remark);
-        return { json: j, server: srv.url, bytes: text.length };
-      } catch (e) {
-        if (e.name === 'AbortError') throw e;
-        errors.push(`${name}: ${e.message}`);
-      }
-    }
-  }
-  throw new Error(`${what} konnten nicht geladen werden (${errors.join('; ')}). Bitte in ein paar Minuten noch einmal versuchen.`);
+export function mergeLakes(coarse, fine) {
+  const inside = (x, y, rings) => {
+    let c = false;
+    for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
+    return c;
+  };
+  const covered = (l) => {
+    const r = l.rings.reduce((a, b) => (b.length > a.length ? b : a), []), f = Math.max(1, Math.floor(r.length / 60)), pts = r.filter((_, i) => i % f === 0);
+    const mid = [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length];
+    return fine.some((o) => inside(mid[0], mid[1], o.rings) || pts.filter((p) => inside(p[0], p[1], o.rings)).length * 6 >= pts.length);
+  };
+  return [...fine, ...coarse.filter((l) => !covered(l))];
+}
+
+/** Gewässer ändern sich kaum: Ein Kartenstand bis zu einem Jahr genügt (Stadtkarte: 30 Tage, osm.js). */
+const WATER_AGE_DAYS = 365;
+
+/**
+ * Overpass-Abfrage (askOverpass in osm.js, wie bei der Stadtkarte). busy(text, art): art 'load' beim Laden, 'wait' beim
+ * Warten auf ausgelastete Server. server: bevorzugter Server (URL), brief: nur ein kurzer Versuch (askOverpass).
+ */
+export async function fetchOverpass(query, { signal, busy = noop, what = 'Gewässer', server = null, brief = false } = {}) {
+  const r = await askOverpass(query, {
+    signal, server, what, brief, maxAge: WATER_AGE_DAYS,
+    onLoad: (name, got) => { if (!got) busy(`${what} laden (${name.replace(/ \(Standard\)$/, '')}) …`, 'load'); },
+    onWait: (sec) => busy(`Die Kartenserver sind gerade ausgelastet – neuer Versuch in ${sec} s …`, 'wait'),
+  });
+  return { json: JSON.parse(r.text), server: r.server, bytes: r.text.length, timestamp: r.timestamp };
 }
 
 const keyOf = (p) => p[0].toFixed(7) + ',' + p[1].toFixed(7);
@@ -259,6 +291,7 @@ export function minPerimeter(scale) {
 // Gewässer aus Natural Earth (gemeinfrei) für große Karten
 // ---------------------------------------------------------------------------
 const neCache = new Map();
+export const _test = { forget() { neCache.clear(); } };
 
 async function loadNE(name, { signal, busy = noop } = {}) {
   if (neCache.has(name)) return neCache.get(name);
@@ -300,6 +333,10 @@ export async function fetchNaturalEarth(bbox, res, lat, groundWidth, opt = {}) {
   const padLon = (bbox[3] - bbox[1]) * 0.1, padLat = (bbox[2] - bbox[0]) * 0.1;
   const B = [bbox[1] - padLon, bbox[0] - padLat, bbox[3] + padLon, bbox[2] + padLat]; // [w, s, e, n]
   const inB = (fb) => fb[0] <= B[2] && B[0] <= fb[2] && fb[1] <= B[3] && B[1] <= fb[3];
+  // Reicht der Bereich über die Datumsgrenze, zählt jedes Merkmal auch um 360 Grad verschoben
+  const shifts = B[2] > 180 ? [0, 360] : B[0] < -180 ? [0, -360] : [0];
+  const moved = (coords, sh) => (!sh ? coords : typeof coords[0] === 'number' ? [coords[0] + sh, coords[1]] : coords.map((c) => moved(c, sh)));
+  const each = (features, fn) => { for (const sh of shifts) for (const f of features) { if (!f.geometry) continue; const g = sh ? { ...f.geometry, coordinates: moved(f.geometry.coordinates, sh) } : f.geometry; if (inB(featBox(g))) fn(g, f.properties || {}); } };
   const zEq = equivZoom(lat, groundWidth);
   const names = { land: `ne_${sfx}_land`, lakes: [`ne_${sfx}_lakes`], rivers: [`ne_${sfx}_rivers_lake_centerlines`] };
   const europe = B[0] < 45 && B[2] > -25 && B[1] < 72 && B[3] > 34;
@@ -308,39 +345,33 @@ export async function fetchNaturalEarth(bbox, res, lat, groundWidth, opt = {}) {
   if (opt.sea !== false) {
     const land = await loadNE(names.land, opt);
     const polys = [];
-    for (const f of land.features) {
-      const g = f.geometry;
-      if (!g || !inB(featBox(g))) continue;
+    each(land.features, (g) => {
       const list = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
       for (const poly of list) if (inB(featBox({ coordinates: poly }))) polys.push(poly.map((r) => r.slice(0, -1)));
-    }
+    });
     out.sea = { land: polys };
   }
   if (opt.lakes !== false) {
     for (const nm of names.lakes) {
       const j = await loadNE(nm, opt);
-      for (const f of j.features) {
-        const g = f.geometry, pr = f.properties || {};
-        if (!g || !inB(featBox(g))) continue;
-        if (pr.min_zoom != null && pr.min_zoom > zEq + 1.5) continue;
+      each(j.features, (g, pr) => {
+        if (pr.min_zoom != null && pr.min_zoom > zEq + 1.5) return;
         const list = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
         for (const poly of list) out.lakes.push({ rings: poly.map((r) => r.slice(0, -1)), river: false, name: pr.name_de || pr.name || '' });
-      }
+      });
     }
   }
   if (opt.rivers !== false) {
     for (const nm of names.rivers) {
       const j = await loadNE(nm, opt);
-      for (const f of j.features) {
-        const g = f.geometry, pr = f.properties || {};
-        if (!g || !inB(featBox(g))) continue;
+      each(j.features, (g, pr) => {
         const mz = pr.min_zoom != null ? pr.min_zoom : 6;
-        if (mz > zEq + 0.5) continue;
-        if (/Intermittent/i.test(pr.featurecla || '')) continue;
+        if (mz > zEq + 0.5) return;
+        if (/Intermittent/i.test(pr.featurecla || '')) return;
         const w = 1 + 0.15 * Math.max(0, Math.min(4, zEq - mz));
         const list = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
         for (const line of list) if (line.length >= 2) out.rivers.push({ pts: line, w, name: pr.name_de || pr.name || '' });
-      }
+      });
     }
   }
   return out;

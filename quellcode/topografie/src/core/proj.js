@@ -10,7 +10,7 @@ import { shapeDims, shapePoints } from '../../../stadtkarte/src/core/shapes.js';
 
 // Der Generator 3D-Shop hat eine Versionsnummer für alle Generatoren und beide Fassungen
 // (auch in package.json, kunde/auftrag.js und stadtkarte/src/core/model.js – build.mjs prüft das).
-export const VERSION = '3.8';
+export const VERSION = '3.9';
 export const R_EARTH = 6371008.8;
 const D2R = Math.PI / 180;
 
@@ -181,6 +181,11 @@ export const OFFICIAL_MAX_M = 25000;
 
 /** Gewässerquelle nach Kartenbreite: OpenStreetMap bis 60 km, darüber Natural Earth. */
 export const OSM_MAX_M = 60000;
+/**
+ * Bis zu dieser Kartenbreite kommen große Seen trotzdem aus OpenStreetMap (seit 3.9): In Natural Earth ist das Ufer dort
+ * sichtbar eckig, und Inseln wie die Reichenau fehlen.
+ */
+export const LAKES_MAX_M = 120000;
 export function waterSource(groundWidth) {
   if (groundWidth <= OSM_MAX_M) return 'osm';
   return groundWidth <= 900000 ? 'ne10' : 'ne50';
@@ -200,14 +205,23 @@ export function frameWidthFor(p) {
   return Math.max(+p.frame.width || 0, need);
 }
 
-/** Planung: Maße, Maßstab, Projektion, Umrisse in Grad und Abrufbereich (Grad). */
+/**
+ * Länge lon so, dass sie höchstens 180 Grad neben lon0 liegt. Karten über die Datumsgrenze (Fidschi) bleiben so
+ * zusammenhängend: Ihr Abrufbereich reicht dann z. B. von 179,7 bis 180,3 Grad statt einmal um die Erde (seit 3.9).
+ */
+export const nearLon = (lon, lon0) => (lon - lon0 > 180 ? lon - 360 : lon - lon0 < -180 ? lon + 360 : lon);
+
+/**
+ * Planung: Maße, Maßstab, Projektion, Umrisse in Grad und Abrufbereich (Grad). Längen dürfen an der Datumsgrenze über
+ * ±180 hinausgehen (nearLon).
+ */
 export function planGeometry(pIn) {
   const p = withDefaults(pIn);
   const fw = frameWidthFor(p);
   const d = shapeDims(p.shape, p.width, p.height, fw);
   const scale = d.innerW / p.groundWidth; // mm je m
   const proj = makeProjection(p.center.lat, p.center.lon, scale);
-  const toLL = (pts) => pts.map(([x, y]) => proj.toLatLon(x, y));
+  const toLL = (pts) => pts.map(([x, y]) => { const [lat, lon] = proj.toLatLon(x, y); return [lat, nearLon(lon, p.center.lon)]; });
   const innerPts = shapePoints(p.shape, d.innerW, d.innerH);
   const outerPts = shapePoints(p.shape, d.outerW, d.outerH);
   const m = Math.max(4, 0.04 * d.innerW);
@@ -237,8 +251,11 @@ export function fmtCoord(lat, lon) {
 }
 
 export function fmtInt(n) {
-  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.').replace('-', '−');
 }
+
+/** Höhen von – bis: „0–2.962 m“, unter null „−430 bis 1.020 m“ */
+export const fmtSpan = (lo, hi) => (Math.round(lo) < 0 ? `${fmtInt(lo)} bis ${fmtInt(hi)} m` : `${fmtInt(lo)}–${fmtInt(hi)} m`);
 
 /** Breite in der Natur als Text: unter 10 km eine Nachkommastelle. */
 export function fmtKm(m) {

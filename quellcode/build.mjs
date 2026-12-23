@@ -130,7 +130,22 @@ function seite(vorlage, fassung, aktiv, teile) {
 // ---------------------------------------------------------------------------
 // Bausteine der Generatoren
 // ---------------------------------------------------------------------------
-let stadtCache = null;
+/**
+ * Kundenversion: Die Liste der Wahrzeichen kommt ohne Rechtetexte in die Seite, geschützte Namen (m, a) durch „Bauwerk“
+ * ersetzt – sie dürfen dort nirgends stehen, auch nicht im Quelltext (seit 3.9). Am Modell ändert das nichts.
+ */
+const listeKunde = {
+  name: 'wahrzeichen-kunde',
+  setup(b) {
+    b.onLoad({ filter: /wahrzeichen_liste\.js$/ }, async () => {
+      const { LISTE } = await import('./stadtkarte/src/core/wahrzeichen_liste.js');
+      const rows = LISTE.map(([k, name, ort, lat, lon, h, , x]) => [k, x && (x.m || x.a) ? 'Bauwerk' : name, ort, lat, lon, h, '', ...(x ? [x] : [])]);
+      return { contents: `export const LISTE = ${JSON.stringify(rows)};`, loader: 'js' };
+    });
+  },
+};
+
+let stadtCache = null, kundeWorker = null;
 /** Stadtkarte: Rechenprozess, Leaflet-CSS, WASM, Draco-Dekoder, Schriften – für beide Fassungen gleich. */
 async function stadtAssets() {
   if (stadtCache) return stadtCache;
@@ -165,6 +180,12 @@ const stadtCommon = {
 /** Stadtkarten-Seite aus Vorlage und Oberfläche (main.js intern, kunde/stadtkarte.js). */
 async function stadtPage(fassung, template, entry, extra = []) {
   const a = await stadtAssets();
+  let worker = a.worker;
+  if (fassung === 'kunde') {
+    if (!kundeWorker) kundeWorker = (await esbuild.build({ ...stadtCommon, entryPoints: [r('stadtkarte/src/worker/worker.js')], plugins: [listeKunde] })).outputFiles[0].text;
+    worker = kundeWorker;
+    if (/Neuschwanstein|Heinrich-Hertz|EU-Marke/.test(worker)) throw new Error('build.mjs: geschützte Namen in der Kundenversion');
+  }
   const main = await esbuild.build({ ...stadtCommon, entryPoints: [entry] });
   const html = seite(template, fassung, 'stadtkarte', [
     ...extra,
@@ -173,10 +194,10 @@ async function stadtPage(fassung, template, entry, extra = []) {
     ['/*DRACO_B64*/', a.draco],
     ['/*DRACO_JS*/', safeJs(a.dracoJs)],
     ['/*FONTS_JSON*/', a.fontsJson],
-    ['/*WORKER_JS*/', safeJs(a.worker)],
+    ['/*WORKER_JS*/', safeJs(worker)],
     ['/*MAIN_JS*/', safeJs(main.outputFiles[0].text)],
   ]);
-  return { html, info: `Rechenprozess ${kb(a.worker.length)}, Oberfläche ${kb(main.outputFiles[0].text.length)}, WASM ${kb(a.wasm.length)}, Draco ${kb(a.draco.length)}` };
+  return { html, info: `Rechenprozess ${kb(worker.length)}, Oberfläche ${kb(main.outputFiles[0].text.length)}, WASM ${kb(a.wasm.length)}, Draco ${kb(a.draco.length)}` };
 }
 
 let topoWorker = null;

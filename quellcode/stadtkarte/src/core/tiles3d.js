@@ -79,8 +79,10 @@ function resolveUrl(base, rel) {
  * Alle Inhaltsdateien eines Tilesets, die den Ausschnitt bbox = [s, w, n, e] berühren.
  * fetchJson(url) -> Objekt. Rückgabe [{ url, transform }]. Bei Verfeinerung „REPLACE“ zählen nur die
  * feinsten Kacheln; bei „ADD“ (Gebäude verteilt über alle Ebenen) alle.
+ * onMissing(url, fehler): Ein Teilverzeichnis lässt sich nicht laden – es wird übersprungen (ohne onMissing und
+ * beim Hauptverzeichnis: Fehler).
  */
-export async function collectContents(rootUrl, bbox, { fetchJson, maxJson = 400, onJson } = {}) {
+export async function collectContents(rootUrl, bbox, { fetchJson, maxJson = 400, onJson, onMissing } = {}) {
   const out = [];
   const seen = new Set();
   let nJson = 0;
@@ -105,11 +107,20 @@ export async function collectContents(rootUrl, bbox, { fetchJson, maxJson = 400,
     const batch = queue.splice(0, 6);
     const docs = await Promise.all(batch.map(async (q) => {
       if (++nJson > maxJson) throw new Error('Zu viele Teil-Tilesets für diesen Ausschnitt – bitte einen kleineren Ausschnitt wählen.');
-      const j = await fetchJson(q.url);
+      let j;
+      try {
+        j = await fetchJson(q.url);
+      } catch (e) {
+        if (!onMissing || q.url === rootUrl || e.name === 'AbortError') throw e;
+        onMissing(q.url, e);
+        return null;
+      }
       if (onJson) onJson(nJson);
       return { q, j };
     }));
-    for (const { q, j } of docs) {
+    for (const doc of docs) {
+      if (!doc) continue;
+      const { q, j } = doc;
       const up = (j.asset && j.asset.gltfUpAxis) || 'Y';
       await visit(j.root, q.url, q.m, q.refine);
       for (const o of out) if (o.up == null) o.up = up;

@@ -5,15 +5,16 @@
 // builtParams, builtWorker …), das die Oberfläche anlegt und hierher übergibt.
 // Rechenprozess, Projektdatei und STL laufen über dieselben Bausteine wie die Stadtkarte (deren engine.js).
 import { deflateSync, inflateSync } from 'fflate';
-import { planGeometry, withDefaults, makeProjection, VERSION, OFFICIAL_MAX_M, GROUND_MIN, GROUND_MAX } from '../core/proj.js';
-import { fetchDem, chooseZoom, buildQuery, fetchOverpass, parseWater, fetchNaturalEarth, minPerimeter } from '../core/data.js';
+import { planGeometry, withDefaults, makeProjection, nearLon, VERSION, OFFICIAL_MAX_M, LAKES_MAX_M, GROUND_MIN, GROUND_MAX } from '../core/proj.js';
+import { fetchDem, chooseZoom, buildQuery, buildLakeQuery, fetchOverpass, parseWater, splitDateline, joinWater, lakeArea, mergeLakes, fetchNaturalEarth, minPerimeter } from '../core/data.js';
 import { makeSampler } from '../core/sampler.js';
 import { RELIEF } from '../core/relief.js';
-import { clipRingLL, ringBoxLL, boxesHit } from '../core/raster.js';
+import { clipRingLL, ringBoxLL, boxesHit, simplifyRing } from '../core/raster.js';
 import { parseGpx, trackBbox, fmtDate } from '../core/gpx.js';
 import { candidates, loadTerrain } from '../../../stadtkarte/src/core/laserdata.js';
-import { loadMapterhorn, mapterhornSources, mapterhornLabel } from '../../../stadtkarte/src/core/mapterhorn.js';
-import { newWorker, modelReady, dropBuilt, make3mfBytes, makeStlZip, download, fileSafe, fmtNum, parseCoords, PlaceFollower, sleep, before } from '../../../stadtkarte/src/ui/engine.js';
+import { loadMapterhorn, mapterhornSources, mapterhornLabel, isNorth } from '../../../stadtkarte/src/core/mapterhorn.js';
+import { newWorker, modelReady, dropBuilt, make3mfBytes, makeStlZip, download, fileSafe, fmtNum, parseCoords, plainPlace, PlaceFollower, sleep, before } from '../../../stadtkarte/src/ui/engine.js';
+import { fetchStart } from '../../../stadtkarte/src/core/osm.js';
 
 export { newWorker, modelReady, dropBuilt, make3mfBytes, makeStlZip, download, fileSafe, fmtNum, parseCoords, PlaceFollower, sleep };
 export const APP = 'Topografie-Generator';
@@ -28,7 +29,11 @@ export async function searchPlaces(q) {
     const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&accept-language=de&q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
-    return j.map((x) => ({ lat: +x.lat, lon: +x.lon, name: x.display_name, short: x.name || x.display_name.split(',')[0], bbox: x.boundingbox ? [+x.boundingbox[0], +x.boundingbox[2], +x.boundingbox[1], +x.boundingbox[3]] : null }));
+    return j.map((x) => ({
+      lat: +x.lat, lon: +x.lon, name: x.display_name, short: plainPlace(x.name || x.display_name.split(',')[0]),
+      bbox: x.boundingbox ? [+x.boundingbox[0], +x.boundingbox[2], +x.boundingbox[1], +x.boundingbox[3]] : null,
+      osm: x.osm_type && x.osm_id ? x.osm_type[0].toUpperCase() + x.osm_id : null,
+    }));
   } catch (e) {
     try {
       const r = await fetch(`https://photon.komoot.io/api/?limit=8&lang=de&q=${encodeURIComponent(q)}`);
@@ -36,11 +41,71 @@ export async function searchPlaces(q) {
       return (j.features || []).map((f) => {
         const pr = f.properties || {};
         const ext = pr.extent; // [w, n, e, s]
-        return { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], name: [pr.name, pr.state, pr.country].filter(Boolean).join(', '), short: pr.name || '', bbox: ext ? [ext[3], ext[0], ext[1], ext[2]] : null };
+        return { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], name: [pr.name, pr.state, pr.country].filter(Boolean).join(', '), short: plainPlace(pr.name || ''), bbox: ext ? [ext[3], ext[0], ext[1], ext[2]] : null };
       });
     } catch (e2) {
       throw e;
     }
+  }
+}
+
+/**
+ * Hauptland eines Umrisses (GeoJSON): Zu Frankreich gehören Guayana und Réunion, zu Norwegen Spitzbergen, Fidschi liegt
+ * auf der Datumsgrenze – der Kasten um alles wäre Tausende Kilometer breit. Vom größten Stück aus zählt dazu, was in der
+ * Nähe liegt: annähernd gleich große Teile (ab 40 %; Malaysia) bis 1.500 km, größere Inseln (ab 3 %) bis 300 km oder ein
+ * Zehntel seiner Ausdehnung, kleine bis 12 % davon.
+ * Rückgabe: { bbox: [s, w, n, e], lat, lon (Mitte) }; Längen über die Datumsgrenze hinweg fortlaufend.
+ */
+export function mainPart(geo) {
+  const polys = !geo ? [] : geo.type === 'Polygon' ? [geo.coordinates] : geo.type === 'MultiPolygon' ? geo.coordinates : [];
+  const list = polys.map((q) => {
+    const r = q[0], la = r.reduce((s, c) => s + c[1], 0) / r.length, k = Math.cos((la * Math.PI) / 180);
+    let a = 0;
+    for (let i = 0, n = r.length; i < n; i++) { const c = r[i], d = r[(i + 1) % n]; a += (c[0] * d[1] - d[0] * c[1]) * k; }
+    const [w, s0, e, n] = ringBoxLL(r);
+    return { r, a: Math.abs(a / 2) * 111.32 ** 2, box: [w, s0, e, n] };
+  }).filter((q) => q.a > 0).sort((a, b) => b.a - a.a);
+  if (!list.length) return null;
+  const main = list[0], [w0, , e0] = main.box;
+  const km = (a, b, lat) => Math.hypot((a[0] - b[0]) * 111.32 * Math.cos((lat * Math.PI) / 180), (a[1] - b[1]) * 111.32);
+  const thin = (r) => { const f = Math.max(1, Math.floor(r.length / 150)); return r.filter((_, i) => i % f === 0); };
+  const dist = (p, q) => { let d = Infinity; for (const a of p) for (const b of q) { const v = km(a, b, a[1]); if (v < d) d = v; } return d; };
+  const size = km([main.box[0], main.box[1]], [main.box[2], main.box[3]], (main.box[1] + main.box[3]) / 2);
+  const near = [thin(main.r)], box = main.box.slice();
+  for (const q of list.slice(1)) {
+    // um die Erde herum an das größte Stück heranrücken
+    const mid = (q.box[0] + q.box[2]) / 2, m0 = (w0 + e0) / 2, sh = mid - m0 > 180 ? -360 : mid - m0 < -180 ? 360 : 0;
+    const r = thin(q.r).map(([x, y]) => [x + sh, y]), rel = q.a / main.a, big = rel >= 0.03;
+    const d = Math.min(...(big ? near : near.slice(0, 1)).map((p) => dist(p, r)));
+    if (d > (rel >= 0.4 ? 1500 : big ? Math.max(300, 0.1 * size) : 0.12 * size)) continue;
+    if (big) near.push(r);
+    box[0] = Math.min(box[0], q.box[0] + sh); box[2] = Math.max(box[2], q.box[2] + sh);
+    box[1] = Math.min(box[1], q.box[1]); box[3] = Math.max(box[3], q.box[3]);
+  }
+  const lon = (box[0] + box[2]) / 2;
+  return { bbox: [box[1], box[0], box[3], box[2]], lat: (box[1] + box[3]) / 2, lon: lon > 180 ? lon - 360 : lon < -180 ? lon + 360 : lon };
+}
+
+/** Ist der Kasten eines Suchtreffers so groß (über 1.500 km), dass Überseegebiete darin stecken könnten? */
+const wide = (b) => !!b && Math.max((b[3] - b[1]) * 111.32 * Math.cos((((b[0] + b[2]) / 2) * Math.PI) / 180), (b[2] - b[0]) * 111.32) > 1500;
+
+/**
+ * Suchtreffer mit sehr großem Kasten (Länder) auf sein Hauptland eingrenzen: Nominatim nach dem Umriss fragen. Ist das
+ * Hauptland kaum kleiner als der Kasten (Italien, Dänemark) oder antwortet der Dienst nicht, bleibt der Treffer, wie er ist.
+ */
+export const needsNarrow = (it) => !!it.osm && wide(it.bbox);
+export async function narrowHit(it, signal) {
+  if (!needsNarrow(it)) return it;
+  try {
+    const r = await fetchStart(`https://nominatim.openstreetmap.org/lookup?format=jsonv2&polygon_geojson=1&polygon_threshold=0.03&osm_ids=${it.osm}`, { headers: { Accept: 'application/json' } }, signal, 15000);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json(), m = mainPart(j[0] && j[0].geojson);
+    if (!m) return it;
+    const span = (b) => Math.max((b[3] - b[1]) * 111.32 * Math.cos((((b[0] + b[2]) / 2) * Math.PI) / 180), (b[2] - b[0]) * 111.32);
+    return span(it.bbox) > 1.3 * span(m.bbox) ? { ...it, ...m } : it;
+  } catch (e) {
+    if (signal && signal.aborted) throw e;
+    return it;
   }
 }
 
@@ -106,11 +171,18 @@ export function effectiveDetail(p) {
   return phone || lowMem ? 'mid' : 'high';
 }
 
-/** Sollen die Höhen aus amtlichen Geländemodellen kommen (Schalter „Amtliche Höhen“, bis 25 km Kartenbreite)? */
-export const wantsOfficial = (p) => !!p.relief.official && p.groundWidth <= OFFICIAL_MAX_M;
+/**
+ * Hoher Norden (seit 3.9): Ab Zoom 11 stimmen die Terrain Tiles dort nicht (mapterhorn.js, isNorth). Karten zwischen 25 und
+ * etwa 40 km bräuchten diese Stufe – sie bekommen ihre Höhen deshalb wie die kleineren aus Mapterhorn. Zoom 10 stimmt.
+ */
+const NORTH_ZOOM = 10;
+const northFine = (plan) => isNorth(plan.bbox) && chooseZoom(plan.bbox, plan.cellM) > NORTH_ZOOM;
+
+/** Sollen die Höhen aus amtlichen Geländemodellen kommen (Schalter „Amtliche Höhen“, bis 25 km Kartenbreite, im Norden etwas mehr)? */
+export const wantsOfficial = (p, plan) => !!p.relief.official && (p.groundWidth <= OFFICIAL_MAX_M || northFine(plan || planGeometry(p)));
 
 /** Länder mit eigenem Dienst, die für den Ausschnitt in Frage kommen (laserdata.js). */
-export const officialFor = (p, plan) => (wantsOfficial(p) ? candidates(plan.bbox).terrain : []);
+export const officialFor = (p, plan) => (p.relief.official && p.groundWidth <= OFFICIAL_MAX_M ? candidates(plan.bbox).terrain : []);
 
 /**
  * Für die Anzeige in Schritt 3: Bezeichnungen aller Geländemodelle im Ausschnitt. Welche es in den Ländern ohne eigenen
@@ -121,7 +193,7 @@ export async function officialLabels(p, plan) {
   const all = officialFor(p, plan);
   // langsame Dienste (USA) kommen erst dran, wenn die gesammelten Modelle dort nichts haben (loadTerrain)
   const direct = all.filter((s) => !s.slow);
-  const label = mapterhornLabel(await mapterhornSources(plan.bbox), direct);
+  const label = mapterhornLabel(await mapterhornSources(plan.bbox), direct, isNorth(plan.bbox));
   return label ? [...direct.map((s) => s.label), label] : all.map((s) => s.label);
 }
 
@@ -134,22 +206,24 @@ const plainCredit = (cr) => (typeof cr === 'string' ? cr.replace(/^Höhen: /, ''
  * auf größeren Karten und ohne „Amtliche Höhen“ die Terrain Tiles. dem.outage: Dienste, die nicht erreichbar waren.
  * Regeln der Automatik (relief.js), die zu den Daten gehören: dem.flat (seit 3.5) – mm je Meter, die flaches Land höchstens
  * bekommt, wo die Höhen den nackten Boden zeigen; dem.low und dem.fine (seit 3.6) – Zuschlag für niedriges Gelände und feines
- * Runden. Ältere Aufträge haben sie nicht und behalten so ihre Reliefhöhe, bis man die Daten neu lädt.
+ * Runden; dem.below und dem.lava (seit 3.9) – Land unter dem Meeresspiegel zählt mit, und an bekannten Vulkanen beginnt der
+ * Fels tiefer. Ältere Aufträge haben sie nicht und behalten so ihre Reliefhöhe, bis man die Daten neu lädt.
  */
 export async function ensureDem(S, p, plan, signal, busy = noop) {
   const cellM = plan.cellM;
-  const official = wantsOfficial(p);
+  const official = wantsOfficial(p, plan), far = p.groundWidth > OFFICIAL_MAX_M; // far: im hohen Norden
   const key = official ? 'amtlich' : 'tiles';
-  const fine = (dem) => (dem.source === 'terrain-tiles' ? dem.z >= chooseZoom(plan.bbox, cellM) : S.demCellM <= cellM * 1.01);
+  const maxZoom = far && isNorth(plan.bbox) ? NORTH_ZOOM : 14;
+  const fine = (dem) => (dem.source === 'terrain-tiles' ? dem.z >= Math.min(maxZoom, chooseZoom(plan.bbox, cellM)) : S.demCellM <= cellM * 1.01);
   if (S.dem && S.demKey === key && covers(S.dem.bbox, plan.bbox) && fine(S.dem)) return S.dem;
   busy('Höhendaten laden …', 0.04, 'load');
   const bbox = expand(plan.bbox, 0.03);
-  const tiles = () => fetchDem(bbox, cellM, { signal, onProgress: (f) => busy(`Höhendaten laden … ${Math.round(f * 100)} %`, 0.04 + f * 0.16, 'load') });
+  const tiles = () => fetchDem(bbox, cellM, { signal, maxZoom, onProgress: (f) => busy(`Höhendaten laden … ${Math.round(f * 100)} %`, 0.04 + f * 0.16, 'load') });
   let dem = null;
   const outage = [];
   if (official) {
     try {
-      dem = await loadTerrain(bbox, cellM, { signal, makeSampler, more: loadMapterhorn, exactEdge: true, fallback: tiles, onProgress: (t, f) => busy(t, Math.min(0.2, f || 0.1), 'load'), onWarn: (t) => outage.push(t) });
+      dem = await loadTerrain(bbox, cellM, { signal, makeSampler, more: loadMapterhorn, direct: !far, exactEdge: true, fallback: tiles, onProgress: (t, f) => busy(t, Math.min(0.2, f || 0.1), 'load'), onWarn: (t) => outage.push(t) });
     } catch (e) {
       if (e.name === 'AbortError') throw e;
       outage.push(`Amtliche Höhendaten: ${e.message}`);
@@ -157,11 +231,16 @@ export async function ensureDem(S, p, plan, signal, busy = noop) {
   }
   if (!dem) dem = await tiles();
   dem.bbox = bbox;
-  Object.assign(dem, { flat: RELIEF.K_BARE, low: RELIEF.G_LOW, fine: true });
+  Object.assign(dem, { flat: RELIEF.K_BARE, low: RELIEF.G_LOW, fine: true, below: true, lava: true });
   dem.credits = dem.credits.map(plainCredit);
   if (outage.length) { dem.outage = outage; console.warn('Höhendaten:', outage.join('; ')); }
   S.dem = dem; S.demKey = key; S.demCellM = cellM;
   return dem;
+}
+
+/** Höhen vergessen, bei denen eine genauere Quelle nicht erreichbar war: Das nächste Modell holt sie neu („Noch einmal laden“). */
+export function dropFailed(S) {
+  if (S.dem && S.dem.outage) S.dem = null;
 }
 
 /** Ringe am Abrufbereich abschneiden und Koordinaten auf 1 m runden – hält Zwischenspeicher und Auftragsdatei klein. */
@@ -176,6 +255,8 @@ function slim(water, bbox) {
   return water;
 }
 
+const BIG_LAKE = 60; // mm²: so große Seen lohnen über 60 km Kartenbreite die Nachfrage bei OpenStreetMap
+
 /** Gewässer laden bzw. aus dem Zwischenspeicher nehmen: OpenStreetMap bis 60 km Kartenbreite, darüber Natural Earth. */
 export async function ensureWater(S, p, plan, signal, busy = noop, server = null) {
   if (!p.water.sea && !p.water.lakes && p.water.rivers === 'off') return { source: null, sea: null, lakes: [], rivers: [] };
@@ -186,12 +267,36 @@ export async function ensureWater(S, p, plan, signal, busy = noop, server = null
   let w;
   if (plan.source === 'osm') {
     const minPerim = minPerimeter(plan.scale);
-    const res = await fetchOverpass(buildQuery(bbox, minPerim, { streams: p.water.streams }), { signal, server, busy: (t, art) => busy(t, 0.24, art) });
-    const pw = parseWater(res.json);
-    w = { source: 'osm', bbox, minPerim, streams: !!p.water.streams, sea: pw.coast.length ? { coast: pw.coast } : null, lakes: pw.lakes, rivers: pw.rivers, server: res.server, bytes: res.bytes, fetched: new Date().toISOString() };
+    // über die Datumsgrenze: zwei Abfragen, sonst lehnt der Server ab
+    const parts = [];
+    let res = null, bytes = 0;
+    for (const { box, shift } of splitDateline(bbox)) {
+      res = await fetchOverpass(buildQuery(box, minPerim, { streams: p.water.streams }), { signal, server, busy: (t, art) => busy(t, 0.24, art) });
+      bytes += res.bytes;
+      parts.push({ water: parseWater(res.json), shift });
+    }
+    const pw = joinWater(parts);
+    w = { source: 'osm', bbox, minPerim, streams: !!p.water.streams, sea: pw.coast.length ? { coast: pw.coast } : null, lakes: pw.lakes, rivers: pw.rivers, server: res.server, bytes, fetched: new Date().toISOString() };
   } else {
     const ne = await fetchNaturalEarth(bbox, plan.source, p.center.lat, p.groundWidth, { signal, busy: (t, art) => busy(t, 0.24, art) });
     w = { source: plan.source, bbox, groundW: p.groundWidth, sea: ne.sea, lakes: ne.lakes, rivers: ne.rivers, fetched: new Date().toISOString() };
+    // Große Seen (ab BIG_LAKE auf der Karte) mit genauem Ufer; klappt das nicht, bleiben die aus Natural Earth
+    if (p.water.lakes && p.groundWidth <= LAKES_MAX_M && w.lakes.some((l) => lakeArea(l) * plan.scale ** 2 >= BIG_LAKE)) {
+      try {
+        const parts = [];
+        for (const { box, shift } of splitDateline(bbox)) {
+          const res = await fetchOverpass(buildLakeQuery(box, 30 / plan.scale), { signal, server, brief: true, what: 'Seen', busy: (t, art) => busy(t, 0.24, art) });
+          parts.push({ water: parseWater(res.json), shift });
+        }
+        // Umrisse so fein, wie es die Karte zeigt (0,02 mm): sonst wird die Auftragsdatei unnötig groß
+        const kx = Math.cos((p.center.lat * Math.PI) / 180), tol = 0.02 / plan.scale / 111320;
+        const fine = joinWater(parts).lakes.filter((l) => !l.river).map((l) => ({ ...l, osm: true, rings: l.rings.map((r) => simplifyRing(r.map(([x, y]) => [x * kx, y]), tol).map(([x, y]) => [x / kx, y])) }));
+        if (fine.length) { w.lakes = mergeLakes(w.lakes, fine); w.lakesFrom = 'osm'; }
+      } catch (e) {
+        if (e.name === 'AbortError') throw e;
+        console.warn('Seen aus OpenStreetMap:', e.message);
+      }
+    }
   }
   S.water = slim(w, bbox);
   return S.water;
@@ -247,9 +352,14 @@ export async function buildTopo(S, pIn, { signal, busy = noop, toast = noop, onD
   dropBuilt(S);
   const w = await newWorker(S, busy);
   const transfer = [];
-  const msg = { type: 'build', params: p, dem: demForWorker(dem, transfer), water: water && water.source ? { source: water.source, sea: water.sea, lakes: water.lakes, rivers: water.rivers } : null, track: p.gpx.enabled && S.track ? S.track : null };
+  const msg = { type: 'build', params: p, dem: demForWorker(dem, transfer), water: water && water.source ? { source: water.source, lakesFrom: water.lakesFrom, sea: water.sea, lakes: water.lakes, rivers: water.rivers } : null, track: p.gpx.enabled && S.track ? S.track : null };
   const res = await w.call(msg, transfer, 'build');
   if (S.waterNote) res.warnings.unshift(`Gewässer fehlen: ${S.waterNote}`);
+  // Was beim Laden fehlte (wie dataNotes der Stadtkarte): intern für LIESMICH.txt, kunde für die 3D-Ansicht dort
+  res.notes = {
+    intern: res.warnings.filter((t) => /^(Gewässer fehlen|Genauere Höhen waren beim Laden nicht erreichbar)/.test(t)),
+    kunde: res.meta.outage ? 'Die genauen Höhen waren gerade nicht erreichbar. Das Relief zeigt deshalb weniger Einzelheiten.' : '',
+  };
   S.built = res;
   S.builtParams = res.params || p;
   S.builtWorker = w;
@@ -360,6 +470,8 @@ export function applyOrder(S, j) {
       const plan = planGeometry(S.params);
       if (/^amtlich:/.test(S.demKey) || (wantsOfficial(S.params) && !officialFor(S.params, plan).length)) S.demKey = 'amtlich';
     }
+    // Bis 3.8 galten im hohen Norden über 25 km Kartenbreite die Terrain Tiles (northFine): auch hier erst beim Neuladen anders
+    if (before(j.version, 3, 9) && S.demKey === 'tiles' && S.params.groundWidth > OFFICIAL_MAX_M && wantsOfficial(S.params)) S.demKey = 'amtlich';
   }
   if (j.water && j.water.source) S.water = j.water;
   if (j.track && j.track.segments) S.track = j.track;

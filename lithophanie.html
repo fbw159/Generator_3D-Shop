@@ -7,7 +7,7 @@
 <meta name="description" content="Fotos in Lithophanien umwandeln – flach, gebogen oder als Lampe, mit passender Halterung. Läuft offline im Browser.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2032%2032%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%230a2989%22%2F%3E%3Cpath%20d%3D%22M19.6%208.4%2028%205.6v6.4z%22%20fill%3D%22%23ffb44a%22%20opacity%3D%22.5%22%2F%3E%3Cpath%20d%3D%22M13.1%2012h5.8l1.7%2014H11.4z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M12.4%2017.6h7.2M11.9%2022h8.2%22%20stroke%3D%22%230a2989%22%20stroke-width%3D%221.7%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%228%22%20width%3D%226%22%20height%3D%223.6%22%20rx%3D%22.6%22%20fill%3D%22%23ffb44a%22%2F%3E%3Cpath%20d%3D%22M12.2%208%2016%205l3.8%203z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M7%2027.2h18%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
 <!--
-  Lithophanie – Generator 3D-Shop 3.8 (interne Fassung) · 3D-Druckservice Rostock
+  Lithophanie – Generator 3D-Shop 3.9 (interne Fassung) · 3D-Druckservice Rostock
   Eine Datei, läuft offline. Quellcode: Ordner quellcode/ (Aufbau: node build.mjs)
   Enthaltene Fremdsoftware:
    - three.js – MIT-Lizenz, Copyright © 2010–2026 three.js authors
@@ -102,6 +102,11 @@ textarea.input { height: auto; min-height: 104px; padding: 10px 12px; resize: ve
 .row > .input { flex: 1; min-width: 0; }
 .hint { margin: 8px 0 0; color: var(--ink-2); font-size: 13.5px; }
 .hint:empty { display: none; }
+/* Quellen der Kartendaten unter der 3D-Ansicht (Kundenversion) */
+.quellen { margin: 14px 0 0; color: var(--ink-2); font-size: 12.5px; }
+.quellen summary { cursor: pointer; }
+.quellen ul { margin: 6px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
+.quellen li + li { margin-top: 4px; }
 /* Haken (Ja/Nein-Feld) mit großer Tippfläche; 16 px Schrift, damit das iPhone nicht hineinzoomt */
 .haken { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 4px 0 0; font-size: 15px; font-weight: 500; cursor: pointer; }
 .haken input { flex: none; width: 22px; height: 22px; margin: 0; font-size: 16px; accent-color: var(--marine); cursor: pointer; }
@@ -5236,7 +5241,7 @@ three/build/three.module.js:
     return null;
   }
 
-  // ../../work/repo/quellcode/node_modules/earcut/src/earcut.js
+  // node_modules/earcut/src/earcut.js
   var steiners = /* @__PURE__ */ new Set();
   var filteredOut = false;
   function earcut(data, holeIndices, dim = 2) {
@@ -10212,7 +10217,7 @@ three/build/three.module.js:
     return { gray: rgbaToGray(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height), w: c.width, h: c.height };
   }
 
-  // ../../work/repo/quellcode/node_modules/fflate/esm/browser.js
+  // node_modules/fflate/esm/browser.js
   var u8 = Uint8Array;
   var u16 = Uint16Array;
   var i32 = Int32Array;

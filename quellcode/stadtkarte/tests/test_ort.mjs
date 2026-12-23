@@ -8,9 +8,11 @@
 //   E. Gespeicherter Stand: falscher Ort wird berichtigt, ohne Antwort bleibt er
 //   F. Karte kurz woanders und wieder zurück: keine Abfrage, die den falschen Ort bringt
 //   G. Auftrag ohne Überschrift: bleibt beim Öffnen so, wie er bestellt wurde
+//   H. Küste und Ortsteile (seit 3.9): „Küstengewässer …“ ist kein Ort, der gesuchte Ortsteil bleibt beim Verschieben
+//      stehen, Klammerzusätze fallen weg
 // Aufruf (im Ordner quellcode): node stadtkarte/tests/test_ort.mjs
-import { PlaceFollower, applyOrder } from '../src/ui/engine.js';
-import { applyPlace } from '../src/core/model.js';
+import { PlaceFollower, applyOrder, reversePlace, searchPlaces, plainPlace } from '../src/ui/engine.js';
+import { applyPlace, autoPlaces, withDefaults } from '../src/core/model.js';
 
 let fails = 0;
 const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : '  !! '} ${msg}`); if (!cond) fails++; };
@@ -157,6 +159,45 @@ console.log('G. Auftrag ohne Überschrift');
   ok(a.name === 'Rostock' && a.text.top === '', 'Der Name kommt dazu, die Überschrift bleibt leer');
   const b = open('Hamburg', 'HAMBURG');
   ok(b.name === 'Rostock' && b.text.top === 'ROSTOCK', 'ein falscher Ort in einem alten Auftrag wird weiter berichtigt');
+}
+
+console.log('H. Küste und Ortsteile');
+{
+  const MEER = 'Küstengewässer einschließlich Anteil am Festlandsockel';
+  let antwort = {}, photon = null;
+  const alt = globalThis.fetch;
+  globalThis.fetch = async (url) => (/photon/.test(url)
+    ? { ok: true, json: async () => ({ features: photon ? [{ geometry: { coordinates: [12, 54] }, properties: photon }] : [] }) }
+    : { ok: antwort !== null, status: 500, json: async () => antwort });
+  const rev = (address, keep) => { antwort = { address }; return reversePlace(54.18, 12.08, undefined, keep); };
+  ok(await rev({ city: MEER, state: 'Mecklenburg-Vorpommern' }) === null, 'vor der Küste von Mecklenburg-Vorpommern: kein Ort (bis 3.8 „KÜSTENGEWÄSSER …“ auf dem Rahmen)');
+  const WA = { suburb: 'Warnemünde', city_district: 'Ortsbeirat 1 : Diedrichshagen, Seebad Warnemünde', city: 'Rostock' };
+  ok(await rev(WA, ['Warnemünde', 'WARNEMÜNDE']) === 'Warnemünde', 'Karte in Warnemünde verschoben: Warnemünde bleibt');
+  ok(await rev({ ...WA, suburb: 'Groß Klein' }, ['Warnemünde', 'WARNEMÜNDE']) === 'Rostock', 'weiter in einen anderen Stadtteil: Rostock');
+  ok(await rev(WA, ['Rostock', 'ROSTOCK']) === 'Rostock' && await rev(WA) === 'Rostock', 'wer Rostock hat oder Koordinaten eingibt, bekommt die Stadt');
+  ok(await rev({ village: 'Vitte', city: '', municipality: 'West-Rügen' }) === 'Vitte', 'Dorf ohne Stadt');
+  antwort = null;
+  photon = { city: MEER, name: 'Tonne 5' };
+  ok(await reversePlace(54.18, 12.08) === null, 'Ersatzdienst Photon: auch dort ist das Meer kein Ort');
+  photon = { city: 'Rostock', district: 'Warnemünde' };
+  ok(await reversePlace(54.18, 12.08, undefined, ['Warnemünde']) === 'Warnemünde', '… und der Ortsteil bleibt');
+
+  const such = async (name, addresstype, address, extra = {}) => { antwort = [{ lat: '54', lon: '12', name, display_name: `${name}, Deutschland`, addresstype, type: 'administrative', address, ...extra }]; return (await searchPlaces(name))[0].place; };
+  ok(await such('Warnemünde', 'suburb', WA) === 'Warnemünde' && await such('Travemünde', 'city_district', { city_district: 'Travemünde', city: 'Lübeck' }) === 'Travemünde', 'Suche nach einem Ortsteil: sein Name, nicht die Stadt');
+  ok(await such('Heiligendamm', 'village', { village: 'Heiligendamm', town: 'Bad Doberan' }) === 'Heiligendamm' && await such('Kap Arkona', 'hamlet', { hamlet: 'Kap Arkona', village: 'Vitt' }) === 'Kap Arkona', 'Heiligendamm und Kap Arkona');
+  ok(await such('Rosenrot', 'shop', { road: 'Lange Straße', suburb: 'Stadtmitte', city: 'Rostock' }) === 'Rostock' && await such('', 'place', { house_number: '5', road: 'Lange Straße', city: 'Rostock' }) === 'Rostock' && await such('18057', 'postcode', { suburb: 'Kröpeliner-Tor-Vorstadt', city: 'Rostock' }) === 'Rostock', 'Laden, Adresse und Postleitzahl: die Stadt');
+  ok(await such('Leuchtturm Westmole', 'man_made', { city: MEER }) === 'Leuchtturm Westmole', 'Bauwerk im Wasser: sein Name statt des Küstengewässers');
+  ok(await such('Lindau (Bodensee)', 'city', { city: 'Lindau (Bodensee)' }) === 'Lindau' && plainPlace('Triberg (Kernstadt)') === 'Triberg' && plainPlace('Halle (Saale)') === 'Halle' && plainPlace('Frankfurt (Oder)') === 'Frankfurt (Oder)' && plainPlace('(x)') === '(x)', 'Klammerzusätze fallen weg, nur Frankfurt (Oder) behält seinen');
+  antwort = null;
+  photon = { name: 'Warnemünde', city: 'Rostock', osm_key: 'boundary', osm_value: 'administrative', type: 'district' };
+  ok((await searchPlaces('Warnemünde'))[0].place === 'Warnemünde', 'Suche über Photon ebenso');
+  photon = { name: 'Lange Straße', city: 'Rostock', osm_key: 'highway', osm_value: 'primary', type: 'street' };
+  ok((await searchPlaces('Lange Straße'))[0].place === 'Rostock', '… und bei Straßen die Stadt');
+  globalThis.fetch = alt;
+  const p = withDefaults({ name: 'Warnemünde', text: { top: 'WARNEMÜNDE', topManual: false } });
+  ok(autoPlaces(p).join() === 'Warnemünde,WARNEMÜNDE', 'was von selbst gesetzt ist, zählt als bisheriger Ort');
+  p.nameManual = true; p.text.topManual = true;
+  ok(!autoPlaces(p).length, 'selbst Eingetipptes nicht');
 }
 
 console.log(fails ? `\n${fails} Fehler` : '\nAlles in Ordnung.');

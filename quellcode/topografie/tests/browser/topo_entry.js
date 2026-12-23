@@ -6,7 +6,7 @@
 //   await TOPO.start(B + 'topografie.html');                 // Rechenkern und Schriften aus der gebauten Seite
 //   await TOPO.karte({ lat: 46.378, lon: 13.837, km: 8 });   // wie das Programm
 //   await TOPO.karte({ lat: 46.378, lon: 13.837, km: 8, official: false });   // „Amtliche Höhen“ aus (Terrain Tiles)
-//   await TOPO.karte({ lat: 54.15, lon: 12.08, km: 10, wie: '3.5' });         // danach: Reliefhöhe wie in 3.5 oder '3.4', gleiche Daten
+//   await TOPO.karte({ lat: 54.15, lon: 12.08, km: 10, wie: '3.8' });         // danach: Regeln wie in 3.8, '3.5' oder '3.4', gleiche Daten
 //   await TOPO.foto('Warnemünde 3.6');                        // 3D-Ansicht des Programms als Bild auf der Seite
 //   TOPO.bild();                                             // Relief als Bild auf der Seite
 // Neu bauen: node topografie/tests/browser/build_topo.mjs
@@ -54,7 +54,7 @@ export const TOPO = {
     let tDem = 0;
     const busy = (t) => { if (S.dem && !tDem) tDem = performance.now() - t0; TOPO.stand = t; };
     if (wie && !S.dem) throw new Error('erst mit dem Programm rechnen, dann wie in einer früheren Version');
-    if (wie) S.dem = { ...S.dem, low: undefined, fine: undefined, ...(wie === '3.4' ? { flat: undefined } : {}) };
+    if (wie) S.dem = { ...S.dem, below: undefined, lava: undefined, ...(wie === '3.8' ? {} : { low: undefined, fine: undefined }), ...(wie === '3.4' ? { flat: undefined } : {}) };
     const res = await buildTopo(S, p, { busy, needWater: true });
     if (!wie) { hoehen.set(`${ort},${official}`, { dem: S.dem, demKey: S.demKey, demCellM: S.demCellM }); if (hoehen.size > 3) hoehen.delete(hoehen.keys().next().value); }
     const ganz = performance.now() - t0;
@@ -81,7 +81,7 @@ export const TOPO = {
       daten: r1(hi), modell: [r1(m.lo), r1(m.hi)], gipfel: at, relief: r1(m.reliefMM), fach: r2(m.exaggeration), regel: m.relief.rule, grenze: m.relief.limit, flach: m.relief.flat, wald: m.relief.bumps,
       fels: z.rock ? `ab ${z.lines.rock} m, ${r1(z.rock.share)} %` : '–', schnee: z.snow ? `ab ${z.lines.snow} m, ${r1(z.snow.share)} %` : '–',
       wechsel: pl.swaps, zeit: Math.round(res.report.plates.reduce((s, x) => s + x.time_s, 0) / 60), gramm: Math.round(res.report.plates.reduce((s, x) => s + x.material_g, 0)),
-      seen: m.lakes, ms: { dem: Math.round(tDem), ganz: Math.round(ganz), rechnen: m.ms }, auftragMB: r2(json.length / 1e6), abrufe: performance.getEntriesByType('resource').length - n0,
+      meer: m.seaLevel, seen: m.lakes, gewaesser: S.water && S.water.source ? S.water.source + (S.water.lakesFrom ? '+osm' : '') : null, ms: { dem: Math.round(tDem), ganz: Math.round(ganz), rechnen: m.ms }, auftragMB: r2(json.length / 1e6), abrufe: performance.getEntriesByType('resource').length - n0,
       hinweise: res.warnings, fehler: res.report.issues, ueberschneidung: pl.objects.map((o) => o.overlap_mm3), quellen: m.credits, ausfall: S.dem.outage || null, rueckseite: m.back, summe: await TOPO.summe(), gelaende: await TOPO.summe('Gelände'),
     };
   },

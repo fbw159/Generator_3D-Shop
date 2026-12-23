@@ -9,16 +9,17 @@
 // genutzt werden. Übersicht mit Lizenzen: DATENQUELLEN.md im Hauptordner.
 //
 // Ergebnis für den Rechenprozess (model.js):
-//   Gebäude: { sources, label, credits: [Text], buildings: [{ id, base, faces: [[ring…]…] }], stats }
-//   Gelände: DEM { kind: 'tiles' | 'grid' | 'stack', …, credits: [Text], source }
+//   Gebäude: { sources, label, credits: [Vermerk], buildings: [{ id, base, faces: [[ring…]…] }], stats }
+//   Gelände: DEM { kind: 'tiles' | 'grid' | 'stack', …, credits: [Vermerk], source }
+//   Vermerk: { kurz, lang } (quellen.js), in Aufträgen bis 3.8 ein Text
 import { UMRISSE, touches } from './umrisse.js';
 import { collectContents, parseContent } from './tiles3d.js';
 import { ecefToGeo, projector } from './geodesy.js';
 import { mergeRoofFaces } from './roofs.js';
 import { readGeoTiff, tiffPart } from './tiff.js';
 import { terrarium } from './terrain.js';
+import { VERMERK } from './quellen.js';
 
-const YEAR = new Date().getFullYear();
 const D2R = Math.PI / 180;
 
 // ---------------------------------------------------------------------------
@@ -32,7 +33,7 @@ export const BUILDING_SOURCES = [
     area: [47.2, 5.8, 55.1, 15.1], umriss: UMRISSE.DE,
     url: 'https://sgx.geodatenzentrum.de/gdz_basemapde_3d_gebaeude/lod2_4326_null.json',
     idProps: ['gml_id'], roof: { prop: 'surface', value: 'roof' },
-    credit: `© GeoBasis-DE / BKG ${YEAR} (Daten verändert), CC BY 4.0`,
+    credit: VERMERK.bkg('3D-Gebäude LoD2'),
     license: 'CC BY 4.0 (basemap.de, BKG und Vermessungsverwaltungen der Länder)',
   },
   {
@@ -41,16 +42,17 @@ export const BUILDING_SOURCES = [
     area: [45.8, 5.9, 47.85, 10.55],
     url: 'https://3d.geo.admin.ch/ch.swisstopo.swissbuildings3d.3d/v1/tileset.json',
     idProps: ['UUID', 'gml:id', 'EGID'],
-    credit: `© swisstopo ${YEAR} (swissBUILDINGS3D)`,
+    credit: VERMERK.swisstopo('swissBUILDINGS3D'),
     license: 'freie Geodaten des Bundes (OGD), Quellenangabe Pflicht',
   },
   {
     id: '3dbag', kind: '3dtiles', country: 'Niederlande', flag: 'NL',
     label: '3D BAG LoD2.2 (TU Delft, 3DGI)',
     area: [50.73, 3.3, 53.6, 7.25],
-    url: 'https://data.3dbag.nl/v20250903/cesium3dtiles/lod22/tileset.json',
+    // „latest“ statt einer festen Ausgabe: Alte Ausgaben nimmt der Dienst vom Netz (v20250903 war am 23.12.2026 weg)
+    url: 'https://data.3dbag.nl/latest/cesium3dtiles/lod22/tileset.json',
     idProps: ['identificatie'],
-    credit: '© 3DBAG by tudelft3d and 3DGI, CC BY 4.0',
+    credit: VERMERK.dreiDBag,
     license: 'CC BY 4.0 (3DBAG: TU Delft 3D geoinformation group und 3DGI)',
   },
   {
@@ -58,7 +60,7 @@ export const BUILDING_SOURCES = [
     label: 'BD TOPO Gebäude mit Messhöhe (IGN)',
     area: [41.3, -5.2, 51.15, 9.6],
     url: 'https://data.geopf.fr/wfs/ows', typeName: 'BDTOPO_V3:batiment',
-    credit: `© IGN ${YEAR} (BD TOPO®), Licence Ouverte 2.0`,
+    credit: VERMERK.ign('BD TOPO®'),
     license: 'Licence Ouverte / Open Licence 2.0 (Etalab)',
   },
 ];
@@ -71,7 +73,7 @@ export const TERRAIN_SOURCES = [
     url: 'https://sg.geodatenzentrum.de/gdz_basemapde_3d_gelaende/dgm5_rgb_tiles/{z}/{x}/{y}.png',
     encoding: 'mapbox', tileSize: 512, maxZoom: 15,
     zeroNodata: true, // außerhalb Deutschlands liefert der Dienst Kacheln mit 0 m statt „keine Daten“
-    credit: `© GeoBasis-DE / BKG ${YEAR} (Daten verändert), CC BY 4.0`,
+    credit: VERMERK.bkg('Geländemodell DGM5'),
     license: 'CC BY 4.0 (basemap.de, BKG und Vermessungsverwaltungen der Länder)',
   },
   {
@@ -79,7 +81,7 @@ export const TERRAIN_SOURCES = [
     label: 'AHN Geländemodell 0,5 m (Rijkswaterstaat, PDOK)',
     area: [50.73, 3.3, 53.6, 7.25],
     url: 'https://service.pdok.nl/rws/ahn/wcs/v1_0', coverage: 'dtm_05m', epsg: 28992, axes: ['x', 'y'],
-    credit: '© AHN (Rijkswaterstaat), CC0',
+    credit: VERMERK.ahn,
     license: 'CC0 (Actueel Hoogtebestand Nederland)',
   },
   {
@@ -87,7 +89,7 @@ export const TERRAIN_SOURCES = [
     label: 'swissALTI3D Geländemodell 2 m (swisstopo)',
     area: [45.8, 5.9, 47.85, 10.55],
     url: 'https://data.geo.admin.ch/api/stac/v0.9/collections/ch.swisstopo.swissalti3d/items', epsg: 2056, gsd: 2,
-    credit: `© swisstopo ${YEAR} (swissALTI3D)`,
+    credit: VERMERK.swisstopo('swissALTI3D'),
     license: 'freie Geodaten des Bundes (OGD), Quellenangabe Pflicht',
   },
   {
@@ -95,7 +97,7 @@ export const TERRAIN_SOURCES = [
     label: 'RGE ALTI® Geländemodell 1 m (IGN)',
     area: [41.3, -5.2, 51.15, 9.6],
     url: 'https://data.geopf.fr/wms-r', layer: 'ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES',
-    credit: `© IGN ${YEAR} (RGE ALTI®), Licence Ouverte 2.0`,
+    credit: VERMERK.ign('RGE ALTI®'),
     license: 'Licence Ouverte / Open Licence 2.0 (Etalab)',
   },
   {
@@ -104,7 +106,7 @@ export const TERRAIN_SOURCES = [
     area: [35.9, -9.4, 43.8, 4.4], // Festland und Balearen (Kanaren: andere Projektion, dort Terrain Tiles)
     url: 'https://servicios.idee.es/wcs-inspire/mdt', coverage: 'Elevacion25830_5', epsg: 25830, axes: ['x', 'y'],
     zeroSea: true, // 0 m auf dem Meer und genauso jenseits der Grenze (zeroIsLand)
-    credit: 'MDT05 © Instituto Geográfico Nacional (scne.es), CC BY 4.0',
+    credit: VERMERK.spanienGelaende,
     license: 'CC BY 4.0 (IGN España, CNIG, scne.es)',
   },
   {
@@ -113,7 +115,7 @@ export const TERRAIN_SOURCES = [
     area: [48.5, 12.05, 51.06, 18.87],
     url: 'https://ags.cuzk.gov.cz/arcgis2/rest/services/dmr5g/ImageServer/exportImage',
     zeroNodata: true, // auch hier: jenseits der Grenze 0 m
-    credit: `© ČÚZK ${YEAR} (DMR 5G), CC BY 4.0`,
+    credit: VERMERK.cuzk('DMR 5G'),
     license: 'CC BY 4.0 (Český úřad zeměměřický a katastrální)',
   },
   {
@@ -121,7 +123,7 @@ export const TERRAIN_SOURCES = [
     label: '3DEP Geländemodell aus dem Laserscan (USGS)',
     area: [18.5, -179.5, 71.5, -66.5],
     url: 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage',
-    credit: 'Höhen: USGS 3DEP (gemeinfrei)',
+    credit: VERMERK.usgs,
     license: 'gemeinfrei (U.S. Geological Survey)',
   },
   {
@@ -130,7 +132,7 @@ export const TERRAIN_SOURCES = [
     area: [24, 122.9, 45.6, 146],
     url: 'https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/{z}/{x}/{y}.png',
     encoding: 'gsi', tileSize: 256, maxZoom: 15,
-    credit: 'Höhen: Geospatial Information Authority of Japan (GSI)',
+    credit: VERMERK.gsi,
     license: 'GSI-Nutzungsbedingungen (Quellenangabe), kompatibel mit CC BY 4.0',
   },
 ];
@@ -264,7 +266,7 @@ export function expand(b, m) {
 /** Prüfen, ob eine Gebäudequelle im Ausschnitt Kacheln hat (für die Anzeige in der Seitenleiste). */
 export async function probeBuildings(src, bbox, ctx = {}) {
   if (src.kind === '3dtiles') {
-    const list = await collectContents(src.url, bbox, { fetchJson: (u) => getJson(u, ctx), maxJson: 120 });
+    const list = await collectContents(src.url, bbox, { fetchJson: (u) => getJson(u, ctx), maxJson: 120, onMissing: () => {} });
     return { tiles: list.length };
   }
   if (src.kind === 'wfs-lod1') {
@@ -282,7 +284,9 @@ function wfsUrl(src, bbox, count) {
 
 /**
  * Gebäude aus allen Quellen laden, die den Ausschnitt abdecken.
- * ctx: { signal, onProgress(text, frac) }. Rückgabe null, wenn keine Quelle Gebäude liefert.
+ * ctx: { signal, onProgress(text, frac), onWarn(text, ausfall) }. Rückgabe null, wenn keine Quelle Gebäude liefert.
+ * ausfall (seit 3.9): { was: 'Gebäude', land, quelle, grund, teile, spaeter } – die Quelle fehlt ganz oder (teile > 0)
+ * in Teilen; spaeter: Ein neuer Versuch kann helfen (Server nicht erreichbar), sonst fehlt die Datei beim Amt.
  */
 export async function loadBuildings(bbox, ctx = {}) {
   const box = expand(bbox, 25);
@@ -298,11 +302,11 @@ export async function loadBuildings(bbox, ctx = {}) {
     } catch (e) {
       if (e.name === 'AbortError') throw e;
       stats.sources[src.id] = { error: e.message };
-      if (ctx.onWarn) ctx.onWarn(`${src.label}: ${e.message}`);
+      if (ctx.onWarn) ctx.onWarn(`${src.label}: ${e.message}`, { was: 'Gebäude', land: src.country, quelle: src.label, grund: e.message, teile: 0, spaeter: !gone(e) });
       continue;
     }
     const n = all.size - n0;
-    stats.sources[src.id] = { buildings: n };
+    stats.sources[src.id] = { buildings: n, ...(stats.missing && stats.missing[src.id] ? { missing: stats.missing[src.id] } : {}) };
     if (n) used.push(src);
   }
   if (!used.length) return null;
@@ -341,28 +345,41 @@ function roundRing(r) {
   return o;
 }
 
+/** Fehlt die Datei beim Anbieter (404, 410, 403 bei Speicherdiensten)? Dann hilft auch ein neuer Versuch nicht. */
+const gone = (e) => e.status === 404 || e.status === 410 || e.status === 403;
+
 async function load3dTiles(src, box, all, stats, ctx) {
   const say = (t, f) => ctx.onProgress && ctx.onProgress(t, f);
   say(`${src.country}: 3D-Gebäude suchen …`, 0.02);
+  // Fehlende Teile (seit 3.9): Fehlt beim Amt ein Teilverzeichnis oder eine Kachel, kommen dort die Häuser aus
+  // OpenStreetMap – bis 3.8 fielen dann alle amtlichen Häuser der Karte weg (Görlitz: t_1347.json antwortet mit 404)
+  let lost = 0, later = false, why = '';
+  const miss = (e) => { lost++; why = why || e.message; if (!gone(e)) later = true; };
   const list = await collectContents(src.url, box, {
-    fetchJson: (u) => getJson(u, ctx),
+    fetchJson: (u) => again(() => getJson(u, ctx), ctx),
     onJson: (n) => say(`${src.country}: 3D-Gebäude suchen (${n} Verzeichnisse) …`, 0.03),
+    onMissing: (u, e) => miss(e),
   });
-  if (!list.length) return;
   if (list.length > 400) throw new Error(`Ausschnitt zu groß (${list.length} Kacheln)`);
   let done = 0, bytes = 0;
   const parseOne = async (c, ci) => {
-    const buf = await getBuffer(c.url, { ...ctx, onBytes: (n) => { bytes += n; stats.bytes += n; } });
-    stats.tiles++;
     let meshes;
     try {
-      meshes = parseContent(buf, { transform: c.transform, up: c.up, decoders });
+      const buf = await again(() => getBuffer(c.url, { ...ctx, onBytes: (n) => { bytes += n; stats.bytes += n; } }), ctx);
+      stats.tiles++;
+      try {
+        meshes = parseContent(buf, { transform: c.transform, up: c.up, decoders });
+      } catch (e) {
+        // komprimierte Kacheln: Dekoder erst bei Bedarf laden, dann noch einmal
+        const want = /Draco/.test(e.message) ? 'draco' : /meshopt/.test(e.message) ? 'meshopt' : null;
+        if (!want || !ctx.loadDecoder) throw e;
+        decoders = { ...(decoders || {}), [want]: await ctx.loadDecoder(want) };
+        meshes = parseContent(buf, { transform: c.transform, up: c.up, decoders });
+      }
     } catch (e) {
-      // komprimierte Kacheln: Dekoder erst bei Bedarf laden, dann noch einmal
-      const want = /Draco/.test(e.message) ? 'draco' : /meshopt/.test(e.message) ? 'meshopt' : null;
-      if (!want || !ctx.loadDecoder) throw e;
-      decoders = { ...(decoders || {}), [want]: await ctx.loadDecoder(want) };
-      meshes = parseContent(buf, { transform: c.transform, up: c.up, decoders });
+      if (e.name === 'AbortError') throw e;
+      miss(e);
+      return;
     }
     addMeshes(src, meshes, ci, all, stats);
     done++;
@@ -370,6 +387,22 @@ async function load3dTiles(src, box, all, stats, ctx) {
     await yieldUi();
   };
   await pool(list, 4, parseOne);
+  if (!lost) return;
+  if (!done) throw Object.assign(new Error(why), later ? {} : { status: 404 }); // nichts bekommen: wie eine Quelle, die nicht antwortet
+  (stats.missing = stats.missing || {})[src.id] = lost;
+  if (ctx.onWarn) ctx.onWarn(`${src.label}: ${lost} Teile fehlen (${why})`, { was: 'Gebäude', land: src.country, quelle: src.label, grund: why, teile: lost, spaeter: later });
+}
+
+/** Ein zweiter Versuch, wenn der Server gerade nicht antwortet (nicht, wenn es die Datei nicht gibt). */
+async function again(fn, ctx) {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e.name === 'AbortError' || e.timeout || gone(e)) throw e; // Zeitgrenze (60 s) nicht zweimal abwarten
+    await new Promise((r) => setTimeout(r, ctx.pause == null ? 1500 : ctx.pause));
+    abortable(ctx.signal);
+    return fn();
+  }
 }
 
 function addMeshes(src, meshes, ci, all, stats) {
@@ -817,9 +850,10 @@ export function zeroIsLand(near, far, bbox) {
  * more: optional async (bbox, cellM, genutzte Quellen, ctx) => DEM oder null – weitere Quelle für Lücken.
  * exactEdge: Liefert „more“ etwas, endet jede Quelle davor genau an ihrem Rand, statt sich EDGE_M weit fortzusetzen –
  * im Gebirge stünde dort sonst eine Stufe von einigen zehn Metern (Topografie, Watzmann).
+ * direct: auch die eigenen Dienste der Länder fragen (false: nur „more“).
  * Rückgabe: DEM (ein Raster oder ein Stapel mit Terrain Tiles als Lückenfüller) oder null.
  */
-export async function loadTerrain(bbox, cellM, { makeSampler, fallback, more, exactEdge = false, ...ctx } = {}) {
+export async function loadTerrain(bbox, cellM, { makeSampler, fallback, more, exactEdge = false, direct = true, ...ctx } = {}) {
   const box = expand(bbox, Math.max(20, cellM * 4));
   const layers = [], used = [], rims = [];
   let tt = null;
@@ -847,12 +881,12 @@ export async function loadTerrain(bbox, cellM, { makeSampler, fallback, more, ex
       return cov > 0.999;
     } catch (e) {
       if (e.name === 'AbortError') throw e;
-      if (ctx.onWarn) ctx.onWarn(`${src.label}: ${e.message}`);
+      if (ctx.onWarn) ctx.onWarn(`${src.label}: ${e.message}`, { was: 'Gelände', land: src.country, quelle: src.label, grund: e.message, teile: 0, spaeter: true });
       return false;
     }
   };
   // Langsame Dienste (USA: 10–30 s, manchmal gar keine Antwort) erst, wenn die gesammelten Modelle nicht reichen
-  const list = candidates(bbox).terrain, late = more ? list.filter((s) => s.slow) : [];
+  const list = direct ? candidates(bbox).terrain : [], late = more ? list.filter((s) => s.slow) : [];
   for (const src of list) if (!late.includes(src) && await take(src)) break;
   const covered = () => coverage(null, bbox, (la, lo) => { for (const d of layers) { const v = makeSampler(d)(la, lo); if (Number.isFinite(v)) return v; } return NaN; });
   const credits = used.map((s) => s.credit);
@@ -867,7 +901,7 @@ export async function loadTerrain(bbox, cellM, { makeSampler, fallback, more, ex
       }
     } catch (e) {
       if (e.name === 'AbortError') throw e;
-      if (ctx.onWarn) ctx.onWarn(`Geländemodelle (Mapterhorn): ${e.message}`);
+      if (ctx.onWarn) ctx.onWarn(`Geländemodelle (Mapterhorn): ${e.message}`, { was: 'Gelände', land: '', quelle: 'Geländemodelle (Mapterhorn)', grund: e.message, teile: 0, spaeter: true });
     }
   }
   if (late.length && (!layers.length || covered() < 0.999)) {

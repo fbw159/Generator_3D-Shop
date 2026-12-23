@@ -33,9 +33,10 @@ export function makeSampler(dem) {
   if (dem.kind === 'grid') {
     const fwd = projector(dem.epsg);
     if (!fwd) throw new Error('Unbekanntes Koordinatensystem EPSG:' + dem.epsg);
-    const { x0, y1, dx, dy, nx, ny, data } = dem;
+    const { x0, y1, dx, dy, nx, ny, data } = dem, x2 = x0 + nx * dx, grad = dem.epsg === 4326;
     return (lat, lon) => {
-      const [X, Y] = fwd(lat, lon);
+      let [X, Y] = fwd(lat, lon);
+      if (grad) { if (X < x0 && X + 360 < x2) X += 360; else if (X > x2 && X - 360 > x0) X -= 360; } // über die Datumsgrenze
       return bilinear(data, nx, ny, (X - x0) / dx - 0.5, (y1 - Y) / dy - 0.5, true);
     };
   }
@@ -44,7 +45,9 @@ export function makeSampler(dem) {
   const n = 256 * 2 ** z, ox = tx0 * 256, oy = ty0 * 256;
   return (lat, lon) => {
     const s = Math.sin(Math.max(-85.05, Math.min(85.05, lat)) * D2R);
-    const x = ((lon + 180) / 360) * n - ox - 0.5;
+    let x = ((lon + 180) / 360) * n - ox - 0.5;
+    // Raster über die Datumsgrenze: dieselbe Länge einmal um die Erde weiter
+    if (x < -1 && x + n < w + 1) x += n; else if (x > w && x - n > -2) x -= n;
     const y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n - oy - 0.5;
     return bilinear(data, w, h, x, y, false);
   };

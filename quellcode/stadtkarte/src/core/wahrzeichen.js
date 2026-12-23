@@ -175,6 +175,11 @@ export function landmarks(ctx) {
       for (const b of osm) { const q = b.bb || (b.bb = boxOf(b.outer)); if (pts.some((x) => hits(q, [x[0], x[1], x[0], x[1]]) && b.outer.some((r) => inRing(r, x[0], x[1]))) && onMap(b.outer)) { b.landmark = true; b.wz = e.k; } }
       continue;
     }
+    if (e.o) {
+      // Bodenplatte im Hof (Zitadelle Spandau: 6 ha, 1,7 m hoch) ist kein Gebäude
+      const flat = new Set(lods.filter((b) => pts.some((q) => inFoot(b, q)))), high = (f) => Math.max(...f.pts3.map((q) => q[2])) > e.o;
+      lods = lods.flatMap((b) => { if (!flat.has(b)) return [b]; const faces = b.faces.filter(high); return faces.length ? [{ ...b, faces, bb: boxOf(faces.map((f) => f.rings[0])) }] : []; });
+    }
     const grp = lods.filter((b) => pts.some((q) => inFoot(b, q)));
     if (!grp.length || !grp.every((b) => onMap(b.faces.map((x) => x.rings[0])))) continue;
     let top = Math.max(...grp.map((b) => b.top)), stretched = false;

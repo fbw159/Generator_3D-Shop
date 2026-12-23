@@ -1,11 +1,11 @@
 {
   "name": "generator-3d-shop",
-  "version": "3.8.0",
+  "version": "3.9.0",
   "description": "Generator 3D-Shop: Lithophanien, 3D-Stadtkarten (OpenStreetMap, amtliche 3D-Gebäude, vermessene Häuser aus Laserscan) und Topografie (Reliefkarten) für den Bambu Lab P1S – Browser-Programm, interne Fassung und Kundenversion",
   "scripts": {
     "build": "node build.mjs",
     "build:kunde": "node build.mjs --kunde",
-    "test": "node stadtkarte/tests/build_variants.mjs && node stadtkarte/tests/test_turm.mjs && node stadtkarte/tests/test_laserscan.mjs && node stadtkarte/tests/test_vermessung.mjs && node stadtkarte/tests/test_daecher.mjs && node stadtkarte/tests/test_wege.mjs && node stadtkarte/tests/test_pin.mjs && node stadtkarte/tests/test_wahrzeichen.mjs && node stadtkarte/tests/test_ort.mjs && node stadtkarte/tests/test_fuesse.mjs && node lithophanie/tests/test_alte_auftraege.mjs && node lithophanie/tests/test_aufhellen.mjs && node lithophanie/tests/test_licht.mjs && node lithophanie/tests/test_rahmen.mjs && node lithophanie/tests/test_ausschnitt.mjs && node lithophanie/tests/test_geometry.mjs 0.3 && node lithophanie/tests/test_druck.mjs && node topografie/tests/test_relief.mjs && node topografie/tests/test_hoehen.mjs && node topografie/tests/test_modell.mjs && node topografie/tests/test_groessen.mjs"
+    "test": "node stadtkarte/tests/build_variants.mjs && node stadtkarte/tests/test_turm.mjs && node stadtkarte/tests/test_laserscan.mjs && node stadtkarte/tests/test_vermessung.mjs && node stadtkarte/tests/test_daecher.mjs && node stadtkarte/tests/test_wege.mjs && node stadtkarte/tests/test_pin.mjs && node stadtkarte/tests/test_wahrzeichen.mjs && node stadtkarte/tests/test_ort.mjs && node stadtkarte/tests/test_ausfall.mjs && node stadtkarte/tests/test_inhalt.mjs && node stadtkarte/tests/test_fuesse.mjs && node lithophanie/tests/test_alte_auftraege.mjs && node lithophanie/tests/test_aufhellen.mjs && node lithophanie/tests/test_licht.mjs && node lithophanie/tests/test_rahmen.mjs && node lithophanie/tests/test_ausschnitt.mjs && node lithophanie/tests/test_geometry.mjs 0.3 && node lithophanie/tests/test_druck.mjs && node topografie/tests/test_relief.mjs && node topografie/tests/test_hoehen.mjs && node topografie/tests/test_gebiet.mjs && node topografie/tests/test_modell.mjs && node topografie/tests/test_groessen.mjs"
   },
   "license": "UNLICENSED",
   "dependencies": {

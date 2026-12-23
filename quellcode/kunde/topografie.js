@@ -12,12 +12,12 @@ import { trackStats } from '../topografie/src/core/gpx.js';
 import { printLines } from '../stadtkarte/src/core/druck.js';
 import { Preview } from '../stadtkarte/src/ui/preview.js';
 import { produkt } from '../gemeinsam/produkte.js';
-import { parseCoords, searchPlaces, widthForBbox, readGpx, fitToTrack, buildTopo, make3mfBytes, orderJson, modelReady, dropBuilt } from '../topografie/src/ui/engine.js';
+import { parseCoords, searchPlaces, needsNarrow, narrowHit, widthForBbox, readGpx, fitToTrack, buildTopo, make3mfBytes, orderJson, modelReady, dropBuilt, dropFailed } from '../topografie/src/ui/engine.js';
 import { TopoSucher } from './topo_sucher.js';
 import { FONT_FAMILY } from './sucher.js';
 import {
   $, $$, esc, fmtNum, busy, bindBusy, toast, orderNumber, orderInfo, packOrder, download, showDone, fileSafe, bindWishCounter,
-  renderSummary, zoomCamera, isMemoryError, runStart, runEnd, runCrashed, watchRuns,
+  renderSummary, renderDataNote, renderCredits, zoomCamera, isMemoryError, runStart, runEnd, runCrashed, watchRuns,
 } from './auftrag.js';
 
 // Eigener Schlüssel: Interne Fassung und Kundenversion liegen beide unter fbw159.github.io und teilen sich
@@ -194,6 +194,12 @@ async function doSearch() {
 function pick(it) {
   const p = S.params;
   S.search = it;
+  if (needsNarrow(it)) {
+    // Land mit Überseegebieten: erst nach dem Hauptland sehen (ein neuer Treffer geht vor)
+    $('#treffer').innerHTML = '<li class="leer">Umriss laden …</li>';
+    narrowHit(it).then((m) => { if (S.search !== it) return; $('#treffer').innerHTML = ''; pick({ ...m, osm: null }); });
+    return;
+  }
   p.center = { lat: +it.lat.toFixed(5), lon: +it.lon.toFixed(5) };
   p.mark.lat = null;
   p.mark.lon = null;
@@ -335,6 +341,17 @@ function reliefInfo() {
   $('#relief-info').innerHTML = `<b>${esc(de(m.reliefMM))} mm hoch</b>, ${esc(hoehen)}. Die Höhe passt sich automatisch dem Gelände an – mit dem Regler wird das Relief bis zu 50 % flacher oder höher.`;
 }
 
+/** Was beim Laden fehlte (engine.js, buildTopo), einfach gesagt, und die Quellen der Karte. */
+function renderData() {
+  const { notes, meta } = S.built;
+  renderDataNote($('#daten-hinweis'), (notes && notes.kunde) || '', async () => {
+    if (S.busy) return;
+    dropFailed(S);
+    if (await build() || modelReady(S)) showPhase(); else toDesign();
+  });
+  renderCredits($('#quellen'), meta.credits || []);
+}
+
 function showPhase() {
   const ansehen = S.phase === 'ansehen';
   document.body.classList.toggle('phase-pruefen', ansehen);
@@ -347,6 +364,7 @@ function showPhase() {
   if (ansehen) {
     renderSummary($('#zusammenfassung'), summary(S.builtParams));
     reliefInfo();
+    renderData();
     preview.resize();
     fitView();
     hint('Ziehen zum Drehen, Mausrad oder zwei Finger zum Zoomen.', 'Ziehen zum Drehen', false, 7000);
@@ -509,7 +527,7 @@ async function submit() {
     const drucken = printLines(S.built.report, p);
     if (m.stand === 'feet') drucken.push('Standfüße links und rechts neben den unteren Text stecken.');
     const pkg = packOrder(info, {
-      mf, mfName: `${nummer}_Topografie_${fileSafe(p.name) || 'Karte'}.3mf`, json, png, credits: m.credits || [],
+      mf, mfName: `${nummer}_Topografie_${fileSafe(p.name) || 'Karte'}.3mf`, json, png, credits: m.credits || [], hinweise: S.built.notes.intern,
       mfWhat: 'druckfertiges Projekt für Bambu Studio (P1S, Filamente, Platten und Druckeinstellungen vorbelegt)',
       drucken,
     });
