@@ -33,7 +33,7 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - Offen: Bei Formen mit festem Seitenverhältnis (Herz, Kreis, Lampe) bleibt der Rahmen gebunden; frei nur bei Rechteck/Oval – oder ändert der Rahmen dort gleich die Bildmaße?
 
 6. **Topografie: nächste Schritte** (seit 3.1 im Generator 3D-Shop, 21.12.2026)
-   - **Online mit echten Daten** – am 21. und 22.12.2026 geprüft (Zugspitze, Garmisch mit amtlichen Höhen, Rügen, Mecklenburg, Deutschland, Europa, Jotunheimen, eine Testlinie als GPX-Strecke durchs Reintal zur Zugspitze; Kundenversion Watzmann): ohne Fehler, Werte in `ANLEITUNG_Topografie.md`. Offen: eine echte aufgezeichnete Tour (mit Höhen und Zeiten), der Auftragsweg der Kundenversion bis „Auftrag öffnen“, echte Handys.
+   - **Online mit echten Daten** – am 21. und 22.12.2026 geprüft (Zugspitze, Garmisch mit amtlichen Höhen, Rügen, Mecklenburg, Deutschland, Europa, Jotunheimen, eine Testlinie als GPX-Strecke durchs Reintal zur Zugspitze; Kundenversion Watzmann): ohne Fehler, Werte in `ANLEITUNG_Topografie.md`. Am 23.12.2026 mit 3.4 auch der Auftragsweg: in der Kundenversion abgeschickt, intern geöffnet, dasselbe Modell. Offen: eine echte aufgezeichnete Tour (mit Höhen und Zeiten), echte Handys.
    - **Rote Strecke am Berg** – kostet einen Farbwechsel je Schicht, über die sie steigt (Zugspitze durchs Reintal: 162 statt 52 Farbwechsel, laut Prüfbericht 2¾ Stunden und 66 g mehr). Die Kundenversion druckt Strecken immer rot. Zu entscheiden: Aufpreis, Wahl „in Landfarbe“ für Kund:innen oder die Strecke als Einlage (unten).
    - **Automatische Reliefhöhe nachstellen** (Vorschläge Claude, 23.12.2026 – warten auf Finns Entscheidung)
      - *Flaches Land höher (Hauptvorschlag):* Die Bremse `K_NOISE` lässt höchstens 0,04 mm je Höhenmeter zu, weil in den Terrain Tiles Wälder und Häuser als Hügel stecken (Darß 21,6 m statt 10,9 m im Laserscan). Kommt die Karte aus einem Geländemodell, könnte sie 0,08 mm erlauben; mit Terrain Tiles bliebe es bei 0,04. Gemessen mit echten Daten, Quadrat 200 mm:
@@ -79,6 +79,10 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - **Turmhaube der Garnisonkirche Potsdam** – soll 2027 aufgesetzt werden; danach die Form ergänzen.
    - **Ab 1.1.2027 von selbst dabei:** Friedensengel München und Hauptbahnhof Stuttgart (der Generator achtet auf das Datum).
    - **Andere Länder:** Die Liste gilt für Deutschland. Kirchen werden schon überall erkannt. Als Nächstes Österreich und die Schweiz; Rechte dort neu prüfen (jedes Land hat eigene Regeln).
+
+9. **Auftrag öffnen: Karte bleibt am alten Ort stehen** (Fehler, gesehen am 23.12.2026 in der Topografie, der Code der Stadtkarte ist gleich)
+   - Öffnet man einen Auftrag über die Startseite, zeigt die Hintergrundkarte weiter den Ort, an dem man zuletzt war. Einstellungen, Daten und Modell stimmen; „Auftrag laden“ auf der Seite selbst zeigt den richtigen Ort.
+   - Ursache: Beim Start zoomt die Karte noch auf den gespeicherten Ort (etwa eine Viertelsekunde), und Leaflet überhört währenddessen den Sprung zum Auftrag. Abhilfe: beim Start ohne Bewegung springen – `fitBounds(…, { animate: false })` beim ersten `mapView.fitTo` in `topografie/src/ui/main.js` und `stadtkarte/src/ui/main.js`, dazu eine Prüfung im Browser-Test.
 
 ## Erledigt
 
