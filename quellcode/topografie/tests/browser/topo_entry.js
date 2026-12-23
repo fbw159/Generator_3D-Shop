@@ -18,6 +18,7 @@ const wasser = new Map(), hoehen = new Map(); // Gewässer und Höhen je Ort: al
 
 export const TOPO = {
   last: null,
+  speicher: { wasser, hoehen }, // zum Weitergeben an ein anderes Bündel (spart Abrufe)
 
   /** Rechenkern, Schriften und Programm des Rechenprozesses aus einer gebauten topografie.html übernehmen. */
   async start(url) {
