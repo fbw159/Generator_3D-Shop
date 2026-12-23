@@ -43,6 +43,7 @@ export const TOPO = {
     const busy = (t) => { if (S.dem && !tDem) tDem = performance.now() - t0; TOPO.stand = t; };
     const res = await buildTopo(S, p, { busy, needWater: true });
     const ganz = performance.now() - t0;
+    S.worker.terminate(); // gibt den Speicher des Rechenkerns frei
     wasser.set(ort, S.water);
     const plan = planGeometry(S.builtParams), m = res.meta, pl = res.report.plates[0];
     const sample = makeSampler(S.dem);
