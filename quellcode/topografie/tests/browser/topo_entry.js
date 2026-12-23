@@ -71,7 +71,7 @@ export const TOPO = {
       fels: z.rock ? `ab ${z.lines.rock} m, ${r1(z.rock.share)} %` : '–', schnee: z.snow ? `ab ${z.lines.snow} m, ${r1(z.snow.share)} %` : '–',
       wechsel: pl.swaps, zeit: Math.round(res.report.plates.reduce((s, x) => s + x.time_s, 0) / 60), gramm: Math.round(res.report.plates.reduce((s, x) => s + x.material_g, 0)),
       seen: m.lakes, ms: { dem: Math.round(tDem), ganz: Math.round(ganz), rechnen: m.ms }, auftragMB: r2(json.length / 1e6), abrufe: performance.getEntriesByType('resource').length - n0,
-      hinweise: res.warnings, fehler: res.report.issues, quellen: m.credits, ausfall: S.dem.outage || null, rueckseite: m.back, summe: await TOPO.summe(), gelaende: await TOPO.summe('Gelände'),
+      hinweise: res.warnings, fehler: res.report.issues, pruef: pl.objects.map((o) => o.diag || o.overlap_mm3), quellen: m.credits, ausfall: S.dem.outage || null, rueckseite: m.back, summe: await TOPO.summe(), gelaende: await TOPO.summe('Gelände'),
     };
   },
 
