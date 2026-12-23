@@ -508,8 +508,8 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   if (tilesUsed && dem.outage && dem.outage.length) warnings.push(`Genauere Höhen waren beim Laden nicht erreichbar (${dem.outage.join('; ')}). Dort stecken die gröberen Terrain Tiles – „Daten neu laden“ versucht es noch einmal.`);
   const st = terrainStats(elev, land, g, anySea);
   // Flaches Land wird höher, wenn die Höhen den nackten Boden zeigen (dem.flat, engine.js; ältere Aufträge: nein)
-  const bumps = dem && dem.flat ? bumpShare(raw, rough, land.map((v, q) => (v && !label[q] && !riverMask[q] ? 1 : 0)), nx, ny) : 1;
-  const flat = bumps <= RELIEF.BUMPS ? dem.flat : RELIEF.K_NOISE;
+  const bumps = dem && dem.flat ? bumpShare(raw, rough, land.map((v, q) => (v && !label[q] && !riverMask[q] ? 1 : 0)), nx, ny) : null;
+  const flat = bumps !== null && bumps <= RELIEF.BUMPS ? dem.flat : RELIEF.K_NOISE;
   const rel = autoRelief(st, scale, dims.innerW, { adjust: p.relief.adjust, factor: p.relief.factor, flat });
   const { lo, hi } = st;
   const k = rel.k, exag = rel.exag, reliefMM = rel.reliefMM;
@@ -965,7 +965,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     dims: { outerW: r1(dims.outerW), outerH: r1(dims.outerH), innerW: r1(dims.innerW), innerH: r1(dims.innerH) },
     // Relief: Überhöhung, Höhe, Regel der Automatik und was sie begrenzt hat
     exaggeration: exag, reliefMM, lo, hi, zTop, base,
-    relief: { auto: rel.auto, rule: rel.rule, limit: rel.limit, flat, bumps: Math.round(1000 * bumps) / 10, target: r1(rel.target), real: r1(rel.real), adjust: p.relief.adjust, fixed: p.relief.factor > 0, slope: st.slopeQ ? r1(k * st.slopeQ) : 0 },
+    relief: { auto: rel.auto, rule: rel.rule, limit: rel.limit, flat, bumps: bumps === null ? null : Math.round(1000 * bumps) / 10, target: r1(rel.target), real: r1(rel.real), adjust: p.relief.adjust, fixed: p.relief.factor > 0, slope: st.slopeQ ? r1(k * st.slopeQ) : 0 },
     heights: { base, sole: zW, frame: p.frame.enabled ? Zf : 0, top: r1(Math.max(zTop, markTop)) }, frameW: fw,
     cell: c, nodes: N, source: water.source || null, demZoom: dem && dem.z != null ? dem.z : null,
     demSource: dem ? dem.source || 'terrain-tiles' : null, demLabel, demCredits,
