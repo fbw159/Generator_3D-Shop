@@ -20,8 +20,8 @@ const BASE_Z = 12; // so fein gibt es Kacheln überall
 const MAX_RES = 20; // gröbere Quellen (GLO-30) zählen nicht als Laserscan
 const WAIT = 20000; // so lange auf eine Antwort warten (ms); danach gilt Mapterhorn als nicht erreichbar
 // Kacheln werden nach Norden schmaler: Eine 25 km breite Karte braucht im Verzeichnis der Quellen in den Alpen rund 30,
-// auf den Lofoten 80, auf Spitzbergen 250 und am Rand der Kartenprojektion (85°) etwa 1.500. Fast alle haben denselben
-// Inhalt, der nur einmal geladen wird (pmtiles.js).
+// auf den Lofoten 80, auf Spitzbergen 210 und in Nordgrönland über 800. Fast alle haben denselben Inhalt, und der wird
+// nur einmal geladen (pmtiles.js).
 const MAX_INDEX = 3000;
 
 // Kurzname für die Rückseite der Karte und Lizenz; dazu das Land (Vorsilbe der Kennung), damit ein Land,
@@ -64,6 +64,7 @@ export async function mapterhornSources(bbox) {
   if (within(DE_INNEN, bbox)) return [];
   // bleibt für alle Abrufe, daher ohne Abbruchsignal
   if (!index) index = new PMTiles(INDEX, (u, a, n) => twice(() => getRange(u, a, n, { timeout: WAIT })));
+  const archive = index;
   const x0 = Math.floor(lon2tile(bbox[1], BASE_Z)), x1 = Math.floor(lon2tile(bbox[3], BASE_Z));
   const y0 = Math.floor(lat2tile(bbox[2], BASE_Z)), y1 = Math.floor(lat2tile(bbox[0], BASE_Z));
   const jobs = [];
@@ -72,7 +73,7 @@ export async function mapterhornSources(bbox) {
   const all = new Map(), seen = new Set();
   try {
     await pool(jobs, 4, async ([x, y]) => {
-      const b = await index.tile(BASE_Z, x, y);
+      const b = await archive.tile(BASE_Z, x, y);
       if (!b || seen.has(b)) return;
       seen.add(b);
       for (const [id, v] of Object.entries(JSON.parse(new TextDecoder().decode(b)))) {
@@ -80,7 +81,7 @@ export async function mapterhornSources(bbox) {
       }
     });
   } catch (e) {
-    index = null; // beim nächsten Mal von vorn (auch falls die Datei inzwischen eine neue ist)
+    if (index === archive) index = null; // beim nächsten Mal von vorn (auch falls die Datei inzwischen eine neue ist)
     throw e;
   }
   return [...all.values()].sort((a, b) => a.res - b.res || (a.id < b.id ? -1 : 1));

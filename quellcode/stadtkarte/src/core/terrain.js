@@ -55,6 +55,7 @@ export function terrarium(r, g, b) {
   return v > EMPTY_M ? v : NaN;
 }
 
+/** Bildpunkte einer Kachel in das Raster out schreiben (stride: Breite des Rasters), linke obere Ecke bei ox, oy. */
 export function decodeTerrarium(rgba, out, ox, oy, stride) {
   for (let y = 0; y < TS; y++) {
     for (let x = 0; x < TS; x++) {
@@ -144,7 +145,7 @@ function softenEdges(data, w, h, own) {
  * tile: async (z, x, y) => Float32Array (256 × 256, NaN = keine Daten) oder null. Rückgabe: Zahl der gefüllten Bildpunkte.
  */
 export async function repairTiles({ z, tx0, ty0, w, h, data }, tile) {
-  const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (ty0 + h / TS / 2)) / 2 ** z)))); // Mitte (Bogenmaß)
+  const lat = Math.atan(Math.sinh(Math.PI * (1 - (2 * (ty0 + h / TS / 2)) / 2 ** z))); // Breite der Mitte (Bogenmaß)
   const cell = (Z) => (156543.03 * Math.cos(lat)) / 2 ** Z;
   dropBroken(data, w, h, cell(z));
   const cache = new Map();
