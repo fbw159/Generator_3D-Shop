@@ -89,17 +89,6 @@ export function makeReport(result, opt = {}) {
         o.union = u;
         orep.volume_cm3 = Math.round(uv / 10) / 100;
         orep.overlap_mm3 = Math.round((sum - uv) * 1000) / 1000;
-        if (Math.abs(uv - sum) > 0.5) { // DIAG nur Teststand
-          const L = o.parts.filter((q) => !q.mesh.isEmpty()), out = [];
-          for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
-            const I = L[i].mesh.intersect(L[j].mesh), U = L[i].mesh.add(L[j].mesh);
-            U.numTri(); const a = I.volume(), b = L[i].mesh.volume() + L[j].mesh.volume() - U.volume();
-            const bb = I.isEmpty() ? null : I.boundingBox();
-            out.push(`${L[i].name} × ${L[j].name}: Schnitt ${a.toFixed(3)}, Summe − Vereinigung ${b.toFixed(3)}, Körper ${U.decompose().length}${bb ? ` bei ${[...bb.min, ...bb.max].map((v) => v.toFixed(1)).join(' ')}` : ''}`);
-            I.delete(); U.delete();
-          }
-          orep.diag = { sum, uv, teile: L.map((q) => [q.name, +q.mesh.volume().toFixed(3), q.mesh.tolerance ? q.mesh.tolerance() : null, q.mesh.numTri(), q.mesh.decompose().length]), paare: out };
-        }
         if (Math.abs(uv - sum) > 0.5) issues.push(`${o.name}: Teile überschneiden sich (${((sum - uv) / 1000).toFixed(3)} cm³)`);
       } else {
         orep.volume_cm3 = Math.round(sum / 10) / 100;

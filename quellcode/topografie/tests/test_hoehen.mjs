@@ -326,12 +326,12 @@ console.log('10. Flaches Land');
   /** Dieselbe Landschaft, vierzigmal so flach: 30 m hoch, auf und ab um gut 20 m. */
   const eben = (d) => (d.layers ? { ...d, layers: d.layers.map(eben) } : { ...d, data: d.data.map((h) => 30 + (h - 1400) / 40) });
   const flach = (p, d, w = null) => bauen(p, eben(d), w).meta;
-  const fach = (p, k) => niceFactor(k / planGeometry(p).scale), hoch = (m) => `${zahl(m.reliefMM)} mm, Wald und Häuser in ${m.relief.rough} % der Höhen`;
+  const fach = (p, k) => niceFactor(k / planGeometry(p).scale), hoch = (m) => `${zahl(m.reliefMM)} mm, Wald und Häuser auf ${m.relief.bumps} % des Landes`;
   const wie = (m, p, k) => m.relief.flat === k && m.relief.limit === 'rauschen' && m.exaggeration === fach(p, k);
   const { K_NOISE: ALT, K_BARE: NEU } = RELIEF;
 
   const p = karte(47.1, 11.4, 8), S = await laden(p), neu = flach(p, S.dem);
-  ok(wie(neu, p, NEU) && neu.relief.rough === 0, `Tirol 8 km, ${Math.round(neu.hi - neu.lo)} m Höhenunterschied, Geländemodell: ${hoch(neu)}`);
+  ok(wie(neu, p, NEU) && neu.relief.bumps === 0, `Tirol 8 km, ${Math.round(neu.hi - neu.lo)} m Höhenunterschied, Geländemodell: ${hoch(neu)}`);
   ok(/sonst würden Dämme und Böschungen zu Hügeln/.test(reliefWhy(neu)), `… Prüfbericht: ${reliefWhy(neu)}`);
   const H = karte(51.8, 10.6, 8), h = flach(H, (await laden(H)).dem);
   ok(wie(h, H, NEU), `Deutschland (DGM5): ${hoch(h)}`);
@@ -349,28 +349,29 @@ console.log('10. Flaches Land');
   const berg = bauen(p, S.dem).meta, bergAlt = bauen(p, { ...S.dem, flat: undefined }).meta;
   ok(berg.exaggeration === bergAlt.exaggeration && berg.reliefMM === bergAlt.reliefMM, `Berge unverändert (${zahl(berg.reliefMM)} mm)`);
 
-  // Terrain Tiles: wie bisher; stecken sie nur in einem Teil, entscheidet ihr Anteil am Land
+  // Terrain Tiles: wie bisher; stecken sie nur in einem Teil, kommt es darauf an, ob dort Wald und Häuser aufragen
   const W = { ...p, relief: { ...p.relief, official: false } }; m = flach(W, (await laden(W)).dem);
-  ok(wie(m, W, ALT) && m.relief.rough === 100, `„Amtliche Höhen“ aus: ${hoch(m)}`);
-  const rand = -5.0977, west = async (lon) => { const q = karte(56.797, lon, 15, { detail: 'mid' }); N.meer = (z, x) => ((x + 1) / 2 ** z) * 360 - 180 <= rand + 1e-3; const L = await laden(q); N.meer = () => false; return [q, L.dem]; };
+  ok(wie(m, W, ALT) && m.relief.bumps === 100, `„Amtliche Höhen“ aus: ${hoch(m)}`);
+  const wald = (x, la, lo) => x + (Math.sin(la * 3000) * Math.sin(lo * 2000) > 0 ? 600 : 0); // jede zweite Fläche, eingeebnet 15 m hoch
+  const rand = -5.0977, west = async (lon) => { const q = karte(56.797, lon, 15, { detail: 'mid' }); N.weltweit = wald; N.meer = (z, x) => ((x + 1) / 2 ** z) * 360 - 180 <= rand + 1e-3; const L = await laden(q); N.meer = () => false; N.weltweit = (x) => x; return [q, L.dem]; };
   let [q, d] = await west(-5.0); m = flach(q, d);
-  ok(d.kind === 'stack' && wie(m, q, ALT) && m.relief.rough > 5, `Terrain Tiles in einem Streifen: ${hoch(m)}`);
+  ok(d.kind === 'stack' && wie(m, q, ALT) && m.relief.bumps > 3 && m.relief.bumps < 8, `Terrain Tiles in einem Streifen: ${hoch(m)}`);
   m = flach(q, d, kueste(q, rand + 0.005));
-  ok(m.relief.flat === NEU && m.relief.rough === 0, `… liegt dort das Meer: ${hoch(m)}`);
+  ok(m.relief.flat === NEU && m.relief.bumps === 0, `… liegt dort das Meer: ${hoch(m)}`);
   [q, d] = await west(-4.977); m = flach(q, d);
-  ok(d.kind === 'stack' && wie(m, q, NEU) && m.relief.rough > 0 && m.relief.rough <= 2, `… schmaler Streifen: ${hoch(m)}`);
+  ok(d.kind === 'stack' && wie(m, q, NEU) && m.relief.bumps > 0 && m.relief.bumps <= 2, `… schmaler Streifen: ${hoch(m)}`);
 
-  // Mapterhorn ohne eigenes Geländemodell des Nachbarlands: Dort steckt GLO-30 mit seinen Wäldern
-  const rest = async (la, lo, km) => { const r = karte(la, lo, km), L = await laden(r); return [r, L]; };
-  let [r, L] = await rest(47.7, 17.16, 12); m = flach(r, L.dem);
-  ok(L.dem.source === 'mapterhorn' && L.dem.coarse.length > 0 && wie(m, r, ALT) && m.relief.rough > 5, `Grenze zu einem Land ohne Geländemodell: ${hoch(m)}`);
+  // Mapterhorn, aber kein Geländemodell im Nachbarland: Dort steckt GLO-30 mit seinen Wäldern
+  const glo = async (la, lo, km, f) => { const r = karte(la, lo, km); N.sammlung = f; const L = await laden(r); N.sammlung = null; return [r, L]; };
+  let [r, L] = await glo(47.7, 17.16, 12, (x, la, lo) => (lo > 17.2266 ? wald(x, la, lo) : x)); m = flach(r, L.dem);
+  ok(L.dem.source === 'mapterhorn' && L.dem.coarse.length > 0 && wie(m, r, ALT) && m.relief.bumps > 2, `Grenze zu einem Land ohne Geländemodell: ${hoch(m)}`);
   T = await oeffnen(JSON.parse(orderJson(L, r, true)));
   ok(!N.urls.length && flach(r, T.dem).reliefMM.toFixed(1) === m.reliefMM.toFixed(1), '… auch aus dem Auftrag');
-  [r, L] = await rest(47.7, 17.148, 12); m = flach(r, L.dem);
-  ok(L.dem.coarse.length > 0 && wie(m, r, NEU) && m.relief.rough <= 2, `… nur am Rand: ${hoch(m)}`);
-  [r, L] = await rest(68.25, 12.1, 15); m = flach(r, L.dem);
+  [r, L] = await glo(47.7, 17.16, 12, null); m = flach(r, L.dem);
+  ok(L.dem.coarse.length > 0 && wie(m, r, NEU) && m.relief.bumps === 0, `… dort nur Felder: ${hoch(m)}`);
+  [r, L] = await glo(68.25, 12.1, 15, (x, la, lo) => (lo < 11.953 ? wald(x, la, lo) : x)); m = flach(r, L.dem);
   const meer = flach(r, L.dem, kueste(r, 11.96));
-  ok(wie(m, r, ALT) && meer.relief.flat === NEU && meer.relief.rough === 0, `Küste: GLO-30 nur im Meer zählt nicht (${hoch(meer)})`);
+  ok(wie(m, r, ALT) && meer.relief.flat === NEU && meer.relief.bumps === 0, `Küste: GLO-30 nur im Meer zählt nicht (${hoch(meer)})`);
 }
 
 N.zurueck();

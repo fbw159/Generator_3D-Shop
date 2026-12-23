@@ -9,7 +9,7 @@
 //    Flachstellen bekommen Schnee etwas tiefer, sonnige Steilhänge später; Fels beginnt an Steilhängen und
 //    Graten früher. Die Grenze weicht dabei höchstens BAND mm von ihrer Höhe ab – so liegen beide Farben
 //    nur in wenigen Schichten nebeneinander (Farbwechsel kosten Zeit und Spülmaterial).
-import { gaussBlur, quantile, components } from './raster.js';
+import { gaussBlur, fillGaps, quantile, components } from './raster.js';
 
 // ---------------------------------------------------------------------------
 // 1. Reliefhöhe
@@ -22,9 +22,9 @@ export const RELIEF = {
   // höchstens bis CAP (Anteil der Breite) und H_ABS (mm, Drucker und Druckzeit)
   COMFORT: 0.11, CAP: 0.15, H_ABS: 60,
   // Flaches Land: höchstens so viele mm je Meter – sonst werden Wald, Häuser und Rauschen der Höhendaten zu Bergen.
-  // Geländemodelle aus dem Laserscan zeigen den nackten Boden, dort darf es doppelt so viel sein (seit 3.5) – solange
-  // höchstens der Anteil ROUGH des Landes aus Höhen mit Wald und Häusern stammt (Terrain Tiles, GLO-30)
-  K_NOISE: 0.04, K_BARE: 0.08, ROUGH: 0.02,
+  // Geländemodelle aus dem Laserscan zeigen den nackten Boden, dort darf es doppelt so viel sein (seit 3.5) – solange auf
+  // höchstens dem Anteil BUMPS des Landes Höhen mit Wald und Häusern mehr als BUMP Meter aufragen (bumpShare)
+  K_NOISE: 0.04, K_BARE: 0.08, BUMP: 5, BUMPS: 0.02,
   // Steilheit: das steilste halbe Prozent des Geländes soll im Modell nicht steiler sein als SLOPE_MAX
   // (Tangens; 4,0 ≈ 76°) – sonst stehen Gebirge auf großen Karten als Wände und Nadeln da
   SLOPE_Q: 0.995, SLOPE_MAX: 4.0,
@@ -77,6 +77,23 @@ export function terrainStats(elev, land, g, sea) {
   }
   const sls = Float64Array.from(sl).sort();
   return { n, lo, hi, hiR, delta: Math.max(0, hiR - lo), slopeQ: sls.length ? quantile(sls, RELIEF.SLOPE_Q) : 0, sorted };
+}
+
+/**
+ * Ragen Wald und Häuser aus den Höhen? h: Höhen (m) je Knoten, rough: 1 = grobe Höhe (Terrain Tiles, GLO-30), dry: 1 = Land
+ * ohne Seen und Flüsse. Verglichen wird mit dem Boden ringsum, aus den genauen Höhen in die Lücken hinein fortgesetzt:
+ * Strand, Watt und Hafenbecken liegen auf seiner Höhe und stören nicht. Rückgabe: Anteil von dry, der stört (0 … 1).
+ */
+export function bumpShare(h, rough, dry, nx, ny) {
+  let n = 0, some = false, all = true;
+  for (let q = 0; q < h.length; q++) { if (!rough[q]) all = false; if (dry[q]) { n++; if (rough[q]) some = true; } }
+  if (!some) return 0;
+  if (all) return 1;
+  const ground = Float64Array.from(h, (v, q) => (rough[q] ? NaN : v));
+  fillGaps(ground, nx, ny);
+  let k = 0;
+  for (let q = 0; q < h.length; q++) if (dry[q] && rough[q] && Math.abs(h[q] - ground[q]) > RELIEF.BUMP) k++;
+  return k / n;
 }
 
 /**

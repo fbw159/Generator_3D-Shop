@@ -68,11 +68,11 @@ export const TOPO = {
     const z = m.zones || {};
     return {
       ort: name, km, official, quelle: m.demLabel || `Terrain Tiles z${S.dem.z}`, ebenen: layers.map((l) => `${l.source} ${l.w || l.nx}×${l.h || l.ny}${l.z != null ? ` z${l.z}` : ''}${l.filled ? ` gefüllt ${l.filled}` : ''}`),
-      daten: r1(hi), modell: [r1(m.lo), r1(m.hi)], gipfel: at, relief: r1(m.reliefMM), fach: r2(m.exaggeration), regel: m.relief.rule, grenze: m.relief.limit, flach: m.relief.flat, wald: m.relief.rough, diag: m.relief.diag,
+      daten: r1(hi), modell: [r1(m.lo), r1(m.hi)], gipfel: at, relief: r1(m.reliefMM), fach: r2(m.exaggeration), regel: m.relief.rule, grenze: m.relief.limit, flach: m.relief.flat, wald: m.relief.bumps,
       fels: z.rock ? `ab ${z.lines.rock} m, ${r1(z.rock.share)} %` : '–', schnee: z.snow ? `ab ${z.lines.snow} m, ${r1(z.snow.share)} %` : '–',
       wechsel: pl.swaps, zeit: Math.round(res.report.plates.reduce((s, x) => s + x.time_s, 0) / 60), gramm: Math.round(res.report.plates.reduce((s, x) => s + x.material_g, 0)),
       seen: m.lakes, ms: { dem: Math.round(tDem), ganz: Math.round(ganz), rechnen: m.ms }, auftragMB: r2(json.length / 1e6), abrufe: performance.getEntriesByType('resource').length - n0,
-      hinweise: res.warnings, fehler: res.report.issues, pruef: pl.objects.map((o) => o.diag || o.overlap_mm3), quellen: m.credits, ausfall: S.dem.outage || null, rueckseite: m.back, summe: await TOPO.summe(), gelaende: await TOPO.summe('Gelände'),
+      hinweise: res.warnings, fehler: res.report.issues, ueberschneidung: pl.objects.map((o) => o.overlap_mm3), quellen: m.credits, ausfall: S.dem.outage || null, rueckseite: m.back, summe: await TOPO.summe(), gelaende: await TOPO.summe('Gelände'),
     };
   },
 

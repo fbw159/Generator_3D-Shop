@@ -23,7 +23,7 @@ import { outline, KEYHOLE, keyholeProfile, footProfile, FOOT, markerShape } from
 import { planGeometry, fmtCoord, fmtInt, fmtFactor, fmtHeights, VERSION } from './proj.js';
 import { makeSampler } from './sampler.js';
 import { fillGaps, gaussBlur, signedArea, simplifyLine, simplifyRing, clipRingLL, ringBoxLL, boxesHit, strokeContours, rasterize, contours, components } from './raster.js';
-import { terrainStats, autoRelief, zoneLines, naturalOffsets, zoneMask, ZONES, RELIEF } from './relief.js';
+import { terrainStats, autoRelief, bumpShare, zoneLines, naturalOffsets, zoneMask, ZONES, RELIEF } from './relief.js';
 import { trackStats, statLines } from './gpx.js';
 
 export { VERSION };
@@ -508,23 +508,8 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   if (tilesUsed && dem.outage && dem.outage.length) warnings.push(`Genauere Höhen waren beim Laden nicht erreichbar (${dem.outage.join('; ')}). Dort stecken die gröberen Terrain Tiles – „Daten neu laden“ versucht es noch einmal.`);
   const st = terrainStats(elev, land, g, anySea);
   // Flaches Land wird höher, wenn die Höhen den nackten Boden zeigen (dem.flat, engine.js; ältere Aufträge: nein)
-  let nRough = 0;
-  for (let q = 0; q < N; q++) if (land[q] && rough[q]) nRough++;
-  const roughShare = st.n ? nRough / st.n : 0;
-  let diag = null; // DIAG nur Teststand
-  if (nRough && nRough < 0.6 * st.n) {
-    const gr = Float64Array.from(raw, (v, q) => (rough[q] ? NaN : v)); fillGaps(gr, nx, ny);
-    // Abstand zum Meer in Zellen (bis 12)
-    const ds = new Uint8Array(N).fill(99); let fr = [];
-    for (let q = 0; q < N; q++) if (label[q] === 1) { ds[q] = 0; fr.push(q); }
-    for (let s = 1; s <= 12; s++) { const nxt = []; for (const q of fr) for (const r of [q - 1, q + 1, q - nx, q + nx]) if (r >= 0 && r < N && ds[r] === 99) { ds[r] = s; nxt.push(r); } fr = nxt; }
-    const hs = [], df = [], cnt = { ab1: 0, ab3: 0, ab5: 0, ab10: 0 }, xs = [];
-    for (let q = 0; q < N; q++) if (land[q] && rough[q]) { hs.push(raw[q]); df.push(raw[q] - gr[q]); if (ds[q] > 1) cnt.ab1++; if (ds[q] > 3) cnt.ab3++; if (ds[q] > 5) cnt.ab5++; if (ds[q] > 10) cnt.ab10++; if (ds[q] > 10 && xs.length < 6 && Math.random() < 0.02) xs.push(proj.toLatLon(g.x0 + (q % nx) * c, g.y0 + Math.floor(q / nx) * c).map((v) => +v.toFixed(5)).join('/')); }
-    hs.sort((a, b) => a - b); df.sort((a, b) => a - b);
-    const Q = (a, f) => +a[Math.min(a.length - 1, Math.floor(f * a.length))].toFixed(1), pc = (v) => +((100 * v) / st.n).toFixed(2);
-    diag = { zelleM: +(c / scale).toFixed(1), anteil: pc(nRough), h: [0.05, 0.5, 0.9, 0.99, 1].map((f) => Q(hs, f)), d: [0.01, 0.1, 0.5, 0.9, 0.99, 1].map((f) => Q(df, f)), mehr3: pc(df.filter((v) => v > 3).length), mehr5: pc(df.filter((v) => v > 5).length), mehr8: pc(df.filter((v) => v > 8).length), fern: Object.fromEntries(Object.entries(cnt).map(([k, v]) => [k, pc(v)])), xs };
-  }
-  const flat = dem && dem.flat && roughShare <= RELIEF.ROUGH ? dem.flat : RELIEF.K_NOISE;
+  const bumps = dem && dem.flat ? bumpShare(raw, rough, land.map((v, q) => (v && !label[q] && !riverMask[q] ? 1 : 0)), nx, ny) : 1;
+  const flat = bumps <= RELIEF.BUMPS ? dem.flat : RELIEF.K_NOISE;
   const rel = autoRelief(st, scale, dims.innerW, { adjust: p.relief.adjust, factor: p.relief.factor, flat });
   const { lo, hi } = st;
   const k = rel.k, exag = rel.exag, reliefMM = rel.reliefMM;
@@ -980,7 +965,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     dims: { outerW: r1(dims.outerW), outerH: r1(dims.outerH), innerW: r1(dims.innerW), innerH: r1(dims.innerH) },
     // Relief: Überhöhung, Höhe, Regel der Automatik und was sie begrenzt hat
     exaggeration: exag, reliefMM, lo, hi, zTop, base,
-    relief: { auto: rel.auto, rule: rel.rule, limit: rel.limit, flat, diag, rough: Math.round(1000 * roughShare) / 10, target: r1(rel.target), real: r1(rel.real), adjust: p.relief.adjust, fixed: p.relief.factor > 0, slope: st.slopeQ ? r1(k * st.slopeQ) : 0 },
+    relief: { auto: rel.auto, rule: rel.rule, limit: rel.limit, flat, bumps: Math.round(1000 * bumps) / 10, target: r1(rel.target), real: r1(rel.real), adjust: p.relief.adjust, fixed: p.relief.factor > 0, slope: st.slopeQ ? r1(k * st.slopeQ) : 0 },
     heights: { base, sole: zW, frame: p.frame.enabled ? Zf : 0, top: r1(Math.max(zTop, markTop)) }, frameW: fw,
     cell: c, nodes: N, source: water.source || null, demZoom: dem && dem.z != null ? dem.z : null,
     demSource: dem ? dem.source || 'terrain-tiles' : null, demLabel, demCredits,

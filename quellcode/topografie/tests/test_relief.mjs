@@ -1,7 +1,7 @@
 // Prüft die Automatik (relief.js): Reliefhöhe, Regler, Klimagrenzen, Farbzonen und ihre Regeln.
 // Aufruf: node topografie/tests/test_relief.mjs
 import { ok, done } from './lib.mjs';
-import { autoRelief, terrainStats, targetRelief, niceFactor, climateLines, zoneLines, naturalOffsets, zoneMask, smoothNoise, RELIEF, ZONES } from '../src/core/relief.js';
+import { autoRelief, bumpShare, terrainStats, targetRelief, niceFactor, climateLines, zoneLines, naturalOffsets, zoneMask, smoothNoise, RELIEF, ZONES } from '../src/core/relief.js';
 
 console.log('Reliefhöhe');
 {
@@ -46,6 +46,18 @@ console.log('Reliefhöhe');
   ok(hoch.limit === 'hoch' && hoch.reliefMM <= RELIEF.H_ABS + 1e-6, `Grenze: ${mm(hoch)} mm`);
   ok(targetRelief(0, W) < targetRelief(500, W) && targetRelief(500, W) < targetRelief(3000, W) && targetRelief(8000, W) < RELIEF.G_MAX * W + 1e-9, 'Ziel wächst mit dem Höhenunterschied und sättigt');
   ok(niceFactor(1.62) === 1.7 && niceFactor(0.93) === 0.95 && niceFactor(27) === 25, 'runde Überhöhungen');
+}
+
+console.log('Wald und Häuser in den Höhen');
+{
+  // 100 × 100 Knoten, Boden 10–12 m; die rechten zehn Spalten haben nur grobe Höhen
+  const nx = 100, ny = 100, N = nx * ny, boden = (q) => 11 + Math.sin(q / 7), rough = Uint8Array.from({ length: N }, (_, q) => (q % nx >= 90 ? 1 : 0)), dry = new Uint8Array(N).fill(1);
+  const mit = (f) => Float64Array.from({ length: N }, (_, q) => boden(q) + (rough[q] ? f(q) : 0)), wald = (q) => (Math.floor(q / nx / 5) % 2 ? 15 : 1);
+  ok(bumpShare(mit(() => 0), new Uint8Array(N), dry, nx, ny) === 0 && bumpShare(mit(() => 0), new Uint8Array(N).fill(1), dry, nx, ny) === 1, 'nur Laserscan: 0 %, nur Terrain Tiles: 100 %');
+  ok(bumpShare(mit((q) => 3 * Math.cos(q)), rough, dry, nx, ny) === 0, 'Streifen auf der Höhe ringsum (Strand, Watt, Hafen): stört nicht');
+  ok(Math.abs(bumpShare(mit(wald), rough, dry, nx, ny) - 0.05) < 1e-9, 'Streifen, zur Hälfte Wald: 5 % des Landes');
+  ok(Math.abs(bumpShare(mit((q) => -wald(q)), rough, dry, nx, ny) - 0.05) < 1e-9, '… Löcher zählen genauso');
+  ok(bumpShare(mit(wald), rough, dry.map((v, q) => (q % nx >= 90 ? 0 : 1)), nx, ny) === 0, 'im Meer und in Seen zählt nichts');
 }
 
 console.log('Klimagrenzen');
