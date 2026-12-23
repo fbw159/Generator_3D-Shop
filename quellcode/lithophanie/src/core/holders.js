@@ -7,6 +7,8 @@
 // keine Überhänge, keine Stützen) – nur der Kopfring wird umgedreht gedruckt.
 // Jede Funktion liefert ein Dreiecksnetz {pos, idx} und gibt den WASM-Speicher wieder frei.
 
+import { TEALIGHT } from './light.js';
+
 export const FLOOR = 2.0;   // Boden unter Schlitz und Mulde
 export const PUSH_D = 14;   // Drückloch unter jeder Teelicht-Mulde (zum Herausschieben)
 
@@ -14,7 +16,7 @@ export const round02 = (v) => Math.round(v / 0.2) * 0.2;    // auf Schichthöhe 
 export const BED_FREE = 252;  // nutzbare Plattenbreite für Teile ohne Rand (P1S 256 mm, 2 mm Abstand)
 
 /** Sammelt erzeugte WASM-Objekte, um sie am Ende freizugeben. */
-function scope() {
+export function scope() {
   const list = [];
   const T = (o) => { list.push(o); return o; };
   T.free = () => { for (const o of list) { try { o.delete(); } catch (e) { /* schon frei */ } } list.length = 0; };
@@ -22,7 +24,7 @@ function scope() {
 }
 
 /** Konvexen Umriss (CrossSection) als Prisma mit Fase oben und kleiner Fase unten. */
-function chamferPrism(MF, T, cs, h, cTop = 1.0, cBot = 0.4) {
+export function chamferPrism(MF, T, cs, h, cTop = 1.0, cBot = 0.4) {
   const pts = [];
   const add = (c, z) => { for (const poly of c.toPolygons()) for (const [x, y] of poly) pts.push([x, y, z]); };
   add(cBot > 0 ? T(cs.offset(-cBot, 'Round', 2, 96)) : cs, 0);
@@ -32,7 +34,7 @@ function chamferPrism(MF, T, cs, h, cTop = 1.0, cBot = 0.4) {
   return T(MF.Manifold.hull(pts));
 }
 
-function roundedRect(MF, T, w, d, r, cx = 0, cy = 0) {
+export function roundedRect(MF, T, w, d, r, cx = 0, cy = 0) {
   r = Math.max(0.01, Math.min(r, w / 2 - 0.01, d / 2 - 0.01));
   const sq = T(MF.CrossSection.square([w - 2 * r, d - 2 * r], true));
   return T(T(sq.offset(r, 'Round', 2, 64)).translate([cx, cy]));
@@ -80,11 +82,11 @@ export function flatLightXs(zone, lightD, count = 0) {
   return xs;
 }
 
-/** Länge eines Leuchtsockels für diese Teelichter (jede Mulde mit mindestens 5 mm Wand). */
-export function flatBaseLength(slotLen, panelW, xs, lightD) {
+/** Länge eines Leuchtsockels für diese Teelichter (jede Mulde mit mindestens 5 mm Wand; margin: beide Ränder zusammen). */
+export function flatBaseLength(slotLen, panelW, xs, lightD, margin = 10) {
   const sl = slotLen + 0.6;
   let L = Math.max(sl + 8, Math.min(sl + 12, BED_FREE), 0.55 * panelW, 40);
-  if (xs && xs.length) L = Math.max(L, 2 * Math.max(...xs.map(Math.abs)) + lightD + 10);
+  if (xs && xs.length) L = Math.max(L, 2 * Math.max(...xs.map(Math.abs)) + lightD + margin);
   return L;
 }
 
@@ -229,6 +231,186 @@ export function lampLights({ Rin, frameT, clearance: c, lightD, count }) {
     return { pts, rho, note };
   }
   return { pts: [[0, 0]], rho: 0, note: null };
+}
+
+// --------------------------------------------------------------------------------------
+// Teelicht auf einer Säule (Leuchtsockel und Bogenfuß): Lage und Körper
+// --------------------------------------------------------------------------------------
+// Flach im Sockel (Mulde) steht das Teelicht dicht hinter der Unterkante: Oben kommt in hohen Bildern kaum etwas an. Auf der
+// Säule steht die Flamme auf halber Bildhöhe und weiter weg. Aufrecht würde das Gehäuse dort die untere Bildhälfte
+// beschatten, deshalb ist die Schale zum Bild geneigt. Bei 45° hat nichts mehr als 45° Überhang, gedruckt wird ohne Stützen.
+// Ein Drückloch wie in der Mulde hilft auf der Säule nicht: Das Gehäuse schaut rund 1 cm aus der Schale und lässt sich greifen.
+export const CUP = {
+  depth: 7,     // Tiefe der Schale (mm)
+  floor: 2.4,   // Boden der Schale
+  wall: 3,      // Wand der Schale
+  rim: 0.8,     // Fase am Rand
+  neck: 0.64,   // Hals der Säule, Anteil der Schale (Ø 47 mm -> 30 × 21 mm)
+  foot: 5,      // Rand der Sockelplatte um den Fuß
+  plate: 3,     // Dicke der Sockelplatte hinter dem Schlitz (vorn ist der Sockel so hoch, wie der Schlitz tief ist)
+  fillet: 3.4,  // Kehle am Fuß
+};
+export const COLUMN_PITCH = 90;   // Bogen: etwa ein Teelicht je 90 mm Bogenlänge (mehr leuchten heller, aber weniger gleichmäßig)
+const RAD = Math.PI / 180;
+
+/**
+ * Regel für die Flamme auf der Säule. o: {z0 (Unterkante des Bildes über dem Tisch), ih (Bildhöhe), up (Anteil der Bildhöhe),
+ * dist (Abstand vom Bild, 0 = automatisch), back (Abstand als Anteil der Bildhöhe), near, far (Grenzen dafür), lightD}, tilt in
+ * Grad. R: Radius eines Bogens – dort steht das Teelicht im Mittelpunkt (überall gleich weit weg), höchstens far vom Bild.
+ * Liefert {d (Abstand der Flamme von der Bildrückseite), z (Höhe über dem Tisch)}.
+ */
+export function flameRule(o, tilt, R = 0) {
+  const d = o.dist > 0 ? Math.max(20, o.dist) : R ? Math.min(R, o.far) : Math.min(o.far, Math.max(o.near, o.back * o.ih));
+  // nach unten reicht das Licht nur bis zum Schatten des eigenen Gehäuses (etwa 25° unter der Waagerechten, dazu die Neigung)
+  const reach = d * Math.tan(Math.min(80, tilt + 25) * RAD);
+  const zMin = FLOOR + o.lightD / 2 * Math.sin(tilt * RAD) + TEALIGHT.flame * Math.cos(tilt * RAD);     // Mulde bleibt über dem Boden
+  return { d, z: Math.max(zMin, o.z0 + Math.min(o.up * o.ih, reach)) };
+}
+
+/** Teelicht mit der Flamme in F, geneigt um tilt Grad in Richtung (ux, uy): {foot, flame, axis, tilt}. */
+export function tiltedLight(F, tilt, ux = 0, uy = -1) {
+  const s = Math.sin(tilt * RAD), c = Math.cos(tilt * RAD), axis = [ux * s, uy * s, c];
+  return { flame: F, axis, tilt, foot: F.map((v, i) => v - TEALIGHT.flame * axis[i]) };
+}
+
+/** Kreis senkrecht zur Achse a um den Punkt c (n Punkte [x, y, z]). */
+function tiltedCircle(c, a, r, n = 96) {
+  const s = Math.hypot(a[0], a[1]);
+  const e1 = s > 1e-9 ? [-a[1] / s, a[0] / s, 0] : [1, 0, 0];
+  const e2 = [a[1] * e1[2] - a[2] * e1[1], a[2] * e1[0] - a[0] * e1[2], a[0] * e1[1] - a[1] * e1[0]];
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    const t = 2 * Math.PI * k / n, p = Math.cos(t) * r, q = Math.sin(t) * r;
+    out.push([c[0] + p * e1[0] + q * e2[0], c[1] + p * e1[1] + q * e2[1], c[2] + p * e1[2] + q * e2[2]]);
+  }
+  return out;
+}
+const along = (l, s) => l.foot.map((v, i) => v + s * l.axis[i]);     // Punkt auf der Achse, s mm über dem Muldenboden
+
+/** Umriss der Schale von oben (Ellipse unter ihrem Boden), auf scale verkleinert und um grow mm erweitert: [[x, y], …]. */
+export function columnOutline(l, lightD, grow = 0, scale = 1, n = 96) {
+  const c = along(l, -CUP.floor);
+  return tiltedCircle(c, l.axis, (lightD / 2 + CUP.wall) * scale, n).map(([x, y]) => {
+    const dx = x - c[0], dy = y - c[1], r = Math.hypot(dx, dy) || 1;
+    return [x + grow * dx / r, y + grow * dy / r];
+  });
+}
+
+/** Punkte, die Säule, Mulde und Teelicht von oben einnehmen – für den Abstand zu Schlitz und Bild. */
+export function columnFootprint(l, lightD, n = 24) {
+  const R = lightD / 2 + CUP.wall, pts = columnOutline(l, lightD, 0, 1, n);
+  for (const [s, r] of [[CUP.depth, R], [TEALIGHT.body, lightD / 2]]) for (const [x, y] of tiltedCircle(along(l, s), l.axis, r, n)) pts.push([x, y]);
+  return pts;
+}
+
+/** Maß und Lage der Säule unter der Schale: Hals (scale 0.64), wenn darunter genug Höhe ist, sonst senkrecht nach unten. */
+function columnShape(l, lightD, h) {
+  const Ro = lightD / 2 + CUP.wall, s = Math.hypot(l.axis[0], l.axis[1]);
+  const low = along(l, -CUP.floor)[2] - Ro * s;                              // tiefster Punkt der Schale
+  const flare = Ro * (1 - CUP.neck);                                         // unter 45° vom Hals zur Schale
+  return low - flare > h + CUP.fillet + 4 ? { low, scale: CUP.neck, zNeck: low - flare } : { low, scale: 1, zNeck: null };
+}
+
+/** Körper einer Säule mit Schale: {add: [Körper], cut: Körper}; h: Oberkante der Sockelplatte unter ihr. */
+function columnSolid(MF, T, l, lightD, h) {
+  const Rp = lightD / 2, Ro = Rp + CUP.wall, seg = 96;
+  const hull = (pts) => T(MF.Manifold.hull(pts)), at = (pts, z) => pts.map(([x, y]) => [x, y, z]);
+  const under = tiltedCircle(along(l, -CUP.floor), l.axis, Ro, seg);
+  const { low, scale, zNeck } = columnShape(l, lightD, h);
+  const col = columnOutline(l, lightD, 0, scale);
+  const add = [hull([...under, ...tiltedCircle(along(l, CUP.depth - CUP.rim), l.axis, Ro, seg), ...tiltedCircle(along(l, CUP.depth), l.axis, Ro - CUP.rim, seg)])];
+  if (zNeck !== null) {
+    // Hals: unten senkrecht, dann unter 45° zum Rand der Schale. Darüber steht die Schale senkrecht auf ihrem Umriss.
+    add.push(hull([...at(col, 0), ...at(col, zNeck)]), hull([...at(col, zNeck), ...at(under, low), ...under]));
+  } else add.push(hull([...under, ...under.map(([x, y, z]) => [x, y, Math.min(0, z)])]));
+  const k = zNeck !== null ? CUP.fillet : Math.min(CUP.fillet, low - h);
+  if (k > 0.6) {
+    const a = columnOutline(l, lightD, k, scale);                            // Kehle am Fuß der Säule (45°)
+    add.push(hull([...at(a, h - 0.5), ...at(a, h), ...at(col, h + k)]));
+  }
+  return { add, cut: hull([...tiltedCircle(l.foot, l.axis, Rp, segs(Rp)), ...tiltedCircle(along(l, CUP.depth + 25), l.axis, Rp, segs(Rp))]) };
+}
+
+/** Sockel mit Säulen: vorn ein Balken um den Schlitz (Umriss front, Höhe h), dahinter eine dünne Platte bis unter die Säulen. */
+function columnBase(MF, T, front, lights, lightD, h, slotCut) {
+  const low = Math.min(CUP.plate, h), hull = T(MF.CrossSection.hull([front]));
+  const feet = lights.map((l) => T(new MF.CrossSection([ccw(columnOutline(l, lightD, CUP.foot, columnShape(l, lightD, low).scale))])));
+  let bar = chamferPrism(MF, T, hull, h, 1.2, 0.4);
+  if (hull.area() > front.area() + 1) {
+    // Bogen: der Balken folgt der Wölbung, innen bleibt nur die Platte
+    const inside = T(T(hull.offset(1, 'Round', 2, 48)).subtract(front));
+    bar = T(bar.subtract(T(T(inside.extrude(h)).translate([0, 0, low]))));
+  }
+  const add = [bar, chamferPrism(MF, T, T(MF.CrossSection.hull([front, ...feet])), low, 0.8, 0.4)], cut = [slotCut];
+  for (const l of lights) { const c = columnSolid(MF, T, l, lightD, low); add.push(...c.add); cut.push(c.cut); }
+  const res = T(T(T(MF.Manifold.union(add)).subtract(T(MF.Manifold.union(cut)))).trimByPlane([0, 0, 1], 0));
+  const bb = res.boundingBox();
+  return { mesh: toMesh(res), size: [0, 1, 2].map((i) => bb.max[i] - bb.min[i]) };
+}
+/** Punktliste gegen den Uhrzeigersinn. */
+function ccw(pts) {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; }
+  return a < 0 ? pts.slice().reverse() : pts;
+}
+
+/** Leuchtsockel mit Säulen. o wie flatStand, dazu lights: [{foot, flame, axis, tilt}] aus lightPlan() (model.js). */
+export function flatColumnStand(MF, o) {
+  const T = scope();
+  try {
+    const c = o.clearance, sl = o.slotLen + 0.6, h = round02(o.slotDepth + FLOOR);
+    const yS0 = -o.frameT - c / 2, yS1 = c / 2, L = flatBaseLength(o.slotLen, o.panelW, null, o.lightD);
+    const y0 = yS0 - Math.min(15, Math.max(5, 0.06 * o.panelH)), y1 = yS1 + 6;                         // Rand vorn wächst mit der Höhe
+    const front = roundedRect(MF, T, L, y1 - y0, 5, 0, (y0 + y1) / 2);
+    const slot = box(MF, T, -sl / 2, yS0, h - o.slotDepth, sl / 2, yS1, h + 1);
+    const { mesh, size } = columnBase(MF, T, front, o.lights, o.lightD, h, slot);
+    return { mesh, name: 'Leuchtsockel', slotFloorZ: h - o.slotDepth, height: h, size, column: true, lean: true, fill: 0.36, slot: { len: sl, width: o.frameT + c, depth: o.slotDepth } };
+  } finally { T.free(); }
+}
+
+/** Bogenfuß mit Säulen. o wie arcStand, dazu lights aus lightPlan(). */
+export function arcColumnStand(MF, o) {
+  const T = scope();
+  try {
+    const c = o.clearance, h = round02(o.slotDepth + FLOOR), d = 0.3 / o.R;
+    const slotCS = T(new MF.CrossSection([arcBand(o.R - c / 2, o.R + o.frameT + c / 2, -o.alpha / 2 - d, o.alpha / 2 + d)]));
+    const slot = T(T(slotCS.extrude(o.slotDepth + 1)).translate([0, 0, h - o.slotDepth]));
+    const { mesh, size } = columnBase(MF, T, T(slotCS.offset(6, 'Round', 2, 96)), o.lights, o.lightD, h, slot);
+    return { mesh, name: 'Bogenfuss_mit_Teelicht', slotFloorZ: h - o.slotDepth, height: h, size, column: true, lean: true, fill: 0.36 };
+  } finally { T.free(); }
+}
+
+/**
+ * Säulen in der Wölbung eines Bogens: nebeneinander, alle nach vorn geneigt, die Flammen im Mittelpunkt des Bogens oder
+ * höchstens far vom Bild. Mehrere stehen den Seiten näher und deshalb etwas weiter hinten. Passt es nicht, rücken sie weiter
+ * nach hinten, dann werden es weniger, zuletzt wird die Neigung kleiner. o: {R, alpha, frameT, clearance, lightD, count (0 = automatisch), rule (wie flameRule)}
+ * Liefert {lights, note} oder {lights: [], reason}.
+ */
+export function arcColumns(o) {
+  const { R, alpha, frameT, clearance: c, lightD } = o;
+  const rin = R - c / 2, rout = R + frameT + c / 2, half = alpha / 2 + 0.3 / R;
+  // Flamme nicht zu dicht am Bild: automatisch 0,4 R (höchstens 45 mm), bei fester Anzahl darf es enger werden
+  const free = (o.count > 0 ? Math.min(20, 0.45 * R) : Math.min(Math.max(22, 0.4 * R), 0.6 * R, 45));
+  const room = 2 * (R + frameT) * Math.sin(Math.min(alpha, Math.PI) / 2) + 24;       // höchstens so breit wie der Bogen, dazu 12 mm je Seite
+  const place = (n, tilt) => {
+    const rule = flameRule(o.rule, tilt, R);
+    // dicht nebeneinander, bei flachen Bögen (bis 75°) wie beim geraden Bild über die Breite verteilt
+    const pitch = Math.max(lightD + LIGHT_GAP, alpha <= 75 * RAD ? 2 * R * Math.sin(alpha / 2) / n : 0);
+    if (n > 1 && (n - 1) * pitch + lightD + 2 * CUP.wall > room) return null;
+    for (let y = -Math.max(0, R - rule.d) + (n > 1 ? Math.min(12, 0.1 * R) : 0); y <= 0.35 * R; y += 2) {
+      const ls = Array.from({ length: n }, (_, k) => tiltedLight([(k - (n - 1) / 2) * pitch, y, rule.z], tilt));
+      if (ls.every((l) => bandDist(l.flame[0], l.flame[1], rin, rout, half) >= free
+        && columnFootprint(l, lightD).every(([px, py]) => bandDist(px, py, rin, rout, half) >= LIGHT_WEB))) return ls;
+    }
+    return null;
+  };
+  const tilts = [...new Set([o.rule.tilt, Math.min(o.rule.tilt, 30), Math.min(o.rule.tilt, 15), 0])];
+  const want = o.count > 0 ? Math.round(o.count) : Math.min(3, Math.max(1, Math.round(R * alpha / COLUMN_PITCH)));
+  for (let n = want; n >= 1; n--) for (const tilt of o.count > 0 || n === 1 ? tilts : tilts.slice(0, 1)) {
+    const lights = place(n, tilt);
+    if (lights) return { lights, note: o.count > 0 && n < want ? `Für ${want} Teelichter ist der Bogen zu eng – ${n === 1 ? 'eines' : n} eingesetzt.` : null };
+  }
+  return { lights: [], reason: 'Für ein Teelicht ist der Bogen zu eng. Breiter machen oder den Bogenwinkel verkleinern; bis dahin ohne Teelicht.' };
 }
 
 // --------------------------------------------------------------------------------------

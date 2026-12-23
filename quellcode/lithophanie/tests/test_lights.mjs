@@ -1,11 +1,13 @@
 // Teelicht-Tests: Anzahl und Lage der Mulden über alle Formen und Größen, dazu eine
 // räumliche Probe mit Manifold (Teelicht-Körper gegen Halterung, Lithophanie und Nachbarn).
+// Hier stehen die Teelichter in der Mulde im Sockel (alte Aufträge, Lampe). Die Säulen prüft test_licht.mjs.
 //   node tests/test_lights.mjs           Rasterprüfung (schnell) + räumliche Probe
 //   node tests/test_lights.mjs --table   zusätzlich Übersicht: Anzahl Teelichter je Breite
 import Module from 'manifold-3d';
 import { normalize, layout, lightZone, buildModel, flatLightXs, arcLights, lampLights, lampMinDiameter, lightOptions } from '../src/core/model.js';
 import { bandDist, LIGHT_GAP, LIGHT_WEB, FLOOR } from '../src/core/holders.js';
 import { fromMesh } from '../src/core/holders.js';
+import { TEALIGHT } from '../src/core/light.js';
 import { transformMesh } from '../src/core/meshutil.js';
 
 const TABLE = process.argv.includes('--table');
@@ -210,7 +212,7 @@ for (const c of cases) {
   const mLit = fromMesh(MF, transformMesh(lit.mesh, lit.assembly));
   const mHold = hold.map((h) => fromMesh(MF, transformMesh(h.mesh, h.assembly)));
   const rBody = Math.min(20, p.lightD / 2 - 0.5);      // LED-Teelicht bis Ø 40 mm
-  const bodies = model.lights.map((l) => MF.Manifold.cylinder(16, rBody, rBody, 64, false).translate([l[0], l[1], l[2] - 22 + 0.05]));
+  const bodies = model.lights.map((l) => MF.Manifold.cylinder(TEALIGHT.body, rBody, rBody, 64, false).translate([l[0], l[1], l[2] - TEALIGHT.flame + 0.05]));
   let worst = 0;
   for (const b of bodies) {
     for (const m of [mLit, ...mHold]) {

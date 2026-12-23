@@ -32,7 +32,7 @@ export const PRODUKTE = [
     intern: {
       titel: 'Lithophanie',
       text: 'Fotos werden zu Bildern, die im Gegenlicht leuchten.',
-      punkte: ['flach (sechs Umrisse), gebogen oder als Zylinder-Lampe', 'passende Halterung, Sockel für LED-Teelichter', 'läuft offline, die Fotos bleiben auf dem Rechner'],
+      punkte: ['flach (sechs Umrisse), gebogen oder als Zylinder-Lampe', 'passende Halterung, LED-Teelicht auf einer Säule in halber Bildhöhe', 'dunkle Fotos werden von selbst aufgehellt', 'läuft offline, die Fotos bleiben auf dem Rechner'],
       knopf: 'Lithophanie erstellen',
     },
     bild: `<svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice">

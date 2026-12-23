@@ -15,7 +15,7 @@ from lib.verify3mf import verify, effective_settings  # noqa: E402
 
 KEYS = [
     ("layer_height", "Schicht"), ("wall_loops", "Wände"), ("sparse_infill_density", "Füllung"),
-    ("wall_generator", "Wandgen."), ("seam_position", "Naht"), ("brim_width", "Rand"),
+    ("wall_generator", "Wandgen."), ("min_bead_width", "Bahn ab"), ("wall_transition_angle", "Winkel"), ("seam_position", "Naht"), ("brim_width", "Rand"),
     ("outer_wall_speed", "v außen"), ("inner_wall_speed", "v innen"), ("sparse_infill_speed", "v Füll."),
     ("enable_height_slowdown", "langsamer"), ("default_acceleration", "a"), ("outer_wall_acceleration", "a außen"),
 ]

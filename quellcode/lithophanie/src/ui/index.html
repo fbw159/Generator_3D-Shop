@@ -39,8 +39,8 @@
     <div class="buehne-leiste lightbar">
       <button class="licht-schalter" id="lightSwitch" type="button" aria-pressed="true"><span class="birne" aria-hidden="true"></span>Licht</button>
       <div class="light-opts" id="lightOpts">
-        <select id="lightSource" aria-label="Lichtquelle"><option value="tealight">Teelicht</option><option value="uniform">Gleichmäßig (Fenster, Lichtbox)</option></select>
-        <select id="lightColor" aria-label="Lichtfarbe"><option value="warm">Warmweiß</option><option value="neutral">Neutralweiß</option></select>
+        <select id="lightSource" aria-label="Lichtquelle"><option value="tealight" id="ownLight">Teelicht</option><option value="uniform">Gleichmäßig (Fenster, Lichtbox)</option></select>
+        <select id="lightColor" aria-label="Lichtfarbe"><option value="warm">Warmweiß</option><option value="neutral">Neutralweiß</option><option value="kalt">Kaltweiß</option></select>
         <label class="hell"><span>Helligkeit</span><input type="range" id="exposure" min="0.3" max="2.5" step="0.01" value="1"></label>
       </div>
     </div>
@@ -60,17 +60,25 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="9" cy="10.5" r="1.8"/><path d="m4.5 18 5-5 3 3 2.5-2.5 4.5 4.5"/></svg>
           <span><b>Foto laden</b><small>oder ins Fenster ziehen – JPG, PNG, WebP, GIF, BMP, AVIF</small></span>
         </button>
-        <div class="crop"><canvas id="cropCanvas" aria-label="Bildausschnitt: ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen"></canvas></div>
+        <div class="crop"><canvas id="cropCanvas" aria-label="Bildausschnitt: Rahmen aufziehen, an Ecken und Kanten anfassen oder verschieben, Mausrad oder zwei Finger zum Zoomen"></canvas></div>
         <div class="file-row"><span id="fileName" class="file-name">–</span>
           <span class="links"><button class="link" id="btnDemo" type="button">Beispiel</button><button class="link" id="btnTest" type="button">Testbild</button></span></div>
         <p class="hint" id="fileInfo"></p>
-        <p class="hint">Ausschnitt im Bild verschieben, mit dem Mausrad zoomen. Hell wird dünn, dunkel wird dick.</p>
+        <p class="hint">Rahmen im Foto aufziehen, an Ecken und Kanten anfassen oder verschieben, mit dem Mausrad zoomen. Hell wird dünn, dunkel wird dick.</p>
         <div class="knoepfe-zeile">
           <button class="btn small quiet" id="btnRotate" type="button">Drehen 90°</button>
           <button class="btn small quiet" id="btnMirror" type="button">Spiegeln</button>
           <button class="btn small quiet" id="btnResetCrop" type="button">Ausschnitt zurücksetzen</button>
         </div>
         <label class="regler"><span>Zoom</span><input type="range" id="zoom" data-img="zoom" min="0.5" max="4" step="0.01" data-unit="×" data-dec="2"><output></output></label>
+        <label class="regler"><span>Aufhellen</span><input type="range" id="lift" data-img="lift" min="0" max="1.5" step="0.05" data-scale="100" data-dec="0" data-unit=" %"><output></output></label>
+        <div class="zeile vergleich" id="beforeRow" hidden>
+          <span class="lbl">Vergleich</span>
+          <div class="seg" id="beforeSeg" role="group" aria-label="Foto vor und nach dem Aufhellen">
+            <button type="button" data-v="1" aria-pressed="false">Vorher</button><button type="button" data-v="0" aria-pressed="true">Nachher</button>
+          </div>
+        </div>
+        <p class="hint" id="liftHint" aria-live="polite"></p>
         <details class="fine more" id="moreAdjust">
           <summary>Helligkeit und Kontrast</summary>
           <label class="regler"><span>Helligkeit</span><input type="range" data-img="brightness" min="-0.6" max="0.6" step="0.01" data-sign="1"><output></output></label>
@@ -111,7 +119,8 @@
           <label data-show="abgerundet"><span>Eckenradius</span><span class="unit"><input type="number" data-p="cornerRadius" min="0" max="60" step="1"><span>mm</span></span></label>
           <label data-show="zylinder"><span>Bild ringsum</span><select data-p="repeats" data-num><option value="1">einmal</option><option value="2">zweimal</option><option value="3">dreimal</option><option value="4">viermal</option></select></label>
         </div>
-        <div class="knoepfe-zeile"><button class="link" id="btnFitAspect" type="button">Höhe ans Bild anpassen</button></div>
+        <div class="knoepfe-zeile" data-show="frei"><button class="link" id="btnFitAspect" type="button">Höhe ans Bild anpassen</button></div>
+        <p class="hint" data-show="rahmen">Breite, Höhe und Rand gibt der Bilderrahmen vor, siehe „Halterung und Licht“.</p>
         <label class="check" data-show="zylinder"><input type="checkbox" data-p="seamBar"> Steg an der Bildnaht</label>
       </div>
     </details>
@@ -127,6 +136,20 @@
           </div>
         </div>
         <p class="hint" id="lightHint" data-show="licht"></p>
+        <div class="field" data-show="stand">
+          <label><span>Teelicht steht</span><select data-p="stand" id="standSelect"><option value="saeule">auf einer Säule, zum Bild geneigt</option><option value="mulde">flach im Sockel (bis 3.7)</option></select></label>
+        </div>
+        <p class="hint" id="flameHint" data-show="ausgleich"></p>
+        <div class="zeile" data-show="rahmen">
+          <span class="lbl">Größe</span>
+          <div class="seg" id="frameSize" role="group" aria-label="Größe des Bilderrahmens"></div>
+        </div>
+        <div class="zeile" data-show="rahmen">
+          <span class="lbl">Lage</span>
+          <div class="seg" id="frameTurn" role="group" aria-label="Hochformat oder Querformat"><button type="button" data-v="0">Hoch</button><button type="button" data-v="1">Quer</button></div>
+        </div>
+        <label class="check" data-show="rahmen"><input type="checkbox" data-p="rahmenFuss"> Fuß zum Hinstellen (beim Aufhängen nicht nötig)</label>
+        <p class="hint" id="frameHint" data-show="rahmen"></p>
         <p class="hint" id="slotInfo"></p>
         <label class="check" data-show="lampensockel"><input type="checkbox" data-p="topRing"> Kopfring oben (schützt die Kante)</label>
         <label class="regler" data-show="lampensockel"><span>Teelicht erhöht</span><input type="range" data-p="podest" min="0" max="100" step="1" data-unit=" mm"><output></output></label>
@@ -135,11 +158,27 @@
           <div class="sublabel">Farbe der Halterung: <b class="color-name" id="holderColorName"></b></div>
           <div class="swatches" id="holderColors"></div>
         </div>
-        <details class="fine more" data-show="halter" id="moreFit">
+        <details class="fine more" data-show="rahmen" id="moreLed">
+          <summary>LED-Platten einmessen</summary>
+          <label class="regler"><span>LEDs bis zum Bild</span><input type="range" data-p="ledGap" min="8" max="25" step="0.5" data-unit=" mm" data-dec="1"><output></output></label>
+          <label class="regler"><span>Dicke der Platte</span><input type="range" data-p="ledT" min="0.8" max="4" step="0.1" data-unit=" mm" data-dec="1"><output></output></label>
+          <label class="regler"><span>Platz für Stecker</span><input type="range" data-p="ledPlug" min="4" max="15" step="0.5" data-unit=" mm" data-dec="1"><output></output></label>
+          <p class="hint">Dicke und Stecker sind geschätzt: nach dem Kauf mit dem Messschieber messen und hier einstellen. Der Abstand zum Bild soll mindestens 12 mm sein, so weit liegen die LEDs auseinander. Sonst sieht man einzelne helle Punkte.</p>
+        </details>
+        <details class="fine more" data-show="ausgleich" id="moreLight">
+          <summary>Licht einstellen</summary>
+          <label class="regler" data-show="saeule"><span>Höhe der Flamme</span><input type="range" data-p="flameUp" min="0.2" max="0.8" step="0.05" data-scale="100" data-dec="0" data-unit=" %"><output></output></label>
+          <label class="regler" data-show="saeule"><span>Abstand zum Bild</span><input type="range" data-p="flameDist" min="0" max="100" step="1" data-unit=" mm" data-zero="auto"><output></output></label>
+          <label class="regler" data-show="saeule"><span>Neigung</span><input type="range" data-p="tilt" min="0" max="45" step="5" data-unit="°"><output></output></label>
+          <label class="regler"><span>Lichtausgleich</span><input type="range" data-p="lightComp" min="0" max="1" step="0.05" data-scale="100" data-dec="0" data-unit=" %"><output></output></label>
+          <p class="hint" data-show="saeule">Höhe in Prozent der Bildhöhe. Automatischer Abstand: 40 % der Bildhöhe, 24 bis 65 mm, im Bogen bis zum Mittelpunkt. Ohne Neigung beschattet das Teelicht den unteren Teil des Bildes selbst.</p>
+          <p class="hint">Der Lichtausgleich macht das Bild dort dünner, wo wenig Licht ankommt, und an den hellsten Stellen dicker.</p>
+        </details>
+        <details class="fine more" data-show="schlitz" id="moreFit">
           <summary>Passung und Mulden</summary>
           <label class="regler"><span>Spiel im Schlitz</span><input type="range" data-p="clearance" min="0.2" max="0.8" step="0.05" data-unit=" mm"><output></output></label>
-          <label class="regler"><span>Schlitztiefe</span><input type="range" data-p="slotDepth" min="0" max="12" step="0.2" data-unit=" mm" data-dec="1"><output></output></label>
-          <p class="hint">Schlitztiefe 0 = automatisch nach Höhe (5–9 mm).</p>
+          <label class="regler"><span>Schlitztiefe</span><input type="range" data-p="slotDepth" min="0" max="12" step="0.2" data-unit=" mm" data-dec="1" data-zero="auto"><output></output></label>
+          <p class="hint">Schlitztiefe automatisch: 5 bis 9 mm, je nach Höhe.</p>
           <label class="regler"><span>Mulde für Teelicht</span><input type="range" data-p="lightD" min="30" max="70" step="0.5" data-unit=" mm" data-dec="1"><output></output></label>
           <p class="hint">41 mm passt für LED-Teelichter bis Ø 40 mm.</p>
         </details>

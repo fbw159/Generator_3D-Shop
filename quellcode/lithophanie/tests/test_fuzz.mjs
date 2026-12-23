@@ -32,6 +32,9 @@ function randomParams(k) {
     holderColor: pick(['#0078BF', '#DE4343', '#0A2989', 'kaputt']), eyelet: rnd() < 0.5, topRing: rnd() < 0.7,
     podest: pick([0, 0, 10, 60, 100]), clearance: range(0.2, 0.8, 0.05), slotDepth: pick([0, 0, 3, 8, 12]),
     lightD: pick([30, 41, 41, 55, 70]), overhang: pick([0, 45, 60]), lights: pick([0, 0, 1, 2, 3, 4, wild ? 9 : 2]),
+    stand: pick(['saeule', 'saeule', 'mulde', wild ? 'kaputt' : 'saeule']), lightComp: pick([0, 0.5, 0.5, 1]), tilt: wild ? range(-20, 90) : pick([45, 45, 45, 0, 20, 33]),
+    rahmen: pick(['S', 'M', 'L', wild ? 'X' : 'S']), quer: rnd() < 0.5, rahmenFuss: rnd() < 0.7, ledGap: wild ? range(-5, 60) : pick([12.5, 8, 20]), ledT: wild ? range(-2, 9, 0.1) : pick([1.6, 0.8, 3]), ledPlug: wild ? range(-3, 40) : pick([7, 4, 12]),
+    flameUp: wild ? range(-1, 2, 0.05) : pick([0.5, 0.5, 0.5, 0.2, 0.8]), flameDist: wild ? range(-20, 300) : pick([0, 0, 0, 24, 60, 110]),
     image: { zoom: range(0.5, 4, 0.01), panX: range(-1, 1, 0.01), panY: range(-1, 1, 0.01), rotate: pick([0, 1, 2, 3]) },
   };
   return p;

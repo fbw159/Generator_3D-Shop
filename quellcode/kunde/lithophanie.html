@@ -22,9 +22,11 @@
 .crop { position: relative; margin-top: 12px; height: 210px; border-radius: 12px; overflow: hidden; background: #1d2230; }
 .crop canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .crop .marke-bsp { position: absolute; left: 10px; top: 10px; padding: 3px 8px; border-radius: 6px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 12.5px; }
-.foto-werkzeug { margin-top: 10px; }
-.foto-werkzeug .slider { flex: 1; }
+.foto-werkzeug { flex-wrap: wrap; margin-top: 10px; }
+.foto-werkzeug .slider { flex: 1 1 130px; min-width: 0; }
+.foto-werkzeug .slider input { min-width: 0; }
 .foto-werkzeug .slider span { font-weight: 500; font-size: 14px; }
+.hell-info { margin: 8px 0 0; padding: 9px 12px; border-left: 3px solid var(--glut); border-radius: 8px; background: var(--warn-t); color: var(--ink); font-size: 13.5px; }
 .opt .umriss { width: 30px; height: 30px; }
 .halter-farbe { margin-top: 6px; }
 .teelichter { margin: 2px 0 14px; }
@@ -32,6 +34,7 @@
 .teelichter .opt { font-size: 17px; font-weight: 600; }
 .teelichter .opt small { font-size: 11.5px; font-weight: 500; }
 .halter-farbe .sublabel b { font-weight: 600; }
+#s-rechte.fehlt { margin: 0 -12px; padding: 10px 12px; border-radius: 12px; background: var(--warn-t); box-shadow: inset 0 0 0 2px var(--glut); }
 </style>
 </head>
 <body>
@@ -62,12 +65,14 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="9" cy="10.5" r="1.8"/><path d="m4.5 18 5-5 3 3 2.5-2.5 4.5 4.5"/></svg>
           <span><b id="foto-titel">Foto auswählen</b><small>JPG, PNG oder WebP – am Rechner auch hierher ziehen</small></span>
         </button>
-        <div class="crop"><canvas id="crop" aria-label="Bildausschnitt: ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen"></canvas><span class="marke-bsp" id="bsp">Beispielmotiv</span></div>
+        <div class="crop"><canvas id="crop" aria-label="Bildausschnitt: Rahmen aufziehen, an Ecken und Kanten anfassen oder verschieben, Mausrad oder zwei Finger zum Zoomen"></canvas><span class="marke-bsp" id="bsp">Beispielmotiv</span></div>
         <div class="row foto-werkzeug">
           <div class="slider"><span>Zoom</span><input type="range" id="zoom" min="0.5" max="4" step="0.01" aria-label="Zoom"></div>
           <button type="button" class="btn small" id="btn-drehen">Drehen</button>
+          <button type="button" class="btn small" id="btn-ganz" hidden>Ganzes Foto</button>
         </div>
-        <p class="hint" id="foto-info">Den Ausschnitt im Bild verschieben. Hell wird dünn, dunkel wird dick.</p>
+        <p class="hint" id="foto-info">Ziehen Sie einen Rahmen über das Bild, um nur einen Teil zu zeigen. Hell wird dünn, dunkel wird dick.</p>
+        <p class="hell-info" id="hell-info" role="status" hidden></p>
       </section>
 
       <section class="step" id="s-form">
@@ -119,6 +124,11 @@
         <h2>Ihre Wünsche<small>optional</small></h2>
         <label class="field"><span>Was sollen wir noch beachten? <span class="count" id="wunsch-n"></span></span>
           <textarea class="input" id="wunsch" maxlength="1000" rows="4" placeholder="z. B. „Bitte etwas heller“ oder „Ein Geschenk – bitte ohne Rechnung im Paket“"></textarea></label>
+      </section>
+      <section class="step" id="s-rechte">
+        <h2>Rechte am Foto</h2>
+        <label class="haken" for="rechte"><input type="checkbox" id="rechte"><span>Ich habe die Rechte an diesem Foto</span></label>
+        <p class="hint" id="rechte-info">Zum Beispiel, weil Sie es selbst aufgenommen haben oder der Fotograf einverstanden ist. Ohne diese Bestätigung dürfen wir es nicht drucken.</p>
       </section>
       <p class="testbetrieb">Die Vorschau ist gerechnet, kein Foto – im echten Licht wirkt die Lithophanie je nach Lichtquelle etwas anders. Testbetrieb: Aufträge werden noch nicht übertragen, sondern als Datei gespeichert.</p>
     </div>

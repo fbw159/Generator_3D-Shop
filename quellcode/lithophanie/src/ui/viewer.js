@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { transmissionImage } from './transmission.js';
 import { bbox } from '../core/meshutil.js';
 import { platesOf } from '../core/model.js';
+import { TEALIGHT } from '../core/light.js';
 
 const BED = 256;
 const STAGE_OFF = 0xd9dce2, STAGE_ON = 0x0b0f18;
@@ -74,6 +75,8 @@ export class Viewer {
     this.lithoBasic = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
     this.lithoPlain = new THREE.MeshStandardMaterial({ color: PLA_WHITE, roughness: 0.82, metalness: 0 });
     this.holderMat = new THREE.MeshStandardMaterial({ color: 0x0078bf, roughness: 0.55, metalness: 0 });
+    this.whiteMat = new THREE.MeshStandardMaterial({ color: PLA_WHITE, roughness: 0.75, metalness: 0 });     // weiße Teile der Halterung (Lichtkasten)
+    this.boardMat = new THREE.MeshStandardMaterial({ color: 0x3c5a45, roughness: 0.6, metalness: 0 });       // LED-Platten
     this.tealightMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.6 });
     this.flameMat = new THREE.MeshBasicMaterial({ color: 0xffc46b, toneMapped: false });
     this.tex = null;
@@ -120,7 +123,7 @@ export class Viewer {
     for (const part of model.parts) {
       const isLitho = part.key === 'litho';
       const geo = geometryOf(isLitho ? part.render : part.mesh, isLitho);
-      const mesh = new THREE.Mesh(geo, isLitho ? this.lithoMaterial() : this.holderMat);
+      const mesh = new THREE.Mesh(geo, isLitho ? this.lithoMaterial() : part.filament === 1 ? this.whiteMat : this.holderMat);
       mesh.matrixAutoUpdate = false;
       this.parts.push({ part, mesh });
     }
@@ -160,8 +163,8 @@ export class Viewer {
     this.hemi.intensity = on ? 0.22 : 1.5;
     this.key.intensity = on ? 0.05 : 1.9;
     this.rake.intensity = on ? 0.0 : 0.9;
-    const tea = this.model && this.model.lights && this.model.lights.length;
-    this.back.intensity = on && !tea ? 1.1 : 0;
+    const own = this.model && (this.model.lights.length || this.model.boards.length);       // Halterung mit eigenem Licht
+    this.back.intensity = on && !own ? 1.1 : 0;
     for (const { part, mesh } of this.parts || []) if (part.key === 'litho') mesh.material = this.lithoMaterial();
     if (on && !opts.skipTexture) this.updateTexture();
     this.layoutGlows();
@@ -185,7 +188,7 @@ export class Viewer {
     if (this.view === 'plates') {
       // wie in der Projektdatei: Platte 1 = Lithophanie, danach die Halterung (große Teile auf eigenen Platten)
       const used = platesOf(this.model).map(pl => pl.objects
-        .map(o => this.parts.find(it => it.part.mesh === o.parts[0].mesh)).filter(Boolean));
+        .map(o => ({ ...this.parts.find(it => it.part.mesh === o.parts[0].mesh), at: o.x })).filter(it => it.mesh));
       used.forEach((items, pi) => {
         const ox = pi * (BED + 40);
         const plate = new THREE.Mesh(new THREE.PlaneGeometry(BED, BED), new THREE.MeshStandardMaterial({ color: 0x3b4150, roughness: 0.9 }));
@@ -201,11 +204,11 @@ export class Viewer {
         const gap = 8;
         const total = boxes.reduce((s, b) => s + (b[3] - b[0]), 0) + gap * (items.length - 1);
         let x = ox + BED / 2 - total / 2;
-        items.forEach(({ part, mesh }, k) => {
+        items.forEach(({ part, mesh, at }, k) => {
           const b = boxes[k];
           const cx = (b[0] + b[3]) / 2, cy = (b[1] + b[4]) / 2;
           const w = b[3] - b[0];
-          const m = new THREE.Matrix4().makeTranslation(x + w / 2 - cx, BED / 2 - cy, -b[2]);
+          const m = new THREE.Matrix4().makeTranslation((at === undefined ? x + w / 2 : ox + at) - cx, BED / 2 - cy, -b[2]);
           mesh.matrix.copy(m);
           mesh.matrixWorldNeedsUpdate = true;
           this.root.add(mesh);
@@ -220,17 +223,26 @@ export class Viewer {
         this.root.add(mesh);
       }
       this.ground.visible = true;
-      // Teelicht-Platzhalter in den Mulden
       const hasHolder = this.parts.some(({ part }) => part.key !== 'litho');
+      // LED-Platten im Bilderrahmen
+      for (const b of (hasHolder && this.model && this.model.boards) || []) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(...b.size), this.boardMat);
+        m.matrixAutoUpdate = false; m.matrix.copy(matrixOf(b.matrix)); m.matrixWorldNeedsUpdate = true;
+        this.root.add(m);
+      }
+      // Teelicht-Platzhalter in den Mulden
       if (hasHolder && this.model && this.model.lights) {
+        const r = Math.min(TEALIGHT.r, this.model.p.lightD / 2 - 1), up = new THREE.Vector3(0, 1, 0);
         for (const l of this.model.lights) {
-          const z0 = l[2] - 22;
-          const body = new THREE.Mesh(new THREE.CylinderGeometry(19, 19, 16, 48), this.tealightMat);
-          body.rotation.x = Math.PI / 2;
-          body.position.set(l[0], l[1], z0 + 8);
-          const flame = new THREE.Mesh(new THREE.SphereGeometry(4.5, 20, 14), this.flameMat);
-          flame.scale.set(1, 1, 1.7);
-          flame.position.set(l[0], l[1], z0 + 16 + 7);
+          const F = new THREE.Vector3(l[0], l[1], l[2]), a = new THREE.Vector3(...(l[3] || [0, 0, 1]));
+          const at = (s) => F.clone().addScaledVector(a, s - TEALIGHT.flame);       // s mm über dem Boden des Teelichts
+          const body = new THREE.Mesh(new THREE.CylinderGeometry(r, r, TEALIGHT.body - 0.4, 48), this.tealightMat);
+          body.quaternion.setFromUnitVectors(up, a);
+          body.position.copy(at(TEALIGHT.body / 2 + 0.2));
+          const flame = new THREE.Mesh(new THREE.SphereGeometry(4.6, 20, 14), this.flameMat);
+          flame.scale.set(1, 1.9, 1);
+          flame.quaternion.copy(body.quaternion);
+          flame.position.copy(at(TEALIGHT.flame - 0.5));
           this.root.add(body, flame);
         }
       }
@@ -248,6 +260,12 @@ export class Viewer {
     for (const l of this.model.lights) {
       const pl = new THREE.PointLight(this.light.color === 'warm' ? 0xffb15c : 0xfff1dd, 9000 * this.light.exposure, 0, 1.6);
       pl.position.set(l[0], l[1], l[2]);
+      this.scene.add(pl);
+      this.glows.push(pl);
+    }
+    if (this.model.boards.length) {      // Schein der Leuchtplatten vor dem Bild auf dem Tisch
+      const pl = new THREE.PointLight(this.light.color === 'warm' ? 0xffc890 : 0xfff4e4, 2600 * this.light.exposure, 0, 1.5);
+      pl.position.set(0, -70, this.model.info.size[2] * 0.55);
       this.scene.add(pl);
       this.glows.push(pl);
     }
@@ -331,7 +349,7 @@ export class Viewer {
           const mat = p.filament === 1 ? new THREE.MeshStandardMaterial({ color: PLA_WHITE, roughness: 0.8 }) :
             new THREE.MeshStandardMaterial({ color: this.holderMat.color.clone(), roughness: 0.55 });
           const m = new THREE.Mesh(g, mat);
-          m.position.set(x + (b[3] - b[0]) / 2 - (b[0] + b[3]) / 2, BED / 2 - (b[1] + b[4]) / 2, -b[2]);
+          m.position.set((o.x === undefined ? x + (b[3] - b[0]) / 2 : o.x) - (b[0] + b[3]) / 2, BED / 2 - (b[1] + b[4]) / 2, -b[2]);
           scene.add(m);
         }
         x += (b[3] - b[0]) + gap;

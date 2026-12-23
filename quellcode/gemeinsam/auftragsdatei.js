@@ -171,8 +171,10 @@ export function customerBoxHtml(a) {
   const when = a.eingang ? new Date(a.eingang) : null;
   const date = when && !isNaN(when) ? when.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   const wish = String(a.kommentar || '').trim();
+  const rights = a.bildrechte && a.bildrechte.bestaetigt;      // Lithophanie, seit 3.8
   return `<div class="kb-head"><b>Kundenauftrag ${esc(a.nummer || '')}</b><button type="button" class="kb-close" title="Kasten ausblenden" aria-label="Kasten ausblenden">×</button></div>`
     + `<div class="kb-meta">${esc([date && 'eingegangen ' + date, a.quelle].filter(Boolean).join(', '))}</div>`
+    + (rights ? '<div class="kb-meta">Rechte am Foto vom Kunden bestätigt</div>' : '')
     + (wish ? `<div class="kb-wish"><span>Wunsch:</span> ${esc(wish)}</div>` : '<div class="kb-wish none">Kein Wunsch angegeben.</div>');
 }
 

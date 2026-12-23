@@ -1,9 +1,9 @@
 // werkzeug.js – gemeinsame Bausteine der Lithophanie für die interne Fassung (app.js) und die
 // Kundenversion (quellcode/kunde/lithophanie.js): Foto lesen, Maße ans Foto anpassen, Bildausschnitt
-// zeichnen und verschieben, Projektdatei für Bambu Studio, Einstellungsdatei mit Foto.
+// zeichnen, aufziehen und verschieben, Projektdatei für Bambu Studio, Einstellungsdatei mit Foto.
 import { naturalAspect } from '../core/shapes.js';
-import { rgbaToGray, cropRect, MAX_WORK_PX } from '../core/image.js';
-import { platesOf } from '../core/model.js';
+import { rgbaToGray, cropRect, cropFromRect, MAX_WORK_PX } from '../core/image.js';
+import { platesOf, photoOf, photoKey, normalize, layout } from '../core/model.js';
 import { write3mf } from '../core/export3mf.js';
 
 export const VERSION = '1.0';
@@ -111,9 +111,13 @@ export const FIT_HMAX = 230, FIT_HMIN = 30, LAMP_HMAX = 160;
  * Foto würde dafür höher als 230 mm: Dann wird die Lithophanie schmaler statt das Foto zu beschneiden.
  * Herz: feste Form (Höhe aus der Breite). Lampe: höchstens 160 mm hoch, der Rest wird beschnitten.
  */
-export function fittedSize(p, gray0) {
+export function fittedSize(p, gray0, ratio = null) {
   const rot = (p.image.rotate || 0) % 2 === 1;
-  const ia = rot ? gray0.h / gray0.w : gray0.w / gray0.h;    // Breite / Höhe des Fotos
+  return sizeForRatio(p, ratio || (rot ? gray0.h / gray0.w : gray0.w / gray0.h));
+}
+
+/** Dasselbe für ein Bild mit dem Seitenverhältnis ia (Breite / Höhe), zum Beispiel einen aufgezogenen Ausschnitt. */
+export function sizeForRatio(p, ia) {
   const fw = p.frameW;
   let width = p.width, height;
   if (p.shape === 'flach' && naturalAspect(p.contour)) {
@@ -132,6 +136,33 @@ export function fittedSize(p, gray0) {
   return { width, height: Math.max(FIT_HMIN, Math.min(FIT_HMAX, Math.round(height))) };
 }
 
+// ------------------------------------------------------------------ Foto bearbeiten
+/**
+ * Foto S.gray0 so bearbeiten, wie es eingestellt ist -> S.gray (und das Bild für die Ausschnitt-Vorschau). Rechnet nur, wenn
+ * sich etwas geändert hat. Solange der Ausschnitt gezogen wird (S.dragging), bleibt das Bild, wie es ist: Die Tonwerte
+ * werden erst nach dem Loslassen neu gemessen, sonst flackert es. S.before: ohne Aufhellen (Vergleich vorher/nachher).
+ */
+export function updatePhoto(S) {
+  const key = photoKey(S.p) + (S.before ? ' vorher' : '');
+  if (S.gray && S.photoSrc === S.gray0 && (S.photoKey === key || S.dragging)) return;
+  S.gray = photoOf(S.gray0, S.p, { before: S.before });
+  S.photoSrc = S.gray0; S.photoKey = key;
+  makeGrayCanvas(S);
+}
+
+/** Bearbeitetes Foto für die Druckdateien – immer nach den Einstellungen, auch wenn gerade „Vorher“ zu sehen ist. */
+export function finalPhoto(S) {
+  if (S.photoSrc === S.gray0 && S.photoKey === photoKey(S.p)) return S.gray;
+  return photoOf(S.gray0, S.p);
+}
+
+/** Zieht jemand am Ausschnitt oder am Zoom, ruhen die Tonwerte; end() misst sie neu, pulse() nach kurzer Pause (Mausrad). */
+export function holdPhoto(S, onChange) {
+  let t = null;
+  const end = () => { clearTimeout(t); if (S.dragging) { S.dragging = false; onChange(); } };
+  return { start: () => { clearTimeout(t); S.dragging = true; }, end, pulse: () => { S.dragging = true; clearTimeout(t); t = setTimeout(end, 250); } };
+}
+
 // ------------------------------------------------------------------ Bildausschnitt
 /** Graustufen-Bild S.gray als Canvas (S.grayCanvas) für die Ausschnitt-Vorschau. */
 export function makeGrayCanvas(S) {
@@ -148,8 +179,9 @@ export function makeGrayCanvas(S) {
 }
 
 /**
- * Ausschnitt-Vorschau: Foto (bearbeitet), außerhalb des Ausschnitts abgedunkelt, Rahmen getönt.
- * S: { gray, grayCanvas, model, p }; setzt S.cropGeom für das Verschieben.
+ * Ausschnitt-Vorschau: Foto (bearbeitet), außerhalb des Ausschnitts abgedunkelt, Rahmen getönt, mit Griffen zum Anfassen.
+ * S: { gray, grayCanvas, model, p, draft (Rahmen, der gerade gezogen wird: {x0, y0, cw, ch, label}) }; setzt S.cropGeom für
+ * die Bedienung.
  */
 export function drawCrop(cv, S, colors = {}) {
   if (!S.gray || !S.grayCanvas || !S.model) return;
@@ -166,7 +198,7 @@ export function drawCrop(cv, S, colors = {}) {
   g.imageSmoothingQuality = 'high';
   g.drawImage(S.grayCanvas, ox, oy, img.w * k, img.h * k);
   const L = S.model.layout;
-  const cr = cropRect(img, L.aspect, S.p.image.zoom, S.p.image.panX, S.p.image.panY);
+  const cr = S.draft || cropRect(img, L.aspect, S.p.image.zoom, S.p.image.panX, S.p.image.panY);
   S.cropGeom = { k, ox, oy, cr };
   // Maske: außerhalb des Ausschnitts dunkel, Rahmen/außerhalb der Form halbdunkel
   const mw = 220, mh = Math.max(20, Math.round(220 * ch / cw));
@@ -197,33 +229,127 @@ export function drawCrop(cv, S, colors = {}) {
   g.drawImage(mask, 0, 0, cw, ch);
   g.strokeStyle = colors.line || 'rgba(255,214,150,0.95)';
   g.lineWidth = 1.5;
-  g.strokeRect(ox + cr.x0 * k, oy + cr.y0 * k, cr.cw * k, cr.ch * k);
+  const X = ox + cr.x0 * k, Y = oy + cr.y0 * k, W = cr.cw * k, H = cr.ch * k;
+  g.strokeRect(X, Y, W, H);
+  // Griffe: Winkel an den Ecken, Striche in der Mitte der Kanten
+  const e = Math.min(16, W / 4, H / 4);
+  g.lineWidth = 4; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.beginPath();
+  for (const [x, y, sx, sy] of [[X, Y, 1, 1], [X + W, Y, -1, 1], [X + W, Y + H, -1, -1], [X, Y + H, 1, -1]]) { g.moveTo(x + sx * e, y); g.lineTo(x, y); g.lineTo(x, y + sy * e); }
+  for (const [x, y, dx, dy] of [[X + W / 2, Y, 1, 0], [X + W / 2, Y + H, 1, 0], [X, Y + H / 2, 0, 1], [X + W, Y + H / 2, 0, 1]]) { g.moveTo(x - dx * e / 2, y - dy * e / 2); g.lineTo(x + dx * e / 2, y + dy * e / 2); }
+  g.stroke();
+  if (S.draft && S.draft.label) {                 // Größe, die dabei herauskommt
+    g.font = '600 13px "Fira Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const tw = g.measureText(S.draft.label).width + 16, tx = clamp(X + W / 2, tw / 2 + 4, cw - tw / 2 - 4), ty = clamp(Y + H / 2, 16, ch - 16);
+    g.fillStyle = 'rgba(12,16,28,0.78)'; g.fillRect(tx - tw / 2, ty - 12, tw, 24);
+    g.fillStyle = '#fff'; g.fillText(S.draft.label, tx, ty + 0.5);
+  }
 }
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+/** Bleibt das Seitenverhältnis des Ausschnitts fest? Herz, Kreis, Lampe und Bilderrahmen haben eine feste Form. */
+export const fixedRatio = (p) => p.shape === 'zylinder' || p.holder === 'bilderrahmen' || (p.shape === 'flach' && !!naturalAspect(p.contour));
+
+const MIN_SIDE = 0.12, MIN_LONG = 0.25, MAX_RATIO = 4;     // kleinster Rahmen (Anteil am Foto), schmalster Rahmen (1:4)
+
 /**
- * Ausschnitt im Bild verschieben (Ziehen) und zoomen (Mausrad, zwei Finger).
- * onChange(): Modell neu aufbauen; onZoom(zoom): Zoom-Regler nachführen.
+ * Rahmen beim Ziehen an einem Griff. g: 'nw', 'n', 'ne' …, r0: Rahmen zu Beginn, (px, py): Zeiger, alles in Bildpunkten des
+ * Fotos img, a: festes Seitenverhältnis oder 0. Der Rahmen bleibt im Foto; die gegenüberliegende Ecke oder Kante steht fest.
  */
-export function bindCropDrag(cv, S, onChange, onZoom = noop) {
+export function dragRect(g, r0, px, py, img, a = 0) {
+  const { w, h } = img, x = clamp(px, 0, w), y = clamp(py, 0, h);
+  const W = g.includes('w'), E = g.includes('e'), N = g.includes('n'), S = g.includes('s');
+  let x0 = clamp(r0.x0, 0, w), y0 = clamp(r0.y0, 0, h), x1 = clamp(r0.x0 + r0.cw, 0, w), y1 = clamp(r0.y0 + r0.ch, 0, h);
+  const ax = W ? x1 : x0, ay = N ? y1 : y0;                 // fester Punkt
+  let cw, ch;
+  if (a) {
+    const full = Math.min(w, h * a);                        // größter Rahmen in diesem Verhältnis
+    const roomX = W ? ax : E ? w - ax : w, roomY = N ? ay : S ? h - ay : h;
+    cw = Math.max((W || E) ? Math.abs(x - ax) * ((x < ax) === W ? 1 : 0) : 0, (N || S) ? Math.abs(y - ay) * ((y < ay) === N ? 1 : 0) * a : 0);
+    cw = Math.max(full * MIN_LONG, Math.min(cw, roomX, roomY * a)); ch = cw / a;
+  } else {
+    if (W) x0 = Math.min(x, x1 - MIN_SIDE * w);
+    if (E) x1 = Math.max(x, x0 + MIN_SIDE * w);
+    if (N) y0 = Math.min(y, y1 - MIN_SIDE * h);
+    if (S) y1 = Math.max(y, y0 + MIN_SIDE * h);
+    cw = x1 - x0; ch = y1 - y0;
+    if (cw > MAX_RATIO * ch) { if (W || E) cw = MAX_RATIO * ch; else ch = cw / MAX_RATIO; }
+    if (ch > MAX_RATIO * cw) { if (N || S) ch = MAX_RATIO * cw; else cw = ch / MAX_RATIO; }
+    const f = Math.max(cw / w, ch / h);
+    if (f < MIN_LONG) { cw *= MIN_LONG / f; ch *= MIN_LONG / f; }
+  }
+  const mx = (r0.x0 + r0.x0 + r0.cw) / 2, my = (r0.y0 + r0.y0 + r0.ch) / 2;
+  x0 = W ? ax - cw : E ? ax : a ? mx - cw / 2 : x0;         // an einer Kante gezogen: quer dazu bleibt die Mitte
+  y0 = N ? ay - ch : S ? ay : a ? my - ch / 2 : y0;
+  return { x0: clamp(x0, 0, Math.max(0, w - cw)), y0: clamp(y0, 0, Math.max(0, h - ch)), cw, ch };
+}
+
+const CURSOR = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', move: 'move', new: 'crosshair' };
+
+/** Was liegt an der Stelle (x, y) der Ausschnitt-Vorschau? Griff, 'move' (im Rahmen), 'new' (neuen Rahmen aufziehen) oder null. */
+export function cropHit(S, x, y, touch = false) {
+  const { k, ox, oy, cr } = S.cropGeom, img = S.gray, X = ox + cr.x0 * k, Y = oy + cr.y0 * k, W = cr.cw * k, H = cr.ch * k;
+  const reach = Math.min(touch ? 26 : 11, Math.max(7, Math.min(W, H) / 3.5));
+  if (x > X - reach && x < X + W + reach && y > Y - reach && y < Y + H + reach) {
+    const full = Math.abs(cr.cw - img.w) < 0.03 * img.w && Math.abs(cr.ch - img.h) < 0.03 * img.h;
+    let ns = Math.abs(y - Y) <= reach ? 'n' : Math.abs(y - Y - H) <= reach ? 's' : '', we = Math.abs(x - X) <= reach ? 'w' : Math.abs(x - X - W) <= reach ? 'e' : '';
+    if (full && ns && we) {                       // ganzes Foto: Ecke nur dort, wo der Winkel gezeichnet ist, weiter innen beginnt ein neuer Rahmen
+      const dx = Math.min(x - X, X + W - x), dy = Math.min(y - Y, Y + H - y);
+      if (Math.max(dx, dy) > 16) { if (dx > dy) we = ''; else ns = ''; }
+    }
+    // Deckt der Rahmen das ganze Foto ab, gibt es nichts zu verschieben: dann einen neuen aufziehen
+    return ns + we || (full ? 'new' : 'move');
+  }
+  return x >= ox && x <= ox + img.w * k && y >= oy && y <= oy + img.h * k ? 'new' : null;
+}
+
+/** Liegt die Kante g des Rahmens am Bildrand? Dort fängt oft an, wer einen neuen Rahmen aufziehen will. */
+const atBorder = (g, cr, img) => (g === 'n' ? cr.y0 : g === 's' ? img.h - cr.y0 - cr.ch : g === 'w' ? cr.x0 : g === 'e' ? img.w - cr.x0 - cr.cw : 1e9) < 0.03 * Math.max(img.w, img.h);
+
+/**
+ * Bedienung des Ausschnitts: Rahmen aufziehen, an Ecken und Kanten anfassen, verschieben, dazu Zoom mit Mausrad oder zwei
+ * Fingern. onChange(): Modell neu aufbauen; onZoom(zoom): Zoom-Regler nachführen.
+ * opts: draw() zeichnet nur die Vorschau neu, resize(ratio) stellt die Maße auf das Seitenverhältnis des Rahmens (nur bei
+ * freier Form), label(ratio) beschreibt die Größe, die dabei herauskommt.
+ */
+export function bindCropDrag(cv, S, onChange, onZoom = noop, opts = {}) {
+  const { draw = noop, resize = noop, label = null } = opts;
   let drag = null;
   const pts = new Map();
   let pinch = null;
+  const hold = holdPhoto(S, onChange);
+  const at = (e) => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  /** Fertig gezogenen Rahmen übernehmen: erst die Maße, dann Zoom und Verschiebung. */
+  const apply = (r) => {
+    if (!fixedRatio(S.p)) resize(r.cw / r.ch);
+    Object.assign(S.p.image, cropFromRect(S.gray, layout(normalize(S.p)).aspect, r));
+    onZoom(S.p.image.zoom);
+  };
   cv.addEventListener('pointerdown', (e) => {
-    if (!S.cropGeom) return;
+    if (!S.cropGeom || !S.gray) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     cv.setPointerCapture(e.pointerId);
+    hold.start();
     if (pts.size === 2) {
       const [a, b] = [...pts.values()];
       pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: S.p.image.zoom };
       drag = null;
-    } else {
-      drag = { x: e.clientX, y: e.clientY, panX: S.p.image.panX, panY: S.p.image.panY };
+      if (S.draft) { S.draft = null; draw(); }
+      return;
     }
+    const [x, y] = at(e), what = cropHit(S, x, y, e.pointerType !== 'mouse'), { k, ox, oy, cr } = S.cropGeom;
+    const px = (x - ox) / k, py = (y - oy) / k;
+    if (!what) { drag = null; return; }
+    const start = { x0: clamp(px, 0, S.gray.w), y0: clamp(py, 0, S.gray.h), cw: 0, ch: 0 };
+    drag = { what, x: e.clientX, y: e.clientY, panX: S.p.image.panX, panY: S.p.image.panY, from: what === 'new' ? start : { ...cr }, start: atBorder(what, cr, S.gray) ? start : null, far: false };
+    // Abstand zwischen Zeiger und Kante mitnehmen, damit der Rahmen beim Anfassen nicht springt
+    if (what !== 'new' && what !== 'move') { drag.dx = what.includes('w') ? cr.x0 - px : what.includes('e') ? cr.x0 + cr.cw - px : 0; drag.dy = what.includes('n') ? cr.y0 - py : what.includes('s') ? cr.y0 + cr.ch - py : 0; }
+    cv.style.cursor = CURSOR[what];
   });
   cv.addEventListener('pointermove', (e) => {
     if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    else if (S.cropGeom && S.gray && e.pointerType === 'mouse') { cv.style.cursor = CURSOR[cropHit(S, ...at(e))] || 'default'; return; }
     if (pinch && pts.size === 2) {
       const [a, b] = [...pts.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
@@ -233,8 +359,22 @@ export function bindCropDrag(cv, S, onChange, onZoom = noop) {
       return;
     }
     if (!drag || !S.cropGeom) return;
-    const { k, cr } = S.cropGeom;
-    const img = S.gray;
+    const { k, ox, oy, cr } = S.cropGeom, img = S.gray;
+    if (drag.what !== 'move') {
+      if (!drag.far) {
+        const mx = Math.abs(e.clientX - drag.x), my = Math.abs(e.clientY - drag.y), n = 'ns'.includes(drag.what);
+        if (Math.hypot(mx, my) < (e.pointerType === 'mouse' ? 4 : 10)) return;                // nur angetippt
+        drag.far = true;
+        // Eine Kante am Bildrand schräg oder längs gezogen: Gemeint ist ein neuer Rahmen, nicht die Kante
+        if (drag.start && (n ? mx > my / 2 : my > mx / 2)) { Object.assign(drag, { what: 'new', from: drag.start, dx: 0, dy: 0 }); cv.style.cursor = CURSOR.new; }
+      }
+      const [x, y] = at(e), px = (x - ox) / k + (drag.dx || 0), py = (y - oy) / k + (drag.dy || 0);
+      const g = drag.what === 'new' ? (py < drag.from.y0 ? 'n' : 's') + (px < drag.from.x0 ? 'w' : 'e') : drag.what;
+      const fix = fixedRatio(S.p) ? S.model.layout.aspect : 0, r = dragRect(g, drag.from, px, py, img, fix);
+      S.draft = { ...r, label: !fix && label ? label(r.cw / r.ch) : '' };
+      draw();
+      return;
+    }
     const sx = Math.abs(img.w - cr.cw) / 2, sy = Math.abs(img.h - cr.ch) / 2;
     const dx = (e.clientX - drag.x) / k, dy = (e.clientY - drag.y) / k;
     const im = S.p.image;
@@ -242,13 +382,21 @@ export function bindCropDrag(cv, S, onChange, onZoom = noop) {
     im.panY = sy > 0.5 ? clamp(drag.panY + dy / sy, -1, 1) : 0;
     onChange();
   });
-  const end = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; drag = null; };
+  const end = (e) => {
+    pts.delete(e.pointerId);
+    if (pts.size < 2) pinch = null;
+    const r = S.draft;
+    S.draft = null; drag = null;
+    if (r && e.type === 'pointerup') { apply(r); onChange(); } else if (r) draw();
+    if (!pts.size) hold.end();
+  };
   cv.addEventListener('pointerup', end);
   cv.addEventListener('pointercancel', end);
   cv.addEventListener('wheel', (e) => {
     e.preventDefault();
     const im = S.p.image;
     im.zoom = clamp(im.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08), 0.5, 4);
+    hold.pulse();
     onZoom(im.zoom);
     onChange();
   }, { passive: false });

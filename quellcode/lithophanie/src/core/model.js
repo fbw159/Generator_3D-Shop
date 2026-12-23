@@ -7,19 +7,27 @@
 import { flatShape, bottomWidth, CONTOURS, OVAL_CUT } from './shapes.js';
 import { meshFlat } from './mesh_flat.js';
 import { meshWrap, wrapPoint } from './mesh_wrap.js';
-import { flatStand, arcStand, lampBase, topRing, autoSlotDepth } from './holders.js';
-import { flatLightXs, flatBaseLength, arcLights, lampLights, lampMinDiameter } from './holders.js';
+import { flatStand, arcStand, lampBase, topRing, autoSlotDepth, flatColumnStand, arcColumnStand } from './holders.js';
+import { flatLightXs, flatBaseLength, arcLights, lampLights, lampMinDiameter, arcColumns, flameRule, tiltedLight, round02, CUP, FLOOR, LIGHT_WEB } from './holders.js';
+import { TEALIGHT, lightField, lightCompensation } from './light.js';
+import { FRAMES, BOX, buildFrame, framePanel, frameDims, panelField } from './rahmen.js';
 export { flatLightXs, arcLights, lampLights, lampMinDiameter };
-import { cropRect, makeSampler } from './image.js';
+import { cropRect, makeSampler, adjustImage } from './image.js';
 import { M, bbox, volume } from './meshutil.js';
 
 export const SHAPES = { flach: 'Flach', bogen: 'Gebogen', zylinder: 'Zylinder-Lampe' };
 
 export const HOLDERS = {
-  flach: { standfuss: 'Standfuß', leuchtsockel: 'Leuchtsockel für LED-Teelichter', keine: 'Ohne Halterung' },
+  flach: { standfuss: 'Standfuß', leuchtsockel: 'Leuchtsockel für LED-Teelichter', bilderrahmen: 'Bilderrahmen für LED-Platten', keine: 'Ohne Halterung' },
   bogen: { bogenfuss_licht: 'Bogenfuß mit LED-Teelicht', bogenfuss: 'Bogenfuß', keine: 'Ohne Halterung' },
   zylinder: { lampensockel: 'Lampensockel mit LED-Teelicht', keine: 'Ohne Halterung' },
 };
+
+/** Wo das Teelicht steht (Leuchtsockel, Bogenfuß mit Licht). */
+export const STANDS = { saeule: 'Auf einer Säule', mulde: 'Im Sockel (bis 3.7)' };
+const WITH_LIGHT = ['leuchtsockel', 'bogenfuss_licht', 'lampensockel'];
+export const TALL_LIGHT = 160;        // über dieser Bildhöhe sind Teelichter oben schwach (Hinweis, auf ganze cm gerundet)
+export const tooTallForTealight = (p) => Math.round(p.height / 10) > TALL_LIGHT / 10;
 
 export const DENSITY_PLA = 1.24;      // g/cm³
 export const DENSITY_MATTE = 1.32;    // g/cm³, Bambu PLA Matte (Halterungen seit 3.0)
@@ -57,12 +65,43 @@ export const DEFAULTS = {
   slotDepth: 0,        // 0 = automatisch
   lightD: 41,          // Mulde für LED-Teelichter bis Ø 40 mm
   lights: 0,           // Anzahl Teelichter (0 = automatisch)
+  stand: 'mulde',      // flach und gebogen: Teelicht in der Mulde im Sockel (bis 3.7) oder auf einer 'saeule'
+  flameUp: 0.5,        // Säule: Höhe der Flamme, Anteil der Bildhöhe
+  flameDist: 0,        // Säule: Abstand der Flamme vom Bild in mm, 0 = automatisch: …
+  flameBack: 0.4,      //   … Anteil der Bildhöhe (Bogen: im Mittelpunkt)
+  flameNear: 24,       //   … mindestens (mm)
+  flameFar: 65,        //   … höchstens (mm)
+  tilt: 45,            // Säule: Neigung zum Bild (Grad)
+  lightComp: 0,        // Lichtausgleich: heller beleuchtete Stellen dicker, dunklere dünner (0 = aus, 0.5 = halb)
+  rahmen: 'S',         // Bilderrahmen: Größe (FRAMES in rahmen.js) …
+  quer: false,         //   … Querformat
+  rahmenFuss: true,    //   … mit Fuß zum Hinstellen
+  ledGap: 12.5,        //   … LEDs bis zum Bild (mm), mindestens so weit wie die LEDs auseinander sind (12 mm)
+  ledT: 1.6,           //   … Dicke der LED-Platte (mm), nach dem Kauf messen
+  ledPlug: 7,          //   … Platz hinter der Platte für Stecker und Kabel (mm), nach dem Kauf messen
   overhang: 60,        // Überhang des Reliefs beim stehenden Druck höchstens 60° (0 = aus)
   fill: 'waende',      // Innenaufbau der Lithophanie: 'waende' (nur Wände) oder 'fuellung' (2 Wände + 100 % Füllung)
   lithoColor: '#FFFFFF', lithoColorName: 'Weiss',
   holderColor: '#0078BF', holderColorName: 'Marineblau',     // Standardpalette (PLA Matte Marine Blue), seit 3.0
-  image: { zoom: 1, panX: 0, panY: 0, rotate: 0, mirror: false, auto: true, brightness: 0, contrast: 0, gamma: 1, smooth: 0, sharpen: 0, invert: false },
+  image: { zoom: 1, panX: 0, panY: 0, rotate: 0, mirror: false, auto: true, brightness: 0, contrast: 0, gamma: 1, smooth: 0, sharpen: 0, invert: false,
+    lift: 0, visible: false },   // dunkle Fotos aufhellen (Stärke), Tonwerte nur am sichtbaren Teil messen – siehe NEW_PHOTO
 };
+
+/**
+ * So startet jedes neu geladene Foto. In DEFAULTS stehen diese Werte auf „wie bisher“: Fehlen sie in einem alten Auftrag
+ * oder einer alten Einstellungsdatei, setzt normalize() den Wert aus DEFAULTS ein, und das Modell bleibt dasselbe.
+ */
+export const NEW_PHOTO = {
+  image: { lift: 1, visible: true },
+  stand: 'saeule', lightComp: 0.5,
+};
+
+/** Einstellungen für ein neu geladenes Foto (p mit den Werten aus NEW_PHOTO). */
+export function forNewPhoto(p) { return { ...p, ...NEW_PHOTO, image: { ...p.image, ...NEW_PHOTO.image } }; }
+/** Einstellungen fürs eingebaute Testbild: ganz unverändert, damit wird die Dicke eingestellt. */
+export function forTestImage(p) {
+  return { ...p, lightComp: 0, image: { ...DEFAULTS.image, auto: false } };
+}
 
 // ---------------------------------------------------------------- Druckeinstellungen
 // Die Projektdatei nutzt Bambus Prozess „0.12mm High Quality @BBL X1C“ (für den P1S freigegeben:
@@ -83,6 +122,14 @@ export const FILL_MODES = { waende: 'Nur Wände (empfohlen)', fuellung: '2 Wänd
  *  Lampe (der geschlossene Zylinder schwingt nicht). Während eine Schicht in Höhe z gedruckt wird, ist das
  *  Teil genau z hoch – deshalb hängt die Gefahr des Schwingens nur von z ab, nicht von der Gesamthöhe. */
 export const SLOWDOWN = { startH: 100, endH: 200, startV: 180, endV: 45, startA: 4000, endA: 1000 };
+
+/** Weniger Lücken zwischen den Wandlinien. Wo die Dicke um eine halbe Bahn wechselt, lässt Arachne sonst Löcher in der Mitte –
+ *  Verdacht für die Fehlstellen auf der Rückseite. min_bead_width: ab wie viel Prozent der Düse eine schmalere Zwischenbahn
+ *  entsteht (Bambu 85 %), wall_transition_angle: bis zu welchem Keilwinkel die Bahnzahl wechseln darf (Bambu 10°).
+ *  Gemessen im Slicer von Bambu Studio 2.9.2: 0,7 bis 0,9 statt 8 bis 9 Lücken je Schicht und 6 bis 10 % kürzere Druckzeit.
+ *  Nicht frei weiterdrehen: Bei 60 % ab etwa 45° (bei 50 % ab 35°) rechnet der Slicer Bahnen unter 0 mm Breite aus und bricht
+ *  mit „negative spacing“ ab. Mit 75 % und 35° war die schmalste Bahn bei 15 Fotos und Formen mindestens 0,15 mm breit. */
+export const WALL_LINES = { min_bead_width: '75%', wall_transition_angle: '35' };
 
 const WALL_W = 0.42;             // Linienbreite der Außenwand im Prozess (innen 0,45 mm)
 const BRIM = 5, BRIM_WIDE = 8;   // Rand (Brim) in mm; breiter für hohe flache Bilder und das Herz ohne Halterung
@@ -109,6 +156,7 @@ export function lithoPrint(p, size) {
     sparse_infill_density: '100%',
     sparse_infill_pattern: 'zig-zag',
     wall_generator: 'arachne',
+    ...WALL_LINES,
     seam_position: 'back',
     brim_type: 'outer_only',
     brim_width: String(brim),
@@ -139,6 +187,10 @@ export const HOLDER_SETTINGS = {
   gap_infill_speed: '250,250',
 };
 
+/** Halterungen mit Säule und Bilderrahmen: dazu Schalen und Füllmuster von „0.20mm Standard“ (das 0,12-mm-Profil hat dickere
+ *  Schalen und das langsamere Gyroid) und 10 statt 15 % Füllung. Ein Sockel mit zwei Säulen druckt so rund 40 Minuten schneller. */
+export const HOLDER_LEAN = { ...HOLDER_SETTINGS, bottom_shell_layers: '3', sparse_infill_pattern: 'grid', sparse_infill_density: '10%' };
+
 const HOLDER_OK = (shape, holder) => !!(HOLDERS[shape] && HOLDERS[shape][holder]);
 
 /** Einstellungen bereinigen (Grenzen, gültige Kombinationen). */
@@ -158,6 +210,16 @@ export function normalize(p0) {
   num('res', 0.1, 1.0); num('clearance', 0, 1.5); num('slotDepth', 0, 15); num('lightD', 20, 80); num('podest', 0, 150);
   num('overhang', 0, 89);
   num('lights', 0, 4); p.lights = Math.round(p.lights);
+  if (!STANDS[p.stand]) p.stand = DEFAULTS.stand;
+  if (!FRAMES[p.rahmen]) p.rahmen = DEFAULTS.rahmen;
+  p.quer = !!p.quer; p.rahmenFuss = !!p.rahmenFuss;
+  num('ledGap', 8, 30); num('ledT', 0.8, 4); num('ledPlug', 3, 20);
+  if (p.holder === 'bilderrahmen') {        // Größe und Rand gibt der Rahmen vor
+    p.contour = 'rechteck'; [p.width, p.height] = framePanel(p);
+    p.frameW = BOX.border; p.frameT = p.tMax;
+  }
+  num('flameUp', 0.1, 0.9); num('flameDist', 0, 120); num('flameBack', 0.2, 1); num('flameNear', 20, 60); num('flameFar', 30, 120); num('tilt', 0, 45); num('lightComp', 0, 1);
+  if (p.flameFar < p.flameNear) p.flameFar = p.flameNear;
   if (p.shape === 'flach') p.width = Math.min(p.width, 240);      // flach höchstens so breit wie das Eingabefeld (Platte 256 mm)
   if (p.shape === 'flach' && p.contour === 'rundbogen') p.height = Math.min(240, Math.max(p.height, 0.55 * p.width));
   if (p.shape === 'flach' && p.contour === 'kreis') {
@@ -180,14 +242,15 @@ export function normalize(p0) {
   inum('zoom', 0.5, 4); inum('panX', -1, 1); inum('panY', -1, 1);
   inum('rotate', 0, 3); im.rotate = Math.round(im.rotate);
   inum('brightness', -1, 1); inum('contrast', -0.99, 0.99); inum('gamma', 0.2, 5); inum('smooth', 0, 10); inum('sharpen', 0, 3);
-  im.mirror = !!im.mirror; im.auto = !!im.auto; im.invert = !!im.invert;
+  inum('lift', 0, 1.5);
+  im.mirror = !!im.mirror; im.auto = !!im.auto; im.invert = !!im.invert; im.visible = !!im.visible;
   if (p.shape !== 'flach' || p.holder !== 'keine') p.eyelet = false;
   return p;
 }
 
 /** Geometrie ohne Bild: Abwicklung/Umriss, Bildfläche, Halterungsmaße. */
 export function layout(p) {
-  const slotted = p.holder !== 'keine';
+  const slotted = p.holder !== 'keine' && p.holder !== 'bilderrahmen';
   const slotDepth = slotted ? (p.slotDepth > 0 ? p.slotDepth : autoSlotDepth(p.height)) : 0;
   const fw = p.frameW;
   if (p.shape === 'flach') {
@@ -240,8 +303,66 @@ export function layout(p) {
   };
 }
 
-/** Rohe Dickenfunktion (u, v) -> mm aus Bild und Einstellungen (ohne Überhangbegrenzung). */
-export function rawThickness(L, gray) {
+/** Test für Bildpunkte (x, y) des gedrehten Fotos {w, h}: Sind sie auf der Lithophanie zu sehen (Ausschnitt, Umriss, ohne Rahmen)? */
+export function visibleTest(L, img) {
+  const im = L.p.image, cr = cropRect(img, L.aspect, im.zoom, im.panX, im.panY);
+  const [ix0, ix1, iz0, iz1] = L.imageRect, sh = L.kind === 'flach' ? L.shape : null;
+  return (x, y) => {
+    const fu = (x - cr.x0) / cr.cw, fv = 1 - (y - cr.y0) / cr.ch;
+    if (fu < 0 || fu > 1 || fv < 0 || fv > 1) return false;
+    if (!sh) return true;
+    const u = ix0 + fu * (ix1 - ix0), v = iz0 + fv * (iz1 - iz0), s = sh.sdf(u, v);
+    return s < 0 && !sh.isFrame(u, v, s);
+  };
+}
+
+/**
+ * Foto (Graustufen in Arbeitsgröße) so bearbeiten, wie es eingestellt ist – das Ergebnis geht an buildModel().
+ * opts.before: ohne Aufhellen, für den Vergleich vorher/nachher.
+ */
+export function photoOf(gray0, p0, opts = {}) {
+  const p = normalize(p0), im = opts.before ? { ...p.image, lift: 0 } : p.image;
+  if (!im.visible) return adjustImage(gray0, im);
+  const turned = im.rotate % 2 === 1 ? { w: gray0.h, h: gray0.w } : gray0;
+  return adjustImage(gray0, im, visibleTest(layout(p), turned));
+}
+/** Schlüssel: Ändert er sich nicht, liefert photoOf() dasselbe Bild. */
+export function photoKey(p0) {
+  const p = normalize(p0), { zoom, panX, panY, ...rest } = p.image;
+  return JSON.stringify([rest, rest.visible ? [zoom, panX, panY, p.shape, p.contour, p.width, p.height, p.diameter, p.angle, p.repeats, p.cornerRadius, p.frameW, p.frameT, p.holder, p.slotDepth, p.topRing] : 0]);
+}
+
+/**
+ * Teelichter der eingestellten Halterung – reine Rechnung ohne Manifold, dieselbe für Halterung, Lichtausgleich, Hinweise und
+ * Vorschau. Liefert {lights: [{foot, flame, axis, tilt}], lift (Schlitzsohle über dem Tisch), note, reason}.
+ */
+export function lightPlan(p, L) {
+  const common = { frameT: p.frameT, clearance: p.clearance, lightD: p.lightD, count: p.lights };
+  const up = (x, y, z) => tiltedLight([x, y, z + TEALIGHT.flame], 0);
+  if (!WITH_LIGHT.includes(p.holder)) return { lights: [], lift: 0 };
+  if (L.kind === 'zylinder') {
+    const h = round02(Math.max(L.slotDepth, 6) + FLOOR + 0.4), plan = lampLights({ ...common, Rin: L.geo.R });
+    const zp = Math.max(FLOOR, round02(h + p.podest) - 6);                                      // wie lampBase()
+    return { lights: plan.pts.map(([x, y]) => up(x, y, zp)), lift: h - L.slotDepth, note: plan.note, reason: plan.reason };
+  }
+  const lift = round02(L.slotDepth + FLOOR) - L.slotDepth, [, , iz0, iz1] = L.imageRect;
+  const rule = { z0: lift + iz0, ih: iz1 - iz0, up: p.flameUp, dist: p.flameDist, back: p.flameBack, near: p.flameNear, far: p.flameFar, tilt: p.tilt, lightD: p.lightD };
+  if (L.kind === 'flach') {
+    if (p.stand !== 'saeule') {
+      const y = p.clearance / 2 + LIGHT_WEB + p.lightD / 2;
+      return { lights: flatLightXs(lightZone(L), p.lightD, p.lights).map((x) => up(x, y, FLOOR)), lift };
+    }
+    const { d, z } = flameRule(rule, p.tilt);
+    return { lights: flatLightXs(lightZone(L, 0.5), p.lightD, p.lights).map((x) => tiltedLight([x, d, z], p.tilt)), lift };
+  }
+  const o = { ...common, R: L.geo.R, alpha: L.geo.alpha };
+  if (p.stand === 'saeule') return { lift, ...arcColumns({ ...o, rule }) };
+  const plan = arcLights(o);
+  return { lights: plan.pts.map(([x, y]) => up(x, y, FLOOR)), lift, note: plan.note, reason: plan.reason };
+}
+
+/** Rohe Dickenfunktion (u, v) -> mm aus Bild und Einstellungen (ohne Überhangbegrenzung). comp(u, v): Lichtausgleich in mm. */
+export function rawThickness(L, gray, comp = null) {
   const p = L.p;
   const [ix0, ix1, iz0, iz1] = L.imageRect;
   const iw = ix1 - ix0, ih = iz1 - iz0;
@@ -252,7 +373,10 @@ export function rawThickness(L, gray) {
   const relief = (u, v) => {
     let fu = (u - ix0) / iw;
     if (n > 1) { fu *= n; fu -= Math.floor(fu); }
-    return p.tMin + (1 - sample(fu, (v - iz0) / ih)) * dt;
+    const t = p.tMin + (1 - sample(fu, (v - iz0) / ih)) * dt;
+    if (!comp) return t;
+    const q = t + comp(u, v);
+    return q < p.tMin ? p.tMin : q > p.tMax ? p.tMax : q;
   };
   if (L.kind === 'flach') {
     const shape = L.shape;
@@ -268,8 +392,8 @@ export function rawThickness(L, gray) {
  * Die Dicke wird dabei nur verringert (dunkle Kanten werden unten weich), nie vergrößert.
  * Liefert eine Abtastfunktion (u, v) -> mm (bilinear).
  */
-export function thicknessField(L, gray, g = 0.1) {
-  const raw = rawThickness(L, gray);
+export function thicknessField(L, gray, g = 0.1, comp = null) {
+  const raw = rawThickness(L, gray, comp);
   const p = L.p;
   const [u0, u1, v0, v1] = L.domain;
   const periodic = L.kind === 'zylinder';
@@ -361,6 +485,18 @@ function fillOutside(T, NU, NV, fallback) {
   for (let k = 0; k < T.length; k++) if (T[k] !== T[k]) T[k] = fallback;
 }
 
+/** Dicke im sichtbaren Bild (ohne Rahmen): {mean (mm), thick (Anteil dicker als „dunkel“ minus 0,5 mm)}. */
+export function thicknessStats(L, th) {
+  const [a, b, c, d] = L.imageRect, sh = L.kind === 'flach' ? L.shape : null, lim = L.p.tMax - 0.5;
+  let s = 0, n = 0, k = 0;
+  for (let v = c + 0.5; v < d; v++) for (let u = a + 0.5; u < b; u++) {
+    if (sh) { const q = sh.sdf(u, v); if (q >= 0 || sh.isFrame(u, v, q)) continue; }
+    const t = th(u, v);
+    s += t; n++; if (t > lim) k++;
+  }
+  return n ? { mean: s / n, thick: k / n } : { mean: L.p.frameT, thick: 1 };
+}
+
 /** Rasterweite: gewünschter Wert, bei sehr großen Flächen gröber (höchstens maxCells Rasterzellen). */
 export function effectiveRes(L, res, maxCells = 650000) {
   const [a, b, c, d] = L.domain;
@@ -369,13 +505,13 @@ export function effectiveRes(L, res, maxCells = 650000) {
 }
 
 /**
- * Waagerechter Bereich hinter dem Bild einer flachen Lithophanie, der Licht braucht:
- * die Bildbreite (innerhalb des Rahmens) im unteren Drittel des Bildes.
+ * Waagerechter Bereich hinter dem Bild einer flachen Lithophanie, der Licht braucht: die Bildbreite (innerhalb des Rahmens)
+ * dort, wo die Flamme steht – im unteren Drittel des Bildes (Mulde im Sockel) oder auf halber Höhe (Säule, at = 0.5).
  */
-export function lightZone(L) {
+export function lightZone(L, at = 0.3) {
   const sh = L.shape, fw = L.p.frameW;
   const [ix0, ix1, iz0, iz1] = sh.imageRect;
-  const z = iz0 + 0.3 * (iz1 - iz0);
+  const z = iz0 + at * (iz1 - iz0);
   let xa = Infinity, xb = -Infinity;
   for (let x = sh.x0; x <= sh.x1 + 1e-9; x += 0.25) {
     if (sh.sdf(x, z) < -fw) { if (x < xa) xa = x; if (x > xb) xb = x; }
@@ -392,18 +528,24 @@ export function lightOptions(p0) {
   const out = { auto: 0, ok: {}, why: {} };
   const L = layout(p);
   const base = { frameT: p.frameT, clearance: p.clearance, lightD: p.lightD };
+  const column = p.stand === 'saeule';
   for (let n = 1; n <= 4; n++) {
     if (p.shape === 'flach' && p.holder === 'leuchtsockel') {
-      const zone = lightZone(L);
+      const zone = lightZone(L, column ? 0.5 : 0.3), margin = column ? 2 * (CUP.wall + CUP.foot) : 10;
       if (n === 1) {
         out.auto = flatLightXs(zone, p.lightD, 0).length;
-        out.len0 = Math.max(p.width, flatBaseLength(L.slotLen, p.width, flatLightXs(zone, p.lightD, 0), p.lightD));
+        out.len0 = Math.max(p.width, flatBaseLength(L.slotLen, p.width, flatLightXs(zone, p.lightD, 0), p.lightD, margin));
         out.len = {};
       }
-      const len = flatBaseLength(L.slotLen, p.width, flatLightXs(zone, p.lightD, n), p.lightD);
+      const len = flatBaseLength(L.slotLen, p.width, flatLightXs(zone, p.lightD, n), p.lightD, margin);
       out.len[n] = len;
       out.ok[n] = len <= BED - 4;
       if (!out.ok[n]) out.why[n] = `Der Sockel wäre ${Math.round(len)} mm lang – zu lang für die Druckplatte.`;
+    } else if (p.shape === 'bogen' && p.holder === 'bogenfuss_licht' && column) {
+      const m = lightPlan({ ...p, lights: n }, L).lights;
+      if (n === 1) out.auto = lightPlan({ ...p, lights: 0 }, L).lights.length;
+      out.ok[n] = m.length === n;
+      if (!out.ok[n]) out.why[n] = `Für ${n === 1 ? 'ein Teelicht' : n + ' Teelichter'} ist der Bogen zu eng.`;
     } else if (p.shape === 'bogen' && p.holder === 'bogenfuss_licht') {
       const o = { ...base, R: L.geo.R, alpha: L.geo.alpha };
       if (n === 1) out.auto = arcLights({ ...o, count: 0 }).pts.length;
@@ -420,26 +562,31 @@ export function lightOptions(p0) {
 }
 
 /**
- * Halterung(en) zur Lithophanie. Liefert {lift (Höhe der Schlitzsohle), parts, lights (Lichtpunkte
- * für die Vorschau, 22 mm über dem Muldenboden), notes (Hinweise, z. B. wenn kein Teelicht passt)}.
+ * Halterung(en) zur Lithophanie. plan: lightPlan(p, L). Liefert {lift (Höhe der Schlitzsohle), parts,
+ * notes (Hinweise, z. B. wenn kein Teelicht passt)}.
  */
-export function buildHolders(p, L, MF) {
-  const parts = [], lights = [], notes = [];
+export function buildHolders(p, L, MF, plan = lightPlan(p, L)) {
+  if (p.holder === 'bilderrahmen') return buildFrame(MF, p);
+  const parts = [], notes = [];
+  const column = p.stand === 'saeule' && plan.lights.length > 0;
   const common = { frameT: p.frameT, clearance: p.clearance, slotDepth: L.slotDepth, lightD: p.lightD, count: p.lights };
   const add = (st, key = 'halter', assembly = M.identity()) => {
     parts.push({ key, name: st.name, mesh: st.mesh, assembly, info: st });
-    for (const l of st.lights || []) lights.push([l[0], l[1], l[2] + 22]);
     if (st.noLight) notes.push(st.noLight);
   };
   let lift;
   if (L.kind === 'flach') {
     const light = p.holder === 'leuchtsockel';
-    const st = flatStand(MF, { ...common, slotLen: L.slotLen, panelW: p.width, panelH: p.height, light,
-      lightZone: light ? lightZone(L) : null });
+    const o = { ...common, slotLen: L.slotLen, panelW: p.width, panelH: p.height };
+    const st = light && column ? flatColumnStand(MF, { ...o, lights: plan.lights })
+      : flatStand(MF, { ...o, light, lightZone: light ? lightZone(L) : null });
     lift = st.slotFloorZ;
     add(st);
   } else if (L.kind === 'bogen') {
-    const st = arcStand(MF, { ...common, R: L.geo.R, alpha: L.geo.alpha, light: p.holder === 'bogenfuss_licht' });
+    const light = p.holder === 'bogenfuss_licht', o = { ...common, R: L.geo.R, alpha: L.geo.alpha };
+    const st = light && column ? { ...arcColumnStand(MF, { ...o, lights: plan.lights }), noLight: plan.note }
+      : light && p.stand === 'saeule' ? { ...arcStand(MF, { ...o, light: false }), noLight: plan.reason }
+        : arcStand(MF, { ...o, light });
     lift = st.slotFloorZ;
     add(st);
   } else {
@@ -452,7 +599,7 @@ export function buildHolders(p, L, MF) {
       add(ring, 'ring', M.mul(M.translate(0, 0, ztop + ring.height - ring.depth), M.rotX180()));
     }
   }
-  return { lift, parts, lights, notes };
+  return { lift, parts, notes };
 }
 
 /**
@@ -464,10 +611,13 @@ export function buildModel(p0, gray, MF, opts = {}) {
   const p = normalize(p0);
   const L = layout(p);
   const res = effectiveRes(L, opts.res ?? p.res, opts.maxCells);
-  const th = thicknessField(L, gray, Math.max(0.05, Math.min(0.1, res / 2)));
+  const led = p.holder === 'bilderrahmen';
+  const plan = lightPlan(p, L), field = led ? panelField(L, p) : lightField(L, plan.lights, plan.lift);
+  const th = thicknessField(L, gray, Math.max(0.05, Math.min(0.1, res / 2)), lightCompensation(field, p.lightComp));
   const warnings = [];
   const parts = [];
-  const lights = [];
+  const lights = [];           // Flammen im Zusammenbau: [x, y, z, Achse] (für die Vorschau)
+  let boards = [];             // LED-Platten im Zusammenbau: [{size, matrix}]
 
   // ---- Lithophanie ----
   let litho, lithoRender;
@@ -485,17 +635,22 @@ export function buildModel(p0, gray, MF, opts = {}) {
   let holderParts = [];
   const cache = opts.holderCache;
   const hkey = JSON.stringify([p.shape, p.holder, p.contour, p.width, p.height, p.diameter, p.angle, p.frameT,
-    p.frameW, p.clearance, L.slotDepth, p.lightD, p.podest, p.topRing, p.cornerRadius, p.lights]);
+    p.frameW, p.clearance, L.slotDepth, p.lightD, p.podest, p.topRing, p.cornerRadius, p.lights,
+    p.stand, p.flameUp, p.flameDist, p.flameBack, p.flameNear, p.flameFar, p.tilt,
+    p.rahmen, p.quer, p.rahmenFuss, p.ledGap, p.ledT, p.ledPlug]);
   if (p.holder !== 'keine' && MF && opts.holders !== false) {
     let h = cache && cache.get(hkey);
     if (!h) {
-      h = buildHolders(p, L, MF);
+      h = buildHolders(p, L, MF, plan);
       if (cache) {
         if (cache.size > 12) cache.clear();
         cache.set(hkey, h);
       }
     }
-    lift = h.lift; holderParts = h.parts; lights.push(...h.lights); warnings.push(...h.notes);
+    lift = h.lift; holderParts = h.parts; warnings.push(...h.notes);
+    if (led) boards = h.boards.map((b) => ({ size: b.size, matrix: M.mul(h.place, M.translate(...b.at)) }));
+    for (const l of plan.lights) lights.push([...l.flame, l.axis]);
+    if (field && !led && tooTallForTealight(p)) warnings.push(`Bei ${fmt(p.height / 10)} cm Höhe kommt oben nur noch etwa ${Math.round(100 * field.top)} % des Lichts an. Für Teelichter ist das hoch: Besser wirkt der Bilderrahmen mit LED oder eine kleinere Größe (bis ${TALL_LIGHT / 10} cm).`);
   }
 
   const lithoName = 'Lithophanie';
@@ -503,7 +658,7 @@ export function buildModel(p0, gray, MF, opts = {}) {
     key: 'litho', name: lithoName, filament: 1, mesh: { pos: litho.pos, idx: litho.idx },
     render: lithoRender, assembly: M.translate(0, 0, lift), stats: litho.stats,
   });
-  for (const h of holderParts) parts.push({ ...h, filament: 2 });
+  for (const h of holderParts) parts.push({ ...h, filament: h.filament || 2 });
 
   // ---- Kennzahlen & Warnungen ----
   const vol = volume(litho);
@@ -514,7 +669,7 @@ export function buildModel(p0, gray, MF, opts = {}) {
   if (size[2] > MAX_H) warnings.push(`Die Lithophanie ist ${fmt(size[2])} mm hoch – der P1S druckt höchstens 250 mm.`);
   for (const h of holderParts) {
     const s = h.info.size;
-    if (s[0] > BED - 4 || s[1] > BED - 4) warnings.push(`${h.name.replace(/_/g, ' ').replace('Standfuss', 'Standfuß').replace('Bogenfuss', 'Bogenfuß')} ist mit ${fmt(Math.max(s[0], s[1]))} mm zu groß für die Druckplatte (256 mm).`);
+    if (s[0] > BED - 4 || s[1] > BED - 4) warnings.push(`${partLabel(h.name)} ist mit ${fmt(Math.max(s[0], s[1]))} mm zu groß für die Druckplatte (256 mm).`);
   }
   const ratio = size[2] / Math.max(1e-6, Math.min(size[0], size[1]));
   if (print.tall) warnings.push(`Hohe flache Lithophanie: Damit sie beim stehenden Druck nicht schwingt, hat die Projektdatei ${print.brim} mm Rand (Brim) und druckt ab ${SLOWDOWN.startH / 10} cm Höhe langsamer (ab ${SLOWDOWN.endH / 10} cm höchstens ${SLOWDOWN.endV} mm/s) – der Druck dauert dadurch länger.`);
@@ -527,24 +682,39 @@ export function buildModel(p0, gray, MF, opts = {}) {
     outerDiameter: L.kind === 'zylinder' ? 2 * (L.geo.R + p.frameT) : null,
     chord: L.kind === 'bogen' ? 2 * (L.geo.R + p.frameT) * Math.sin(Math.min(Math.PI / 2, L.geo.alpha / 2)) : null,
     // Material der Halterung: Füllung 15 %, 2 Wände – aus Testschnitten etwa 47 % des massiven Körpers,
-    // beim dünnen Kopfring fast alles Wand (≈ 90 %)
+    // beim dünnen Kopfring fast alles Wand (≈ 90 %); neuere Teile bringen ihren gemessenen Anteil mit (fill)
     holders: holderParts.map(h => {
       const v = volume(h.mesh);
-      return { name: h.name, size: h.info.size, volume: v, grams: v / 1000 * DENSITY_MATTE * (h.key === 'ring' ? 0.9 : 0.47) };
+      return { name: h.name, size: h.info.size, volume: v, grams: v / 1000 * (h.filament === 1 ? DENSITY_PLA : DENSITY_MATTE) * (h.info.fill || (h.key === 'ring' ? 0.9 : 0.47)) };
     }),
     hasTealight: lights.length > 0,
+    frame: led ? frameFacts(p) : null,
+    light: led ? { top: field.top, low: field.low, mean: field.mean, max: field.max, led: true } : field && lights.length ? { top: field.top, low: field.low, mean: field.mean, max: field.max, n: lights.length, z: plan.lights[0].flame[2],
+      d: L.kind === 'flach' ? plan.lights[0].flame[1] : L.geo.R + (L.kind === 'bogen' ? plan.lights[0].flame[1] : 0), tilt: plan.lights[0].tilt } : null,
     imageMM: [L.imageRect[1] - L.imageRect[0], L.imageRect[3] - L.imageRect[2]],
+    thick: thicknessStats(L, th),
     ratio,
   };
-  return { p, layout: L, parts, lights, warnings, info, thickness: th };
+  return { p, layout: L, parts, lights, boards, warnings, info, thickness: th, field: lights.length || led ? field : null };
+}
+
+/** Außenmaße (Breite, Höhe, Tiefe) und Leuchtplatten eines Bilderrahmens. */
+export function frameFacts(p) {
+  const d = frameDims(p), a = 2 * d.ox, b = 2 * d.oz;
+  return { outer: p.quer ? [b, a, d.depth] : [a, b, d.depth], boards: d.f.boards, kit: d.f.kit, gap: p.ledGap };
+}
+
+/** Name eines Teils zum Anzeigen (in Dateien stehen keine Umlaute). */
+export function partLabel(name) {
+  return name.replace(/_/g, ' ').replace('Standfuss', 'Standfuß').replace('Bogenfuss', 'Bogenfuß').replace('Rahmenfuss', 'Rahmenfuß').replace('Rueckwand', 'Rückwand');
 }
 
 function fmt(v) { return (Math.round(v * 10) / 10).toLocaleString('de-DE'); }
 
 /**
  * Platten für die Projektdatei: 1 = Lithophanie (Weiß), danach die Halterung (Farbe). Halterungsteile
- * liegen nebeneinander, solange sie auf eine Platte passen – sonst bekommt jedes eine eigene Platte
- * (z. B. Lampensockel und Kopfring großer Lampen).
+ * liegen nebeneinander, solange sie dieselbe Farbe haben und auf eine Platte passen – sonst bekommt jedes
+ * eine eigene Platte (z. B. Lampensockel und Kopfring großer Lampen, der weiße Lichtkasten des Bilderrahmens).
  */
 export function platesOf(model) {
   const lit = model.parts.find(q => q.key === 'litho');
@@ -556,11 +726,18 @@ export function platesOf(model) {
   for (const h of hold) {
     const b = bbox(h.mesh.pos);
     const w = b[3] - b[0];
-    const obj = { name: h.name, parts: [{ name: h.name, mesh: h.mesh, filament: 2 }], settings: { ...HOLDER_SETTINGS } };
-    if (cur && used + GAP + w <= FREE) { cur.objects.push(obj); used += GAP + w; }
+    const obj = { name: h.name, parts: [{ name: h.name, mesh: h.mesh, filament: h.filament }], settings: { ...(h.info.lean ? HOLDER_LEAN : HOLDER_SETTINGS) } };
+    if (cur && cur.objects[0].parts[0].filament === h.filament && used + GAP + w <= FREE) { cur.objects.push(obj); used += GAP + w; }
     else { cur = { name: 'Halterung', objects: [obj] }; plates.push(cur); used = w; }
   }
   const hp = plates.slice(1);
-  if (hp.length > 1) hp.forEach((pl) => { pl.name = pl.objects.map(o => o.name.replace(/_/g, ' ').replace('Bogenfuss', 'Bogenfuß')).join(' + '); });
+  // Vorn links ist beim P1S eine Ecke gesperrt (18 × 28 mm). Reicht eine volle Reihe mit einem tiefen Teil bis dorthin, rückt sie nach rechts.
+  for (const pl of hp) {
+    const bs = pl.objects.map((o) => bbox(o.parts[0].mesh.pos)), ws = bs.map((b) => b[3] - b[0]), total = ws.reduce((a, w) => a + w, GAP * (ws.length - 1));
+    if (ws.length < 2 || bs[0][4] - bs[0][1] <= BED - 2 * 28 || total <= BED - 2 * 18) continue;
+    let x = 18.5;
+    pl.objects.forEach((o, i) => { o.x = x + ws[i] / 2; x += ws[i] + GAP; });
+  }
+  if (hp.length > 1) hp.forEach((pl) => { pl.name = pl.objects.map(o => partLabel(o.name)).join(' + '); });
   return plates;
 }

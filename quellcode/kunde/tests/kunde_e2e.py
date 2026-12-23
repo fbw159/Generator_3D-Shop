@@ -277,6 +277,7 @@ def handy(br, route, base, foto, errors):
     mp.wait_for_timeout(300)
     check(mp.evaluate('window.__kunde.S.light.on') is False, 'Handy: Licht per Tippen aus')
     mp.screenshot(path=f'{OUT}/k16b_handy_litho_3d.png')
+    mp.check('#rechte')                     # ohne die Rechte am Foto geht nichts raus (seit 3.8)
     with mp.expect_download(timeout=240000) as d:
         mp.tap('#btn-weiter')
     zl = os.path.join(OUT, 'handy_' + d.value.suggested_filename)
@@ -786,6 +787,7 @@ def main():
         page.screenshot(path=f'{OUT}/k07b_litho_3d.png')
         page.fill('#wunsch', 'Bitte etwas heller drucken.')
         check(not ldl, 'Lithophanie: Ansehen lädt nichts herunter')
+        page.check('#rechte')
         with page.expect_download(timeout=240000) as d:
             page.click('#btn-weiter')
         zl = os.path.join(OUT, d.value.suggested_filename)

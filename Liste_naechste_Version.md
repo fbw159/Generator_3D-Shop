@@ -28,9 +28,14 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - **Kartendaten auf dem eigenen Server** (Idee Finn, 22.12.2026, noch nicht entschieden): die OpenStreetMap-Daten für Deutschland als eine Datei mit auf den Webspace legen; der Browser liest daraus nur den gewählten Ausschnitt. Dann hängen deutsche Karten nicht mehr an fremden Kartenservern – am 22.12.2026 waren beide stundenweise nicht zu erreichen. Bis dahin bleibt es beim Abruf wie jetzt.
    - Größen der Kundenversion: „Groß“ ist bei Quadrat und Kreis 21 cm, weil darüber der Reinigungsturm nicht mehr mit auf die Platte passt (beim Quadrat steht die Karte seit 2.9 dafür am Rand, seit 2.9.1 mit schmalem Turm ohne Rippen daneben). Größere Karten nur einfarbig/zweifarbig oder intern.
 
-5. **Lithophanie: Foto-Ausschnitt selbst aufziehen statt zoomen** (gewünscht am 13.12.2026)
-   - Den Ausschnitt des Fotos direkt mit der Maus bzw. dem Finger aufziehen und an Ecken und Kanten anpassen (wie ein Zuschneide-Rahmen), statt ihn nur über Zoom und Verschieben festzulegen. Gilt für die interne Fassung und die Kundenversion.
-   - Offen: Bei Formen mit festem Seitenverhältnis (Herz, Kreis, Lampe) bleibt der Rahmen gebunden; frei nur bei Rechteck/Oval – oder ändert der Rahmen dort gleich die Bildmaße?
+5. **Lithophanie: nächste Schritte** (seit 3.8, 23.12.2026)
+   - **Testdrucke im Januar**, sobald der Nozzle-Wiper eingebaut ist. Alles mit der internen Fassung speichern, Lithophanien in weißem PLA Basic. Die Zeiten kommen aus dem Slicer von Bambu Studio 2.9.2.
+     1. *Testbild*, flach, Rechteck, 100 mm, Standfuß (2:48 h): Dicke hell und dunkel fürs eigene Filament einstellen.
+     2. *Das dunkle Foto der ersten Testdrucke* mit dem neuen Leuchtsockel, Rundbogen 120 × 148 mm (6:09 h): Kommt oben genug Licht an, passt das Teelicht, steht der Sockel fest? Rückseite ansehen, Fehlstellen fotografieren.
+     3. *Bilderrahmen „Klein“* (7:26 h), vorher die LED-Platten (KC009) kaufen, nachmessen und im Generator eintragen. Zuerst nur Platte 3 drucken (1:52 h), daran zeigt sich, ob die Teile einrasten. Nach einer Stunde Licht die Wärme messen: Der Rahmen soll unter 50 °C bleiben, PLA wird ab etwa 55 °C weich.
+   - **Danach nachstellen** (alles in `quellcode/lithophanie/src/core/`): Aufhellen `LIFT` (`image.js`), Säule `CUP` und `flameRule` (`holders.js`), Licht und Vorschau `TEALIGHT` und `LIGHT` (`light.js`), Luft und Rastnasen des Rahmens `BOX`, Maße der LED-Platten `LED` (`rahmen.js`).
+   - **Bilderrahmen in der Kundenversion freischalten**, wenn Passung und Wärme stimmen: `RAHMEN_ZEIGEN` in `quellcode/kunde/lithophanie.js` auf `true`. Verkauft wird er ohne LED.
+   - **Falls die Fehlstellen auf der Rückseite bleiben:** Außenwand langsamer (30 bis 40 statt 60 mm/s), Überhang auf 45° begrenzen. Keine Stützen an der Bildfläche. `WALL_LINES` in `model.js` nicht frei weiterdrehen, sonst bricht der Slicer ab (Anleitung, „Druckeinstellungen“).
 
 6. **Topografie: nächste Schritte** (seit 3.1 im Generator 3D-Shop, 21.12.2026)
    - **Online mit echten Daten** – am 21. und 22.12.2026 geprüft (Zugspitze, Garmisch mit amtlichen Höhen, Rügen, Mecklenburg, Deutschland, Europa, Jotunheimen, eine Testlinie als GPX-Strecke durchs Reintal zur Zugspitze; Kundenversion Watzmann): ohne Fehler, Werte in `ANLEITUNG_Topografie.md`. Am 23.12.2026 mit 3.4 auch der Auftragsweg: in der Kundenversion abgeschickt, intern geöffnet, dasselbe Modell. Offen: eine echte aufgezeichnete Tour (mit Höhen und Zeiten), echte Handys.
@@ -68,6 +73,16 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 
 ## Erledigt
 
+- **23.12.2026:** Version 3.8 (interne Fassung und Kundenversion) – **Lithophanie überarbeitet** (Punkt 5 und die Notizen zu den ersten Testdrucken, Go von Finn; noch nicht gedruckt):
+  - **Dunkle Fotos** hellt der Generator von selbst auf, bis das Bild im Mittel knapp 1,9 mm dick ist (`liftDark` in `lithophanie/src/core/image.js`). Gemessen wird nur der sichtbare Teil. Intern mit Regler und Vergleich vorher/nachher, in der Kundenversion mit einem kurzen Satz.
+  - **Teelicht auf einer Säule** (`holders.js`): Flamme in halber Bildhöhe, 24 bis 65 mm hinter dem Bild, Schale um 45° geneigt. Oben kommen gut 20 bis 30 % statt 1 bis 4 % des hellsten Lichts an. Was an Unterschied bleibt, gleicht die Dicke zur Hälfte aus. Der alte Sockel bleibt wählbar.
+  - **Ehrliche Vorschau:** Halterung, Lichtausgleich, Hinweise und Vorschau nutzen eine Rechnung (`light.js`), die Helligkeit bezieht sich auf einen festen Wert.
+  - **Bilderrahmen für LED-Platten** (`rahmen.js`): Bambu „Lithophane LED Backlight Board Kit“, drei Größen, hoch und quer, ohne Kleber und Stützen. Dicke und Stecker der Platten sind geschätzt und einstellbar. In der Kundenversion eingebaut, aber ausgeblendet.
+  - **Weniger Lücken in der Wand** (`WALL_LINES` in `model.js`): Mindestbreite einer Bahn 75 % statt 85 %, Übergangswinkel 35° statt 10°. Im Slicer von Bambu Studio 2.9.2 sind es 0,7 bis 0,9 statt 8 bis 9 Lücken je Schicht, der Druck ist 6 bis 10 % schneller.
+  - **Ausschnitt aufziehen** in beiden Fassungen, mit Maus oder Finger, an Ecken und Kanten anzupassen. Bei Rechteck, Rundbogen, Oval und Bogen folgt die Höhe dem Rahmen, Herz, Kreis, Lampe und Bilderrahmen behalten ihr Verhältnis.
+  - **Rechte am Foto:** In der Kundenversion geht ein Auftrag erst mit dem Häkchen „Ich habe die Rechte an diesem Foto“ raus. Die Bestätigung steht in `auftrag.json`, `LIESMICH.txt` und intern im Kasten „Kundenauftrag“.
+  - **Alte Aufträge** und Einstellungsdateien ergeben dasselbe Modell wie bisher (14 festgehaltene Fälle in `lithophanie/tests/alte_auftraege.json`). Neu gespeichert bekommen sie die zwei neuen Druckeinstellungen.
+  - **Tests:** neu `test_alte_auftraege`, `test_aufhellen`, `test_licht`, `test_rahmen`, `test_ausschnitt` und vier Browser-Tests.
 - **23.12.2026:** Version 3.7 (interne Fassung und Kundenversion) – **Kirchtürme wie in Wirklichkeit** und **richtiger Ort im Auftrag** (Vorschlag mit Bildern, Go von Finn):
   - **Höhenregel** (`stadtkarte/src/core/hoehe.js`): Wahrzeichen und Kirchen bleiben bis 10 mm im Maßstab, darüber läuft die Höhe sanft auf 20 mm zu (vorher maßstäblich bis 25 mm). Der höhere Turm bleibt so immer der höhere. Rostock, 21 cm, 1,8 km: Petrikirche 16,2 statt 23,9 mm, Marienkirche 14,1 statt 17,6, Nikolaikirche 11,5 statt 12,3. Karten sind höchstens gut 29 statt 34 mm hoch, Material und Druckzeit praktisch gleich.
   - **Vor allem der Turm wird gestaucht** (`profile`): zur Hälfte das ganze Bauwerk, zur Hälfte jede Höhe für sich. Gleichmäßig gestaucht versänke das Kirchenschiff bei 1 km Breite zwischen den Häusern.

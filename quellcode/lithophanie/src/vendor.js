@@ -7,7 +7,7 @@ import {
   NeutralToneMapping, RGBAFormat, UnsignedByteType, LinearFilter, LinearMipmapLinearFilter, ClampToEdgeWrapping,
   DoubleSide, FrontSide, BackSide, Vector2, Vector3, Box3, Sphere, PlaneGeometry, CircleGeometry, RingGeometry,
   LineSegments, LineBasicMaterial, Matrix4, Object3D, MathUtils, Float32BufferAttribute, Uint32BufferAttribute,
-  SphereGeometry, CylinderGeometry, ShaderMaterial, AdditiveBlending, Fog, RepeatWrapping, Raycaster,
+  SphereGeometry, CylinderGeometry, BoxGeometry, ShaderMaterial, AdditiveBlending, Fog, RepeatWrapping, Raycaster,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import ManifoldModule from 'manifold-3d';
@@ -19,6 +19,6 @@ export const THREE = {
   NeutralToneMapping, RGBAFormat, UnsignedByteType, LinearFilter, LinearMipmapLinearFilter, ClampToEdgeWrapping,
   DoubleSide, FrontSide, BackSide, Vector2, Vector3, Box3, Sphere, PlaneGeometry, CircleGeometry, RingGeometry,
   LineSegments, LineBasicMaterial, Matrix4, Object3D, MathUtils, Float32BufferAttribute, Uint32BufferAttribute,
-  SphereGeometry, CylinderGeometry, ShaderMaterial, AdditiveBlending, Fog, RepeatWrapping, Raycaster,
+  SphereGeometry, CylinderGeometry, BoxGeometry, ShaderMaterial, AdditiveBlending, Fog, RepeatWrapping, Raycaster,
 };
 export { OrbitControls, ManifoldModule };

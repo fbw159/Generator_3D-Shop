@@ -45,6 +45,11 @@ cases.push({ shape: 'zylinder', holder: 'lampensockel', diameter: 120, height: 1
 cases.push({ shape: 'zylinder', holder: 'lampensockel', diameter: 60, height: 80, topRing: true, podest: 25 });
 cases.push({ shape: 'flach', contour: 'rechteck', holder: 'leuchtsockel', width: 120, height: 90, lights: 2 });
 cases.push({ shape: 'bogen', holder: 'bogenfuss_licht', width: 150, height: 100, angle: 120, lights: 2 });
+// Teelicht auf der Säule (Standard bei neuen Fotos): dieselbe Passprobe wie beim Sockel mit Mulde
+for (const contour of ['rechteck', 'rundbogen', 'oval', 'kreis', 'herz']) cases.push({ shape: 'flach', contour, holder: 'leuchtsockel', width: 110, height: 130, stand: 'saeule', lightComp: 0.5 });
+cases.push({ shape: 'flach', contour: 'rechteck', holder: 'leuchtsockel', width: 170, height: 128, stand: 'saeule', lightComp: 1, lights: 3 });
+for (const [width, angle] of [[120, 120], [200, 120], [160, 200]]) cases.push({ shape: 'bogen', holder: 'bogenfuss_licht', width, height: 120, angle, stand: 'saeule', lightComp: 0.5 });
+for (const [rahmen, quer] of [['S', false], ['L', true]]) cases.push({ shape: 'flach', holder: 'bilderrahmen', rahmen, quer, lightComp: 0.5 });      // Passung: test_rahmen.mjs
 cases.push({ shape: 'zylinder', holder: 'lampensockel', diameter: 150, height: 120, topRing: true, lights: 3 });
 cases.push({ shape: 'zylinder', holder: 'lampensockel', diameter: 125, height: 120, topRing: true, lights: 4, podest: 30 });
 

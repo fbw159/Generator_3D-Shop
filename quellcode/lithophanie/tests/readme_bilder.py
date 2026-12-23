@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Bilder für die README neu aufnehmen (headless Chrome).
 
-Aufruf:  python3 tests/readme_bilder.py dist/Lithophanie_Generator.html ZIELORDNER
+Aufruf:  python3 lithophanie/tests/readme_bilder.py INTERN/lithophanie.html ZIELORDNER
 """
 import os
 import sys
@@ -11,7 +11,8 @@ from playwright.sync_api import sync_playwright
 html, out = os.path.abspath(sys.argv[1]), sys.argv[2]
 os.makedirs(out, exist_ok=True)
 logs = []
-BEHIND = "{x: 0.25, y: 1, z: 1.15, normalize() { const l = Math.hypot(this.x, this.y, this.z); this.x /= l; this.y /= l; this.z /= l; return this; }}"
+DIR = "{x: %g, y: %g, z: %g, normalize() { const l = Math.hypot(this.x, this.y, this.z); this.x /= l; this.y /= l; this.z /= l; return this; }}"
+BEHIND, SIDE = DIR % (0.25, 1, 1.15), DIR % (-1, -0.55, 0.45)
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome',
@@ -47,6 +48,7 @@ with sync_playwright() as p:
     settle()
     pg.screenshot(path=f'{out}/oberflaeche_flach.png')
     pg.evaluate("() => document.querySelectorAll('details.acc').forEach(d => d.open = true)")
+    pg.click('#factsToggle')                # Maße zuklappen, sonst verdecken sie die Halterung
     wait_new(lambda: pg.click('#shapeSeg button[data-v=zylinder]'))
     pg.locator('#view3d').screenshot(path=f'{out}/lampe.png')
     wait_new(lambda: pg.click('#shapeSeg button[data-v=bogen]'))
@@ -70,5 +72,18 @@ with sync_playwright() as p:
     pg.click('#viewSeg button[data-v=plates]')
     pg.wait_for_timeout(1200)
     pg.locator('#view3d').screenshot(path=f'{out}/druckplatten.png')
+    # Bilderrahmen: zusammengebaut im Licht, dann seine Teile auseinandergezogen
+    pg.click('#viewSeg button[data-v=assembled]')
+    wait_new(lambda: pg.click('#contourTiles button[data-v=rechteck]'))
+    wait_new(lambda: pg.click('#holderList input[value=bilderrahmen]'))
+    pg.locator('#view3d').screenshot(path=f'{out}/bilderrahmen.png')
+    pg.click('#lightSwitch')
+    pg.evaluate(f"""() => {{ const v = window.__litho.viewer, off = {{ litho: -70, rahmen: -140, kasten: 0, rueckwand: 90, fuss: 0 }};
+      const shift = (o, d) => {{ o.matrix.elements[13] += d; o.matrixWorldNeedsUpdate = true; }};
+      for (const {{ part, mesh }} of v.parts) shift(mesh, off[part.key] || 0);
+      for (const o of v.root.children) if (o.material === v.boardMat) shift(o, 45);
+      v.frame({SIDE}); }}""")
+    pg.wait_for_timeout(1200)
+    pg.locator('#view3d').screenshot(path=f'{out}/bilderrahmen_teile.png')
     b.close()
 print('Bilder in', out, '| Fehler:', logs)

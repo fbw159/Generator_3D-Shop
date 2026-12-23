@@ -3,13 +3,14 @@
 // Generator nach dem Öffnen des Auftrags geändert werden. Rechenkern, Vorschau und Projektdatei kommen
 // aus der internen Fassung (lithophanie/src).
 import Module from 'manifold-3d';
-import { DEFAULTS, normalize, buildModel, HOLDERS, lightOptions, SLOWDOWN } from '../lithophanie/src/core/model.js';
+import { DEFAULTS, normalize, buildModel, HOLDERS, lightOptions, SLOWDOWN, forNewPhoto, TALL_LIGHT, tooTallForTealight } from '../lithophanie/src/core/model.js';
+import { FRAMES, LED } from '../lithophanie/src/core/rahmen.js';
 import { CONTOURS } from '../lithophanie/src/core/shapes.js';
-import { rgbaToGray, adjustImage, downscale } from '../lithophanie/src/core/image.js';
+import { rgbaToGray, downscale, LIFT } from '../lithophanie/src/core/image.js';
 import { Viewer, NoViewer } from '../lithophanie/src/ui/viewer.js';
 import { drawDemo } from '../lithophanie/src/ui/demo.js';
 import {
-  COLORS, readPhoto, notImageMessage, formatLabel, fittedSize, makeGrayCanvas, drawCrop, bindCropDrag, makeProject, settingsData, tick,
+  COLORS, readPhoto, notImageMessage, formatLabel, fittedSize, sizeForRatio, updatePhoto, finalPhoto, holdPhoto, drawCrop, bindCropDrag, makeProject, settingsData, tick,
 } from '../lithophanie/src/ui/werkzeug.js';
 import {
   $, $$, esc, fmtNum, busy, bindBusy, toast, orderNumber, orderInfo, packOrder, download, showDone, bindWishCounter,
@@ -25,9 +26,12 @@ const SIZES = {
   bogen: [['S', 'Klein', 120], ['M', 'Mittel', 160], ['L', 'Groß', 200]],      // Breite abgewickelt
   zylinder: [['S', 'Klein', 80], ['M', 'Mittel', 100], ['L', 'Groß', 120]],    // Durchmesser
 };
+// Bilderrahmen für LED-Leuchtplatten: fertig eingebaut, aber ausgeblendet, bis der Testdruck passt. Danach hier true.
+const RAHMEN_ZEIGEN = false;
 const HALTER = {
   standfuss: ['Standfuß', 'zum Hinstellen'],
   leuchtsockel: ['Leuchtsockel', 'mit LED-Teelichtern bis Ø 40 mm'],
+  bilderrahmen: ['Bilderrahmen', 'für LED-Leuchtplatten von Bambu (nicht enthalten)'],
   bogenfuss_licht: ['Bogenfuß mit Licht', 'mit LED-Teelichtern bis Ø 40 mm'],
   bogenfuss: ['Bogenfuß', 'zum Hinstellen'],
   lampensockel: ['Lampensockel', 'mit LED-Teelichtern bis Ø 40 mm'],
@@ -42,23 +46,33 @@ const S = {
   MF: null, viewer: null, model: null, holderCache: new Map(),
   light: { on: true, source: 'tealight', color: 'warm', exposure: 1 },
   busy: false,
+  rahmen: RAHMEN_ZEIGEN,
+  ratio: null,        // Seitenverhältnis eines aufgezogenen Ausschnitts (null = ganzes Foto)
   phase: 'gestalten', // 'gestalten' (Foto, Form, Größe, Halterung) oder 'ansehen' (3D-Modell, Wunsch, Auftrag abschicken)
 };
 
 const cm = (mm) => fmtNum(mm / 10, Math.abs(mm / 10 - Math.round(mm / 10)) < 0.05 ? 0 : 1);
 
 // ------------------------------------------------------------------ Größe und Form
+const imRahmen = (p) => p.holder === 'bilderrahmen';
+/** Größen zur Auswahl: [Kürzel, Name] – im Bilderrahmen die drei Rahmengrößen. */
+const sizesOf = (p) => (imRahmen(p) ? Object.entries(FRAMES).map(([k, f]) => [k, f.name]) : SIZES[p.shape]);
+/** Ist das (gedrehte) Foto oder der aufgezogene Ausschnitt breiter als hoch? Dann hängt der Bilderrahmen quer. */
+const photoIsWide = (p) => { const g = S.gray0; return S.ratio ? S.ratio > 1 : !!g && ((p.image.rotate || 0) % 2 === 1 ? g.h > g.w : g.w > g.h); };
+
 function sizeValue(shape, key) {
   return (SIZES[shape].find((x) => x[0] === key) || SIZES[shape][1])[2];
 }
 
-/** Parameter für Form und Größe; Höhe passend zum Foto. */
+/** Parameter für Form und Größe; Höhe passend zum Foto oder zum aufgezogenen Ausschnitt. */
 function sized(p, key) {
+  if (imRahmen(p)) return normalize({ ...p, rahmen: key, quer: photoIsWide(p) });
   const q = normalize({ ...p, ...(p.shape === 'zylinder' ? { diameter: sizeValue('zylinder', key) } : { width: sizeValue(p.shape, key) }) });
-  return S.gray0 ? normalize({ ...q, ...fittedSize(q, S.gray0) }) : q;
+  return S.gray0 ? normalize({ ...q, ...fittedSize(q, S.gray0, S.ratio) }) : q;
 }
 
 function dimsText(p) {
+  if (imRahmen(p)) return `${cm(p.width)} × ${cm(p.height)} cm`;
   if (p.shape === 'zylinder') return `Ø ${cm(p.diameter)} cm, ${cm(p.height)} cm hoch`;
   if (p.shape === 'bogen') return `${cm(p.width)} × ${cm(p.height)} cm (abgewickelt)`;
   return `${cm(p.width)} × ${cm(p.height)} cm`;
@@ -69,6 +83,15 @@ function applySize() {
   fixLights();
 }
 
+/** Halterung wechseln. Der Bilderrahmen gibt Umriss, Maße und Rand vor, danach gelten wieder die Standardwerte. */
+function setHolder(h) {
+  const was = imRahmen(S.p);
+  S.p.holder = h;
+  if (was && h !== 'bilderrahmen') Object.assign(S.p, { frameW: DEFAULTS.frameW, frameT: DEFAULTS.frameT });
+  S.p = normalize(S.p);
+  if (was || imRahmen(S.p)) applySize(); else fixLights();
+}
+
 // ------------------------------------------------------------------ Foto
 function setGraySource(gray, name, dataURL, photo = null) {
   S.gray0 = downscale(gray);
@@ -77,11 +100,13 @@ function setGraySource(gray, name, dataURL, photo = null) {
   S.srcPhoto = !!photo;
   S.srcW = photo ? photo.w : gray.w;
   S.srcH = photo ? photo.h : gray.h;
+  S.ratio = null;
+  $('#rechte').checked = false;       // die Bestätigung gilt nur für dieses Foto
   $('#bsp').hidden = S.srcPhoto;
   $('#foto-titel').textContent = S.srcPhoto ? 'Anderes Foto wählen' : 'Foto auswählen';
   $('#foto-info').textContent = S.srcPhoto
-    ? `${name} – ${photo.w} × ${photo.h} Pixel, ${formatLabel(photo.w, photo.h)}. Den Ausschnitt im Bild verschieben.`
-    : 'Den Ausschnitt im Bild verschieben. Hell wird dünn, dunkel wird dick.';
+    ? `${name} – ${photo.w} × ${photo.h} Pixel, ${formatLabel(photo.w, photo.h)}. Ziehen Sie einen Rahmen über das Foto, um nur einen Teil zu zeigen. An den Ecken und Kanten lässt er sich anpassen.`
+    : 'Ziehen Sie einen Rahmen über das Bild, um nur einen Teil zu zeigen. Hell wird dünn, dunkel wird dick.';
 }
 
 function useDemo() {
@@ -97,11 +122,12 @@ async function loadPhoto(file) {
   try {
     const ph = await readPhoto(file);
     setGraySource(ph.gray, name, ph.dataURL, { w: ph.w, h: ph.h });
+    S.p = forNewPhoto(S.p);
     S.p.image = { ...S.p.image, zoom: 1, panX: 0, panY: 0, rotate: 0, mirror: false };
     $('#zoom').value = 1;
     applySize();
     schedule({ image: true, model: true, frame: true });
-    if (S.p.shape !== 'zylinder' && S.p.width < sizeValue(S.p.shape, S.size) - 1) {
+    if (S.p.shape !== 'zylinder' && !imRahmen(S.p) && S.p.width < sizeValue(S.p.shape, S.size) - 1) {
       toast(`Das Foto ist sehr hoch – die Lithophanie wird ${cm(S.p.width)} cm breit, damit es ganz zu sehen ist.`, 7000);
     }
   } catch (e) {
@@ -120,8 +146,8 @@ function schedule(kind) {
 }
 
 function effectiveLight() {
-  const tea = S.model && S.model.info.hasTealight;
-  return { ...S.light, source: tea ? S.light.source : 'uniform' };
+  const own = S.model && S.model.info.light;
+  return { ...S.light, source: own ? S.light.source : 'uniform', color: own && own.led ? LED.color : S.light.color };
 }
 
 async function run() {
@@ -129,11 +155,8 @@ async function run() {
   const k = pending; pending = null; running = true;
   runStart(RUN, { size: S.size });
   try {
-    if (k.image) {
-      S.gray = adjustImage(S.gray0, S.p.image);
-      makeGrayCanvas(S);
-    }
     if (k.image || k.model) {
+      updatePhoto(S);
       S.model = buildModel(S.p, S.gray, S.MF, { res: 0.3, maxCells: 140000, render: true, holderCache: S.holderCache });
       S.viewer.light = effectiveLight();
       S.viewer.setModel(S.model, { frame: !!k.frame });
@@ -173,12 +196,12 @@ function render() {
   for (const b of $$('#formen .opt')) b.setAttribute('aria-pressed', String(b.dataset.v === p.shape));
   $('#umrisse').hidden = p.shape !== 'flach';
   for (const b of $$('#umrisse .opt')) b.setAttribute('aria-pressed', String(b.dataset.v === p.contour));
-  $('#groessen').innerHTML = SIZES[p.shape].map(([k, name]) => {
+  $('#groessen').innerHTML = sizesOf(p).map(([k, name]) => {
     const q = k === S.size ? p : sized(p, k);
     return `<button type="button" class="opt" data-v="${k}" aria-pressed="${k === S.size}">${name}<small>${esc(dimsText(q))}</small></button>`;
   }).join('');
-  $('#groesse-info').textContent = p.shape === 'zylinder' ? 'Die Höhe richtet sich nach Ihrem Foto (höchstens 16 cm).' : 'Die Höhe richtet sich nach dem Seitenverhältnis Ihres Fotos.';
-  const hs = Object.keys(HOLDERS[p.shape]);
+  $('#groesse-info').textContent = imRahmen(p) ? 'Der Bilderrahmen hat feste Größen. Den Ausschnitt können Sie im Foto verschieben.' : p.shape === 'zylinder' ? 'Die Höhe richtet sich nach Ihrem Foto (höchstens 16 cm).' : 'Die Höhe richtet sich nach dem Seitenverhältnis Ihres Fotos.';
+  const hs = Object.keys(HOLDERS[p.shape]).filter((k) => k !== 'bilderrahmen' || S.rahmen);
   $('#halter').innerHTML = hs.map((k) => {
     const [name, sub] = HALTER[k] || [HOLDERS[p.shape][k], ''];
     return `<button type="button" class="opt" data-v="${k}" aria-pressed="${k === p.holder}"><span>${esc(name)}<small>${esc(sub)}</small></span></button>`;
@@ -189,8 +212,21 @@ function render() {
   $('#farbe-name').textContent = col.label;
   for (const b of $$('#farben .swatch')) b.setAttribute('aria-pressed', String(b.dataset.hex.toUpperCase() === p.holderColor.toUpperCase()));
   $('#zoom').value = p.image.zoom;
+  $('#btn-ganz').hidden = !S.ratio && Math.abs(p.image.zoom - 1) < 0.005 && !p.image.panX && !p.image.panY;
+  const hell = liftNote();
+  $('#hell-info').textContent = hell; $('#hell-info').hidden = !hell;
   $('#fuss-was').textContent = `${p.shape === 'flach' ? (CONTOURS[p.contour] || '').replace(' (Fenster)', '') : FORMS[p.shape]}, ${dimsText(p)}`;
   $('#fuss-wo').textContent = p.holder === 'keine' ? 'ohne Halterung' : `${HALTER[p.holder][0]} in ${col.label}`;
+}
+
+/** Dunkle Fotos hellt der Rechenkern von selbst auf; war es viel, sagt es ein kurzer Satz. */
+const strongLift = () => { const t = S.gray && S.gray.tone; return S.srcPhoto && !!t && t.lifted && t.after - t.before >= LIFT.strong; };
+function liftNote() {
+  if (!strongLift()) return '';
+  const t = S.gray.tone;
+  return t.before < 0.12 || t.after < LIFT.target - 0.04
+    ? 'Ihr Foto ist sehr dunkel. Wir haben es aufgehellt, ein helleres Foto wirkt im Licht aber besser.'
+    : 'Ihr Foto ist recht dunkel. Wir haben es aufgehellt, damit es im Licht gut zu erkennen ist.';
 }
 
 /** Auswahl der Teelicht-Anzahl (nur Halterungen mit Licht): 1–4, Empfehlung markiert, was nicht passt, gesperrt. */
@@ -213,6 +249,7 @@ function renderLights() {
   else h = 'Unsere Empfehlung für diese Größe.' + ([2, 3, 4].some((n) => n > eff && opt.ok[n]) ? ' Mehr Teelichter leuchten heller.' : '');
   const zu = [1, 2, 3, 4].find((n) => !opt.ok[n]);
   if (zu && opt.why[zu]) h += ' ' + opt.why[zu];
+  if (tooTallForTealight(p)) h += p.shape === 'zylinder' ? '' : ` Bei ${cm(p.height)} cm Höhe leuchtet das Bild oben etwas schwächer, bis ${cm(TALL_LIGHT)} cm ist es gleichmäßiger.`;
   $('#tl-hint').textContent = h;
 }
 
@@ -239,13 +276,13 @@ function restore() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE) || 'null');
     if (s) {
-      p = { ...p, shape: s.shape, contour: s.contour, holder: s.holder, lights: s.lights || 0 };
+      p = { ...p, shape: s.shape, contour: s.contour, holder: s.holder === 'bilderrahmen' && !S.rahmen ? 'standfuss' : s.holder, lights: s.lights || 0 };
       const c = COLORS.find((x) => x.hex === s.holderColor);
       if (c) { p.holderColor = c.hex; p.holderColorName = c.file; }
       if (['S', 'M', 'L'].includes(s.size)) S.size = s.size;
     }
   } catch (e) { /* Standardwerte */ }
-  S.p = normalize(p);
+  S.p = normalize(forNewPhoto(normalize(p)));      // beim Start liegt das Beispielmotiv im Bild
 }
 
 // ------------------------------------------------------------------ Auftrag abschicken
@@ -254,10 +291,11 @@ function summary(p, model) {
   const n = model.lights.length;
   const form = p.shape === 'flach' ? `Flach, ${(CONTOURS[p.contour] || p.contour).replace(' (Fenster)', '')}` : p.shape === 'bogen' ? `Gebogen (${p.angle}°)` : 'Lampe (Zylinder)';
   let halter = p.holder === 'keine' ? 'ohne Halterung' : `${HALTER[p.holder][0]} in ${col.label}`;
-  if (n) halter += `, ${n === 1 ? 'Mulde für ein LED-Teelicht' : `Mulden für ${n} LED-Teelichter`}`;
+  if (imRahmen(p)) halter += `, ${p.width === p.height ? 'quadratisch' : p.quer ? 'quer' : 'hoch'}, mit Fuß und Aufhänger, ohne Leuchtplatten`;
+  if (n) halter += `, ${n === 1 ? 'Platz für ein LED-Teelicht' : `Platz für ${n} LED-Teelichter`}`;
   return [
     ['Produkt', 'Lithophanie'],
-    ['Foto', `${S.srcName} (${S.srcW} × ${S.srcH} Pixel)`],
+    ['Foto', `${S.srcName} (${S.srcW} × ${S.srcH} Pixel)${strongLift() ? ', aufgehellt' : ''}`],
     ['Form', form],
     ['Größe', dimsText(p)],
     ['Halterung', halter],
@@ -312,7 +350,8 @@ function druckZeilen(model) {
     'alle Druckeinstellungen sind hinterlegt, nichts anpassen.',
     `Platte 1: Lithophanie stehend in weißem PLA, Prozess „0.12mm High Quality“, nur Wände (${pr.walls} je Seite), ${pr.brim} mm Rand` + (pr.slowdown ? `, ab ${SLOWDOWN.startH / 10} cm Höhe langsamer.` : '.'),
   ];
-  if (model.parts.length > 1) out.push('Halterung auf eigener Platte in der gewählten Farbe, 0,20 mm im Standard-Tempo.');
+  if (model.info.frame) out.push('Bilderrahmen: Lichtkasten in Weiß auf Platte 2, die übrigen Teile in der gewählten Farbe, 0,20 mm im Standard-Tempo.');
+  else if (model.parts.length > 1) out.push('Halterung auf eigener Platte in der gewählten Farbe, 0,20 mm im Standard-Tempo.');
   out.push('Bei langen Drucken den oberen Glasdeckel abnehmen (Wärmestau im Gehäuse).');
   return out;
 }
@@ -320,6 +359,13 @@ function druckZeilen(model) {
 async function submit() {
   if (S.busy) return;
   if (S.phase !== 'ansehen' || !S.srcPhoto) { await toView(); return; }
+  if (!$('#rechte').checked) {
+    $('#s-rechte').classList.add('fehlt');
+    toast('Bitte bestätigen Sie noch, dass Sie die Rechte an diesem Foto haben.', 6000);
+    $('#s-rechte').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $('#rechte').focus({ preventScroll: true });
+    return;
+  }
   S.busy = true;
   const title = 'Auftrag wird abgeschickt';
   runStart(RUN, { size: S.size });
@@ -328,7 +374,7 @@ async function submit() {
     await tick();
     const nummer = orderNumber(produkt('lithophanie').kuerzel);
     const p = normalize({ ...S.p, name: nummer });
-    const model = buildModel(p, S.gray, S.MF, { res: p.res, maxCells: 500000, holderCache: S.holderCache });
+    const model = buildModel(p, finalPhoto(S), S.MF, { res: p.res, maxCells: 500000, holderCache: S.holderCache });
     const mf = await makeProject(model, S.viewer, (t) => busy(title, t, 0.6));
     busy(title, 'Vorschaubild …', 0.85);
     await tick();
@@ -336,7 +382,9 @@ async function submit() {
     if (!was) setLight(true);
     const png = await S.viewer.snapshot(1200, 900);
     if (!was) setLight(false);
-    const info = orderInfo(nummer, 'Lithophanie', $('#wunsch').value, summary(p, model));
+    const now = new Date(), rights = { bestaetigt: true, text: 'Ich habe die Rechte an diesem Foto', foto: S.srcName, am: now.toISOString() };
+    const rows = [...summary(p, model), ['Rechte am Foto', `vom Kunden bestätigt am ${now.toLocaleDateString('de-DE')} um ${now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`]];
+    const info = { ...orderInfo(nummer, 'Lithophanie', $('#wunsch').value, rows), bildrechte: rights };
     const json = JSON.stringify(settingsData(p, S.srcName, S.srcDataURL, info), null, 1);
     const pkg = packOrder(info, {
       mf, mfName: `${nummer}_Lithophanie.3mf`, json, png,
@@ -370,17 +418,32 @@ function bind() {
     const f = e.dataTransfer.files && e.dataTransfer.files[0];
     if (f) loadPhoto(f);
   });
-  bindCropDrag($('#crop'), S, () => schedule({ model: true }), (z) => { $('#zoom').value = z; });
-  $('#zoom').addEventListener('input', (e) => { S.p.image.zoom = Number(e.target.value); schedule({ model: true }); });
+  const crop = () => drawCrop($('#crop'), S, { bg: '#1d2230' });
+  bindCropDrag($('#crop'), S, () => schedule({ model: true }), (z) => { $('#zoom').value = z; }, {
+    draw: crop,
+    resize: (ratio) => { S.ratio = ratio; applySize(); schedule({ frame: true }); },
+    label: (ratio) => dimsText(normalize({ ...S.p, ...sizeForRatio(sized(S.p, S.size), ratio) })).replace(' (abgewickelt)', ''),
+  });
+  $('#btn-ganz').addEventListener('click', () => {
+    S.ratio = null;
+    Object.assign(S.p.image, { zoom: 1, panX: 0, panY: 0 });
+    applySize();
+    schedule({ model: true, frame: true });
+  });
+  const hold = holdPhoto(S, () => schedule({ model: true }));
+  $('#zoom').addEventListener('input', (e) => { hold.start(); S.p.image.zoom = Number(e.target.value); schedule({ model: true }); });
+  $('#zoom').addEventListener('change', hold.end);
   $('#btn-drehen').addEventListener('click', () => {
     S.p.image.rotate = ((S.p.image.rotate || 0) + 1) % 4;
     S.p.image.panX = S.p.image.panY = 0;
+    if (S.ratio) { S.ratio = null; S.p.image.zoom = 1; }      // gedrehtes Foto: wieder ganz zeigen
     applySize();
     schedule({ image: true, model: true, frame: true });
   });
   $('#formen').addEventListener('click', (e) => {
     const b = e.target.closest('.opt');
     if (!b || b.dataset.v === S.p.shape) return;
+    if (imRahmen(S.p)) setHolder('standfuss');
     S.p.shape = b.dataset.v;
     S.p.holder = Object.keys(HOLDERS[S.p.shape])[0];
     S.p.lights = 0;   // neue Form: wieder die Empfehlung
@@ -389,6 +452,10 @@ function bind() {
   });
   $('#umrisse').addEventListener('click', (e) => {
     const b = e.target.closest('.opt'); if (!b) return;
+    if (imRahmen(S.p) && b.dataset.v !== 'rechteck') {
+      setHolder('standfuss');
+      toast('Den Bilderrahmen gibt es nur für rechteckige Bilder. Wir haben den Standfuß gewählt.', 6000);
+    }
     S.p.contour = b.dataset.v;
     applySize();
     schedule({ model: true, frame: true });
@@ -401,9 +468,7 @@ function bind() {
   });
   $('#halter').addEventListener('click', (e) => {
     const b = e.target.closest('.opt'); if (!b) return;
-    S.p.holder = b.dataset.v;
-    S.p = normalize(S.p);
-    fixLights();
+    setHolder(b.dataset.v);
     schedule({ model: true, frame: true });
   });
   $('#tl-opts').addEventListener('click', (e) => {
@@ -421,6 +486,7 @@ function bind() {
     if (S.model) { S.model.p.holderColor = c.hex; S.viewer.holderMat.color.set(c.hex); S.viewer.request(); }
     render(); store();
   });
+  $('#rechte').addEventListener('change', () => $('#s-rechte').classList.remove('fehlt'));
   $('#licht').addEventListener('click', () => setLight(!S.light.on));
   $('#view3d').addEventListener('pointerdown', () => $('#hinweis').classList.add('weg'), { once: true });
   $('#vorn').addEventListener('click', () => S.viewer.front());
@@ -465,7 +531,7 @@ async function main() {
   // Wurde die Seite beim letzten Mal mitten in der Berechnung beendet (meist: Arbeitsspeicher voll)?
   watchRuns(RUN, () => (running || S.busy ? { size: S.size } : null));
   if (runCrashed(RUN)) toast(`Die letzte Berechnung ist nicht fertig geworden – vermutlich hat der Arbeitsspeicher dieses Geräts nicht gereicht. ${MEM_TIPP}`, 20000, true);
-  window.__kunde = { S, submit, toView, toDesign, loadPhoto, setLight };
+  window.__kunde = { S, submit, toView, toDesign, loadPhoto, setLight, rahmen: (an) => { S.rahmen = an; render(); } };      // rahmen(): nur für die Tests
 }
 
 window.addEventListener('DOMContentLoaded', main);
