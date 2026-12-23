@@ -4,6 +4,8 @@
 #   3. „Auftrag öffnen“ nach einem erzeugten Modell: altes Modell, Vorschau und Downloads werden verworfen,
 #      „Auftrag speichern“ sichert die Einstellungen des geöffneten Auftrags (vorher: die des alten Modells)
 #   4. „Auftrag speichern“ sichert die aktuellen Einstellungen, „Alles (.zip)“ die des erzeugten Modells
+# Seit 3.5 (Stadtkarte und Topografie):
+#   5. Auftrag über die Startseite öffnen: Die Hintergrundkarte zeigt den Ort des Auftrags (vorher: den zuletzt benutzten)
 # Netz nachgebildet wie in e2e.py (Overpass -> Testdaten, Kacheln leer, Laserscan-Dienste 404).
 # Aufruf (im Ordner quellcode, nach node build.mjs <ziel>): python3 stadtkarte/tests/e2e_modell_auftrag.py <ziel>
 import io, json, os, sys, time, zipfile
@@ -16,6 +18,10 @@ import e2e  # noqa: E402  (Testdaten, nachgebildete Dienste, kleiner Webserver)
 OUT = os.path.join(HERE, 'tmp', 'modell_auftrag')
 os.makedirs(OUT, exist_ok=True)
 ok = []
+# Lage des Ausschnitts auf der Hintergrundkarte: Abstand der Mitte (Anteil der Kartengröße) und wie viel er davon füllt
+KARTE = """() => { const { S, mapView } = window.__app, m = mapView.map, s = m.getSize(), P = (p) => m.latLngToContainerPoint(p);
+    const c = P([S.params.center.lat, S.params.center.lon]), b = mapView.inner.getBounds(), a = P(b.getNorthWest()), e = P(b.getSouthEast());
+    return { weg: Math.max(Math.abs(c.x / s.x - 0.5), Math.abs(c.y / s.y - 0.5)), voll: Math.max((e.x - a.x) / s.x, (e.y - a.y) / s.y), mitte: m.getCenter(), zoom: m.getZoom() }; }"""
 
 
 def check(cond, text):
@@ -137,6 +143,32 @@ def main():
               'Auftrag speichern sichert den geöffneten Auftrag (Text „%s“, %s m)' % (saved['params']['text']['top'], saved['params']['groundWidth']))
         build()
         check(all(page.evaluate(dl_state)) and page.evaluate('window.__app.S.builtParams.text.top') == 'KUNDE', 'Modell des Auftrags erzeugt, Downloads frei')
+
+        print('5. Auftrag über die Startseite: Die Karte zeigt den Ort des Auftrags')
+        basis = f'http://127.0.0.1:{port}'
+        for seite, app, zuletzt, ort in [
+                ('stadtkarte', 'Stadtkarten-Generator', {'center': {'lat': 54.0887, 'lon': 12.1405}, 'groundWidth': 1500}, {'center': {'lat': 53.5503, 'lon': 9.992}, 'groundWidth': 2000}),
+                ('topografie', 'Topografie-Generator', {'center': {'lat': 47.42, 'lon': 10.99}, 'groundWidth': 12000}, {'center': {'lat': 46.378, 'lon': 13.837}, 'groundWidth': 8000})]:
+            page.goto(f'{basis}/{seite}.html')
+            page.wait_for_function('window.__app !== undefined', timeout=30000)
+            std = page.evaluate('window.__app.S.params')
+            page.evaluate('([k, v]) => localStorage.setItem(k, v)', [f'{seite}.params', json.dumps({**std, **zuletzt})])
+            p = os.path.join(OUT, f'auftrag_{seite}.json')
+            json.dump({'app': app, 'version': '3.4', 'params': {**std, **ort, 'name': 'Auftragsort'}}, open(p, 'w', encoding='utf-8'))
+            page.goto(f'{basis}/index.html')
+            with page.expect_navigation(timeout=30000):
+                page.set_input_files('#auftrag-datei', p)
+            page.wait_for_function("window.__app !== undefined && window.__app.S.params.name === 'Auftragsort'", timeout=30000)
+            page.wait_for_timeout(900)
+            k = page.evaluate(KARTE)
+            check(k['weg'] < 0.03 and 0.3 < k['voll'] <= 1, f"{seite}: Mitte der Karte bei {k['mitte']['lat']:.3f}, {k['mitte']['lng']:.3f} (Auftrag {ort['center']['lat']}, {ort['center']['lon']}), Ausschnitt füllt {100 * k['voll']:.0f} %")
+            page.screenshot(path=f'{OUT}/5_{seite}.png')
+            # neu geladen ohne Auftrag: der zuletzt benutzte Ort
+            page.goto(f'{basis}/{seite}.html')
+            page.wait_for_function('window.__app !== undefined', timeout=30000)
+            page.wait_for_timeout(600)
+            k = page.evaluate(KARTE)
+            check(k['weg'] < 0.03 and 0.3 < k['voll'] <= 1, f"{seite}: ohne Auftrag steht die Karte auf dem gespeicherten Ausschnitt ({k['mitte']['lat']:.3f}, {k['mitte']['lng']:.3f}, füllt {100 * k['voll']:.0f} %)")
         br.close()
     httpd.shutdown()
     print('Seitenfehler:', errors or 'keine')

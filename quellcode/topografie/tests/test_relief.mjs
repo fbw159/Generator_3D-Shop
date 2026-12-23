@@ -23,6 +23,12 @@ console.log('Reliefhöhe');
   // flaches Land: sichtbar, aber Rauschen bleibt klein
   const flach = autoRelief(st(0, 40), W / 30000, W);
   ok(flach.limit === 'rauschen' && mm(flach) >= 1 && mm(flach) <= 2.2, `Küste 30 km, 40 m Höhenunterschied: ${mm(flach)} mm`);
+  // … mit Höhen aus dem Laserscan (nackter Boden) bis etwa 45 m Höhenunterschied doppelt so hoch, ab etwa 110 m wie bisher
+  const kahl = (s, m) => autoRelief(s, W / m, W, { flat: RELIEF.K_BARE });
+  const k40 = kahl(st(0, 40), 30000), k70 = kahl(st(0, 70), 20000), w70 = autoRelief(st(0, 70), W / 20000, W);
+  ok(k40.limit === 'rauschen' && k40.k <= RELIEF.K_BARE * 1.15 && Math.abs(k40.reliefMM / flach.reliefMM - 2) < 0.35, `… nackter Boden: ${mm(k40)} mm`);
+  ok(k70.limit === null && w70.limit === 'rauschen' && mm(k70) > mm(w70) * 1.2 && mm(k70) < targetRelief(70, W) * 1.15, `… 70 m Höhenunterschied: ${mm(k70)} statt ${mm(w70)} mm, bis zum Ziel der Automatik`);
+  ok([[[0, 115], 20000], [[120, 1140], 60000], [[500, 3000], 60000], [[600, 2600], 25000], [[1600, 4400], 6000]].every(([[a, b], m]) => kahl(st(a, b), m).exag === autoRelief(st(a, b), W / m, W).exag), '… Hügel und Berge bleiben, wie sie waren');
   // Länderkarte: stark überhöht, ähnliche Höhe wie die Alpenkarte
   const land = autoRelief(st(0, 2900, 600), W / 900000, W);
   ok(land.exag >= 15 && land.exag <= 40 && mm(land) > 9 && mm(land) < 16, `Land 900 km: ${mm(land)} mm, ${land.exag}-fach`);
