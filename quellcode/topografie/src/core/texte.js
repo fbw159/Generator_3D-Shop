@@ -18,7 +18,7 @@ export function reliefWhy(meta) {
   if (r.rule === 'flach') return `Gelände eben (${span}).${adj}`;
   if (r.rule === 'real') return `Automatik: Gelände ${span}, maßstabsgetreu ergibt das schon ${de(r.real)} mm – keine Überhöhung nötig.${adj}`;
   if (r.rule === 'gestaucht') return `Automatik: Gelände ${span}, maßstabsgetreu wären es ${de(r.real)} mm – etwas gestaucht, damit das Modell nicht zu hoch wird.${adj}`;
-  const lim = r.limit === 'steil' ? ' Begrenzt, damit die Berge nicht zu Nadeln werden.' : r.limit === 'rauschen' ? ' Begrenzt, weil das Gelände fast eben ist (sonst würden Wald und Häuser zu Hügeln).' : '';
+  const lim = r.limit === 'steil' ? ' Begrenzt, damit die Berge nicht zu Nadeln werden.' : r.limit === 'rauschen' ? ` Begrenzt, weil das Gelände fast eben ist (sonst würden ${r.flat > 0.05 ? 'Dämme und Böschungen' : 'Wald und Häuser'} zu Hügeln).` : '';
   return `Automatik: Gelände ${span}, maßstabsgetreu wären es nur ${de(r.real)} mm – auf ${fmtFactor(r.auto)} überhöht.${lim}${adj}`;
 }
 

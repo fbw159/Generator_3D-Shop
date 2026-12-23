@@ -21,8 +21,10 @@ export const RELIEF = {
   // Maßstabsgetreu (1-fach) bleibt es bis zu dieser Reliefhöhe (Anteil der Breite); darüber wird gestaucht,
   // höchstens bis CAP (Anteil der Breite) und H_ABS (mm, Drucker und Druckzeit)
   COMFORT: 0.11, CAP: 0.15, H_ABS: 60,
-  // Flaches Land: höchstens so viele mm je Meter – sonst werden Wald, Häuser und Rauschen der Höhendaten zu Bergen
-  K_NOISE: 0.04,
+  // Flaches Land: höchstens so viele mm je Meter – sonst werden Wald, Häuser und Rauschen der Höhendaten zu Bergen.
+  // Geländemodelle aus dem Laserscan zeigen den nackten Boden, dort darf es doppelt so viel sein (seit 3.5) – solange
+  // höchstens der Anteil ROUGH des Landes aus Höhen mit Wald und Häusern stammt (Terrain Tiles, GLO-30)
+  K_NOISE: 0.04, K_BARE: 0.08, ROUGH: 0.02,
   // Steilheit: das steilste halbe Prozent des Geländes soll im Modell nicht steiler sein als SLOPE_MAX
   // (Tangens; 4,0 ≈ 76°) – sonst stehen Gebirge auf großen Karten als Wände und Nadeln da
   SLOPE_Q: 0.995, SLOPE_MAX: 4.0,
@@ -80,12 +82,13 @@ export function terrainStats(elev, land, g, sea) {
 /**
  * Automatische Reliefhöhe.
  * st: terrainStats, scale: mm je m (Maßstab), innerW: Geländebreite im Modell (mm),
- * opt: { adjust (−50 … +50 %), factor (> 0: feste Überhöhung, die Automatik entfällt) }.
+ * opt: { adjust (−50 … +50 %), factor (> 0: feste Überhöhung, die Automatik entfällt), flat (mm je Meter, die flaches
+ * Land höchstens bekommt; sonst K_NOISE) }.
  * Rückgabe: { k (mm je m), exag (Überhöhung), auto (Überhöhung der Automatik, gerundet), reliefMM (tiefster bis
  * höchster Punkt), target, real, rule: 'flach' | 'ziel' | 'real' | 'gestaucht', limit: null | 'steil' | 'rauschen' | 'hoch' }
  */
 export function autoRelief(st, scale, innerW, opt = {}) {
-  const R = RELIEF;
+  const R = RELIEF, flat = opt.flat || R.K_NOISE;
   const span = Math.max(1e-6, st.hi - st.lo);
   const hAbs = Math.min(R.H_ABS, R.CAP * innerW * 2); // äußerste Grenze auch für feste Überhöhung und Regler
   // f: Überhöhung (genau, ohne Umweg über den Maßstab – sonst steht 1,6999999 statt 1,7 im Bericht)
@@ -101,7 +104,7 @@ export function autoRelief(st, scale, innerW, opt = {}) {
   let k, rule, limit = null;
   if (real < target) {
     k = target / st.delta; rule = 'ziel';
-    if (k > R.K_NOISE && k > scale) { k = Math.max(scale, R.K_NOISE); limit = 'rauschen'; }
+    if (k > flat && k > scale) { k = Math.max(scale, flat); limit = 'rauschen'; }
     // Steilheit begrenzen, aber nie unter maßstabsgetreu
     if (st.slopeQ > 0 && k * st.slopeQ > R.SLOPE_MAX && k > scale) { k = Math.max(scale, R.SLOPE_MAX / st.slopeQ); limit = 'steil'; }
   } else {

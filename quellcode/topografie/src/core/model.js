@@ -279,11 +279,14 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   const samplers = demLayers.map((l) => makeSampler(l));
   const sample = dem ? makeSampler(dem) : null;
   const from = new Uint8Array(N).fill(255);
+  // Höhen, in denen Wald und Häuser stecken: Terrain Tiles und die Flächen, für die auch Mapterhorn nur GLO-30 hat
+  const rough = new Uint8Array(N), isTiles = demLayers.map((l) => (l.source || 'terrain-tiles') === 'terrain-tiles');
+  const inBoxes = (boxes, lat, lon) => { for (const b of boxes) if (lat >= b[0] && lon >= b[1] && lat <= b[2] && lon <= b[3]) return true; return false; };
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const q = j * nx + i, [lat, lon] = proj.toLatLon(g.x0 + i * c, g.y0 + j * c);
     latOf[q] = lat;
     if (dem) raw[q] = NaN;
-    for (let k = 0; k < samplers.length; k++) { const v = samplers[k](lat, lon); if (Number.isFinite(v)) { raw[q] = v; from[q] = k; break; } }
+    for (let k = 0; k < samplers.length; k++) { const v = samplers[k](lat, lon); if (Number.isFinite(v)) { raw[q] = v; from[q] = k; if (isTiles[k] || (demLayers[k].coarse && inBoxes(demLayers[k].coarse, lat, lon))) rough[q] = 1; break; } }
   }
   const gaps = fillGaps(raw, nx, ny);
   if (gaps > 0.02 * N) warnings.push(`Für ${Math.round((100 * gaps) / N)} % der Fläche fehlen Höhendaten – dort aus der Umgebung ergänzt`);
@@ -504,7 +507,12 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   const tilesUsed = demLayers.some((l, k) => usedLayer[k] && (l.source || 'terrain-tiles') === 'terrain-tiles');
   if (tilesUsed && dem.outage && dem.outage.length) warnings.push(`Genauere Höhen waren beim Laden nicht erreichbar (${dem.outage.join('; ')}). Dort stecken die gröberen Terrain Tiles – „Daten neu laden“ versucht es noch einmal.`);
   const st = terrainStats(elev, land, g, anySea);
-  const rel = autoRelief(st, scale, dims.innerW, { adjust: p.relief.adjust, factor: p.relief.factor });
+  // Flaches Land wird höher, wenn die Höhen den nackten Boden zeigen (dem.flat, engine.js; ältere Aufträge: nein)
+  let nRough = 0;
+  for (let q = 0; q < N; q++) if (land[q] && rough[q]) nRough++;
+  const roughShare = st.n ? nRough / st.n : 0;
+  const flat = dem && dem.flat && roughShare <= RELIEF.ROUGH ? dem.flat : RELIEF.K_NOISE;
+  const rel = autoRelief(st, scale, dims.innerW, { adjust: p.relief.adjust, factor: p.relief.factor, flat });
   const { lo, hi } = st;
   const k = rel.k, exag = rel.exag, reliefMM = rel.reliefMM;
   if (rel.limit === 'hoch') warnings.push(`Relief auf ${de(reliefMM)} mm begrenzt (Überhöhung dafür ${fmtFactor(exag)})`);
@@ -959,7 +967,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     dims: { outerW: r1(dims.outerW), outerH: r1(dims.outerH), innerW: r1(dims.innerW), innerH: r1(dims.innerH) },
     // Relief: Überhöhung, Höhe, Regel der Automatik und was sie begrenzt hat
     exaggeration: exag, reliefMM, lo, hi, zTop, base,
-    relief: { auto: rel.auto, rule: rel.rule, limit: rel.limit, target: r1(rel.target), real: r1(rel.real), adjust: p.relief.adjust, fixed: p.relief.factor > 0, slope: st.slopeQ ? r1(k * st.slopeQ) : 0 },
+    relief: { auto: rel.auto, rule: rel.rule, limit: rel.limit, flat, rough: Math.round(1000 * roughShare) / 10, target: r1(rel.target), real: r1(rel.real), adjust: p.relief.adjust, fixed: p.relief.factor > 0, slope: st.slopeQ ? r1(k * st.slopeQ) : 0 },
     heights: { base, sole: zW, frame: p.frame.enabled ? Zf : 0, top: r1(Math.max(zTop, markTop)) }, frameW: fw,
     cell: c, nodes: N, source: water.source || null, demZoom: dem && dem.z != null ? dem.z : null,
     demSource: dem ? dem.source || 'terrain-tiles' : null, demLabel, demCredits,

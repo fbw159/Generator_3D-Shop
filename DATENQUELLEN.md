@@ -86,9 +86,9 @@ Diese Länder haben keine frei abrufbaren 3D-Gebäude, aber ein **Oberflächenmo
 |---|---|---|
 | Tschechien | jenseits der Grenze 0 m, weiter weg „keine Daten“ | 0 m gilt als Lücke (`zeroNodata`; tiefer als 115 m liegt in Tschechien nichts) |
 | Spanien | jenseits der Grenze 0 m, auf dem Meer auch | Liegt dort nach den Terrain Tiles eine ganze Fläche höher als 5 m, gilt 0 m als Lücke, sonst als Meer (`zeroSea`, `zeroIsLand`) – Küstenkarten bleiben dadurch, wie sie waren |
-| Frankreich | Am Rand seiner Daten, einige Kilometer jenseits der Grenze, mischt er echte Höhen mit „keine Daten“ (−99.999): Löcher von einem Bildpunkt, bis 3.500 m tief | Die letzten zwei Bildpunkte am Rand zählen als Lücke (`erodeData`) |
+| Frankreich | Am Rand seiner Daten, einige Kilometer jenseits der Grenze, mischt er echte Höhen mit „keine Daten“ (−99.999): Löcher von einem Bildpunkt, bis 3.500 m tief | Am Rand zählen zwei Bildpunkte, mindestens aber 10 m, als Lücke (`erodeData`) |
 
-Die Lücken füllen das Geländemodell des Nachbarlandes (Mapterhorn) oder die Terrain Tiles. Beispiel Schneekoppe, 8 km: vorher 0–1.603 m und 121 Farbwechsel, jetzt 599–1.603 m und 29. Die Dienste der Niederlande, der Schweiz und Japans melden Lücken richtig, der deutsche ist seit 2.0 abgesichert. Code: `quellcode/stadtkarte/src/core/laserdata.js`.
+Die Lücken füllen das Geländemodell des Nachbarlandes (Mapterhorn) oder die Terrain Tiles. Beispiel Schneekoppe, 8 km: vorher 0–1.603 m und 121 Farbwechsel, jetzt 599–1.603 m und 29. Der niederländische Dienst meldet Lücken richtig (geprüft bei Maastricht und Vaals), der deutsche ist seit 2.0 abgesichert. Code: `quellcode/stadtkarte/src/core/laserdata.js`.
 
 ### Weitere Länder über Mapterhorn (Stadtkarte seit 3.2, Topografie seit 3.4)
 

@@ -8,6 +8,7 @@ import { deflateSync, inflateSync } from 'fflate';
 import { planGeometry, withDefaults, makeProjection, VERSION, OFFICIAL_MAX_M, GROUND_MIN, GROUND_MAX } from '../core/proj.js';
 import { fetchDem, chooseZoom, buildQuery, fetchOverpass, parseWater, fetchNaturalEarth, minPerimeter } from '../core/data.js';
 import { makeSampler } from '../core/sampler.js';
+import { RELIEF } from '../core/relief.js';
 import { clipRingLL, ringBoxLL, boxesHit } from '../core/raster.js';
 import { parseGpx, trackBbox, fmtDate } from '../core/gpx.js';
 import { candidates, loadTerrain } from '../../../stadtkarte/src/core/laserdata.js';
@@ -131,6 +132,8 @@ const plainCredit = (cr) => (typeof cr === 'string' ? cr.replace(/^Höhen: /, ''
  * Höhendaten laden bzw. aus dem Zwischenspeicher nehmen. Bis 25 km Kartenbreite die Geländemodelle der Länder: eigene
  * Dienste (laserdata.js), sonst und für die Lücken Mapterhorn (mapterhorn.js, seit 3.4). Wo es nichts Genaueres gibt,
  * auf größeren Karten und ohne „Amtliche Höhen“ die Terrain Tiles. dem.outage: Dienste, die nicht erreichbar waren.
+ * dem.flat: mm je Meter, die flaches Land höchstens bekommt, wo die Höhen den nackten Boden zeigen (relief.js). Der Wert
+ * gehört zu den Daten: Aufträge bis 3.4.1 haben ihn nicht und behalten so ihre Reliefhöhe, bis man die Daten neu lädt.
  */
 export async function ensureDem(S, p, plan, signal, busy = noop) {
   const cellM = plan.cellM;
@@ -153,6 +156,7 @@ export async function ensureDem(S, p, plan, signal, busy = noop) {
   }
   if (!dem) dem = await tiles();
   dem.bbox = bbox;
+  dem.flat = RELIEF.K_BARE;
   dem.credits = dem.credits.map(plainCredit);
   if (outage.length) { dem.outage = outage; console.warn('Höhendaten:', outage.join('; ')); }
   S.dem = dem; S.demKey = key; S.demCellM = cellM;

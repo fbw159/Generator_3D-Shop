@@ -6,6 +6,7 @@
 //   await TOPO.start(B + 'topografie.html');                 // Rechenkern und Schriften aus der gebauten Seite
 //   await TOPO.karte({ lat: 46.378, lon: 13.837, km: 8 });   // wie das Programm
 //   await TOPO.karte({ lat: 46.378, lon: 13.837, km: 8, official: false });   // „Amtliche Höhen“ aus (Terrain Tiles)
+//   await TOPO.karte({ lat: 54.15, lon: 12.08, km: 10, flach: false });       // danach: flaches Land wie bis 3.4.1, gleiche Daten
 //   TOPO.bild();                                             // Relief als Bild auf der Seite
 // Neu bauen: node topografie/tests/browser/build_topo.mjs
 import { planGeometry, withDefaults } from '../../src/core/proj.js';
@@ -13,7 +14,7 @@ import { makeSampler } from '../../src/core/sampler.js';
 import { buildTopo, orderJson } from '../../src/ui/engine.js';
 
 const r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100;
-const wasser = new Map(); // Gewässer je Ort: alt und neu mit denselben Daten rechnen
+const wasser = new Map(), hoehen = new Map(); // Gewässer und Höhen je Ort: alt und neu mit denselben Daten rechnen
 
 export const TOPO = {
   last: null,
@@ -32,16 +33,19 @@ export const TOPO = {
   },
 
   /** Karte erzeugen. Zeiten in ms: dem (Höhen laden), ganz (alles). gipfel [lat, lon]: Höhe dort im Umkreis von 150 m. */
-  async karte({ lat, lon, km, official = true, name = 'Test', gipfel = null, params = {} }) {
+  async karte({ lat, lon, km, official = true, flach = true, name = 'Test', gipfel = null, params = {} }) {
     const p = withDefaults({ name, center: { lat, lon }, groundWidth: km * 1000, text: { top: name.toUpperCase() }, ...params });
     p.relief = { ...p.relief, official };
     const ort = [lat, lon, km].join();
     const S = { params: p, dem: null, water: wasser.get(ort) || null, worker: null, track: null };
+    if (hoehen.has(`${ort},${official}`)) Object.assign(S, hoehen.get(`${ort},${official}`));
     const n0 = performance.getEntriesByType('resource').length;
     const t0 = performance.now();
     let tDem = 0;
     const busy = (t) => { if (S.dem && !tDem) tDem = performance.now() - t0; TOPO.stand = t; };
+    if (!flach) S.dem = S.dem && { ...S.dem, flat: undefined };
     const res = await buildTopo(S, p, { busy, needWater: true });
+    if (flach) { hoehen.set(`${ort},${official}`, { dem: S.dem, demKey: S.demKey, demCellM: S.demCellM }); if (hoehen.size > 3) hoehen.delete(hoehen.keys().next().value); }
     const ganz = performance.now() - t0;
     S.worker.terminate(); // gibt den Speicher des Rechenkerns frei
     wasser.set(ort, S.water);
@@ -63,7 +67,7 @@ export const TOPO = {
     const z = m.zones || {};
     return {
       ort: name, km, official, quelle: m.demLabel || `Terrain Tiles z${S.dem.z}`, ebenen: layers.map((l) => `${l.source} ${l.w || l.nx}×${l.h || l.ny}${l.z != null ? ` z${l.z}` : ''}${l.filled ? ` gefüllt ${l.filled}` : ''}`),
-      daten: r1(hi), modell: [r1(m.lo), r1(m.hi)], gipfel: at, relief: r1(m.reliefMM), fach: r2(m.exaggeration), regel: m.relief.rule, grenze: m.relief.limit,
+      daten: r1(hi), modell: [r1(m.lo), r1(m.hi)], gipfel: at, relief: r1(m.reliefMM), fach: r2(m.exaggeration), regel: m.relief.rule, grenze: m.relief.limit, flach: m.relief.flat, wald: m.relief.rough,
       fels: z.rock ? `ab ${z.lines.rock} m, ${r1(z.rock.share)} %` : '–', schnee: z.snow ? `ab ${z.lines.snow} m, ${r1(z.snow.share)} %` : '–',
       wechsel: pl.swaps, zeit: Math.round(res.report.plates.reduce((s, x) => s + x.time_s, 0) / 60), gramm: Math.round(res.report.plates.reduce((s, x) => s + x.material_g, 0)),
       seen: m.lakes, ms: { dem: Math.round(tDem), ganz: Math.round(ganz), rechnen: m.ms }, auftragMB: r2(json.length / 1e6), abrufe: performance.getEntriesByType('resource').length - n0,

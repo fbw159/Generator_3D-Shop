@@ -707,10 +707,10 @@ function openOrder(j) {
     showCustomerBox(S.auftrag);
     writeForm();
     const plan = refreshSelection();
-    mapView.fitTo(plan);
+    mapView.fitTo(plan, true);
     // beim Öffnen direkt nach dem Seitenstart steht die Kartengröße evtl. noch nicht fest
     mapView.invalidate();
-    setTimeout(() => mapView.fitTo(plan), 80);
+    setTimeout(() => mapView.fitTo(plan, true), 80);
     dataInfo();
     // Aufträge bis 2.8 konnten einen falschen Ort tragen (z. B. „Wismar“ für eine Karte in Hamburg)
     follower.moved(S.params.center.lat, S.params.center.lon, true);
@@ -805,7 +805,7 @@ function init() {
 
   writeForm();
   const plan = refreshSelection();
-  mapView.fitTo(plan);
+  mapView.fitTo(plan, true);
   // Gespeicherter Stand: einmal nachsehen, ob der Ort noch zur Kartenmitte passt; neuer Besuch: Rostock ist bekannt
   if (saved) follower.moved(S.params.center.lat, S.params.center.lon);
   else follower.known(S.params.center.lat, S.params.center.lon);
