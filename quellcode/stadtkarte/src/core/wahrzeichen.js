@@ -1,12 +1,13 @@
 // wahrzeichen.js – Wahrzeichen auf der Stadtkarte (seit 3.3, Plan vom 22.12.2026).
 //
 // Drei Dinge machen Bauwerke wiedererkennbar:
-//   1. Höhe      Wahrzeichen und Kirchen werden bis 25 mm hoch statt 14 mm (hoehe.js). Kirchen erkennt der Generator
-//                selbst an ihren OSM-Angaben, die übrigen Bauwerke stehen in wahrzeichen_liste.js.
+//   1. Höhe      Wahrzeichen und Kirchen werden bis 20 mm hoch statt 14 mm, gestaucht wird vor allem der Turm (hoehe.js).
+//                Kirchen erkennt der Generator selbst an ihren OSM-Angaben, die übrigen stehen in wahrzeichen_liste.js.
 //   2. Form      Wo das amtliche 3D-Modell nur einen Klotz kennt oder ein Bauwerk fehlt, steht die eigene Form auf der
 //                Karte: geprüfte Teile aus OpenStreetMap (wahrzeichen_osm.js, ODbL) oder selbst gebaute
 //                (wahrzeichen_formen.js). Das amtliche Gebäude an dieser Stelle entfällt.
-//   3. Größe     Kleine Wahrzeichen (w) wachsen bis 1,6-fach, wenn ringsum Platz ist – aber nie über 14 mm.
+//   3. Größe     Kleine Wahrzeichen (w) wachsen bis 1,6-fach, wenn ringsum Platz ist – aber nur, solange sie im Maßstab
+//                nicht über 14 mm kämen (nach der Höhenregel sind das gut 12 mm).
 // Ein Bauwerk aus der Liste erscheint nur, wenn es ganz auf der Karte steht. Sonst bleibt alles wie ohne Liste.
 //
 // Rechte: In der Liste stehen nur Bauwerke, deren Architektur frei ist (Urheber über 70 Jahre tot oder historischer Bau).
@@ -57,7 +58,7 @@ const footOf = (b) => (b.faces
  *   proj, scale (mm je m), vz (mm Höhe je m), rule (hoehe.js), MA (Kartenfläche), S0 (Oberkante Land, mm),
  *   lods: amtliche Gebäude aus prepareLod2 oder null, osm: Gebäude aus extractFeatures (mm),
  *   bands: Geländebänder [{ t, cs }].
- * Trägt an den Gebäuden ein: k (fester Höhenmaßstab, amtliche) bzw. landmark (OSM), dazu wz: Kürzel des Wahrzeichens
+ * Trägt an den Gebäuden ein: up (Höhenmaßstab aus hoehe.js, amtliche) bzw. landmark (OSM), dazu wz: Kürzel des Wahrzeichens
  * bzw. „kirche1“, „kirche2“ …
  * Rückgabe: { lods (ohne ersetzte, mit vergrößerten), osm (ohne ersetzte), forms: [{ mesh, foot, ground, top, k }],
  *   foot (alle eigenen Formen), cut (dort keine anderen Gebäude), slim: Grundrisse aller Wahrzeichen und Kirchen ohne eigene
@@ -99,7 +100,8 @@ export function landmarks(ctx) {
     const M = [o[0] + mid[0] * ex[0] + mid[1] * ny[0], o[1] + mid[0] * ex[1] + mid[1] * ny[1]];
     const at = (f) => (x, y) => { const a = (x - mid[0]) * f, b = (y - mid[1]) * f; return [M[0] + a * ex[0] + b * ny[0], M[1] + a * ex[1] + b * ny[1]]; };
     const H = Math.max(...teile.map((t) => t.z1 + (t.h || 0)));
-    const base = footprint(placeParts(teile, at(1), scale, vz));
+    const up = (f) => rule.profile(H, vz * f); // Höhenmaßstab bei f-facher Größe
+    const base = footprint(placeParts(teile, at(1), scale, up(1)));
     if (!base || !onMap(base.toPolygons(), EDGE)) continue; // nicht ganz auf der Karte: wie ohne Liste
     // Was steht dort heute? Gebäude, die überwiegend im Grundriss liegen, ersetzt die Form
     const wide = G.offset2(base, 0.25, 'Miter'), wb = G.bounds2(wide);
@@ -123,12 +125,11 @@ export function landmarks(ctx) {
     const clash = (cs) => { const w = G.offset2(cs, GAP, 'Miter'), wbx = G.bounds2(w); let s = 0; for (const q of others) if (hits(G.bounds2(q), wbx)) s += G.inter2(w, q).area(); return s; };
     const was = f > 1 ? clash(base) : 0;
     for (; f > 1; f = Math.max(1, Math.round((f - 0.1) * 100) / 100)) {
-      foot = footprint(placeParts(teile, at(f), scale * f, vz * f));
+      foot = footprint(placeParts(teile, at(f), scale * f, up(f)));
       if (onMap(foot.toPolygons(), EDGE) && (e.g || clash(foot) <= was + 0.03 * base.area())) break;
     }
     if (f <= 1) { f = 1; foot = base; }
-    const top = rule.of(r1 * f, true), k = top / H;
-    const list = placeParts(teile, at(f), scale * f, k);
+    const list = placeParts(teile, at(f), scale * f, up(f));
     foot = footprint(list);
     // Boden: höchste Geländestufe unter dem Grundriss
     let t = 0;
@@ -154,7 +155,7 @@ export function landmarks(ctx) {
     if (lods) {
       lods = lods.filter((b) => !drop.has(b));
       // Steht nur der Turm als eigene Form auf dem amtlichen Gebäude, staucht sich das Gebäude mit ihm
-      if (k < vz * 0.999) for (const q of part) if (q.b.faces && (q.s > 0.03 || inFoot(q.b, M))) q.b.k = k;
+      if (rule.of(r1 * f, true) < r1 * 0.999) for (const q of part) if (q.b.faces && (q.s > 0.03 || inFoot(q.b, M))) q.b.up = up(f);
       // … und gehört zum Wahrzeichen
       for (const q of part) if (q.b.faces && G.inter2(q.cs, base).area() >= 0.5 * base.area()) q.b.wz = e.k;
     }
@@ -200,8 +201,8 @@ export function landmarks(ctx) {
       if (f <= 1) f = 1;
       else set = set.map((b) => warp(b, (q) => [M[0] + (q[0] - M[0]) * f, M[1] + (q[1] - M[1]) * f], (z) => z * f));
     }
-    const to = rule.of(r1 * f, true), k = to / (top * f);
-    for (const b of set) { b.k = k; b.wz = e.k; }
+    const to = rule.of(r1 * f, true), up = rule.profile(top * f, vz);
+    for (const b of set) { b.up = up; b.wz = e.k; }
     if (set !== grp) { const old = new Map(grp.map((b, i) => [b, set[i]])); lods = lods.map((b) => old.get(b) || b); }
     res.list.push({ k: e.k, name: e.name, ort: e.ort, art: 'amtlich', mm: r2(to), f: r2(f), ...(stretched ? { gestreckt: true } : {}), zeigen: publicName(e) });
   }
@@ -217,7 +218,7 @@ export function landmarks(ctx) {
   res.foot = G.union2(feet);
   res.cut = G.union2([...feet, ...cuts]);
   const memo = new Map(), print = (b) => memo.get(b) || memo.set(b, footOf(b)).get(b);
-  res.slim = G.union2([...(lods || []).filter((b) => b.k || b.kirche).map(print), ...osm.filter((b) => b.landmark).map(print)]);
+  res.slim = G.union2([...(lods || []).filter((b) => b.up || b.kirche).map(print), ...osm.filter((b) => b.landmark).map(print)]);
   const at = (b, q, m = 0) => hits(b.bb || (b.bb = boxOf(b.outer)), q, m);
   // Steht statt des OSM-Gebäudes b schon ein amtliches oder eine eigene Form da (wie in model.js)?
   const done = new Map(), drawn = (b) => {
@@ -253,7 +254,7 @@ function warp(b, xy, z) {
 
 /**
  * Kirchen: Jedes Gotteshaus aus OpenStreetMap, das ganz auf der Karte steht, zählt bei der Höhe als Wahrzeichen. Seine
- * amtlichen Gebäude bekommen einen gemeinsamen Höhenmaßstab, damit Turm und Schiff zusammenpassen.
+ * amtlichen Gebäude bekommen denselben Höhenmaßstab, damit Turm und Schiff zusammenpassen.
  * Rückgabe: Map vom Kürzel („kirche1“) zum Wort für die Oberfläche („Kirche“, „Moschee“ …)
  */
 function churches(lods, osm, rule, vz, onMap) {
@@ -285,12 +286,12 @@ function churches(lods, osm, rule, vz, onMap) {
       if (x > q[0] && x < q[2] && y > q[1] && y < q[3] && inC(x, y)) { b.landmark = true; b.wz = b.wz || wz; }
     }
     if (!lods) continue;
-    const grp = lods.filter((b) => !b.k && hits(b.bb, q) && onMap(b.faces.map((f) => f.rings[0])) && lies(b));
+    const grp = lods.filter((b) => !b.up && hits(b.bb, q) && onMap(b.faces.map((f) => f.rings[0])) && lies(b));
     const top = Math.max(0, ...grp.map((b) => b.top));
     for (const b of grp) { b.kirche = true; b.wz = b.wz || wz; }
-    if (top * vz <= rule.cap) continue;
-    const k = rule.of(top * vz, true) / top;
-    for (const b of grp) b.k = k;
+    if (top * vz <= rule.knee) continue;
+    const up = rule.profile(top, vz);
+    for (const b of grp) b.up = up;
   }
   return wort;
 }

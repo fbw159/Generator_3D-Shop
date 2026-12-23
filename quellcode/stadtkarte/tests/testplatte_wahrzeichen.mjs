@@ -1,4 +1,4 @@
-// Testplatte für den Probedruck der Wahrzeichen (seit 3.3): fünf Stäbe von 0,8 bis 2,0 mm Dicke und 25 mm Höhe und
+// Testplatte für den Probedruck der Wahrzeichen (seit 3.3): fünf Stäbe von 0,8 bis 2,0 mm Dicke und 20 mm Höhe und
 // zwölf Wahrzeichen im Maßstab der Karte (Quadrat 21 cm, 1,5 km: 1:8242), einfarbig, ohne Stützen. Sie zeigt, ab welcher
 // Dicke ein Turm sauber druckt und hält, bevor eine ganze Karte sieben Stunden läuft.
 // Aufruf (im Ordner quellcode): node stadtkarte/tests/testplatte_wahrzeichen.mjs <ziel.3mf>
@@ -12,7 +12,7 @@ import { LISTE } from '../src/core/wahrzeichen_liste.js';
 import { entry, partsOf, GROW } from '../src/core/wahrzeichen.js';
 import { placeParts, buildForm } from '../src/core/form.js';
 import { heightRule } from '../src/core/hoehe.js';
-import { DEFAULTS } from '../src/core/model.js';
+import { DEFAULTS, VERSION } from '../src/core/model.js';
 
 const ZIEL = process.argv[2] || 'Testplatte_Wahrzeichen.3mf';
 const S = 0.12133; // mm je m in der Fläche
@@ -20,14 +20,14 @@ const BASE = 1.4, TEXT = 0.4, CAP = 2.6, FONT = 'fira-b';
 await setup();
 
 const byKey = new Map(LISTE.map(entry).map((e) => [e.k, e])), rule = heightRule(DEFAULTS.layers, true);
-/** Wahrzeichen wie auf der Karte: Höhe nach der Regel, kleine bis 1,6-fach. */
+/** Wahrzeichen wie auf der Karte (wahrzeichen.js): Höhe nach der Regel, kleine bis 1,6-fach. */
 function wahrzeichen(k) {
   const e = byKey.get(k), teile = partsOf(k).teile, H = Math.max(...teile.map((t) => t.z1 + (t.h || 0)));
-  const r1 = H * S * DEFAULTS.layers.bldScale, f = e.w && r1 < rule.cap ? Math.min(GROW, rule.cap / r1) : 1;
-  return buildForm(placeParts(teile, (x, y) => [x * S * f, y * S * f], S * f, rule.of(r1 * f, true) / H), BASE, BASE - 0.4).mesh;
+  const vz = S * DEFAULTS.layers.bldScale, r1 = H * vz, f = e.w && r1 < rule.cap ? Math.min(GROW, rule.cap / r1) : 1;
+  return buildForm(placeParts(teile, (x, y) => [x * S * f, y * S * f], S * f, rule.profile(H, vz * f)), BASE, BASE - 0.4).mesh;
 }
-/** Achteckiger Stab, d mm dick, 25 mm hoch. */
-const stab = (d) => G.slab(G.circle2(d / 2 / Math.cos(Math.PI / 8), 8), BASE - 0.4, BASE + 25);
+/** Achteckiger Stab, d mm dick und so hoch, wie ein Wahrzeichen höchstens wird (20 mm). */
+const stab = (d) => G.slab(G.circle2(d / 2 / Math.cos(Math.PI / 8), 8), BASE - 0.4, BASE + rule.max);
 
 const REIHEN = [
   [['0,8', stab(0.8)], ['1,0', stab(1)], ['1,2', stab(1.2)], ['1,5', stab(1.5)], ['2,0', stab(2)], ['Funkturm', wahrzeichen('B09')], ['Siegessäule', wahrzeichen('B04')]],
@@ -62,7 +62,7 @@ const all = G.track(G.union3([platte, G.slab(G.union2(schilder), BASE - 0.2, BAS
 const mesh = G.meshArrays(G.clean3(G.tidy3(all)));
 const f = DEFAULTS.filaments[0];
 const { bytes } = writeProject({
-  title: 'Testplatte Wahrzeichen', description: 'Probedruck für die Stadtkarte 3.3: Stäbe 0,8 bis 2,0 mm und Wahrzeichen im Maßstab 1:8242. Formen teils © OpenStreetMap-Mitwirkende (ODbL).',
+  title: 'Testplatte Wahrzeichen', description: `Probedruck für die Stadtkarte ${VERSION}: Stäbe 0,8 bis 2,0 mm und Wahrzeichen im Maßstab 1:8242. Formen teils © OpenStreetMap-Mitwirkende (ODbL).`,
   filaments: [{ color: f.color, label: f.label, kind: f.kind || 'PLA' }], process: { enable_prime_tower: '0' },
   plates: [{ name: 'Testplatte', tower: null, objects: [{ name: 'Testplatte Wahrzeichen', x: 128, y: 128, settings: PRINT_SETTINGS, parts: [{ name: 'Testplatte', slot: 1, positions: mesh.positions, indices: mesh.indices }] }] }],
 });

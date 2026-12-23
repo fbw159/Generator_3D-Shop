@@ -27,7 +27,7 @@ import { placeOne, layoutPlate, towerRange, PLACE, PURGE } from './platte.js';
 // Plattenbelegung (seit 3.1 in platte.js, auch für die Topografie)
 export { placeOne, towerRange, PLACE, PURGE };
 
-export const VERSION = '3.6';
+export const VERSION = '3.7';
 
 // Markierung über den Gebäuden daneben (seit 2.9.2): Umkreis um den Umriss und Überstand in mm
 export const MARKER = { near: 2, over: 1 };
@@ -129,6 +129,17 @@ export function applyPlace(p, place) {
   if (!p.nameManual && p.name !== place) { p.name = place; changed = true; }
   const top = place.toUpperCase();
   if (!p.text.topManual && p.text.top !== top) { p.text.top = top; changed = true; }
+  return changed;
+}
+
+/**
+ * Ort unbekannt (die Karte steht woanders, und die Ortsabfrage liefert nichts): lieber keinen nennen als den falschen.
+ * Was von Hand eingegeben ist, bleibt. Rückgabe: true, wenn sich etwas geändert hat.
+ */
+export function forgetPlace(p) {
+  let changed = false;
+  if (!p.nameManual && p.name) { p.name = ''; changed = true; }
+  if (!p.text.topManual && p.text.top) { p.text.top = ''; changed = true; }
   return changed;
 }
 

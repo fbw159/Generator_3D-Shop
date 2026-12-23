@@ -3,8 +3,10 @@
 //      Bauwerke ohne eigene Form, eingetragene Marken und angefragte Namen nie auf der Karte der Kund:innen
 //   B. Formen: alle eigenen und OSM-Formen in vier Maßstäben – geschlossen, so hoch wie geplant, ohne Überhang über
 //      45 Grad, nirgends dünner als eine Bahn, frei stehende Türme dick genug, Spitzen dick genug für Arachne; dazu die
-//      Kerne aus spitzen.js an Säule, Turmhelm und Mauer
-//   C. Höhenregel: 14 / 18 / 25 mm; abgeschaltet wie bis 3.2
+//      Kerne aus spitzen.js an Säule, Turmhelm und Mauer und die Turmform (seit 3.7): nicht zu schlank, gerader Helm,
+//      Zwillingstürme getrennt, Umgänge sichtbar
+//   C. Höhenregel (seit 3.7): Häuser 14 / 18 mm, Wahrzeichen und Kirchen ab 10 mm sanft bis 20 mm, vor allem der Turm;
+//      abgeschaltet wie bis 3.2
 //   D. Kleine Karte mit dem Kröpeliner Tor: abgeschaltet Byte für Byte wie in 3.2, eingeschaltet eigene Form statt
 //      Klotz, Kartenrand, gedrehte Karte, Kirche und Hochhaus, Häuserblöcke, alte Aufträge
 //   E. Markierung (seit 3.3.1): rückt neben Wahrzeichen und Kirchen, statt darauf zu stehen; Bauwerk bleibt ganz und weiß
@@ -18,7 +20,7 @@ import { EIGENE_TEILE } from '../src/core/wahrzeichen_formen.js';
 import { entry, publicName, partsOf, GROW } from '../src/core/wahrzeichen.js';
 import { placeParts, buildForm } from '../src/core/form.js';
 import { slimCores } from '../src/core/spitzen.js';
-import { heightRule, heightScale } from '../src/core/hoehe.js';
+import { heightRule, heightScale, toMM, toM } from '../src/core/hoehe.js';
 import { parseOverpass } from '../src/core/osm.js';
 import { buildModel, DEFAULTS } from '../src/core/model.js';
 import { makeReport } from '../src/core/export.js';
@@ -99,7 +101,7 @@ console.log('B. Formen');
       const e = byKey.get(k), teile = partsOf(k).teile, H = Math.max(...teile.map((t) => t.z1 + (t.h || 0)));
       const vz = s * DEFAULTS.layers.bldScale, r1 = H * vz, f = e.w && r1 < rule.cap ? Math.min(GROW, rule.cap / r1) : 1;
       const to = rule.of(r1 * f, true), say = (t) => problems.push(`${k} ${e.name} (1:${Math.round(1000 / s)}): ${t}`);
-      const m = buildForm(placeParts(teile, (x, y) => [x * s * f, y * s * f], s * f, to / H), 0, -0.6);
+      const m = buildForm(placeParts(teile, (x, y) => [x * s * f, y * s * f], s * f, rule.profile(H, vz * f)), 0, -0.6);
       n++;
       if (!m || m.mesh.status() !== 'NoError' || m.mesh.isEmpty()) { say('kein Körper'); G.freeAll(); continue; }
       const { positions: P, indices: I } = G.meshArrays(m.mesh);
@@ -182,14 +184,43 @@ console.log('B. Formen');
   G.freeAll();
 }
 
+{
+  // Turmform (seit 3.7), gemessen an fertigen Körpern: k Bauwerk, s mm je m
+  const rule = heightRule(DEFAULTS.layers, true);
+  const bau = (k, s) => {
+    const teile = partsOf(k).teile, H = Math.max(...teile.map((t) => t.z1 + (t.h || 0))), vz = s * DEFAULTS.layers.bldScale, r1 = H * vz;
+    const f = byKey.get(k).w && r1 < rule.cap ? Math.min(GROW, rule.cap / r1) : 1, up = toMM(rule.profile(H, vz * f));
+    const m = buildForm(placeParts(teile, (x, y) => [x * s * f, y * s * f], s * f, rule.profile(H, vz * f)), 0, -0.6);
+    /** Umrisse z m über dem Boden, größter zuerst: Breite des größten Kreises darin. */
+    const dick = (z) => m.mesh.slice(up(z) / G.ZU).toPolygons().filter((r) => r.length > 2).map((r) => { let lo = 0, hi = 8; for (let i = 0; i < 20; i++) { const d = (lo + hi) / 2, q = G.poly2([r]).offset(-d / 2, 'Miter', 2, 8); if (q.isEmpty()) hi = d; else lo = d; } return lo; }).sort((a, b) => b - a);
+    return { up, H, top: m.top, dick };
+  };
+  const S18 = 182 / 1780; // Quadrat 21 cm, 1,8 km (1:9.780) – die Karte, auf der die Petrikirche auffiel
+  const p = bau('R03', S18), turm = p.dick(45)[0], frei = p.top - p.up(35);
+  ok(near(p.top, 16.2, 0.1) && turm > 1.65 && turm < 1.95 && frei / turm < 6.3, `Petrikirche ${p.top.toFixed(1)} mm hoch, Turm ${turm.toFixed(2)} mm breit: ragt ${(frei / turm).toFixed(1)}-mal so hoch frei auf wie breit (in echt gut 6-mal, bis 3.6 13-mal)`);
+  const helm = [58, 75, 92, 109, 115].map((z) => p.dick(z)[0]);
+  ok(helm.every((d, i) => !i || d < helm[i - 1] - 0.02) && helm[4] > 0.68 && helm[4] < 0.9, `ihr Helm wird gleichmäßig schlanker und endet nicht als Rohr (${helm.map((d) => d.toFixed(2)).join(', ')} mm)`);
+  // Marktkirche Goslar: zwei Türme dicht beieinander; Leuchtturm Timmendorf: Umgang ragt über den Schaft
+  const goslar = L.find((e) => e.ort === 'Goslar' && e.name === 'Marktkirche').k;
+  ok([S18, 0.12133, 0.184].every((s) => bau(goslar, s).dick(40).length === 2), 'Zwillingstürme wachsen nicht zusammen (Marktkirche Goslar)');
+  ok([S18, 0.12133, 0.184].every((s) => { const t = bau('PO1', s); return t.dick(17)[0] > t.dick(12)[0] + 0.3; }), 'der Umgang eines verbreiterten Leuchtturms bleibt sichtbar (Timmendorf)');
+  G.freeAll();
+}
+
 // ---------------------------------------------------------------------------
 console.log('C. Höhenregel');
 {
   const on = heightRule({ bldMax: 14 }, true), off = heightRule({ bldMax: 14 }, false);
   ok([5, 14, 20, 60].every((v) => off.of(v, true) === Math.min(14, v) && off.of(v, false) === Math.min(14, v)), 'abgeschaltet: höchstens 14 mm wie bis 3.2');
-  ok(on.of(10, true) === 10 && on.of(20, true) === 20 && on.of(38, true) === 25, 'Wahrzeichen maßstäblich bis 25 mm');
+  const mms = Array.from({ length: 400 }, (_, i) => i / 2), wz = mms.map((v) => on.of(v, true));
+  ok(on.of(8, true) === 8 && on.of(10, true) === 10 && near(on.of(23.9, true), 16.2, 0.05) && near(on.of(17.6, true), 14.1, 0.05), 'Wahrzeichen maßstäblich bis 10 mm, darüber sanft gestaucht (Petrikirche 16,2 statt 23,9 mm, Marienkirche 14,1 statt 17,6)');
+  ok(wz.every((v, i) => !i || v > wz[i - 1]) && Math.max(...wz) < 20 && on.max === 20, `nie über 20 mm, und der höhere Turm bleibt der höhere (200 mm im Maßstab werden ${on.of(200, true).toFixed(3)} mm)`);
   ok(on.of(10, false) === 10 && on.of(18, false) === 15 && on.of(60, false) === 18, 'andere Häuser über 14 mm gestaucht, höchstens 18 mm');
-  ok(near(heightScale(on, 100, 0.24, true), 0.24, 1e-9) && near(heightScale(on, 157, 0.24, true), 25 / 157, 1e-9), 'das ganze Gebäude behält seine Proportionen');
+  ok(near(heightScale(on, 95, 0.24, false), on.of(22.8, false) / 95, 1e-9) && heightScale(on, 50, 0.24, false) === 0.24, 'andere Häuser: das ganze Gebäude wird gestaucht, seine Proportionen bleiben');
+  // Petrikirche (117 m, Schiff 35 m) auf einer 1 km breiten Karte: Das Schiff überragt die Häuser daneben (15 m)
+  const v1 = (182 / 1000) * 2, up = toMM(on.profile(117, v1)), even = (35 * on.of(117 * v1, true)) / 117;
+  ok(near(up(117), on.of(117 * v1, true), 1e-9) && up(35) > even + 2 && up(35) > 1.4 * 15 * v1 && up(35) < 35 * v1, `Kirche: gestaucht wird vor allem der Turm, das Schiff bleibt ${up(35).toFixed(1)} mm hoch (gleichmäßig wären es ${even.toFixed(1)} mm, ein Haus mit 15 m hat ${(15 * v1).toFixed(1)} mm)`);
+  ok(on.profile(40, 0.2) === 0.2 && off.profile(100, 0.24) === 0.14 && [0.5, 3, 9, 14, 18].every((mm) => near(up(toM(up, mm, 117)), mm, 1e-6)) && toM(0.2, 5, 40) === 25, 'niedrige Bauwerke bleiben im Maßstab, Umkehrung stimmt');
 }
 
 // ---------------------------------------------------------------------------
@@ -235,6 +266,7 @@ const topAt = (res, keys, x, y, r = 8, turn = 0) => {
   return t;
 };
 const VZ = (182 / 1500) * DEFAULTS.layers.bldScale; // mm je m
+const RULE = heightRule(DEFAULTS.layers, true), TOR = RULE.of(RULE.cap, true); // so hoch wird ein kleines Wahrzeichen höchstens
 {
   const r = build({ landmarks: { enabled: false } }), h = hashOf(r);
   ok(h === '88011908d2e49c5d00175decd7e138e5', `abgeschaltet: Netze Byte für Byte wie in Version 3.2 (${h.slice(0, 8)})`);
@@ -246,14 +278,14 @@ const VZ = (182 / 1500) * DEFAULTS.layers.bldScale; // mm je m
   const r = build(), l = r.meta.landmarks;
   ok(l.length === 1 && l[0].k === 'R02' && l[0].art === 'eigen' && l[0].zeigen, `eingeschaltet: ${l.map((x) => x.name).join(', ')} mit eigener Form`);
   const top = topAt(r, ['landmark'], 18.8, -5.8);
-  ok(near(top, 14, 0.15) && near(l[0].mm, 14, 0.15), `Tor ${top.toFixed(1)} mm hoch: vergrößert, aber nicht über 14 mm (${l[0].f}-fach)`);
+  ok(near(top, TOR, 0.15) && near(l[0].mm, TOR, 0.15) && l[0].f > 1, `Tor ${top.toFixed(1)} mm hoch: vergrößert (${l[0].f}-fach), nach der Höhenregel höchstens ${TOR.toFixed(1)} mm`);
   ok(topAt(r, ['buildings'], 18.8, -5.8, 4) === 0, 'der amtliche Klotz an seiner Stelle ist weg');
   ok(topAt(r, ['landmark', 'buildings', 'land'], 18.8, -5.8, 0.6) > 10, 'über der Durchfahrt steht der Turm');
   const z = part(r, 'landmark')[0], gate = G.track(z.mesh.slice((r.meta.heights.land + 0.4) / G.ZU)).toPolygons();
   ok(gate.length === 2, `Durchfahrt unten offen: ${gate.length} Pfeiler`);
   const kirche = topAt(r, ['buildings'], -170, 100), schiff = topAt(r, ['buildings'], -130, 100, 4), hoch = topAt(r, ['buildings'], 150, 100);
-  ok(near(kirche, Math.min(25, 95 * VZ), 0.1), `Kirche zählt von selbst als Wahrzeichen: Turm ${kirche.toFixed(1)} mm`);
-  ok(near(schiff / kirche, 30 / 95, 0.01), `Schiff im selben Maßstab wie der Turm (${schiff.toFixed(1)} mm)`);
+  ok(near(kirche, RULE.of(95 * VZ, true), 0.1) && kirche > 14.5, `Kirche zählt von selbst als Wahrzeichen: Turm ${kirche.toFixed(1)} mm`);
+  ok(near(schiff, toMM(RULE.profile(95, VZ))(30), 0.05) && schiff / kirche > 30 / 95 + 0.03 && schiff < 30 * VZ, `Schiff weniger gestaucht als der Turm (${schiff.toFixed(1)} mm)`);
   ok(near(hoch, Math.min(18, 14 + (95 * VZ - 14) / 4), 0.1), `Hochhaus daneben gestaucht: ${hoch.toFixed(1)} mm`);
   ok(!makeReport(r).issues.length, 'Prüfbericht ohne Fehler');
   ok(near(topAt(r, ['buildings'], -60, 0), 11 * VZ, 0.05), 'gewöhnliche Häuser unverändert');
@@ -271,8 +303,8 @@ const VZ = (182 / 1500) * DEFAULTS.layers.bldScale; // mm je m
   const r = buildModel(mehr, params(), () => {}, x), land = r.meta.heights.land, s = r.meta.dims.innerW / r.meta.groundW;
   const b = part(r, 'buildings')[0], um = (X, Y) => G.inter3(b.mesh, G.slab(G.circle2(8 * s, 24, (X - MITTE[0]) * s - (b.offset || [0, 0])[0], (Y - MITTE[1]) * s - (b.offset || [0, 0])[1]), 0, 1000));
   const turm = um(-170, 100), glocke = um(0, 47);
-  ok(!lost(turm, land).length && near(G.bbox3(turm)[5] - land, Math.min(25, 95 * VZ), 0.1), `amtlicher Kirchturm: Spitze wird bis ${(G.bbox3(turm)[5] - land).toFixed(1)} mm gedruckt`);
-  ok(!lost(glocke, land).length && near(G.bbox3(glocke)[5] - land, 50 * VZ, 0.1) && !G.offset2(glocke.slice((land + 1.3) / G.ZU), -0.45, 'Miter').isEmpty(), 'dünner Glockenturm an der Straße (0,6 mm): vom Boden bis zur Spitze gedruckt, unten kräftiger');
+  ok(!lost(turm, land).length && near(G.bbox3(turm)[5] - land, RULE.of(95 * VZ, true), 0.1), `amtlicher Kirchturm: Spitze wird bis ${(G.bbox3(turm)[5] - land).toFixed(1)} mm gedruckt`);
+  ok(!lost(glocke, land).length && near(G.bbox3(glocke)[5] - land, RULE.of(50 * VZ, true), 0.1) && !G.offset2(glocke.slice((land + 1.3) / G.ZU), -0.45, 'Miter').isEmpty(), 'dünner Glockenturm an der Straße (0,6 mm): vom Boden bis zur Spitze gedruckt, unten kräftiger');
   ok(!makeReport(r).issues.length, 'Prüfbericht ohne Fehler, keine Überschneidung mit der Straße');
   G.freeAll();
 }
@@ -284,7 +316,7 @@ const VZ = (182 / 1500) * DEFAULTS.layers.bldScale; // mm je m
 }
 {
   const r = build({ rotation: -30 });
-  ok(r.meta.landmarks.length === 1 && near(topAt(r, ['landmark'], 18.8, -5.8, 8, -30), 14, 0.15), 'gedrehte Karte: Tor steht an seiner Stelle');
+  ok(r.meta.landmarks.length === 1 && near(topAt(r, ['landmark'], 18.8, -5.8, 8, -30), TOR, 0.15), 'gedrehte Karte: Tor steht an seiner Stelle');
   G.freeAll();
 }
 {
@@ -293,7 +325,7 @@ const VZ = (182 / 1500) * DEFAULTS.layers.bldScale; // mm je m
   G.freeAll();
   // Dienst mit den 3D-Gebäuden nicht erreichbar: nur Umrisse aus OpenStreetMap
   const q = build({}, {});
-  ok(q.meta.landmarks.length === 1 && near(topAt(q, ['landmark'], 18.8, -5.8), 14, 0.15), 'ohne amtliche 3D-Gebäude: eigene Form steht trotzdem');
+  ok(q.meta.landmarks.length === 1 && near(topAt(q, ['landmark'], 18.8, -5.8), TOR, 0.15), 'ohne amtliche 3D-Gebäude: eigene Form steht trotzdem');
   ok(topAt(q, ['buildings'], -150, 100) <= 14.01, 'Kirche nur als Umriss mit Turmhöhe: kein Klotz über 14 mm');
   ok(!makeReport(q).issues.length, 'Prüfbericht ohne Fehler');
   G.freeAll();
@@ -335,7 +367,7 @@ console.log('E. Markierung neben dem Wahrzeichen (seit 3.3.1)');
     const q = mit(kind, 18.8, -5.8), l = part(q.r, 'landmark'), d = q.luft(q.um(['landmark']));
     ok(l.length === 1 && l[0].slot === DEFAULTS.slots.buildings && near(G.vol3(l[0].mesh), volFrei, 1e-6) && part(q.r, 'marker').length === 1 && part(q.r, 'markerCap').length === 1 && !q.r.assembled.some((a) => a.key === 'landmarkOn'),
       `${M0[kind]} auf dem Tor: Tor ganz und in der Farbe der Gebäude, ${M0[kind]} vollständig`);
-    ok(q.b && q.b.move && q.b.at[0].k === 'R02' && d >= 0.75 && d <= 2.6 && q.ok && near(q.hoch, 4, 0.01), `… ${d.toFixed(2)} mm daneben (${q.weg.toFixed(1)} mm vom Ort), 4 mm hoch neben dem 14 mm hohen Tor`);
+    ok(q.b && q.b.move && q.b.at[0].k === 'R02' && d >= 0.75 && d <= 2.6 && q.ok && near(q.hoch, 4, 0.01), `… ${d.toFixed(2)} mm daneben (${q.weg.toFixed(1)} mm vom Ort), 4 mm hoch neben dem ${TOR.toFixed(1)} mm hohen Tor`);
     if (kind === 'heart') {
       ok(q.r.warnings.some((w) => /hätte ein Wahrzeichen \(Kröpeliner Tor\) verdeckt.*direkt daneben/.test(w)) && besideLandmark(q.r.meta).wo === 'dem Wahrzeichen (Kröpeliner Tor)' && besideLandmark(q.r.meta).move, 'Prüfbericht und Zusammenfassung sagen es');
     }
@@ -380,22 +412,24 @@ console.log('E. Markierung neben dem Wahrzeichen (seit 3.3.1)');
   {
     // Dicht daneben gesetzt, aber ohne Berührung: bleibt stehen; ein Wahrzeichen hebt die Markierung nicht an, ein Haus schon
     const k = mit('heart', -170 - 7 - 29 - 10, 100), w = mit('heart', 150 + 12.5 + 29 + 6, 100);
-    ok(!k.b && k.weg < 1e-6 && near(k.hoch, 4, 0.01) && k.ok, `Herz neben dem 23 mm hohen Kirchturm: bleibt am Ort und ${k.hoch.toFixed(1)} mm hoch`);
+    ok(!k.b && k.weg < 1e-6 && near(k.hoch, 4, 0.01) && k.ok, `Herz neben dem ${RULE.of(95 * VZ, true).toFixed(0)} mm hohen Kirchturm: bleibt am Ort und ${k.hoch.toFixed(1)} mm hoch`);
     ok(!w.b && w.hoch >= 14 + (95 * VZ - 14) / 4 + 1 - 1e-6 && w.hoch < 18 && w.ok, `Herz neben dem Hochhaus: ${w.hoch.toFixed(1)} mm, 1 mm darüber wie seit 2.9.2`);
     G.freeAll();
   }
   {
-    // Weit weg von jedem Wahrzeichen: dieselben Dreiecke wie in 3.3 (nur ihre Reihenfolge hängt vom Speicher ab)
+    // Weit weg von jedem Wahrzeichen: dieselben Dreiecke wie in 3.3 (nur ihre Reihenfolge hängt vom Speicher ab). Tor und
+    // Kirche sehen seit 3.7 anders aus, Gebäude und Wahrzeichen zählen deshalb nicht mit
     const kanon = (res) => {
       const h = crypto.createHash('md5');
       for (const a of res.assembled) {
+        if (a.key === 'buildings' || a.key === 'landmark') continue;
         const { positions: P, indices: I } = G.meshArrays(a.mesh), T = [], v = (i) => `${P[3 * i]},${P[3 * i + 1]},${P[3 * i + 2]}`;
         for (let t = 0; t < I.length; t += 3) { const q = [v(I[t]), v(I[t + 1]), v(I[t + 2])], k = q.indexOf([...q].sort()[0]); T.push([q[k], q[(k + 1) % 3], q[(k + 2) % 3]].join(' ')); }
         h.update(`${a.key}\n${T.sort().join('\n')}`);
       }
       return h.digest('hex');
     };
-    const alt = { heart: '0b868fcd61750a446f57374cbe408174', pin: 'a2488a95f8e6b9db5be82747f2f37e90' };
+    const alt = { heart: 'fe7fbcca4c9d9911fa5cb88637195789', pin: 'da920762c37a8251f268cdf536e2268b' };
     ok(Object.entries(alt).every(([kind, h]) => { const q = mit(kind, 90, -20), g = kanon(q.r) === h; G.freeAll(); return g; }), 'Herz und Pin auf einem Wohnhaus: Dreieck für Dreieck wie in Version 3.3');
   }
   {

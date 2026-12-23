@@ -19,7 +19,7 @@ import { projector } from './geodesy.js';
 import { isoRings } from './terrain.js';
 import { mabr, ROOF_MIN_MM } from './buildings.js';
 import { LAYER } from './geo.js';
-import { heightRule, heightScale } from './hoehe.js';
+import { heightRule, heightScale, toMM, toM } from './hoehe.js';
 
 const LOW = 1.8; // m: niedriger ist dort (noch) kein Haus
 // Passt das Raster zur Karte? Verglichen wird die mittlere Höhe in den Grundrissen mit der rundherum:
@@ -481,16 +481,17 @@ function steps({ H, inside, w, hh, i0, j0 }, F, opt, lay, landmark) {
   const need = Math.max(3, Math.ceil(((opt.minF / F.c) ** 2) * 0.8));
   const top = vals[Math.max(0, vals.length - need)];
   if (!(top > LOW)) return null;
-  // sehr hohe Bauten im Ganzen stauchen (wie bei den amtlichen 3D-Gebäuden), sonst fehlte die Spitze
-  const k = heightScale(opt.rule || heightRule({ bldMax: opt.bldMax }, false), top, opt.vz, landmark);
-  const kTop = Math.max(1, Math.round((top * k) / LAYER));
+  // sehr hohe Bauten stauchen (wie bei den amtlichen 3D-Gebäuden), sonst fehlte die Spitze: Kirchen vor allem am Turm
+  const rule = opt.rule || heightRule({ bldMax: opt.bldMax }, false);
+  const k = landmark ? rule.profile(top, opt.vz) : heightScale(rule, top, opt.vz, false);
+  const kTop = Math.max(1, Math.round(toMM(k)(top) / LAYER));
   const kMin = Math.max(1, Math.round(opt.bldMin / LAYER));
   const regions = [];
   let kE = kMin, last = -1;
   const soft = 1.2; // m: bis zu diesem Unterschied zur Schwelle wird zwischen den Zellen gerechnet, darüber ist es eine Wand
   const field = new Float32Array(N), tol = Math.max(0.45, 0.07 / F.c); // Kanten auf 0,07 mm genau: feiner druckt es nicht
   for (let kk = kTop; kk >= kMin; kk--) {
-    const t = ((kk - 0.5) * LAYER) / k;
+    const t = toM(k, (kk - 0.5) * LAYER, top);
     let lo = 0, hi = n; // Zahl der Zellen ab dieser Höhe (vals ist sortiert)
     while (lo < hi) { const m = (lo + hi) >> 1; if (vals[m] >= t) hi = m; else lo = m + 1; }
     const c = n - lo;

@@ -1,6 +1,6 @@
 // main.js – Oberfläche des Stadtkarten-Generators.
 import { zipSync, strToU8 } from 'fflate';
-import { DEFAULTS, withDefaults, planGeometry, fmtCoord, VERSION, applyPlace } from '../core/model.js';
+import { DEFAULTS, withDefaults, planGeometry, fmtCoord, VERSION, applyPlace, forgetPlace } from '../core/model.js';
 import { OVERPASS_SERVERS } from '../core/osm.js';
 import { FOOTWAY_MPMM } from '../core/features.js';
 import { printLines, PRINT_PROCESS_LABEL } from '../core/druck.js';
@@ -207,7 +207,12 @@ function applyPreset(key) {
 let mapView, preview;
 // Ort der Kartenmitte (Rückwärtssuche, seit 2.9): nach Verschieben der Karte, Koordinaten oder Neuladen
 const follower = new PlaceFollower((place) => {
-  if (applyPlace(S.params, place)) { writeForm(); paramsChanged(false); }
+  // leer: Der Ort ließ sich nicht bestimmen – dann lieber keinen nennen als den falschen
+  const neu = place ? applyPlace(S.params, place) : forgetPlace(S.params);
+  if (!neu) return;
+  writeForm();
+  paramsChanged(false);
+  if (!place) toast('Der Ort zu dieser Stelle ließ sich nicht bestimmen. Name und Text oben bitte selbst eintragen.', 7000);
 });
 
 function refreshSelection() {
@@ -439,11 +444,16 @@ function flatRoofsOnly(srcs) {
 // ---------------------------------------------------------------------------
 async function generate(forceFetch = false) {
   if (S.busy) return;
-  const p = readForm();
   S.busy = true;
   S.abort = new AbortController();
   $('#btn-build').disabled = true;
   try {
+    // Wird der Ort der Kartenmitte gerade erst nachgefragt, kurz warten: Er steht auf dem Rahmen und im Dateinamen
+    readForm();
+    if (follower.job) busy('Ort der Karte nachsehen …', 0.01);
+    await follower.settled(8000, S.abort.signal);
+    if (S.abort.signal.aborted) throw new DOMException('Abgebrochen', 'AbortError');
+    const p = readForm();
     const res = await buildMap(S, p, { signal: S.abort.signal, forceFetch, busy, toast, onData: dataInfo, server: $('#server-select').value });
     dataInfo();
     preview.setData({ meshes: res.meshes, plates: res.plates, colors: p.filaments.map((f) => f.color) });
@@ -655,7 +665,7 @@ async function dlAll() {
 function readme() {
   const p = S.builtParams, m = S.built.meta;
   return [
-    `Stadtkarte ${p.name} – erzeugt mit dem Stadtkarten-Generator ${VERSION}`,
+    `Stadtkarte ${p.name ? p.name + ' ' : ''}– erzeugt mit dem Stadtkarten-Generator ${VERSION}`,
     `Erstellt: ${new Date().toLocaleString('de-DE')}`,
     `Mitte: ${p.center.lat.toFixed(6)}, ${p.center.lon.toFixed(6)} · Drehung ${p.rotation}° · Breite ${p.groundWidth} m · Maßstab 1:${m.ratio}`,
     '',
@@ -713,7 +723,7 @@ function openOrder(j) {
     setTimeout(() => mapView.fitTo(plan, true), 80);
     dataInfo();
     // Aufträge bis 2.8 konnten einen falschen Ort tragen (z. B. „Wismar“ für eine Karte in Hamburg)
-    follower.moved(S.params.center.lat, S.params.center.lon, true);
+    follower.check(S.params.center.lat, S.params.center.lon, true);
     toast((r.auftrag ? `Kundenauftrag ${r.auftrag.nummer || ''} geladen` : 'Auftrag geladen') + (r.withOsm ? ` (mit Kartendaten${r.withLaser ? ' und Laserscan-Daten' : ''} – kein neuer Abruf nötig).` : '.'), r.auftrag ? 6000 : 3500);
   } catch (e) {
     toast('Laden fehlgeschlagen: ' + e.message, 6000);
@@ -807,7 +817,8 @@ function init() {
   const plan = refreshSelection();
   mapView.fitTo(plan, true);
   // Gespeicherter Stand: einmal nachsehen, ob der Ort noch zur Kartenmitte passt; neuer Besuch: Rostock ist bekannt
-  if (saved) follower.moved(S.params.center.lat, S.params.center.lon);
+  if (saved && S.params.name) follower.check(S.params.center.lat, S.params.center.lon);
+  else if (saved) follower.moved(S.params.center.lat, S.params.center.lon);
   else follower.known(S.params.center.lat, S.params.center.lon);
 
   $('#form').addEventListener('input', (e) => {

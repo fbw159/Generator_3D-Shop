@@ -9,8 +9,13 @@
 #      Ort wird beim Laden „Hamburg“, die Überschrift bleibt; Zusammenfassung und Auftrag mit „Hamburg“
 #   5. Ladeanzeige: beim Laden nur „Kartendaten laden …“ (keine Server, Quellen, MB), ausgelastete
 #      Kartenserver werden weiter gemeldet
+#   6. Koordinaten eingegeben und sofort „Weiter“: Die Berechnung wartet auf den Ort (bis 3.6 standen in Zusammenfassung
+#      und Auftrag „Hamburg“ für eine Karte von Rostock, Fehlerbild vom 23.12.2026)
+#   7. Ortsabfrage nicht erreichbar: lieber kein Ort als der falsche, mit Hinweis; zurück in der Gestaltung kommt er von
+#      selbst, sobald wieder jemand antwortet; ein gespeicherter Stand behält seinen Ort
 #   Interne Fassung
-#   6. gespeicherter Stand von 2.8: Ort aus der Kartenmitte, von Hand eingegebener Name und Überschrift bleiben
+#   8. gespeicherter Stand von 2.8: Ort aus der Kartenmitte, von Hand eingegebener Name und Überschrift bleiben
+#   9. „Modell erzeugen“ wartet auf den Ort wie 6; ein Auftrag ohne Überschrift bleibt beim Öffnen ohne
 # Aufruf (im Ordner quellcode):
 #   node build.mjs /tmp/intern && node build.mjs --kunde /tmp/kunde
 #   python3 kunde/tests/ort_e2e.py /tmp/kunde /tmp/intern
@@ -77,6 +82,7 @@ def main():
     base = f'http://127.0.0.1:{httpd.server_address[1]}'
     stats = {'overpass': 0, 'overpass_fail': 0, 'search': 0, 'reverse': [], 'other': []}
     ueberlastet = {'n': 0}   # so viele Overpass-Anfragen hintereinander mit 429 beantworten
+    ortsabfrage = {'art': 'da', 'offen': []}   # da, aus (nicht erreichbar), warten (Antwort erst mit beantworten())
     json_h = {'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*'}
 
     def route(r):
@@ -92,8 +98,14 @@ def main():
             q = parse_qs(urlparse(u).query)
             lat, lon = float(q['lat'][0]), float(q['lon'][0])
             stats['reverse'].append((round(lat, 4), round(lon, 4)))
+            if ortsabfrage['art'] == 'aus':
+                return r.fulfill(status=503, body='', headers={'Access-Control-Allow-Origin': '*'})
             o = ORTE[ort_bei(lat, lon)]
-            return r.fulfill(status=200, body=json.dumps({'lat': o['lat'], 'lon': o['lon'], 'name': o['name'], 'address': o['address']}), headers=json_h)
+            antwort = {'status': 200, 'body': json.dumps({'lat': o['lat'], 'lon': o['lon'], 'name': o['name'], 'address': o['address']}), 'headers': json_h}
+            if ortsabfrage['art'] == 'warten':
+                ortsabfrage['offen'].append((r, antwort))
+                return None
+            return r.fulfill(**antwort)
         if 'nominatim.openstreetmap.org/search' in u:
             stats['search'] += 1
             q = parse_qs(urlparse(u).query)['q'][0].lower()
@@ -107,6 +119,12 @@ def main():
             return r.continue_()
         stats['other'].append(u)
         return r.abort()
+
+    def beantworten():
+        ortsabfrage['art'] = 'da'
+        for r, antwort in ortsabfrage['offen']:
+            r.fulfill(**antwort)
+        ortsabfrage['offen'] = []
 
     with sync_playwright() as pw:
         br = pw.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True,
@@ -214,7 +232,57 @@ def main():
         check('Rostock (' in summ and 'oben „HAMBURG“' in summ, 'Zusammenfassung: Ort aus der Kartenmitte, Überschrift von Hand')
         page.screenshot(path=f'{OUT}/o01_kunde_3d.png')
 
-        # ------------------------------------------------------------ 6. Interne Fassung
+        # ------------------------------------------------------------ 6. Koordinaten und sofort „Weiter“
+        fertig = "window.__kunde.S.phase === 'ansehen' && window.__kunde.S.built && !window.__kunde.S.busy"
+        page.click('#btn-zurueck')
+        page.fill('#t-oben', '')
+        page.fill('#t-unten', '')
+        p = suche('Berkenbusch Hamburg')
+        check(p['name'] == 'Hamburg' and p['text']['top'] == 'HAMBURG', f"Vorher Hamburg gewählt: Ort {p['name']}, Überschrift {p['text']['top']}")
+        ortsabfrage['art'] = 'warten'
+        n0 = stats['overpass']
+        page.fill('#q', '54.0887, 12.1405')
+        page.click('#btn-suche')
+        page.click('#btn-weiter')
+        page.wait_for_timeout(1500)
+        check(page.evaluate('window.__kunde.S.busy') and stats['overpass'] == n0 and len(ortsabfrage['offen']) == 1, 'Koordinaten und sofort „Weiter“: Die Berechnung wartet auf den Ort')
+        beantworten()
+        page.wait_for_function(fertig, timeout=240000)
+        summ = page.inner_text('#zusammenfassung')
+        b = page.evaluate('window.__kunde.S.builtParams')
+        check('Rostock (54.08870' in summ and 'oben „ROSTOCK“' in summ and 'amburg' not in summ.lower(), f"… Zusammenfassung: {[z for z in summ.splitlines() if '54.08' in z or 'oben' in z]}")
+        check(b['name'] == 'Rostock' and b['text']['top'] == 'ROSTOCK' and not page.evaluate('window.__kunde.stale()'), f"… Modell mit Ort {b['name']} und Überschrift {b['text']['top']}, 3D-Ansicht nicht veraltet")
+
+        # ------------------------------------------------------------ 7. Ortsabfrage nicht erreichbar
+        page.click('#btn-zurueck')
+        suche('Berkenbusch Hamburg')
+        ortsabfrage['art'] = 'aus'
+        page.fill('#q', '54.0887, 12.1405')
+        page.click('#btn-suche')
+        warte(page, f"{P}.name === ''", 6000)
+        p = page.evaluate(P)
+        check(p['text']['top'] == '' and page.input_value('#t-oben') == '' and page.inner_text('#fuss-wo').startswith('Ihr Ort'), f"Ortsabfrage nicht erreichbar: Ort und Überschrift leer statt Hamburg („{page.inner_text('#fuss-wo')}“)")
+        check('Überschrift selbst' in page.inner_text('#toast'), f"… mit Hinweis („{page.inner_text('#toast')}“)")
+        page.screenshot(path=f'{OUT}/o02_kunde_ort_unbekannt.png')
+        page.click('#btn-weiter')
+        page.wait_for_function(fertig, timeout=240000)
+        summ = page.inner_text('#zusammenfassung')
+        check('54.08870, 12.14050' in summ and 'amburg' not in summ.lower() and page.evaluate("window.__kunde.S.builtParams.name") == '', f"… Zusammenfassung nur mit Koordinaten {[z for z in summ.splitlines() if '54.08' in z]}")
+        page.screenshot(path=f'{OUT}/o03_kunde_ort_unbekannt_3d.png')
+        ortsabfrage['art'] = 'da'
+        page.click('#btn-zurueck')
+        warte(page, f"{P}.name === 'Rostock'", 6000)
+        check(page.input_value('#t-oben') == 'ROSTOCK', 'Zurück in der Gestaltung: Ort und Überschrift kommen, sobald wieder jemand antwortet')
+        page.wait_for_timeout(600)
+        ortsabfrage['art'] = 'aus'
+        n0 = len(stats['reverse'])
+        laden()
+        page.wait_for_timeout(2500)
+        p = page.evaluate(P)
+        check(p['name'] == 'Rostock' and p['text']['top'] == 'ROSTOCK' and len(stats['reverse']) > n0, f"Neu geladen ohne Ortsabfrage: Der gespeicherte Ort bleibt ({p['name']})")
+        ortsabfrage['art'] = 'da'
+
+        # ------------------------------------------------------------ 8. Interne Fassung
         ip = ctx.new_page()
         ip.on('pageerror', lambda e: errors.append('intern: ' + str(e)))
         ip.goto(f'{base}/intern/stadtkarte.html')
@@ -240,6 +308,24 @@ def main():
         st = ip.evaluate('window.__app.S.params')
         check(st['name'] == 'Hjördis' and st['nameManual'] is True and st['text']['top'] == 'WISMAR', f"Intern: Name von Hand bleibt ({st['name']}), geleerter Text oben folgt dem Ort ({st['text']['top']})")
         check(ip.input_value('[data-p="text.top"]') == 'WISMAR', 'Intern: Feld „Text oben“ zeigt WISMAR')
+
+        # ------------------------------------------------------------ 9. Interne Fassung: „Modell erzeugen“ wartet auf den Ort
+        ip.evaluate(tippe, ['[data-p="name"]', ''])
+        ortsabfrage['art'] = 'warten'
+        n0 = stats['overpass']
+        ip.fill('#q', '54.0887, 12.1405')
+        ip.click('#btn-search')
+        ip.click('#btn-build')
+        ip.wait_for_timeout(1500)
+        check(ip.evaluate('window.__app.S.busy') and stats['overpass'] == n0 and len(ortsabfrage['offen']) == 1, 'Intern, Koordinaten und sofort „Modell erzeugen“: Die Berechnung wartet auf den Ort')
+        beantworten()
+        ip.wait_for_function('window.__app.S.built && !window.__app.S.busy', timeout=240000)
+        b = ip.evaluate('window.__app.S.builtParams')
+        check(b['name'] == 'Rostock' and b['text']['top'] == 'ROSTOCK', f"… Modell mit Ort {b['name']} und Text oben {b['text']['top']}")
+        # Auftrag ohne Ort und Überschrift (Fall 7): Der Name kommt beim Öffnen dazu, der Rahmen bleibt, wie er bestellt wurde
+        ip.evaluate("(p) => window.__app.openOrder({ version: '3.7', params: p })", {**b, 'name': '', 'text': {**b['text'], 'top': '', 'topManual': False}})
+        ip.wait_for_function("window.__app.S.params.name === 'Rostock'", timeout=6000)
+        check(ip.evaluate('window.__app.S.params.text.top') == '' and ip.input_value('[data-p="text.top"]') == '', 'Intern, Auftrag ohne Überschrift: Der Name kommt dazu, der Rahmen bleibt ohne Schrift')
 
         check(not errors, f'keine Fehler auf den Seiten {errors[:3]}')
         check(not stats['other'], f"keine unerwarteten Abrufe {stats['other'][:3]}")

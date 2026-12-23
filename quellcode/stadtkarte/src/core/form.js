@@ -7,26 +7,34 @@
 // Druckregeln (Plan vom 22.12.2026), gerechnet in Modell-mm, also passend zu jedem Maßstab:
 //   - Was schmaler ist als DROP, fällt weg (Zierrat) – außer der Spitze, sonst schrumpfte der Turm bei großen Ausschnitten.
 //   - Was frei steht, ist mindestens 0,6 bis 1,2 mm dick – je höher es über seine Umgebung ragt, desto dicker.
+//   - Türme ragen höchstens rund sechsmal so hoch frei auf, wie sie breit sind (seit 3.7, bis 1,9 mm Breite). Das sind etwa
+//     die echten Proportionen; ohne die Regel wären sie doppelt so schlank, weil alle Gebäude doppelt so hoch sind.
 //   - Turmhelme laufen nicht ins Nichts aus: Sie werden nach oben schlanker, aber nicht dünner als 0,45 mm. Damit der
-//     Slicer die letzten Millimeter auch druckt, steckt darin am Ende noch ein Kern von 0,76 mm (spitzen.js).
+//     Slicer die letzten Millimeter auch druckt, steckt darin am Ende noch ein Kern von 0,76 mm (spitzen.js). Bei langen,
+//     schlanken Helmen sähe der wie ein Rohr aus; sie werden deshalb gleichmäßig schlanker und enden 0,78 mm breit (seit 3.7).
 //   - Teile, die in der Luft beginnen, stehen auf dem Teil darunter. Kragt eins weiter aus, als der Drucker ohne
 //     Stütze schafft, bekommt es eine Schräge von 45 Grad; schwebt es, reicht es bis zum Boden.
 //     Nur Durchfahrten (offen: true) bleiben unten offen.
 //
 // Teil: { r: [[x, y], …] Umriss in m (Osten, Norden, vom Ankerpunkt aus), l: [Löcher], z0, z1 (m über dem Boden:
 //   Unterkante, Traufe), d: Dachform (DACH), h: Dachhöhe in m, w: Richtung in Grad (First bzw. Gefälle, gegen den
-//   Uhrzeigersinn ab Osten), offen, min: eigene Mindestbreite in mm, fest: nie weglassen }
+//   Uhrzeigersinn ab Osten), offen, min: eigene Mindestbreite in mm, fest: nie weglassen, nadel: Helm läuft ganz spitz zu }
 // Aufriss: Für Tore, Brücken und Bogenwände ist die Ansicht einfacher als der Grundriss. riss() macht aus einer Ansicht
 //   (mit Durchfahrten als Löchern oder Buchten) eine Wand: { riss: [[s, z], …], loch: [[…]], m: [x, y], w, tief }.
 import * as G from './geo.js';
 import { mabr } from './buildings.js';
 import { slimCores } from './spitzen.js';
+import { toMM } from './hoehe.js';
 
 const EPS = 0.015; // mm: Teile minimal überlappen lassen, damit keine Ritzen entstehen (wie lod2.js)
 const DROP = 0.35; // mm: schmalere Teile druckt die 0,4-mm-Düse nicht
 const REACH = 0.4; // mm: so weit darf ein Teil ohne Schräge überstehen (knapp eine Bahn)
 const WIDE = 1.2; // mm: dicker muss nichts werden
 const PIER = 0.5; // mm: so dick bleiben Pfeiler neben Durchfahrten (gut eine Bahn)
+const RATIO = 6; // so viele Male so hoch wie breit ragt ein Turm höchstens frei auf
+const TOWER = 1.9; // mm: breiter macht ihn diese Regel nicht
+const APART = 0.35; // mm: so viel Luft bleibt dabei zwischen zwei Türmen
+const BLUNT = 0.78; // mm: so breit endet ein langer, schlanker Turmhelm (das druckt Arachne noch)
 
 /** Mindestbreite (mm) eines Teils, das free mm frei steht (samt allem, was darauf sitzt). */
 const slim = (free) => Math.min(WIDE, 0.6 + 0.06 * Math.max(0, free));
@@ -51,6 +59,18 @@ const area = (r) => { let a = 0; for (let i = 0, n = r.length; i < n; i++) { con
 const orient = (r, ccw) => ((area(r) > 0) === ccw ? r : r.slice().reverse());
 const boxOf = (r) => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const q of r) { if (q[0] < a) a = q[0]; if (q[1] < b) b = q[1]; if (q[0] > c) c = q[0]; if (q[1] > d) d = q[1]; } return [a, b, c, d]; };
 const hit = (a, b, m) => a[0] < b[2] + m && b[0] < a[2] + m && a[1] < b[3] + m && b[1] < a[3] + m;
+
+/** Abstand zweier Umrisse (mm), 0 wenn sie sich berühren oder überlappen. */
+function gapOf(a, b) {
+  const inside = (r, [x, y]) => { let s = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const p = r[i], q = r[j]; if ((p[1] > y) !== (q[1] > y) && x < ((q[0] - p[0]) * (y - p[1])) / (q[1] - p[1]) + p[0]) s = !s; } return s; };
+  if (a.some((q) => inside(b, q)) || b.some((q) => inside(a, q))) return 0;
+  let d = Infinity;
+  for (const [u, v] of [[a, b], [b, a]]) for (const [x, y] of u) for (let i = 0, n = v.length; i < n; i++) {
+    const p = v[i], q = v[(i + 1) % n], dx = q[0] - p[0], dy = q[1] - p[1], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / l)) : 0;
+    d = Math.min(d, Math.hypot(x - p[0] - t * dx, y - p[1] - t * dy));
+  }
+  return d;
+}
 
 /** Schwerpunkt eines Rings. */
 function center(r) {
@@ -128,8 +148,8 @@ function planesOf(form, box, z1, h, dir) {
   return out;
 }
 
-/** Ein Teil als Körper (Z in Schichten). cs: Grundriss in mm, zu: Unterkante, z1: Traufe, h: Dachhöhe (mm). */
-function solidOf(cs, form, zu, z1, h, dir) {
+/** Ein Teil als Körper (Z in Schichten). cs: Grundriss in mm, zu: Unterkante, z1: Traufe, h: Dachhöhe (mm), nadel: Helm ganz spitz. */
+function solidOf(cs, form, zu, z1, h, dir, nadel) {
   const U = G.ZU, bottom = zu / U;
   const up = (top) => { const e = G.track(cs.extrude((top - zu) / U)), t = G.track(e.translate([0, 0, bottom])); G.free(e); return t; };
   if (!(h > 0.05) || !form || form === 'flach') return up(z1 + (h > 0 ? h : 0));
@@ -174,7 +194,12 @@ function solidOf(cs, form, zu, z1, h, dir) {
     // Steile Helme: zusätzliche Stützstellen unter der Spitze für die Mindestbreite (flache Dächer enden von selbst breit)
     const ts = new Set(prof.map((q) => q[1])), steep = form !== 'kuppel' && h > 1.5 * w;
     if (steep) for (const d of [0, 1, 2, 3.5, 5, 7]) if (d < h) ts.add(1 - d / h);
-    const lv = [...ts].sort((a, b) => a - b).map((t) => [steep ? Math.max(at(t), Math.min(1, tip((1 - t) * h) / w)) : at(t), (z1 + t * h) / U]);
+    // Liefe ein spitzer Helm ins Nichts aus, wäre er auf den obersten pipe mm dünner als BLUNT und bekäme dort ein Rohr. Ist es
+    // länger als 1,5 bis 2,5 mm, läuft er stattdessen gleichmäßig auf BLUNT zu – sofern er unten breit genug ist (ab 1,1 bis 1,4 mm),
+    // sonst würde ein Klotz daraus
+    const pipe = (h * BLUNT) / w, part = (v) => Math.max(0, Math.min(1, v));
+    const end = steep && !nadel && (form === 'spitz' || form === 'helm') ? (part(pipe - 1.5) * part((w - 1.1) / 0.3) * BLUNT) / w : 0;
+    const lv = [...ts].sort((a, b) => a - b).map((t) => [steep ? Math.max(end + (1 - end) * at(t), Math.min(1, tip((1 - t) * h) / w)) : at(t), (z1 + t * h) / U]);
     const m = loft(r, [[1, bottom], ...lv]);
     parts.push(m || up(z1));
   }
@@ -183,20 +208,20 @@ function solidOf(cs, form, zu, z1, h, dir) {
 
 /**
  * Teile in Modell-mm: Umrisse gedreht und verschoben, Höhen im Maßstab, zu Feines entfernt, zu Dünnes verstärkt.
- * at(x, y): Punkt in m -> mm; k: mm je m in der Höhe; s: mm je m in der Fläche.
+ * at(x, y): Punkt in m -> mm; k: Höhenmaßstab aus hoehe.js (mm je m oder Funktion m -> mm); s: mm je m in der Fläche.
  */
 export function placeParts(teile, at, s, k) {
-  const list = [];
+  const list = [], up = toMM(k), even = typeof k !== 'function';
   for (const t of teile) {
     if (t.riss) {
       // Ansicht: s längs der Wand, z nach oben; die Tiefe steht quer dazu
       const o = at(...t.m), c = Math.cos((t.w * Math.PI) / 180), q = Math.sin((t.w * Math.PI) / 180);
       const e = at(t.m[0] + c, t.m[1] + q), L = Math.hypot(e[0] - o[0], e[1] - o[1]), dir = [(e[0] - o[0]) / L, (e[1] - o[1]) / L];
-      const xs = t.riss.map((p) => p[0] * L), top = Math.max(...t.riss.map((p) => p[1])) * k;
+      const xs = t.riss.map((p) => p[0] * L), top = up(Math.max(...t.riss.map((p) => p[1])));
       const w = Math.max(t.tief * L, t.min || 0.6);
       const quad = (a, b, d) => [[a, -d / 2], [b, -d / 2], [b, d / 2], [a, d / 2]].map(([u, v]) => [o[0] + u * dir[0] - v * dir[1], o[1] + u * dir[1] + v * dir[0]]);
       const ring = quad(Math.min(...xs), Math.max(...xs), w);
-      list.push({ t, ring, holes: [], box: mabr(ring), bb: boxOf(ring), z0: 0, z1: top, h: 0, top, w, grow: 0, wall: { o, dir, L, k, quad } });
+      list.push({ t, ring, holes: [], box: mabr(ring), bb: boxOf(ring), z0: 0, z1: top, h: 0, top, w, grow: 0, wall: { o, dir, L, up, quad } });
       continue;
     }
     const ring = orient(t.r.map(([x, y]) => at(x, y)), true);
@@ -210,7 +235,7 @@ export function placeParts(teile, at, s, k) {
     let w = thin ? Math.min(box.short, thick(G.poly2([ring, ...holes], 'NonZero'), box.short)) : box.short;
     // Zinnenkranz oder Brüstung: lieber eine volle Platte als ein dicker Ring
     if (holes.length && w < 0.6 && box.long < 6) { holes = []; w = box.short; }
-    list.push({ t, ring, holes, box, bb: boxOf(ring), z0: t.z0 * k, z1: t.z1 * k, h: (t.h || 0) * k, top: top * k, w, wide: thin && box.short >= DROP });
+    list.push({ t, ring, holes, box, bb: boxOf(ring), z0: up(t.z0), z1: up(t.z1), h: even ? (t.h || 0) * k : up(top) - up(t.z1), top: up(top), w, wide: thin && box.short >= DROP });
   }
   // Zu Feines fällt weg, nur die Spitze nicht: Was bis in die obersten 10 Prozent reicht, wird unten dicker statt entfernt
   const peak = Math.max(0, ...list.map((q) => q.top));
@@ -218,21 +243,39 @@ export function placeParts(teile, at, s, k) {
   for (const q of keep) {
     if (q.wall) continue;
     // Wie weit ragt q frei auf? Oben zählt mit, was darauf sitzt; unten hält der höchste Nachbar, der daneben steht
-    let near = 0, up = q.top;
+    let near = 0, high = q.top;
     for (const o of keep) {
       if (o === q || !hit(q.bb, o.bb, 0.6)) continue;
       const inside = o.bb[0] > q.bb[0] - 0.05 && o.bb[1] > q.bb[1] - 0.05 && o.bb[2] < q.bb[2] + 0.05 && o.bb[3] < q.bb[3] + 0.05;
       const cx = (o.bb[0] + o.bb[2]) / 2, cy = (o.bb[1] + o.bb[3]) / 2, over = cx > q.bb[0] && cx < q.bb[2] && cy > q.bb[1] && cy < q.bb[3];
-      if (over && o.top > q.top && o.z0 >= q.z0 - 1e-6) up = Math.max(up, o.top);
+      if (over && o.top > q.top && o.z0 >= q.z0 - 1e-6) high = Math.max(high, o.top);
       else if (!inside && o.top < q.top - 1e-6) near = Math.max(near, o.top);
     }
-    const need = q.t.min != null ? q.t.min : slim(up - Math.max(near, Math.min(q.z0, q.top)));
+    const free = high - Math.max(near, Math.min(q.z0, q.top)), need = q.t.min != null ? q.t.min : slim(free);
     q.grow = Math.max(0, (need - q.w) / 2);
+    // Turm, der am Boden steht: höchstens RATIO-mal so hoch wie breit (nicht bei verwinkelten Grundrissen und Höfen)
+    q.more = q.t.min != null || q.wide || q.z0 > 0.05 ? 0 : Math.max(0, (Math.min(TOWER, free / RATIO) - q.w) / 2 - q.grow);
   }
+  // Dabei wachsen Türme, die dicht beieinander stehen, nicht zusammen (Marktkirche Goslar)
+  for (const q of keep) {
+    if (!(q.more > 0)) continue;
+    for (const o of keep) {
+      if (o === q || o.wall || o.z0 > 0.05 || o.top < 0.6 * q.top || !hit(q.bb, o.bb, 2 * TOWER)) continue;
+      const gap = gapOf(q.ring, o.ring);
+      if (gap > 0.02) q.more = Math.min(q.more, Math.max(0, (gap - APART) / 2 - Math.max(q.grow, o.grow)));
+    }
+  }
+  for (const q of keep) if (q.more > 0) q.grow += q.more;
   // Was genau auf einem verstärkten Teil steht (Helm auf dem Turm), wächst mit
   for (const q of keep.slice().sort((a, b) => a.z0 - b.z0)) {
     if (!(q.z0 > 0) || q.wall) continue;
-    for (const o of keep) if (o !== q && o.grow > q.grow && Math.abs(o.z1 - q.z0) < 0.6 && hit(q.bb, o.bb, 0) && q.w > 0.7 * o.w && q.w < 1.4 * o.w) q.grow = o.grow;
+    for (const o of keep) {
+      if (o === q || !(o.grow > q.grow)) continue;
+      if (Math.abs(o.z1 - q.z0) < 0.6 && hit(q.bb, o.bb, 0) && q.w > 0.7 * o.w && q.w < 1.4 * o.w) q.grow = o.grow;
+      // … ebenso ein Umgang rings um einen verbreiterten Turm (Leuchttürme), sonst verschwände er darin
+      const x = (q.bb[0] + q.bb[2]) / 2, y = (q.bb[1] + q.bb[3]) / 2;
+      if (o.more > 0 && q.z0 < o.z1 + 0.6 && q.w > 0.7 * o.w && q.w < 2.5 * o.w && x > o.bb[0] && x < o.bb[2] && y > o.bb[1] && y < o.bb[3]) q.grow = o.grow;
+    }
   }
   return keep;
 }
@@ -259,8 +302,8 @@ function doors(t, mm) {
 
 /** Wand aus einer Ansicht: Körper (Z in Schichten) und die Stellen, an denen sie am Boden steht. */
 function wallOf(q, zb, zLow) {
-  const { o, dir, L, k, quad } = q.wall, U = G.ZU;
-  const map = (r) => r.map(([a, z]) => [a * L, (z <= 1e-6 ? zLow : zb + z * k) / U]);
+  const { o, dir, L, up, quad } = q.wall, U = G.ZU;
+  const map = (r) => r.map(([a, z]) => [a * L, (z <= 1e-6 ? zLow : zb + up(z)) / U]);
   const face = G.poly2([orient(map(q.t.riss), true), ...doors(q.t, L).map((r) => orient(map(r), false))], 'NonZero');
   if (face.isEmpty()) return null;
   const d = q.w + 2 * EPS, e = G.track(face.extrude(d));
@@ -323,7 +366,7 @@ export function buildForm(list, zb, zLow) {
             const st = [];
             for (let i = 1; i <= 60; i++) {
               const c = G.offset2(q.cs, -i * G.LAYER, 'Round', 24);
-              if (c.isEmpty()) break;
+              if (c.isEmpty() || G.offset2(c, -0.2, 'Miter').isEmpty()) break; // dünner als eine Bahn: ein Punkt in der Luft
               const z = zb + q.z0 - i * G.LAYER;
               st.push(G.track(G.track(c.extrude(1.02)).translate([0, 0, z / G.ZU])));
               if (G.diff2(c, held(z - zb)).area() < 0.02) break;
@@ -334,7 +377,7 @@ export function buildForm(list, zb, zLow) {
         }
       }
     }
-    const m = solidOf(q.cs, q.t.d, zu, zb + q.z1, q.h, q.t.w);
+    const m = solidOf(q.cs, q.t.d, zu, zb + q.z1, q.h, q.t.w, q.t.nadel);
     if (m && !m.isEmpty()) solids.push(m);
     if (onGround) ground.push(q.cs);
   }
@@ -342,7 +385,7 @@ export function buildForm(list, zb, zLow) {
   let mesh = G.track(G.union3(solids).simplify(0.002));
   const top = G.bbox3(mesh)[5], foot = G.union2(items.map((q) => q.cs));
   // Spitzen und schlanke Türme verstärken, aber nur über Durchfahrten: Torpfeiler bleiben schmal
-  const open = Math.max(0, ...items.map((q) => (q.wall ? Math.max(0, ...(q.t.loch || []).flat().map((p) => p[1])) * q.wall.k : q.t.offen ? q.z0 : 0)));
+  const open = Math.max(0, ...items.map((q) => (q.wall ? q.wall.up(Math.max(0, ...(q.t.loch || []).flat().map((p) => p[1]))) : q.t.offen ? q.z0 : 0)));
   const core = slimCores(mesh, zb + open);
   if (core) mesh = G.track(G.union3([mesh, core.mesh]).simplify(0.002));
   if (core && core.ground) ground.push(core.ground);

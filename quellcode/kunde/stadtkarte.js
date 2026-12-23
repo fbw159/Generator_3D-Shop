@@ -7,7 +7,7 @@
 // des Generators und kann im internen Generator nach dem Öffnen des Auftrags geändert werden. Rechenweg, Datenabruf und Auftragsdatei kommen aus der
 // internen Fassung (stadtkarte/src/ui/engine.js). Wahrzeichen (seit 3.3) sind immer an; welche auf der Karte stehen, sagt
 // in der 3D-Ansicht die Zeile „Auf Ihrer Karte“ – ohne eingetragene Marken und ohne Bauwerke mit offener Rechtefrage.
-import { withDefaults, planGeometry, fmtCoord, DEFAULTS, applyPlace } from '../stadtkarte/src/core/model.js';
+import { withDefaults, planGeometry, fmtCoord, DEFAULTS, applyPlace, forgetPlace } from '../stadtkarte/src/core/model.js';
 import { BLOCK_MPMM } from '../stadtkarte/src/core/buildings.js';
 import { FOOTWAY_MPMM } from '../stadtkarte/src/core/features.js';
 import { printLines } from '../stadtkarte/src/core/druck.js';
@@ -207,10 +207,10 @@ async function doSearch() {
 }
 
 // Ort und Überschrift (seit 2.9): Der Ort folgt immer der gewählten Adresse – auch nach dem Neuladen der Seite
-// und wenn die Karte von Hand in einen anderen Ort geschoben oder per Koordinaten gesetzt wird (dann fragt
-// S.follower nach dem Ort in der Kartenmitte). Die Überschrift folgt dem Ort, bis jemand selbst etwas ins Feld
-// tippt (p.text.topManual, wird mit den Einstellungen und im Auftrag gespeichert); ein geleertes Feld ist
-// wieder automatisch.
+// und wenn die Karte von Hand in einen anderen Ort geschoben oder per Koordinaten gesetzt wird. Dann fragt
+// S.follower nach dem Ort in der Kartenmitte; antwortet niemand, bleibt er leer (seit 3.7, vorher blieb der alte
+// stehen). Die Überschrift folgt dem Ort, bis jemand selbst etwas ins Feld tippt (p.text.topManual, wird mit den
+// Einstellungen und im Auftrag gespeichert); ein geleertes Feld ist wieder automatisch.
 function pick(it) {
   const p = S.params;
   S.search = it;
@@ -225,9 +225,14 @@ function pick(it) {
   changed();
 }
 
-/** Ort aus der Rückwärtssuche (Kartenmitte) übernehmen. */
+/** Ort aus der Rückwärtssuche (Kartenmitte) übernehmen; leer: Er ließ sich nicht bestimmen. */
 function onPlace(place) {
-  if (applyPlace(S.params, place)) changed();
+  const p = S.params;
+  if (place) { if (applyPlace(p, place)) changed(); return; }
+  const bare = !p.text.topManual && !!p.text.top;
+  if (!forgetPlace(p)) return;
+  changed();
+  if (bare) toast('Den Ort zu dieser Stelle können wir gerade nicht bestimmen. Bitte tragen Sie die Überschrift selbst ein.', 8000);
 }
 
 // ------------------------------------------------------------------ Karte und Markierung
@@ -341,20 +346,25 @@ async function toView() {
 function toDesign() {
   S.phase = 'gestalten';
   showPhase();
+  if (!S.follower.ref) S.follower.moved(S.params.center.lat, S.params.center.lon);   // Ort unbekannt: noch einmal versuchen
 }
 
 /** Daten laden (falls nötig) und das Modell rechnen. Ergebnis: true, wenn es geklappt hat. */
 async function build() {
   if (S.busy) return false;
-  const p = JSON.parse(JSON.stringify(S.params));
   S.busy = true;
   S.abort = new AbortController();
+  const signal = S.abort.signal;
   const title = 'Ihr 3D-Modell wird berechnet';
   busy(title, 'Kartendaten laden …', 0.02, cancel);
   runStart(RUN, running());
   try {
+    // Wird der Ort der Kartenmitte gerade erst nachgefragt, kurz warten: Er steht auf dem Rahmen und im Auftrag
+    await S.follower.settled(8000, signal);
+    if (signal.aborted) throw new DOMException('Abgebrochen', 'AbortError');
+    const p = JSON.parse(JSON.stringify(S.params));
     const res = await buildMap(S, p, {
-      signal: S.abort.signal,
+      signal,
       // Beim Laden steht nur „Kartendaten laden …“ da, keine Dienste und Quellen (Wunsch 16.12.2026); dass die
       // Kartenserver ausgelastet sind und wann es weitergeht, sehen Kund:innen weiterhin. Die Quellenangaben
       // stehen auf der Karte, der Rückseite und in LIESMICH.txt.
@@ -432,7 +442,7 @@ function summary(p) {
   const m = p.marker;
   return [
     ['Produkt', '3D-Stadtkarte'],
-    ['Ort', `${p.name || 'ohne Namen'} (${p.center.lat.toFixed(5)}, ${p.center.lon.toFixed(5)})`],
+    ['Ort', p.name ? `${p.name} (${p.center.lat.toFixed(5)}, ${p.center.lon.toFixed(5)})` : `${p.center.lat.toFixed(5)}, ${p.center.lon.toFixed(5)}`],
     ['Ausschnitt', `${fmtKm(p.groundWidth)} breit, Maßstab 1:${fmtNum(plan.ratio)}, ${p.include.footways && withPaths(plan) ? 'mit Fuß- und Radwegen' : 'ohne Fuß- und Radwege'}${widerThanNormal(p) ? ` – größerer Ausschnitt gewählt${plan.mpmm > BLOCK_MPMM ? ', Häuser als Blöcke' : ''}` : ''}`],
     ...(onMap ? [['Auf Ihrer Karte', onMap]] : []),
     ['Form und Größe', `${SHAPES[p.shape]}, ${sizeLabel(p.shape, p.width)}`],
@@ -545,7 +555,8 @@ function init() {
   S.follower = new PlaceFollower(onPlace);
   // Gespeicherter Stand: einmal nachsehen, ob der Ort noch zur Kartenmitte passt (bis 2.8 blieb er nach dem
   // Neuladen hängen); neuer Besuch: Rostock ist bekannt
-  if (saved) S.follower.moved(S.params.center.lat, S.params.center.lon);
+  if (saved && S.params.name) S.follower.check(S.params.center.lat, S.params.center.lon);
+  else if (saved) S.follower.moved(S.params.center.lat, S.params.center.lon); // Ort war beim letzten Mal nicht zu bestimmen
   else S.follower.known(S.params.center.lat, S.params.center.lon);
   sucher = new Sucher($('#pane-karte'), { onChange: onSection, onMarker, maxWidth: (p) => gwMax(p) });
   preview = new Preview($('#view3d'));

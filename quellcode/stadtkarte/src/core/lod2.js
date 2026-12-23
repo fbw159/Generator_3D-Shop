@@ -20,7 +20,7 @@
 //   ring = [lat, lon, h, lat, lon, h, …] (Höhe h in m, gleicher Bezug wie base = Bodenhöhe des
 //   Gebäudes). Der erste Ring einer Dachfläche ist der Umriss, weitere sind Löcher.
 import * as G from './geo.js';
-import { heightRule, heightScale } from './hoehe.js';
+import { heightRule, heightScale, toMM } from './hoehe.js';
 
 const EPS = 0.015; // mm: Dachflächen minimal überlappen lassen, damit keine Ritzen entstehen
 // Fast ebene Flächen (Höhenunterschied im Modell unter FLAT_TOL mm) werden waagerecht auf ihrer
@@ -100,7 +100,7 @@ export function prepareLod2(data, proj) {
  * Gebäudekörper. ctx: { scale (mm/m), layers (bldScale, bldMin, bldMax), MA, M, minF, S0,
  *   bands: [{ t, cs }], baseLevel(ringsMM) -> Geländestufe in Schichten (0 ohne Gelände),
  *   rule: Höhenregel (hoehe.js; fehlt sie, gilt layers.bldMax für alle) }.
- * Je Gebäude möglich (wahrzeichen.js): k = fester Höhenmaßstab in mm je m (Wahrzeichen, Kirchen – alle Teile gleich).
+ * Je Gebäude möglich (wahrzeichen.js): up = eigener Höhenmaßstab aus hoehe.js (Wahrzeichen, Kirchen – für alle Teile derselbe).
  * Ergebnis: { all: CrossSection (Grundrisse), mesh: Manifold (Schichteinheiten), ranges, zTop (mm), stats }
  *
  * Jede Dachfläche behält ihre Ebene. Statt jede Fläche einzeln als Prisma zu bauen und alle Prismen
@@ -129,17 +129,17 @@ export function buildLod2(list, ctx) {
     for (const f of b.faces) stats.roofTypes[f.roofType || '?'] = (stats.roofTypes[f.roofType || '?'] || 0) + 1;
     stats.maxTopM = Math.max(stats.maxTopM, b.top);
     // Höhenmaßstab je Gebäude: gemessene Form beibehalten, nur ganz hohe bzw. winzige anpassen
-    const k = b.k || heightScale(rule, b.top, vz, false);
-    if (k < vz) stats.scaledDown++;
+    const k = b.up || heightScale(rule, b.top, vz, false), up = toMM(k);
+    if (typeof k === 'function' || k < vz) stats.scaledDown++;
     let lift = 0;
-    if (b.top * k < Lr.bldMin) { lift = Lr.bldMin - b.top * k; stats.raisedSmall++; }
+    if (up(b.top) < Lr.bldMin) { lift = Lr.bldMin - up(b.top); stats.raisedSmall++; }
     const kb = ctx.baseLevel ? ctx.baseLevel(b.faces.map((f) => f.rings[0])) : 0;
     const zb = S0 + kb * G.LAYER + lift; // Bodenhöhe des Gebäudes im Modell (mm)
     for (const f of b.faces) {
       const outer = f.rings[0];
       const area = outer.length >= 3 ? Math.abs(signedArea(outer)) : 0;
       if (area < 0.004) { stats.facesSkipped++; continue; }
-      let pl = fitPlane(f.pts3.map(([x, y, z]) => [x, y, zb + z * k]));
+      let pl = fitPlane(f.pts3.map(([x, y, z]) => [x, y, zb + up(z)]));
       if (!pl) { stats.facesSkipped++; continue; }
       // senkrechte oder fast senkrechte „Dachflächen“ (Projektion ohne Fläche) überspringen
       if (Math.hypot(pl.a, pl.b) > 25) { stats.facesSkipped++; continue; }

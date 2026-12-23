@@ -184,7 +184,7 @@ export const EIGENE_TEILE = {
   // Kugelbake, Cuxhaven: hölzernes Seezeichen auf vier Beinen, oben zwei runde Körper
   X19() {
     return [
-      teil(rect(0, 0, 9, 9, 45), 0, 0.5, 'spitz', 24), quader(0, 0, 4.6, 4.6, 45, 15, 17), zyl(0, 0, 2.5, 20.5, 22, 'kuppel', 2.4, 12), zyl(0, 0, 1.9, 24.4, 26, 'kuppel', 2.4, 12),
+      teil(rect(0, 0, 9, 9, 45), 0, 0.5, 'spitz', 24, { nadel: true }), quader(0, 0, 4.6, 4.6, 45, 15, 17), zyl(0, 0, 2.5, 20.5, 22, 'kuppel', 2.4, 12), zyl(0, 0, 1.9, 24.4, 26, 'kuppel', 2.4, 12),
     ];
   },
   // Leuchtturm Dornbusch, Hiddensee

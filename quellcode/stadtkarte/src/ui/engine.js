@@ -60,78 +60,133 @@ export async function searchPlaces(q) {
 // Ort in der Kartenmitte (Rückwärtssuche, seit 2.9)
 // ---------------------------------------------------------------------------
 /**
- * Ort zu einem Punkt (Stadt, Gemeinde oder Dorf wie bei der Suche) oder null. Nominatim mit zoom=14 liefert
- * die ganze Adresskette (Stadtteil, Stadt …), placeName() wählt daraus denselben Ort wie die Suche.
+ * Ort zu einem Punkt (Stadt, Gemeinde oder Dorf wie bei der Suche) oder null, wenn dort keiner ist (z. B. auf See).
+ * Nominatim mit zoom=14 liefert die ganze Adresskette (Stadtteil, Stadt …), placeName() wählt daraus denselben Ort wie
+ * die Suche. Antwortet Nominatim nicht, wird Photon gefragt; antworten beide nicht, wirft die Funktion einen Fehler.
  */
 export async function reversePlace(lat, lon, signal) {
-  try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=14&accept-language=de&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`, { headers: { Accept: 'application/json' }, signal });
+  const ask = async (url) => {
+    const r = await fetchStart(url, { headers: { Accept: 'application/json' } }, signal, 4000);
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    const j = await r.json();
+    return r.json();
+  };
+  try {
+    const j = await ask(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=14&accept-language=de&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`);
     return (j && !j.error && placeName(j.address || {}, '')) || null;
   } catch (e) {
-    if (e.name === 'AbortError') throw e;
-    try {
-      const r = await fetch(`https://photon.komoot.io/reverse?limit=1&lang=de&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`, { signal });
-      const j = await r.json();
-      const pr = ((j.features || [])[0] || {}).properties || {};
-      return pr.city || pr.town || pr.village || pr.locality || null;
-    } catch (e2) {
-      if (e2.name === 'AbortError') throw e2;
-      return null;
-    }
+    if (signal && signal.aborted) throw e;
+    const j = await ask(`https://photon.komoot.io/reverse?limit=1&lang=de&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`);
+    const pr = ((j.features || [])[0] || {}).properties || {};
+    return pr.city || pr.town || pr.village || pr.locality || null;
   }
 }
 
 const distM = (a, b) => Math.hypot((a.lat - b.lat) * 111320, (a.lon - b.lon) * 111320 * Math.cos((((a.lat + b.lat) / 2) * Math.PI) / 180));
 
 /**
- * Behält den Ort der Kartenmitte im Blick. Nach einer Suche ist er bekannt (known). Steht die Karte danach
- * mehr als 500 m weiter (von Hand verschoben, Koordinaten eingegeben, gespeicherter Stand), fragt moved()
- * eine Sekunde später einmal nach und meldet den Ort mit onPlace(place). So bleibt es bei wenigen Anfragen
- * (Nominatim: höchstens eine je Sekunde).
+ * Behält den Ort der Kartenmitte im Blick und meldet ihn mit onPlace(Ort). Es bleibt bei wenigen Anfragen (Nominatim:
+ * höchstens eine je Sekunde):
+ *   known()    Der Ort ist bekannt (Suchtreffer, neuer Besuch).
+ *   check()    Er stimmt vermutlich (gespeicherter Stand, Auftrag): einmal nachsehen.
+ *   moved()    Die Karte steht jetzt dort. Mehr als 500 m weiter (von Hand verschoben, Koordinaten eingegeben) eine Sekunde
+ *              später nachfragen.
+ *   settled()  Vor dem Rechnen: laufende Nachfrage abwarten, denn der Ort steht auf dem Rahmen, in der Zusammenfassung und
+ *              im Auftrag.
+ * Antwortet niemand (nach einem zweiten Versuch) oder gibt es dort keinen Ort, bleibt der bisherige nur in der Nähe stehen
+ * (3 km, z. B. auf See vor Warnemünde). Weiter weg meldet onPlace(''): Kein Ort ist besser als der falsche. Bis 3.6 blieb
+ * er immer stehen („Hamburg“ für eine Karte von Rostock, 23.12.2026).
  */
 export class PlaceFollower {
-  constructor(onPlace, { minMove = 500, delay = 1000 } = {}) {
-    this.onPlace = onPlace;
-    this.minMove = minMove;
-    this.delay = delay;
-    this.ref = null;
-    this.timer = null;
-    this.ctrl = null;
+  constructor(onPlace, { minMove = 500, near = 3000, delay = 1000, again = [1500, 5000, 15000] } = {}) {
+    Object.assign(this, { onPlace, minMove, near, delay, again });
+    this.ref = null; // hier gilt der Ort; null: Ort unbekannt
+    this.job = null; // laufende Nachfrage
   }
 
-  /** Ort ist bekannt (Suchtreffer): Bezugspunkt setzen, laufende Nachfrage verwerfen. */
+  /** Der Ort ist bekannt: laufende Nachfrage verwerfen. */
   known(lat, lon) {
     this.cancel();
     this.ref = { lat, lon };
   }
 
-  cancel() {
-    clearTimeout(this.timer);
-    this.timer = null;
-    if (this.ctrl) { this.ctrl.abort(); this.ctrl = null; }
+  /** Der Ort stimmt vermutlich: einmal nachsehen (now: sofort). */
+  check(lat, lon, now = false) {
+    this.known(lat, lon);
+    this._ask(lat, lon, now ? 0 : this.delay);
   }
 
-  /** Karte steht mit der Mitte bei lat, lon: nachfragen, wenn sie weit genug weg ist (now: sofort und immer). */
+  /** Die Karte steht mit der Mitte bei lat, lon: nachfragen, wenn sie weit genug weg ist (now: sofort und immer). */
   moved(lat, lon, now = false) {
-    if (!now && this.ref && distM(this.ref, { lat, lon }) < this.minMove) return;
+    const at = { lat, lon };
+    if (!now && this.ref && distM(this.ref, at) < this.minMove) {
+      if (this.job && distM(this.job, at) >= this.minMove) this.cancel(); // war kurz woanders und ist wieder zurück
+      return;
+    }
     this.cancel();
-    this.timer = setTimeout(async () => {
-      this.timer = null;
-      const ctrl = new AbortController();
-      this.ctrl = ctrl;
-      try {
-        const place = await reversePlace(lat, lon, ctrl.signal);
-        if (ctrl.signal.aborted) return;
-        this.ref = { lat, lon };
-        if (place) this.onPlace(place, { lat, lon });
-      } catch (e) {
-        /* abgebrochen oder nicht erreichbar: Der Ort bleibt, wie er ist */
-      } finally {
-        if (this.ctrl === ctrl) this.ctrl = null;
-      }
-    }, now ? 0 : this.delay);
+    this._ask(lat, lon, now ? 0 : this.delay);
+  }
+
+  /** Laufende Nachfrage abwarten, höchstens ms. Danach ändert sich der Ort nicht mehr von selbst (außer nach Abbruch). */
+  async settled(ms = 8000, signal = null) {
+    const job = this.job;
+    if (!job) return;
+    job.again = []; // jetzt zählt nur noch diese Antwort
+    if (job.waiting) { clearTimeout(job.timer); this._run(job); }
+    let timer = null, stop = null;
+    await Promise.race([job.end, new Promise((res) => {
+      stop = res;
+      timer = setTimeout(res, ms);
+      if (signal) signal.addEventListener('abort', res, { once: true });
+    })]);
+    clearTimeout(timer);
+    if (signal) signal.removeEventListener('abort', stop);
+    if (this.job !== job || (signal && signal.aborted)) return;
+    this.cancel();
+    this._lost(job);
+  }
+
+  /** Laufende Nachfrage verwerfen. */
+  cancel() {
+    const job = this.job;
+    this.job = null;
+    if (!job) return;
+    clearTimeout(job.timer);
+    job.ctrl.abort();
+    job.done();
+  }
+
+  _ask(lat, lon, delay) {
+    const job = { lat, lon, tries: 0, again: this.again.slice(), ctrl: new AbortController(), waiting: true };
+    job.end = new Promise((res) => { job.done = res; });
+    job.timer = setTimeout(() => this._run(job), delay);
+    this.job = job;
+  }
+
+  async _run(job) {
+    job.waiting = false;
+    job.tries++;
+    let place = null, failed = false;
+    try {
+      place = await reversePlace(job.lat, job.lon, job.ctrl.signal);
+    } catch (e) { failed = true; }
+    if (this.job !== job) return; // inzwischen verworfen
+    if (failed && job.again.length) {
+      if (job.tries > 1) this._lost(job); // nach dem ersten Mal noch nicht: Ein kurzer Aussetzer soll nichts löschen
+      job.waiting = true;
+      job.timer = setTimeout(() => this._run(job), job.again.shift());
+      return;
+    }
+    this.cancel();
+    if (!place) { this._lost(job); return; }
+    this.ref = { lat: job.lat, lon: job.lon };
+    this.onPlace(place);
+  }
+
+  /** Zu dieser Stelle gibt es keinen Ort: In der Nähe gilt der bisherige weiter, sonst keiner. */
+  _lost(job) {
+    if (!this.ref || distM(this.ref, job) < this.near) return;
+    this.ref = null;
+    this.onPlace('');
   }
 }
 
@@ -625,6 +680,8 @@ export function applyOrder(S, j) {
   S.params = withDefaults(j.params);
   if (old) S.params.laser = { ...S.params.laser, enabled: false };
   if (plain) S.params.landmarks = { ...S.params.landmarks, enabled: false };
+  // Ohne Überschrift bestellt: bleibt so. Sonst trüge der Generator beim Öffnen den Ort ein (applyPlace)
+  if (!String(S.params.text.top || '').trim()) S.params.text.topManual = true;
   if (j.osm && j.osm.text) S.osm = { detail: 'full', ...j.osm };
   S.dem = j.dem && j.dem.data ? { ...j.dem, data: b64ToF32(j.dem.data) } : null;
   S.lod2 = j.laser && j.laser.lod2 ? unpack(j.laser.lod2) : null;
