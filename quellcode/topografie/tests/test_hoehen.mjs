@@ -9,15 +9,17 @@
 //   6. Leere Kacheln der Terrain Tiles: aus der nächstgröberen Zoomstufe gefüllt (Topografie und Stadtkarte)
 //   7. „All rights reserved“ (Großbritannien, Neuseeland) nur, wenn dort wirklich Terrain Tiles im Land stecken
 //   8. Mapterhorn fällt aus: Terrain Tiles wie bisher, Hinweis im Prüfbericht
+//   9. Grenzen: Tschechien und Spanien liefern jenseits der Grenze 0 m, Frankreich am Rand Löcher (Topografie, Stadtkarte)
 // Aufruf (im Ordner quellcode): node topografie/tests/test_hoehen.mjs
 import { setup, ok, done } from './lib.mjs';
-import { hoehennetz, fein, grob } from './hoehennetz.mjs';
+import { hoehennetz, fein, grob, GRENZE } from './hoehennetz.mjs';
 import { planGeometry, withDefaults } from '../src/core/proj.js';
 import { fetchDem, chooseZoom } from '../src/core/data.js';
 import { makeSampler } from '../src/core/sampler.js';
 import { buildModel, wrapCredit, TERRAIN_BACK } from '../src/core/model.js';
 import { ensureDem, orderJson, applyOrder, officialLabels } from '../src/ui/engine.js';
-import { mapterhornSources, mapterhornCredit, _test } from '../../stadtkarte/src/core/mapterhorn.js';
+import { mapterhornSources, mapterhornCredit, loadMapterhorn, _test } from '../../stadtkarte/src/core/mapterhorn.js';
+import { loadTerrain } from '../../stadtkarte/src/core/laserdata.js';
 import { fetchDem as stadtDem, chooseZoom as stadtZoom, makeSampler as stadtSampler, terrarium, dropBroken } from '../../stadtkarte/src/core/terrain.js';
 import { freeAll } from '../../stadtkarte/src/core/geo.js';
 
@@ -265,6 +267,55 @@ console.log('8. Mapterhorn fällt aus');
   N.aus.clear(); N.null();
   const D = await laden(karte(51.8, 10.6, 25));
   ok(!D.dem.outage && !note(bauen(D.params, D.dem)), 'mitten in Deutschland ohne Belang');
+}
+
+console.log('9. Grenzen');
+{
+  const quellen = (d) => (d.layers || [d]).map((l) => l.source).join();
+  /** Größter Abstand von f auf einem Streifen quer über die Grenze: fest = Breite oder Länge der Grenze, weit in Metern. */
+  const amRand = (s, f, bb, { la = null, lo = null }, weit = 200) => {
+    let d = 0;
+    for (let i = 1; i < 400; i++) for (let k = -20; k <= 20; k++) {
+      const t = i / 400, m = (k / 20) * weit / 111320;
+      const [a, o] = la !== null ? [la + m, bb[1] + (bb[3] - bb[1]) * t] : [bb[0] + (bb[2] - bb[0]) * t, lo + m / Math.cos((bb[0] * Math.PI) / 180)];
+      const v = s(a, o); d = Math.max(d, Number.isFinite(v) ? Math.abs(v - f(a, o)) : Infinity);
+    }
+    return d;
+  };
+  const rand = (S, f, wo) => amRand(makeSampler(S.dem), f, planGeometry(S.params).bbox, wo);
+  const stadt = (lat, lon, m) => { const h = m / 2 / 111320, w = h / Math.cos((lat * Math.PI) / 180), bb = [lat - h, lon - w, lat + h, lon + w]; return loadTerrain(bb, 5, { makeSampler: stadtSampler, more: loadMapterhorn, fallback: () => stadtDem(bb) }).then((dem) => ({ dem, bb, s: stadtSampler(dem) })); };
+
+  N.null(); let S = await laden(karte(50.74, 15.74, 8));
+  ok(quellen(S.dem) === 'cuzk-dmr5g,mapterhorn' && !N.n.terrain, 'Schneekoppe: Tschechien vom eigenen Dienst, Polen über Mapterhorn');
+  ok(abstand(S, fein) < 6 && rand(S, fein, { la: GRENZE.cz }) < 12, `… kein Loch auf 0 m, auch an der Grenze nicht (größte Abweichung ${zahl(Math.max(abstand(S, fein), rand(S, fein, { la: GRENZE.cz })))} m)`);
+  let T = await stadt(50.74, 15.74, 2000);
+  ok(quellen(T.dem) === 'cuzk-dmr5g,mapterhorn' && amRand(T.s, fein, T.bb, { la: GRENZE.cz }, 100) < 25, `… Stadtkarte genauso (${zahl(amRand(T.s, fein, T.bb, { la: GRENZE.cz }, 100))} m)`);
+  N.aus.add('verzeichnis'); _test.forget(); S = await laden(karte(50.74, 15.74, 8)); N.aus.clear();
+  ok(quellen(S.dem) === 'cuzk-dmr5g,terrain-tiles' && abstand(S, grob) < 110, '… ohne Mapterhorn: Polen aus den Terrain Tiles');
+
+  N.null(); S = await laden(karte(44.7, 7.1, 8));
+  ok(quellen(S.dem) === 'rgealti,mapterhorn' && !N.n.terrain, 'Monte Viso: Frankreich vom eigenen Dienst, Italien über Mapterhorn');
+  ok(abstand(S, fein) < 6 && rand(S, fein, { lo: GRENZE.fr }) < 12, `… keine Löcher am Rand der französischen Daten (${zahl(rand(S, fein, { lo: GRENZE.fr }))} m)`);
+  T = await stadt(44.7, 7.1, 2000);
+  ok(quellen(T.dem) === 'rgealti,mapterhorn' && amRand(T.s, fein, T.bb, { lo: GRENZE.fr }, 100) < 25, `… Stadtkarte genauso (${zahl(amRand(T.s, fein, T.bb, { lo: GRENZE.fr }, 100))} m)`);
+
+  // Spanien: 0 m heißt Meer oder Ausland. Portugal einmal mit, einmal ohne eigenes Geländemodell
+  N.spanien = (la, lo) => lo > -8.1; N.null(); S = await laden(karte(41.85, -8.1, 8));
+  ok(quellen(S.dem) === 'cnig-mdt05,mapterhorn' && abstand(S, fein) < 6 && rand(S, fein, { lo: -8.1 }) < 12, `Gerês: Portugal über Mapterhorn statt 0 m (${zahl(rand(S, fein, { lo: -8.1 }))} m)`);
+  N.spanien = (la, lo) => lo > -6.3; S = await laden(karte(41.5, -6.3, 8));
+  ok(quellen(S.dem) === 'cnig-mdt05,terrain-tiles' && abstand(S, (la, lo) => (lo > -6.3 ? fein : grob)(la, lo)) < 110, 'Douro: Portugal aus den Terrain Tiles statt 0 m');
+  N.aus.add('terrain'); S = await laden(karte(41.5, -6.3, 8)); N.aus.clear();
+  ok(quellen(S.dem) === 'cnig-mdt05', '… Terrain Tiles nicht erreichbar: Spanien bleibt');
+  // Mallorca: Küste mit Klippen; die Terrain Tiles sind dort unscharf und zeigen noch 60 m weit im Meer Land
+  const strand = 3.2; N.spanien = (la, lo) => lo < strand; N.weltweit = (h, la, lo) => (lo < strand + 60 / 85400 ? h : -20);
+  N.null(); S = await laden(karte(39.95, strand, 8));
+  const kueste0 = (s) => [0.001, 0.004, 0.008].every((d) => s(39.95, strand + d) === 0 && Math.abs(s(39.95, strand - d) - fein(39.95, strand - d)) < 6);
+  ok(quellen(S.dem) === 'cnig-mdt05' && kueste0(makeSampler(S.dem)) && S.dem.credits.join() === 'MDT05 © Instituto Geográfico Nacional (scne.es), CC BY 4.0', 'Mallorca: 0 m ist das Meer und bleibt, nur die spanische Quelle');
+  T = await stadt(39.95, strand, 1500);
+  ok(quellen(T.dem) === 'cnig-mdt05' && kueste0(T.s), '… Stadtkarte genauso');
+  N.weltweit = (h) => h; N.spanien = () => true; N.null();
+  S = await laden(karte(41.5, -6.3, 8));
+  ok(quellen(S.dem) === 'cnig-mdt05' && !N.n.terrain, 'mitten in Spanien: Terrain Tiles werden nicht gefragt');
 }
 
 N.zurueck();

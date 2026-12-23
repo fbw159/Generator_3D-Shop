@@ -103,6 +103,7 @@ export const TERRAIN_SOURCES = [
     label: 'MDT05 Geländemodell aus dem Laserscan (IGN España)',
     area: [35.9, -9.4, 43.8, 4.4], // Festland und Balearen (Kanaren: andere Projektion, dort Terrain Tiles)
     url: 'https://servicios.idee.es/wcs-inspire/mdt', coverage: 'Elevacion25830_5', epsg: 25830, axes: ['x', 'y'],
+    zeroSea: true, // 0 m auf dem Meer und genauso jenseits der Grenze (zeroIsLand)
     credit: 'MDT05 © Instituto Geográfico Nacional (scne.es), CC BY 4.0',
     license: 'CC BY 4.0 (IGN España, CNIG, scne.es)',
   },
@@ -111,6 +112,7 @@ export const TERRAIN_SOURCES = [
     label: 'DMR 5G Geländemodell aus dem Laserscan (ČÚZK)',
     area: [48.5, 12.05, 51.06, 18.87],
     url: 'https://ags.cuzk.gov.cz/arcgis2/rest/services/dmr5g/ImageServer/exportImage',
+    zeroNodata: true, // auch hier: jenseits der Grenze 0 m
     credit: `© ČÚZK ${YEAR} (DMR 5G), CC BY 4.0`,
     license: 'CC BY 4.0 (Český úřad zeměměřický a katastrální)',
   },
@@ -560,7 +562,9 @@ async function loadRgbTiles(src, bbox, cellM, ctx) {
 /** Gültige Werte im Abstand r (Pixel) von einer Lücke ebenfalls verwerfen. */
 function erodeData(data, w, h, r) {
   const gap = new Uint8Array(w * h);
-  for (let i = 0; i < gap.length; i++) if (!Number.isFinite(data[i])) gap[i] = 1;
+  let any = false;
+  for (let i = 0; i < gap.length; i++) if (!Number.isFinite(data[i])) { gap[i] = 1; any = true; }
+  if (!any) return;
   // waagerecht und senkrecht ausdehnen (Quadrat 2r+1)
   const tmp = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -656,6 +660,7 @@ export async function loadArcgis(src, bbox, cellM, ctx) {
   if (ctx.onProgress) ctx.onProgress(`Gelände (${src.country}) laden …${src.slow ? ' (der Dienst braucht etwas)' : ''}`, 0.22);
   const buf = await getBuffer(url, { ...ctx, timeout: 120000 });
   const t = readGeoTiff(buf, { epsg: 4326 });
+  if (src.zeroNodata) for (let i = 0; i < t.data.length; i++) if (t.data[i] === 0) t.data[i] = NaN;
   // Lage aus der Datei; ohne Angabe darin gilt der angefragte Ausschnitt
   const own = t.epsg === 4326 && t.dx < 0.1 && t.dy < 0.1 && t.x0 !== 0;
   const at = own ? t : { x0: bbox[1], y1: bbox[2], dx: (bbox[3] - bbox[1]) / t.width, dy: (bbox[2] - bbox[0]) / t.height };
@@ -676,6 +681,9 @@ async function loadWmsBil(src, bbox, cellM, ctx) {
   if (buf.byteLength !== W * H * 4) throw new Error('unerwartete Antwort des Geländedienstes');
   const f = new Float32Array(buf.slice(0));
   for (let i = 0; i < f.length; i++) if (!(f[i] > -1000 && f[i] < 1e5)) f[i] = NaN;
+  // Am Rand der Daten mischt der Dienst echte Höhen mit „keine Daten“ (−99.999): einzelne Löcher, bis 3.500 m tief.
+  // Zwei Bildpunkte und mindestens 10 m weit verwerfen (feiner als 5 m sind die Höhen im Gebirge oft nicht)
+  erodeData(f, W, H, Math.max(2, Math.ceil((10 * W) / wM)));
   return { kind: 'grid', epsg: 4326, x0: bbox[1], y1: bbox[2], dx: (bbox[3] - bbox[1]) / W, dy: (bbox[2] - bbox[0]) / H, nx: W, ny: H, data: f };
 }
 
@@ -781,6 +789,29 @@ export function fillHoles(data, nx, ny, edgeRounds, rim = null) {
 const EDGE_M = 30; // so weit wird eine Quelle über ihren Rand hinaus fortgesetzt
 
 /**
+ * Steht die 0 einer Quelle (near) auch für Land, das ihr fehlt, statt nur für das Meer? Ja, wenn dort nach einem zweiten
+ * Modell (far) irgendwo eine ganze Fläche über 5 m hoch liegt: ein Quadrat von einem Zwölftel der Karte, 100–250 m.
+ * Klippen und Kaimauern sind schmaler; an ihnen ist das gröbere zweite Modell nur unscharf.
+ */
+export function zeroIsLand(near, far, bbox) {
+  const wM = (bbox[3] - bbox[1]) * 111320 * Math.cos(((bbox[0] + bbox[2]) / 2) * D2R), hM = (bbox[2] - bbox[0]) * 110574, big = Math.max(wM, hM);
+  const need = Math.max(100, Math.min(250, big / 12)), step = Math.max(need / 4, big / 150), k = Math.ceil(need / step) + 1;
+  const nx = Math.ceil(wM / step), ny = Math.ceil(hM / step);
+  let last = new Uint8Array(nx + 2);
+  for (let j = 0; j <= ny; j++) {
+    const row = new Uint8Array(nx + 2); // Kantenlänge des größten Quadrats, das in diesem Punkt endet
+    for (let i = 0; i <= nx; i++) {
+      const la = bbox[0] + ((bbox[2] - bbox[0]) * j) / ny, lo = bbox[1] + ((bbox[3] - bbox[1]) * i) / nx;
+      if (near(la, lo) !== 0 || !(far(la, lo) > 5)) continue;
+      row[i + 1] = 1 + Math.min(row[i], last[i], last[i + 1]);
+      if (row[i + 1] >= k) return true;
+    }
+    last = row;
+  }
+  return false;
+}
+
+/**
  * Laserscan-Gelände für den Ausschnitt. cellM: Rasterweite des Geländes im Modell (m).
  * makeSampler: aus terrain.js (für die Abdeckungsprüfung). fallback: async () => DEM der Terrain Tiles.
  * more: optional async (bbox, cellM, genutzte Quellen, ctx) => DEM oder null – weitere Quelle für Lücken.
@@ -791,6 +822,8 @@ const EDGE_M = 30; // so weit wird eine Quelle über ihren Rand hinaus fortgeset
 export async function loadTerrain(bbox, cellM, { makeSampler, fallback, more, exactEdge = false, ...ctx } = {}) {
   const box = expand(bbox, Math.max(20, cellM * 4));
   const layers = [], used = [], rims = [];
+  let tt = null;
+  const tiles = () => (tt = tt || fallback()); // höchstens einmal laden
   /** Eine Quelle laden; true, wenn sie den ganzen Ausschnitt abdeckt. */
   const take = async (src) => {
     try {
@@ -798,6 +831,11 @@ export async function loadTerrain(bbox, cellM, { makeSampler, fallback, more, ex
       if (!dem) return false;
       // erst prüfen, ob die Quelle hier überhaupt Daten hat, dann Lücken (Gebäude, Wasser) füllen
       if (coverage(dem, bbox, makeSampler(dem)) < 0.02) return false;
+      if (src.zeroSea && fallback && dem.data.includes(0)) {
+        let far = null;
+        try { far = await tiles(); } catch (e) { if (e.name === 'AbortError') throw e; } // nicht erreichbar: 0 m bleibt Meer
+        if (far && zeroIsLand(makeSampler(dem), makeSampler(far), bbox)) for (let q = 0; q < dem.data.length; q++) if (dem.data[q] === 0) dem.data[q] = NaN;
+      }
       const nx = dem.kind === 'tiles' ? dem.w : dem.nx, ny = dem.kind === 'tiles' ? dem.h : dem.ny;
       const rim = exactEdge ? [] : null;
       dem.filled = fillHoles(dem.data, nx, ny, Math.min(200, Math.ceil(EDGE_M / Math.max(0.2, demCellM(dem, (bbox[0] + bbox[2]) / 2)))), rim);
@@ -844,8 +882,8 @@ export async function loadTerrain(bbox, cellM, { makeSampler, fallback, more, ex
   if (covAll < 0.999 && fallback) {
     // Lücken (Ausland, Meer ohne Laserdaten) mit den freien Terrain Tiles füllen
     try {
-      const tt = await fallback();
-      if (tt) { layers.push({ ...tt, source: 'terrain-tiles' }); credits.push(null); }
+      const dem = await tiles();
+      if (dem) { layers.push({ ...dem, source: 'terrain-tiles' }); credits.push(null); }
     } catch (e) {
       if (e.name === 'AbortError') throw e;
       if (ctx.onWarn) ctx.onWarn(`Terrain Tiles als Lückenfüller: ${e.message}`);
