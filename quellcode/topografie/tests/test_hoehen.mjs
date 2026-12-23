@@ -11,10 +11,11 @@
 //   8. Mapterhorn fällt aus: Terrain Tiles wie bisher, Hinweis im Prüfbericht
 //   9. Grenzen: Tschechien und Spanien liefern jenseits der Grenze 0 m, Frankreich am Rand Löcher (Topografie, Stadtkarte)
 //  10. Flaches Land (seit 3.5): doppelt so hoch, wo die Höhen den nackten Boden zeigen; Aufträge bis 3.4.1 wie damals
+//  11. Hügelland mindestens 3 % der Breite hoch, steile kleine Karten feiner gerundet (seit 3.6); Aufträge bis 3.5 wie damals
 // Aufruf (im Ordner quellcode): node topografie/tests/test_hoehen.mjs
 import { setup, ok, done } from './lib.mjs';
 import { hoehennetz, fein, grob, GRENZE } from './hoehennetz.mjs';
-import { planGeometry, withDefaults } from '../src/core/proj.js';
+import { fmtFactor, planGeometry, withDefaults } from '../src/core/proj.js';
 import { fetchDem, chooseZoom } from '../src/core/data.js';
 import { makeSampler } from '../src/core/sampler.js';
 import { buildModel, wrapCredit, TERRAIN_BACK, RELIEF } from '../src/core/model.js';
@@ -383,6 +384,37 @@ console.log('10. Flaches Land');
   [r, L] = await glo(68.25, 12.1, 15, (x, la, lo) => (lo < 11.953 ? wald(x, la, lo) : x)); m = flach(r, L.dem);
   const meer = flach(r, L.dem, kueste(r, 11.96));
   ok(wie(m, r, ALT) && meer.relief.flat === NEU && meer.relief.bumps === 0, `Küste: GLO-30 nur im Meer zählt nicht (${hoch(meer)})`);
+}
+
+console.log('11. Hügelland und steile kleine Karten');
+{
+  /** Dieselbe Landschaft, t-mal so flach: Hügel von 100 bis 200 m. */
+  const sanft = (d, t) => (d.layers ? { ...d, layers: d.layers.map((l) => sanft(l, t)) } : { ...d, data: d.data.map((h) => 160 + (h - 1400) / t) });
+  const huegel = (p, d, t = 6) => bauen(p, sanft(d, t)).meta, gleich = (a, b) => a.exaggeration === b.exaggeration && a.reliefMM.toFixed(1) === b.reliefMM.toFixed(1);
+  const oeffnen = async (o) => { const T = {}; applyOrder(T, JSON.parse(JSON.stringify(o))); N.null(); await ensureDem(T, T.params, planGeometry(T.params)); return T; };
+  const frueher = (j, ...weg) => { const a = JSON.parse(JSON.stringify(j)); a.version = '3.5'; for (const k of weg) delete a.dem.dem[k]; return a; };
+  const p = karte(47.1, 11.4, 8), S = await laden(p), B = planGeometry(p).dims.innerW, m = huegel(p, S.dem);
+  const m35 = huegel(p, { ...S.dem, low: undefined, fine: undefined });
+  ok(S.dem.low === RELIEF.G_LOW && S.dem.fine === true && m.reliefMM > 0.03 * B && m35.reliefMM < 0.03 * B && m.relief.limit === null, `Hügel auf 8 km, ${Math.round(m.hi - m.lo)} m Höhenunterschied: ${zahl(m.reliefMM)} statt ${zahl(m35.reliefMM)} mm`);
+  // steiler kleiner Ausschnitt: gestaucht, in Schritten von 0,01
+  const g = karte(47.1, 11.4, 5), G = await laden(g), b = bauen(g, G.dem).meta, b35 = bauen(g, { ...G.dem, low: undefined, fine: undefined }).meta;
+  const stufe = (f, s) => Math.abs(f / s - Math.round(f / s)) < 1e-6;
+  ok(b.relief.rule === 'gestaucht' && b.exaggeration < 1 && stufe(b.exaggeration, 0.01) && stufe(b35.exaggeration, 0.05) && Math.abs(b.exaggeration - b35.exaggeration) <= 0.025 + 1e-9, `Berge auf 5 km: ${zahl(b.reliefMM)} mm (${fmtFactor(b.exaggeration)}) statt ${zahl(b35.reliefMM)} mm (${fmtFactor(b35.exaggeration)})`);
+  // Aufträge aus 3.5: wie damals, ohne neuen Abruf; „Daten neu laden“ stellt um; neue behalten ihre Höhe
+  for (const [q, L, bau, neu, alt, was] of [[p, S, huegel, m, m35, 'Hügel'], [g, G, (x, d) => bauen(x, d).meta, b, b35, 'Berge']]) {
+    const j = JSON.parse(orderJson(L, q, true));
+    let T = await oeffnen(frueher(j, 'low', 'fine')), a = bau(T.params, T.dem);
+    ok(!N.urls.length && gleich(a, alt), `${was}, Auftrag aus 3.5: ${zahl(a.reliefMM)} mm wie damals, kein Abruf`);
+    T.dem = null; await ensureDem(T, T.params, planGeometry(T.params)); a = bau(T.params, T.dem);
+    ok(gleich(a, neu), `… „Daten neu laden“: ${zahl(a.reliefMM)} mm`);
+    T = await oeffnen(j); a = bau(T.params, T.dem);
+    ok(!N.urls.length && gleich(a, neu), '… neuer Auftrag hin und zurück: gleiche Höhe, kein Abruf');
+  }
+  // überall: Deutschland, große Karten und Terrain Tiles
+  for (const [q, t, was] of [[karte(51.8, 10.6, 8), 6, 'Deutschland (DGM5)'], [karte(47.1, 11.4, 40), 14, '40 km (Terrain Tiles)']]) {
+    const L = await laden(q), x = huegel(q, L.dem, t), y = huegel(q, { ...L.dem, low: undefined, fine: undefined }, t);
+    ok(x.reliefMM > y.reliefMM * 1.1 && x.reliefMM > 0.027 * B, `${was}, ${Math.round(x.hi - x.lo)} m Höhenunterschied: ${zahl(x.reliefMM)} statt ${zahl(y.reliefMM)} mm`);
+  }
 }
 
 N.zurueck();

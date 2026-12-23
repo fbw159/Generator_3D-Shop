@@ -18,9 +18,9 @@ export const RELIEF = {
   // Ziel-Reliefhöhe als Anteil der Geländebreite im Modell: von G_MIN (fast eben) bis G_MAX (Hochgebirge),
   // dazwischen nach dem Höhenunterschied im Ausschnitt mit der Kennhöhe D0 (m)
   G_MIN: 0.020, G_MAX: 0.085, D0: 1500,
-  // Zuschlag für niedriges Gelände (seit 3.6): fast ebenes Land 3 statt 2 % der Breite, damit Kliffküsten und Hügelland zu
-  // sehen und zu fühlen sind. Er klingt mit der Kennhöhe D_LOW (m) ab – Mittelgebirge und Alpen bleiben, wie sie waren
-  G_LOW: 0.010, D_LOW: 400,
+  // Zuschlag für niedriges Gelände (seit 3.6): 3 statt 2 % der Breite, damit Kliffküsten und Hügelland zu sehen und zu
+  // fühlen sind. Er nimmt gleichmäßig ab und ist bei D_LOW Metern Höhenunterschied null – Mittelgebirge und Alpen bleiben
+  G_LOW: 0.010, D_LOW: 600,
   // Maßstabsgetreu (1-fach) bleibt es bis zu dieser Reliefhöhe (Anteil der Breite); darüber wird gestaucht,
   // höchstens bis CAP (Anteil der Breite) und H_ABS (mm, Drucker und Druckzeit)
   COMFORT: 0.11, CAP: 0.15, H_ABS: 60,
@@ -39,7 +39,7 @@ export const RELIEF = {
 const STEPS = [1, 1.1, 1.2, 1.3, 1.5, 1.7, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500];
 export function niceFactor(f, fine = false) {
   if (!(f > 0)) return 1;
-  // gestaucht: in Schritten von 0,01 (bis 3.5: 0,05 – damit lagen steile kleine Karten bis zu 4 % neben ihrem Ziel)
+  // gestaucht: in Schritten von 0,01 (bis 3.5: 0,05 – damit lagen steile kleine Karten bis zu 3 mm neben ihrer Zielhöhe)
   if (f < 1) return Math.max(0.05, fine ? Math.round(f * 100) / 100 : Math.round(f * 20) / 20);
   if (f > STEPS[STEPS.length - 1]) return Math.round(f / 100) * 100;
   let best = STEPS[0];
@@ -50,7 +50,7 @@ export function niceFactor(f, fine = false) {
 /** Ziel-Reliefhöhe (mm) für einen Höhenunterschied delta (m) bei Geländebreite innerW (mm); low: Zuschlag (G_LOW oder 0). */
 export function targetRelief(delta, innerW, low = 0) {
   const R = RELIEF, d = Math.max(0, delta);
-  return innerW * (R.G_MIN + (R.G_MAX - R.G_MIN) * (1 - Math.exp(-d / R.D0)) + low * Math.exp(-d / R.D_LOW));
+  return innerW * (R.G_MIN + (R.G_MAX - R.G_MIN) * (1 - Math.exp(-d / R.D0)) + low * Math.max(0, 1 - d / R.D_LOW));
 }
 
 /**
