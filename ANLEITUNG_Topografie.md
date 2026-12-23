@@ -4,7 +4,7 @@
 
 Gebiet suchen, Breite wählen (1 km bis 6.000 km – vom Tal bis Europa), Form und Größe einstellen, „Modell erzeugen“. Der Generator lädt Höhendaten und Gewässer und baut daraus eine druckfertige Reliefkarte mit Rahmen, Beschriftung und Rückseite. Heraus kommt eine Projektdatei für Bambu Studio (P1S, Filamente, Platten und Druckeinstellungen vorbelegt), dazu STL-Einzelteile, Vorschaubild und Prüfbericht.
 
-**Generator 3D-Shop 3.5 · Stand 23.12.2026** · Teil des Generator 3D-Shop (Startseite → *Topografie erstellen*), Kundenversion: *3D-Reliefkarte*. Grundlage ist der Topografie-Generator 4.0 von Lennart ([github.com/lennartbrokate-hue/Topographie-Generator-](https://github.com/lennartbrokate-hue/Topographie-Generator-), dort unverändert); seit dem Treffen vom 21.12.2026 wird er hier weitergebaut. Rechenkern für Flächen und Körper, Projektdatei, Prüfungen, Plattenbelegung, Schlüssellöcher und Standfüße teilt sie sich mit der Stadtkarte. Mit nachgebildeten Diensten und online mit echten Daten getestet (siehe „Stand der Prüfung“) – noch ohne Bambu Studio und ohne Probedruck.
+**Generator 3D-Shop 3.6 · Stand 23.12.2026** · Teil des Generator 3D-Shop (Startseite → *Topografie erstellen*), Kundenversion: *3D-Reliefkarte*. Grundlage ist der Topografie-Generator 4.0 von Lennart ([github.com/lennartbrokate-hue/Topographie-Generator-](https://github.com/lennartbrokate-hue/Topographie-Generator-), dort unverändert); seit dem Treffen vom 21.12.2026 wird er hier weitergebaut. Rechenkern für Flächen und Körper, Projektdatei, Prüfungen, Plattenbelegung, Schlüssellöcher und Standfüße teilt sie sich mit der Stadtkarte. Mit nachgebildeten Diensten und online mit echten Daten getestet (siehe „Stand der Prüfung“) – noch ohne Bambu Studio und ohne Probedruck.
 
 **Standardfarben** (Bambu PLA Matte, Standardpalette): **Weiß** für Rahmen, Sockel und Schnee, **Marineblau** für Gewässer, Schrift und Markierung, **Grün** fürs Land, **Grau** für Fels. Eine farbige Strecke (GPX) ist **Rot** und nimmt den Platz von Grau – mehr als vier Farben fasst ein AMS nicht.
 
@@ -36,32 +36,39 @@ Gespeicherte Einstellungen aus Lennarts Generator lassen sich über **Auftrag la
 
 Früher hing die Überhöhung nur an der Kartenbreite – ein flaches und ein gebirgiges Gebiet gleicher Breite bekamen denselben Faktor, eines wurde zu flach, das andere zu hoch. Jetzt sieht der Generator das Gelände an:
 
-1. **Zielhöhe** aus dem Höhenunterschied im Ausschnitt: 2 % der Geländebreite bei fast ebenem Land bis 8,5 % im Hochgebirge (bei 176 mm Geländebreite also etwa 3,5 bis 15 mm).
-2. **Maßstabsgetreu flacher als das Ziel:** überhöhen bis zum Ziel. Zwei Bremsen: in der Ebene nie mehr als etwa 0,08 mm je Höhenmeter, mit den gröberen Terrain Tiles 0,04 mm (siehe „Flaches Land“), und nie so steil, dass Berge zu Nadeln werden (99,5 % der Hänge unter 76°).
+1. **Zielhöhe** aus dem Höhenunterschied im Ausschnitt: 3 % der Geländebreite bei niedrigem Land bis 8,5 % im Hochgebirge (bei 176 mm Geländebreite also etwa 5 bis 15 mm).
+2. **Maßstabsgetreu flacher als das Ziel:** überhöhen bis zum Ziel. Zwei Bremsen: in der Ebene nie mehr als etwa 0,08 mm je Höhenmeter, mit den gröberen Terrain Tiles 0,04 mm (siehe „Flaches Land und Hügel“), und nie so steil, dass Berge zu Nadeln werden (99,5 % der Hänge unter 76°).
 3. **Maßstabsgetreu schon so hoch wie das Ziel:** nicht überhöhen – bis 11 % der Breite bleibt das Relief, wie es ist.
 4. **Noch höher** (ein enges Tal mit 2.000 m Wänden): etwas gestaucht, höchstens 15 % der Breite.
 
-Der Faktor wird auf runde Stufen gelegt (1,3-fach, 2-fach, 30-fach …) und steht nach dem Erzeugen unter dem Regler, im Prüfbericht und auf der Rückseite. Der **Regler** macht das Relief bis zu 50 % flacher oder höher. Wer eine bestimmte Überhöhung will: *Feineinstellungen → Feste Überhöhung* (0 = Automatik).
+Der Faktor wird auf runde Stufen gelegt (1,3-fach, 2-fach, 30-fach …; gestaucht in Schritten von 0,01) und steht nach dem Erzeugen unter dem Regler, im Prüfbericht und auf der Rückseite. Der **Regler** macht das Relief bis zu 50 % flacher oder höher. Wer eine bestimmte Überhöhung will: *Feineinstellungen → Feste Überhöhung* (0 = Automatik).
 
-Beispiele mit echten Höhendaten, Karte 200 mm (Gelände 176 mm) – online gemessen am 21.12.2026, die Tiroler Werte aus den Testdaten:
+Beispiele mit echten Höhendaten, Karte 200 mm (Gelände 176 mm), gemessen am 21. und 23.12.2026, die Tiroler Werte aus den Testdaten:
 
 | Gebiet | Breite | Relief | Überhöhung |
 |---|---|---|---|
-| Garmisch (amtliches Geländemodell) | 12 km | 25 mm | 0,75-fach (gestaucht) |
+| Garmisch (amtliches Geländemodell) | 12 km | 25,6 mm | 0,79-fach (gestaucht) |
 | Inntal | 30 km | 14 mm | maßstabsgetreu |
 | Zugspitze | 40 km | 13 mm | 1,3-fach |
 | Tirol um Innsbruck | 45 km | 13,5 mm | 1,3-fach |
 | Jotunheimen (Norwegen) | 60 km | 13,5 mm | 2-fach |
-| Mecklenburg | 60 km | 5 mm | 12-fach |
-| Rügen | 75 km | 4,5 mm | 12-fach |
+| Mecklenburg | 60 km | 5,7 mm | 15-fach |
+| Rügen | 75 km | 5,7 mm | 15-fach |
 | Deutschland | 900 km | 16 mm | 30-fach |
 | Europa | 4.000 km | 10 mm | 80-fach |
 
 Bei Deutschland zählt für die Zielhöhe der Höhenunterschied ohne die wenigen höchsten Gipfel – die Alpen am Kartenrand ragen deshalb darüber hinaus, die Mittelgebirge bleiben unter etwa 9 mm. Bei Europa greift die Bremse für zu steile Hänge.
 
-**Flaches Land (seit 3.5 bis doppelt so hoch).** In den Terrain Tiles stecken Wälder und Häuser als Hügel; damit sie auf fast ebenen Karten nicht herausragen, bremst die Automatik dort bei 0,04 mm je Höhenmeter. Das Geländemodell aus dem Laserscan (Karten bis 25 km Breite) zeigt den nackten Boden, deshalb darf es doppelt so viel sein. Bis etwa 45 m Höhenunterschied wird das Relief doppelt so hoch, darüber immer weniger, ab etwa 110 m bleibt es, wie es war. Mit echten Daten gemessen am 23.12.2026, Quadrat 200 mm:
+**Flaches Land und Hügel (höher seit 3.5 und 3.6).** Zwei Regeln halten niedriges Gelände flach:
 
-| Karte | Höhenunterschied | Relief bisher → jetzt | Farbwechsel | Druckzeit (Richtwert) |
+- **Die Bremse je Höhenmeter.** In den Terrain Tiles stecken Wälder und Häuser als Hügel; damit sie nicht herausragen, sind dort höchstens 0,04 mm je Höhenmeter erlaubt. Das Geländemodell aus dem Laserscan (Karten bis 25 km Breite) zeigt den nackten Boden, deshalb darf es seit 3.5 doppelt so viel sein. Sie begrenzt Karten bis etwa 70 m Höhenunterschied, mit den Terrain Tiles bis etwa 140 m.
+- **Die Zielhöhe.** Alles darüber hielt bis 3.5 das Ziel von 2 % der Kartenbreite niedrig – auch Kliffküsten und Hügelland. Seit 3.6 sind es 3 %. Der Zuschlag nimmt mit dem Höhenunterschied gleichmäßig ab und ist bei 600 m weg: Mittelgebirge und Alpen bleiben, wie sie waren.
+
+<p><img src="bilder/topografie/huegel_alt_neu.jpg" width="80%" alt="Königsstuhl, Rostock, Hamburg und Rügen: links bis 3.5, rechts seit 3.6 mit deutlich höheren Kliffs und Hügeln"></p>
+
+Mit echten Daten gemessen am 23.12.2026, Quadrat 200 mm (vorher = bis 3.4.1):
+
+| Karte | Höhenunterschied | Relief vorher → jetzt | Farbwechsel | Druckzeit (Richtwert) |
 |---|---|---|---|---|
 | Darß, 10 km | 11 m | 0,5 → 1,0 mm | 16 → 18 | 215 → 217 min |
 | Hiddensee (Mitte), 8 km | 18 m | 0,7 → 1,4 mm | 16 → 20 | 217 → 225 min |
@@ -69,12 +76,18 @@ Bei Deutschland zählt für die Zielhöhe der Höhenunterschied ohne die wenigen
 | Warnemünde, 10 km | 30 m | 1,3 → 2,6 mm | 24 → 31 | 227 → 236 min |
 | Sylt, 15 km | 44 m | 1,8 → 3,6 mm | 26 → 30 | 230 → 237 min |
 | Müritz, 20 km | 52 m | 2,3 → 4,6 mm | 29 → 31 | 233 → 235 min |
-| Rostock, 15 km | 66 m | 2,7 → 3,9 mm | 31 → 30 | 228 → 225 min |
-| Hiddensee mit dem Dornbusch, 8 km | 71 m | 2,6 → 3,9 mm | 25 → 25 | 230 → 231 min |
-| Hamburg, 20 km | 72 m | 3,2 → 4,4 mm | 30 → 31 | 235 → 236 min |
+| Rostock, 15 km | 66 m | 2,7 → 5,4 mm | 31 → 37 | 228 → 234 min |
+| Hiddensee mit dem Dornbusch, 8 km | 71 m | 2,6 → 5,4 mm | 25 → 25 | 230 → 231 min |
+| Hamburg, 20 km | 72 m | 3,2 → 6,3 mm | 30 → 31 | 235 → 236 min |
+| Kühlung, 15 km | 129 m | 4,6 → 6,1 mm | 29 → 31 | 226 → 228 min |
+| Mecklenburg, 60 km | 130 m | 4,6 → 5,7 mm | 35 → 39 | 235 → 240 min |
+| Møns Klint, 8 km | 141 m | 4,6 → 6,2 mm | 32 → 35 | 233 → 238 min |
+| Königsstuhl, 8 km | 158 m | 4,5 → 5,9 mm | 33 → 37 | 234 → 239 min |
+| Rügen, 75 km | 163 m | 4,6 → 5,7 mm | 25 → 25 | 229 → 230 min |
 
-- **Wo es bei 0,04 mm bleibt:** auf Karten über 25 km Breite, mit ausgeschalteten amtlichen Höhen und überall dort, wo grobe Höhen auf mehr als 2 % des Landes über 5 m aus dem Boden ringsum ragen – etwa an der Grenze zu Ungarn oder Belarus, wo es kein freies Geländemodell gibt. Strände, Watt und Bodden stören nicht.
-- **Gespeicherte Aufträge** behalten ihre Reliefhöhe. „Daten neu laden“ (*Auftrag und Daten*) stellt sie auf die neue um.
+- **Wo es bei 0,04 mm je Höhenmeter bleibt:** auf Karten über 25 km Breite, mit ausgeschalteten amtlichen Höhen und überall dort, wo grobe Höhen auf mehr als 2 % des Landes über 5 m aus dem Boden ringsum ragen – etwa an der Grenze zu Ungarn oder Belarus, wo es kein freies Geländemodell gibt. Strände, Watt und Bodden stören nicht.
+- **Steile kleine Karten (seit 3.6 genauer):** Gestaucht wird in Schritten von 0,01 statt 0,05. Ein Gipfel auf 4 bis 12 km Breite liegt damit höchstens etwa 0,5 mm neben seiner Zielhöhe, vorher waren es bis zu 3 mm. An 13 Gipfeln gemessen macht das 0,8 mm weniger bis 0,5 mm mehr Höhe, zwei Farbwechsel weniger bis vier mehr und drei Minuten weniger bis sechs mehr – zu sehen ist es kaum. Triglav, 8 km: 27,4 statt 26,9 mm (0,61- statt 0,6-fach), Matterhorn, 5 km: 26,6 statt 27,4 mm. Zwischen 0,9- und 1,1-fach wird eine Karte weiterhin genau maßstabsgetreu.
+- **Gespeicherte Aufträge** behalten ihre Reliefhöhe, auch die aus 3.5. „Daten neu laden“ (*Auftrag und Daten*) stellt sie auf die neue um.
 
 ### Fels und Schnee
 
@@ -134,7 +147,7 @@ Laut Treffen vom 21.12.2026 kommt die Reliefkarte erst in **Phase 2** in den Sho
 
 <p><img src="bilder/topografie/hoehen_alt_neu.png" width="100%" alt="Triglav, Langkofel und Ätna: oben aus den Terrain Tiles, unten aus dem Laserscan mit scharfen Graten und deutlichen Kratern"></p>
 
-Alt gegen neu, mit echten Daten gemessen am 23.12.2026 (Quadrat 200 mm; alt = „Amtliche Höhen“ aus, also Terrain Tiles):
+Alt gegen neu, mit echten Daten gemessen am 23.12.2026 (Quadrat 200 mm; alt = „Amtliche Höhen“ aus, also Terrain Tiles; Reliefhöhe nach der Automatik von 3.4):
 
 | Karte | Gipfel in echt | höchster Punkt im Modell alt → neu | Relief alt → neu | Farbwechsel | Druckzeit (Richtwert) | mindestens eine Schicht Unterschied |
 |---|---|---|---|---|---|---|
@@ -153,7 +166,7 @@ Alt gegen neu, mit echten Daten gemessen am 23.12.2026 (Quadrat 200 mm; alt = �
 
 **Was man davon sieht:** auf Karten bis etwa 15 km Breite schärfere Grate, steilere Wände und klarere Täler, dazu höhere, spitzere Gipfel. In Österreich und Norwegen ist der Unterschied klein, weil die Terrain Tiles dort schon ein gutes Modell enthalten. Bei 25 km sieht man fast nichts mehr. Fels und Schnee liegen gleich (höchstens 1 Prozentpunkt Unterschied), Farbwechsel höchstens 4 mehr, Druckzeit höchstens 7 Minuten. Die Höhen laden schneller als vorher (0,1–0,7 statt 0,9–1,7 s), die Auftragsdatei bleibt etwa gleich groß (0,3–3,4 MB, an der deutschen Grenze bis 4,5 MB). Der höchste Punkt im Modell liegt etwas unter dem Gipfel, weil ein Rasterpunkt das Gelände in seinem Umkreis mittelt.
 
-**Die Automatik** stellt mit den genaueren Höhen dieselbe Überhöhung ein, nur zwei steile kleine Karten rutschen beim Runden eine Stufe tiefer (Triglav und Kriváň).
+**Die Automatik** stellt mit den genaueren Höhen dieselbe Überhöhung ein. Triglav und Kriváň rutschten in 3.4 beim groben Runden eine Stufe tiefer; seit 3.6 rundet sie feiner.
 
 ## Aufbau des Modells
 
@@ -206,6 +219,7 @@ Typisch ohne Strecke: 25–50 Farbwechsel. Die Markierung sitzt am Steilhang etw
 
 ## Stand der Prüfung (23.12.2026)
 
+- **Kliffküsten, Hügelland und feineres Stauchen (3.6), mit echten Daten vor dem Hochladen gerechnet:** 36 Karten mit den Regeln von 3.5 und von 3.6 verglichen, zwölf davon in der 3D-Ansicht nebeneinander angesehen (Bild und Tabelle unter „Die Automatik“), alle Prüfberichte ohne Fehler. Höher werden zum Beispiel auch die Schlei (20 km, 6,0 statt 4,2 mm), die Sächsische Schweiz (10 km, 7,1 statt 5,9 mm) und die Mosel bei Zell (12 km, 6,9 statt 6,3 mm). Dreieck für Dreieck unverändert: Darß, Warnemünde, Sylt und Müritz (dort zählt die Bremse), Eifel 25 km, Harz und Jotunheimen 60 km, Zugspitze 40 km, Ben Nevis 15 km, Schleswig-Holstein 150 km, Deutschland und Europa.
 - **Flaches Land (3.5), mit echten Daten vor dem Hochladen gerechnet:** zwölf flache Karten von Skagen bis zur Müritz alt gegen neu (Tabelle unter „Die Automatik“), alle Prüfberichte ohne Fehler. Dreieck für Dreieck unverändert: Garmisch 12 km, Zugspitze 40 km, Triglav 8 km, Møns Klint 8 km, Königsstuhl 8 km und Kühlung 15 km, dazu Białowieża (Grenze zu Belarus) und Andau (Grenze zu Ungarn), wo jenseits der Grenze Wald in den Höhen steckt. Aufträge aus 3.4.1 ergeben dieselben Netze (fünf Testkarten verglichen).
 - **Online nach dem Hochladen von 3.5** (23.12.2026): alle acht Seiten Byte für Byte gleich mit dem geprüften Bau. Intern Sylt 15 km als Auftrag über die Startseite geöffnet: Die Hintergrundkarte steht auf Sylt, das Modell hat dieselben Netze wie vor dem Hochladen (3,6 mm, 30 Wechsel). Kundenversion Warnemünde 11 km, 18 cm (2,5 mm, 31 Wechsel); diesen Auftrag abgeschickt und intern geöffnet: Karte am richtigen Ort, kein neuer Abruf, gleiche Höhe und gleich viele Farbwechsel. Die Auftragsdatei rundet Höhen auf 0,25 m, im Druck sind das höchstens 0,01 mm. In der Stadtkarte steht die Hintergrundkarte ebenfalls auf dem Ort des Auftrags.
 - **Höhen an Landesgrenzen (3.4.1), mit echten Daten vor dem Hochladen gerechnet:** Schneekoppe 8 und 15 km, Böhmerwald (Plöckenstein), Fichtelberg, Großer Arber, Bad Schandau, Zittauer Gebirge, Monte Viso, Menton, Douro und Minho-Mündung – überall steht das Nachbarland auf seiner echten Höhe, und die beiden Modelle liegen an der Grenze meist höchstens 3,5 m auseinander (im Druck höchstens 0,06 mm). An der deutsch-tschechischen Grenze sind es wie schon in 3.4 meist 5 bis 8,5 m (rund 0,1 mm, eine halbe Schicht). Zehn Karten zum Vergleich, darunter Triglav, Watzmann und Mallorca, bestehen aus denselben Dreiecken wie in 3.4. An der Minho-Mündung meldete der Prüfbericht 0,002 cm³ Überschneidung zwischen Land und Wasser – ein Fehlalarm, seit 3.5 behoben. **Online nachgesehen** am 23.12.2026: alle acht Seiten waren Byte für Byte gleich mit dem geprüften Bau. Stadtkarten über Grenzen mit echten Daten: Teschen, Retz, Menton und Nizza ohne Löcher (Teschen vorher 0–357 m, jetzt 260–357 m; Menton vorher bis −972 m), Tui, Barcelona, Montgenèvre und Bielsa unverändert.

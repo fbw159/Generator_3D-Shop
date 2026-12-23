@@ -6,15 +6,24 @@
 //   await TOPO.start(B + 'topografie.html');                 // Rechenkern und Schriften aus der gebauten Seite
 //   await TOPO.karte({ lat: 46.378, lon: 13.837, km: 8 });   // wie das Programm
 //   await TOPO.karte({ lat: 46.378, lon: 13.837, km: 8, official: false });   // „Amtliche Höhen“ aus (Terrain Tiles)
-//   await TOPO.karte({ lat: 54.15, lon: 12.08, km: 10, flach: false });       // danach: flaches Land wie bis 3.4.1, gleiche Daten
+//   await TOPO.karte({ lat: 54.15, lon: 12.08, km: 10, wie: '3.5' });         // danach: Reliefhöhe wie in 3.5 oder '3.4', gleiche Daten
+//   await TOPO.foto('Warnemünde 3.6');                        // 3D-Ansicht des Programms als Bild auf der Seite
 //   TOPO.bild();                                             // Relief als Bild auf der Seite
 // Neu bauen: node topografie/tests/browser/build_topo.mjs
 import { planGeometry, withDefaults } from '../../src/core/proj.js';
 import { makeSampler } from '../../src/core/sampler.js';
 import { buildTopo, orderJson } from '../../src/ui/engine.js';
+import { Preview } from '../../../stadtkarte/src/ui/preview.js';
 
 const r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100;
 const wasser = new Map(), hoehen = new Map(); // Gewässer und Höhen je Ort: alt und neu mit denselben Daten rechnen
+
+/** Fläche für Bilder über der Seite. */
+function kiste() {
+  let box = document.getElementById('topo-bild');
+  if (!box) { box = document.createElement('div'); box.id = 'topo-bild'; box.style.cssText = 'position:fixed;inset:0;background:#fff;z-index:99999;display:flex;flex-wrap:wrap;align-content:flex-start;gap:8px;overflow:auto'; document.body.appendChild(box); }
+  return box;
+}
 
 export const TOPO = {
   last: null,
@@ -34,7 +43,7 @@ export const TOPO = {
   },
 
   /** Karte erzeugen. Zeiten in ms: dem (Höhen laden), ganz (alles). gipfel [lat, lon]: Höhe dort im Umkreis von 150 m. */
-  async karte({ lat, lon, km, official = true, flach = true, name = 'Test', gipfel = null, params = {} }) {
+  async karte({ lat, lon, km, official = true, wie = '', name = 'Test', gipfel = null, params = {} }) {
     const p = withDefaults({ name, center: { lat, lon }, groundWidth: km * 1000, text: { top: name.toUpperCase() }, ...params });
     p.relief = { ...p.relief, official };
     const ort = [lat, lon, km].join();
@@ -44,9 +53,10 @@ export const TOPO = {
     const t0 = performance.now();
     let tDem = 0;
     const busy = (t) => { if (S.dem && !tDem) tDem = performance.now() - t0; TOPO.stand = t; };
-    if (!flach) S.dem = S.dem && { ...S.dem, flat: undefined };
+    if (wie && !S.dem) throw new Error('erst mit dem Programm rechnen, dann wie in einer früheren Version');
+    if (wie) S.dem = { ...S.dem, low: undefined, fine: undefined, ...(wie === '3.4' ? { flat: undefined } : {}) };
     const res = await buildTopo(S, p, { busy, needWater: true });
-    if (flach) { hoehen.set(`${ort},${official}`, { dem: S.dem, demKey: S.demKey, demCellM: S.demCellM }); if (hoehen.size > 3) hoehen.delete(hoehen.keys().next().value); }
+    if (!wie) { hoehen.set(`${ort},${official}`, { dem: S.dem, demKey: S.demKey, demCellM: S.demCellM }); if (hoehen.size > 3) hoehen.delete(hoehen.keys().next().value); }
     const ganz = performance.now() - t0;
     S.worker.terminate(); // gibt den Speicher des Rechenkerns frei
     wasser.set(ort, S.water);
@@ -74,6 +84,20 @@ export const TOPO = {
       seen: m.lakes, ms: { dem: Math.round(tDem), ganz: Math.round(ganz), rechnen: m.ms }, auftragMB: r2(json.length / 1e6), abrufe: performance.getEntriesByType('resource').length - n0,
       hinweise: res.warnings, fehler: res.report.issues, ueberschneidung: pl.objects.map((o) => o.overlap_mm3), quellen: m.credits, ausfall: S.dem.outage || null, rueckseite: m.back, summe: await TOPO.summe(), gelaende: await TOPO.summe('Gelände'),
     };
+  },
+
+  /** 3D-Ansicht des letzten Modells wie im Programm, als Bild mit Titel auf der Seite. art: 'persp' oder 'top'. */
+  async foto(titel, w = 900, h = 640, art = 'persp') {
+    if (!TOPO.sicht) TOPO.sicht = new Preview(document.createElement('canvas'));
+    const { res } = TOPO.last;
+    TOPO.sicht.setData({ meshes: res.meshes, plates: res.plates, colors: res.params.filaments.map((f) => f.color) });
+    const png = await TOPO.sicht.snapshot('product', w, h, null, art, 0xf1f4f6);
+    const fig = document.createElement('figure'), img = document.createElement('img');
+    fig.style.cssText = 'margin:0;font:600 15px/1.4 sans-serif;color:#0a2989'; fig.textContent = titel;
+    img.src = URL.createObjectURL(new Blob([png], { type: 'image/png' })); img.style.cssText = `display:block;width:${w / 2}px`; fig.appendChild(img);
+    kiste().appendChild(fig);
+    await img.decode();
+    return [w, h, png.length];
   },
 
   /** Prüfsumme über die Netze des letzten Modells (gleiche Summe = gleiches Modell); teil: nur Teile mit diesem Namen. */
@@ -115,9 +139,7 @@ export const TOPO = {
       im.data[q] = Number.isFinite(n) ? g : 255; im.data[q + 1] = g; im.data[q + 2] = g; im.data[q + 3] = 255;
     }
     c.putImageData(im, 0, 0);
-    let box = document.getElementById('topo-bild');
-    if (!box) { box = document.createElement('div'); box.id = 'topo-bild'; box.style.cssText = 'position:fixed;inset:0;background:#fff;z-index:99999;display:flex;flex-wrap:wrap;gap:8px;overflow:auto'; document.body.appendChild(box); }
-    box.appendChild(cv);
+    kiste().appendChild(cv);
     return `${w}×${h}`;
   },
 };

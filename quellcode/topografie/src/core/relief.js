@@ -18,6 +18,9 @@ export const RELIEF = {
   // Ziel-Reliefhöhe als Anteil der Geländebreite im Modell: von G_MIN (fast eben) bis G_MAX (Hochgebirge),
   // dazwischen nach dem Höhenunterschied im Ausschnitt mit der Kennhöhe D0 (m)
   G_MIN: 0.020, G_MAX: 0.085, D0: 1500,
+  // Zuschlag für niedriges Gelände (seit 3.6): 3 statt 2 % der Breite, damit Kliffküsten und Hügelland zu sehen und zu
+  // fühlen sind. Er nimmt gleichmäßig ab und ist bei D_LOW Metern Höhenunterschied null – Mittelgebirge und Alpen bleiben
+  G_LOW: 0.010, D_LOW: 600,
   // Maßstabsgetreu (1-fach) bleibt es bis zu dieser Reliefhöhe (Anteil der Breite); darüber wird gestaucht,
   // höchstens bis CAP (Anteil der Breite) und H_ABS (mm, Drucker und Druckzeit)
   COMFORT: 0.11, CAP: 0.15, H_ABS: 60,
@@ -34,19 +37,20 @@ export const RELIEF = {
 
 /** Überhöhung als „runde“ Zahl (für eine Serie gleicher Karten und die Angabe auf der Rückseite). */
 const STEPS = [1, 1.1, 1.2, 1.3, 1.5, 1.7, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500];
-export function niceFactor(f) {
+export function niceFactor(f, fine = false) {
   if (!(f > 0)) return 1;
-  if (f < 1) return Math.max(0.05, Math.round(f * 20) / 20); // gestaucht: in Schritten von 0,05
+  // gestaucht: in Schritten von 0,01 (bis 3.5: 0,05 – damit lagen steile kleine Karten bis zu 3 mm neben ihrer Zielhöhe)
+  if (f < 1) return Math.max(0.05, fine ? Math.round(f * 100) / 100 : Math.round(f * 20) / 20);
   if (f > STEPS[STEPS.length - 1]) return Math.round(f / 100) * 100;
   let best = STEPS[0];
   for (const s of STEPS) if (Math.abs(Math.log(s / f)) < Math.abs(Math.log(best / f))) best = s;
   return best;
 }
 
-/** Ziel-Reliefhöhe (mm) für einen Höhenunterschied delta (m) bei Geländebreite innerW (mm). */
-export function targetRelief(delta, innerW) {
-  const R = RELIEF;
-  return innerW * (R.G_MIN + (R.G_MAX - R.G_MIN) * (1 - Math.exp(-Math.max(0, delta) / R.D0)));
+/** Ziel-Reliefhöhe (mm) für einen Höhenunterschied delta (m) bei Geländebreite innerW (mm); low: Zuschlag (G_LOW oder 0). */
+export function targetRelief(delta, innerW, low = 0) {
+  const R = RELIEF, d = Math.max(0, delta);
+  return innerW * (R.G_MIN + (R.G_MAX - R.G_MIN) * (1 - Math.exp(-d / R.D0)) + low * Math.max(0, 1 - d / R.D_LOW));
 }
 
 /**
@@ -100,7 +104,8 @@ export function bumpShare(h, rough, dry, nx, ny) {
  * Automatische Reliefhöhe.
  * st: terrainStats, scale: mm je m (Maßstab), innerW: Geländebreite im Modell (mm),
  * opt: { adjust (−50 … +50 %), factor (> 0: feste Überhöhung, die Automatik entfällt), flat (mm je Meter, die flaches
- * Land höchstens bekommt; sonst K_NOISE) }.
+ * Land höchstens bekommt; sonst K_NOISE), low (Zuschlag für niedriges Gelände, G_LOW), fine (gestaucht in Schritten
+ * von 0,01 statt 0,05) }.
  * Rückgabe: { k (mm je m), exag (Überhöhung), auto (Überhöhung der Automatik, gerundet), reliefMM (tiefster bis
  * höchster Punkt), target, real, rule: 'flach' | 'ziel' | 'real' | 'gestaucht', limit: null | 'steil' | 'rauschen' | 'hoch' }
  */
@@ -115,7 +120,7 @@ export function autoRelief(st, scale, innerW, opt = {}) {
     return { k: f * scale, exag: f, reliefMM: f * scale * span, ...extra, limit };
   };
   const real = st.delta * scale;
-  const target = targetRelief(st.delta, innerW);
+  const target = targetRelief(st.delta, innerW, opt.low || 0);
   if (opt.factor > 0) return out(+opt.factor, { auto: null, target, real, rule: 'fest' });
   if (!(st.delta > 0.5)) return out(1, { auto: 1, target, real, rule: 'flach' });
   let k, rule, limit = null;
@@ -130,7 +135,7 @@ export function autoRelief(st, scale, innerW, opt = {}) {
     else { k = Math.min(cap, comfort * Math.sqrt(real / comfort)) / st.delta; rule = 'gestaucht'; }
   }
   // runde Überhöhung; „real“ bleibt genau 1
-  let f = niceFactor(k / scale);
+  let f = niceFactor(k / scale, !!opt.fine);
   if (rule === 'ziel' && f < 1) f = 1;
   if (f > 0.9 && f < 1.1) f = 1; // fast maßstabsgetreu: dann genau
   const auto = f;

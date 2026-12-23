@@ -510,7 +510,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   // Flaches Land wird höher, wenn die Höhen den nackten Boden zeigen (dem.flat, engine.js; ältere Aufträge: nein)
   const bumps = dem && dem.flat ? bumpShare(raw, rough, land.map((v, q) => (v && !label[q] && !riverMask[q] ? 1 : 0)), nx, ny) : null;
   const flat = bumps !== null && bumps <= RELIEF.BUMPS ? dem.flat : RELIEF.K_NOISE;
-  const rel = autoRelief(st, scale, dims.innerW, { adjust: p.relief.adjust, factor: p.relief.factor, flat });
+  const rel = autoRelief(st, scale, dims.innerW, { adjust: p.relief.adjust, factor: p.relief.factor, flat, low: dem && dem.low, fine: dem && dem.fine });
   const { lo, hi } = st;
   const k = rel.k, exag = rel.exag, reliefMM = rel.reliefMM;
   if (rel.limit === 'hoch') warnings.push(`Relief auf ${de(reliefMM)} mm begrenzt (Überhöhung dafür ${fmtFactor(exag)})`);

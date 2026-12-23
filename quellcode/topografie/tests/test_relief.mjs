@@ -7,7 +7,7 @@ console.log('Reliefhöhe');
 {
   const W = 176;
   const st = (lo, hi, slope = 0) => ({ n: 1000, lo, hi, hiR: hi, delta: hi - lo, slopeQ: slope });
-  const mm = (a) => +a.reliefMM.toFixed(1);
+  const mm = (a) => +a.reliefMM.toFixed(1), zahl = (v) => Math.round(v * 10) / 10;
   // Hochgebirge 60 km: leicht überhöht, etwa 13 mm
   const alp = autoRelief(st(500, 3000), W / 60000, W);
   ok(alp.rule === 'ziel' && alp.exag >= 1.5 && alp.exag <= 2 && mm(alp) > 11 && mm(alp) < 15, `Alpen 60 km: ${mm(alp)} mm, ${alp.exag}-fach`) && ok(alp.exag === 1.7, 'Überhöhung ist eine runde Zahl');
@@ -29,6 +29,17 @@ console.log('Reliefhöhe');
   ok(k40.limit === 'rauschen' && k40.k <= RELIEF.K_BARE * 1.15 && Math.abs(k40.reliefMM / flach.reliefMM - 2) < 0.35, `… nackter Boden: ${mm(k40)} mm`);
   ok(k70.limit === null && w70.limit === 'rauschen' && mm(k70) > mm(w70) * 1.2 && mm(k70) < targetRelief(70, W) * 1.15, `… 70 m Höhenunterschied: ${mm(k70)} statt ${mm(w70)} mm, bis zum Ziel der Automatik`);
   ok([[[0, 115], 20000], [[120, 1140], 60000], [[500, 3000], 60000], [[600, 2600], 25000], [[1600, 4400], 6000]].every(([[a, b], m]) => kahl(st(a, b), m).exag === autoRelief(st(a, b), W / m, W).exag), '… Hügel und Berge bleiben, wie sie waren');
+  // Kliffküsten und Hügelland (seit 3.6): mindestens 3 statt 2 % der Breite; Mittelgebirge und Alpen bleiben
+  const huegel = (s, m) => autoRelief(s, W / m, W, { flat: RELIEF.K_BARE, low: RELIEF.G_LOW, fine: true });
+  const h158 = huegel(st(0, 158), 8000), k158 = kahl(st(0, 158), 8000), h129 = huegel(st(0, 129), 15000), k129 = kahl(st(0, 129), 15000);
+  ok(h158.reliefMM > 0.03 * W && h129.reliefMM > 0.03 * W && k158.reliefMM < 0.03 * W && k129.reliefMM < 0.03 * W, `Kliff 8 km, 158 m: ${mm(h158)} statt ${mm(k158)} mm; Hügel 15 km, 129 m: ${mm(h129)} statt ${mm(k129)} mm`);
+  ok(huegel(st(0, 40), 30000).exag === k40.exag, '… fast ebenes Land: weiter durch die Grenze je Höhenmeter gehalten');
+  let gleich = 0, karten = 0;
+  for (let d = 600; d <= 4000; d += 20) for (const m of [10000, 15000, 25000, 40000, 60000, 150000, 900000]) { const a = kahl(st(0, d), m), b = huegel(st(0, d), m); if (a.rule === 'gestaucht') continue; karten++; if (a.exag === b.exag) gleich++; }
+  ok(gleich === karten && karten > 800, `… ab 600 m Höhenunterschied (Mittelgebirge, Alpen, Länderkarten) wie bisher: ${gleich} von ${karten} Karten`);
+  let steigt = true;
+  for (let d = 0; d < 6000; d += 5) if (!(targetRelief(d + 5, W, RELIEF.G_LOW) > targetRelief(d, W, RELIEF.G_LOW))) steigt = false;
+  ok(steigt && targetRelief(0, W, RELIEF.G_LOW) === 0.03 * W && targetRelief(600, W, RELIEF.G_LOW) === targetRelief(600, W), '… höheres Gelände wird nie niedriger als flacheres');
   // Länderkarte: stark überhöht, ähnliche Höhe wie die Alpenkarte
   const land = autoRelief(st(0, 2900, 600), W / 900000, W);
   ok(land.exag >= 15 && land.exag <= 40 && mm(land) > 9 && mm(land) < 16, `Land 900 km: ${mm(land)} mm, ${land.exag}-fach`);
@@ -46,6 +57,16 @@ console.log('Reliefhöhe');
   ok(hoch.limit === 'hoch' && hoch.reliefMM <= RELIEF.H_ABS + 1e-6, `Grenze: ${mm(hoch)} mm`);
   ok(targetRelief(0, W) < targetRelief(500, W) && targetRelief(500, W) < targetRelief(3000, W) && targetRelief(8000, W) < RELIEF.G_MAX * W + 1e-9, 'Ziel wächst mit dem Höhenunterschied und sättigt');
   ok(niceFactor(1.62) === 1.7 && niceFactor(0.93) === 0.95 && niceFactor(27) === 25, 'runde Überhöhungen');
+  // gestaucht (seit 3.6): in Schritten von 0,01 statt 0,05, damit steile kleine Karten ihre Zielhöhe treffen
+  ok(niceFactor(0.583, true) === 0.58 && niceFactor(0.583) === 0.6 && niceFactor(0.004, true) === 0.05 && niceFactor(1.62, true) === 1.7, '… gestaucht feiner');
+  let grobAb = 0, feinAb = 0;
+  for (let d = 900; d <= 3200; d += 50) for (const m of [4000, 5000, 6000, 8000]) {
+    const s = st(1000, 1000 + d), g = kahl(s, m), f = huegel(s, m);
+    if (g.rule !== 'gestaucht') continue;
+    const soll = Math.min(RELIEF.CAP * W, RELIEF.COMFORT * W * Math.sqrt(g.real / (RELIEF.COMFORT * W)));
+    grobAb = Math.max(grobAb, Math.abs(g.reliefMM - soll)); feinAb = Math.max(feinAb, f.exag === 1 ? 0 : Math.abs(f.reliefMM - soll));
+  }
+  ok(grobAb > 1 && feinAb < 0.75, `… Gipfel auf 4–8 km: höchstens ${zahl(feinAb)} statt ${zahl(grobAb)} mm neben dem Ziel`);
 }
 
 console.log('Wald und Häuser in den Höhen');
