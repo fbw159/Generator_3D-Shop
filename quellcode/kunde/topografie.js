@@ -39,7 +39,7 @@ const FRAME_W = DEFAULTS.frame.width;   // 12 mm; für Schlüssellöcher je nach
 const S = {
   params: withDefaults({}),
   size: 'M',
-  dem: null, demKey: null, demCellM: 0, demWarnings: [], water: null, waterNote: null,
+  dem: null, demKey: null, demCellM: 0, water: null, waterNote: null,
   track: null, trackKm: 0,   // eigene Strecke (gpx.js) – bleibt nur, solange die Seite offen ist
   worker: null, built: null, builtParams: null, builtWorker: null, builtKey: null,
   busy: false, abort: null, search: null,

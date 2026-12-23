@@ -1,0 +1,271 @@
+// Höhendaten der Reliefkarte (seit 3.4: Geländemodelle weiterer Länder über Mapterhorn; Node, Netz nachgebildet in
+// hoehennetz.mjs):
+//   1. Laden: bis 25 km Kartenbreite überall die Geländemodelle, darüber und ohne „Amtliche Höhen“ die Terrain Tiles;
+//      Zwischenspeicher, mitten in Deutschland ohne Mapterhorn, an der Grenze ohne Stufe
+//   2. Hoher Norden: 25 km gehen überall, mit wenigen Abrufen
+//   3. Aufträge aus früheren Versionen: gleiche Höhen ohne neuen Abruf, erst „Daten neu laden“ holt die neuen
+//   4. Quellenvermerk: kurz auf der Rückseite, ausführlich in Prüfbericht und LIESMICH.txt
+//   5. Anzeige der Quelle in Schritt 3
+//   6. Leere Kacheln der Terrain Tiles: aus der nächstgröberen Zoomstufe gefüllt (Topografie und Stadtkarte)
+//   7. „All rights reserved“ (Großbritannien, Neuseeland) nur, wenn dort wirklich Terrain Tiles im Land stecken
+//   8. Mapterhorn fällt aus: Terrain Tiles wie bisher, Hinweis im Prüfbericht
+// Aufruf (im Ordner quellcode): node topografie/tests/test_hoehen.mjs
+import { setup, ok, done } from './lib.mjs';
+import { hoehennetz, fein, grob } from './hoehennetz.mjs';
+import { planGeometry, withDefaults } from '../src/core/proj.js';
+import { fetchDem, chooseZoom } from '../src/core/data.js';
+import { makeSampler } from '../src/core/sampler.js';
+import { buildModel, wrapCredit, TERRAIN_BACK } from '../src/core/model.js';
+import { ensureDem, orderJson, applyOrder, officialLabels } from '../src/ui/engine.js';
+import { mapterhornSources, mapterhornCredit, _test } from '../../stadtkarte/src/core/mapterhorn.js';
+import { fetchDem as stadtDem, chooseZoom as stadtZoom, makeSampler as stadtSampler, terrarium, dropBroken } from '../../stadtkarte/src/core/terrain.js';
+import { freeAll } from '../../stadtkarte/src/core/geo.js';
+
+const N = hoehennetz();
+const karte = (lat, lon, km, more = {}) => withDefaults({ name: 'Test', center: { lat, lon }, groundWidth: km * 1000, text: { top: 'TEST', bottom: '' }, detail: 'low', ...more });
+const laden = async (p, S = {}) => { S.params = p; await ensureDem(S, p, planGeometry(p)); return S; };
+/** Größter Abstand der geladenen Höhen von f auf dem Raster des Modells (m); fehlt eine Höhe: Infinity. */
+const abstand = (S, f, p = S.params) => {
+  const plan = planGeometry(p), s = makeSampler(S.dem), W = plan.dims.innerW, H = plan.dims.innerH;
+  let d = 0;
+  for (let j = 0; j <= 60; j++) for (let i = 0; i <= 60; i++) { const [la, lo] = plan.proj.toLatLon((i / 60 - 0.5) * W, (j / 60 - 0.5) * H), v = s(la, lo); d = Math.max(d, Number.isFinite(v) ? Math.abs(v - f(la, lo)) : Infinity); }
+  return d;
+};
+const zahl = (v) => Math.round(v * 10) / 10;
+
+// ---------------------------------------------------------------------------
+console.log('1. Laden');
+{
+  const AT = karte(47.1, 11.4, 8), aus = karte(47.1, 11.4, 8, { relief: { official: false } });
+  let S = await laden(AT);
+  ok(S.dem.source === 'mapterhorn' && S.demKey === 'amtlich' && N.n.mapterhorn > 0 && !N.n.terrain && !N.n.dgm5, `Tirol 8 km: Mapterhorn, ohne Terrain Tiles (${JSON.stringify(N.n)})`);
+  ok(abstand(S, fein) < 6, `… Höhen stimmen auf ${zahl(abstand(S, fein))} m`);
+  const alt = S.dem; N.null();
+  await laden(AT, S);
+  ok(S.dem === alt && !N.urls.length, '… noch einmal ohne neuen Abruf');
+  await laden(karte(47.1, 11.4, 3), S);
+  ok(S.dem !== alt && S.dem.z > alt.z, '… kleinerer Ausschnitt: feiner neu geladen');
+  N.null(); await laden(aus, S);
+  ok(S.dem.source === 'terrain-tiles' && S.demKey === 'tiles' && !N.n.mapterhorn && !N.n.verzeichnis && abstand(S, grob, aus) < 6, '„Amtliche Höhen“ aus: Terrain Tiles, Mapterhorn wird nicht gefragt');
+  N.null(); await laden(AT, S);
+  ok(S.dem.source === 'mapterhorn', '… wieder an: Geländemodell');
+  N.null(); S = await laden(karte(47.1, 11.4, 25));
+  ok(S.dem.source === 'mapterhorn', '25 km Kartenbreite: Geländemodell');
+  N.null(); S = await laden(karte(47.1, 11.4, 26));
+  ok(S.dem.source === 'terrain-tiles' && S.demKey === 'tiles' && !N.n.mapterhorn && !N.n.verzeichnis, '26 km: Terrain Tiles wie bisher');
+  N.null(); S = await laden(karte(47.45, 19.05, 15));
+  ok(S.dem.source === 'terrain-tiles' && S.demKey === 'amtlich' && !N.n.mapterhorn && !S.dem.outage, 'nur GLO-30 (Budapest): es bleiben die Terrain Tiles');
+  N.null(); await laden(karte(47.45, 19.05, 15), S);
+  ok(!N.urls.length, '… noch einmal ohne neuen Abruf');
+  N.null(); S = await laden(karte(51.8, 10.6, 25));
+  ok(S.dem.source === 'basemap-de-dgm5' && !N.n.mapterhorn && !N.n.verzeichnis && !N.n.terrain && abstand(S, fein) < 10, `Harz 25 km: DGM5, Mapterhorn wird nicht gefragt (${JSON.stringify(N.n)})`);
+  N.null(); S = await laden(karte(47.555, 12.93, 15));
+  const [a, b] = S.dem.kind === 'stack' ? S.dem.layers.map((l) => l.source) : [];
+  ok(a === 'basemap-de-dgm5' && b === 'mapterhorn' && !N.n.terrain && abstand(S, fein) < 10, `Watzmann 15 km: DGM5 und dahinter Mapterhorn, keine Stufe (${zahl(abstand(S, fein))} m)`);
+  N.null(); S = await laden(karte(40.7, -74, 10));
+  ok(S.dem.source === 'mapterhorn' && !N.n.andere, 'USA: Mapterhorn, ohne den langsamen Dienst des USGS');
+}
+
+// ---------------------------------------------------------------------------
+console.log('2. Hoher Norden');
+for (const [ort, la, lo, hoch] of [['Lofoten', 68.25, 14.6, 1], ['Lofoten hochkant', 68.25, 14.6, 1.5], ['Spitzbergen', 78.2, 16, 1], ['Nordgrönland', 83.3, -33, 1.3]]) {
+  const p = karte(la, lo, 25, hoch > 1 ? { shape: 'rect', width: 150, height: 150 * hoch } : {}), b = planGeometry(p).bbox;
+  const x = (v) => Math.floor(((v + 180) / 360) * 4096), y = (v) => { const r = (v * Math.PI) / 180; return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 4096); };
+  const felder = (x(b[3]) - x(b[1]) + 1) * (y(b[0]) - y(b[2]) + 1);
+  N.null();
+  const S = await laden(p);
+  ok(S.dem.source === 'mapterhorn' && !S.dem.outage && abstand(S, fein) < 25 && felder > 64 && (N.n.verzeichnis || 0) <= 6 && N.n.mapterhorn <= 36, `${ort} 25 km: ${felder} Felder im Verzeichnis, ${N.n.verzeichnis || 0} + ${N.n.mapterhorn} Abrufe, Höhen auf ${zahl(abstand(S, fein))} m`);
+}
+{
+  const s = await mapterhornSources([84.6, 10, 84.95, 14]); // am Rand der Webkarten-Projektion
+  ok(s.length === 1 && s[0].id === 'glo30', 'bis 85° Breite');
+  N.null(); const S = await laden(karte(82.9, 20, 25));
+  ok(S.dem.source === 'terrain-tiles' && !S.dem.outage, 'offenes Meer bei 83° Nord: Terrain Tiles, ohne Fehler');
+}
+
+// ---------------------------------------------------------------------------
+console.log('3. Aufträge aus früheren Versionen');
+{
+  /** Auftragsdatei, wie die Version v sie geschrieben hat (Terrain Tiles bzw. amtlicher Dienst). */
+  const auftrag = async (p, v, key, official) => {
+    const S = await laden({ ...p, relief: { ...p.relief, official } });
+    const j = JSON.parse(orderJson(S, p, true));
+    j.version = v; j.dem.key = key;
+    return j;
+  };
+  const AT = karte(47.1, 11.4, 8);
+  for (const v of ['3.1', '3.2', '3.3', '3.3.1']) {
+    const j = await auftrag(AT, v, 'tiles', false), S = {};
+    applyOrder(S, j); N.null();
+    const vor = S.dem;
+    await ensureDem(S, S.params, planGeometry(S.params));
+    ok(S.dem === vor && !N.urls.length && abstand(S, grob, AT) < 6.5, `Version ${v}, Tirol: gespeicherte Höhen, kein Abruf`);
+    if (v !== '3.3.1') continue;
+    S.dem = null; await ensureDem(S, S.params, planGeometry(S.params)); // „Daten neu laden“
+    ok(S.dem.source === 'mapterhorn' && abstand(S, fein, AT) < 6, '… „Daten neu laden“ holt die neuen Höhen');
+    // am Handy gespeichert (gröberes Raster), am Rechner geöffnet: wie bisher kein Abruf, solange die Kacheln fein genug sind
+    const T = {}, p = { ...AT, detail: 'mid' };
+    applyOrder(T, { ...j, params: p }); N.null();
+    await ensureDem(T, p, planGeometry(p));
+    ok(chooseZoom(planGeometry(p).bbox, planGeometry(p).cellM) > j.dem.dem.z || !N.urls.length, '… anderer Detailgrad: kein Abruf, wenn die Kacheln fein genug sind');
+  }
+  // Schlüssel mit Diensten: 3.1 hat für Orte nahe der Grenze mehr gefragt als spätere Versionen
+  for (const [ort, p, v, key] of [['Harz', karte(51.8, 10.6, 12), '3.3', 'amtlich:basemap-de-dgm5'], ['Innsbruck', karte(47.26, 11.4, 8), '3.1', 'amtlich:basemap-de-dgm5'], ['Watzmann', karte(47.555, 12.93, 15), '3.1', 'amtlich:basemap-de-dgm5+cuzk-dmr5g']]) {
+    const j = await auftrag(p, v, key, true), S = {};
+    applyOrder(S, j); N.null();
+    const vor = S.dem;
+    await ensureDem(S, S.params, planGeometry(S.params));
+    ok(S.dem === vor && !N.urls.length, `Version ${v}, ${ort} („${key}“): kein Abruf`);
+  }
+  // wie bisher: „Amtliche Höhen“ nach dem Laden umgeschaltet und so gespeichert – dann passen die Daten nicht dazu
+  const DE = karte(51.8, 10.6, 12);
+  let S = {}; applyOrder(S, await auftrag(DE, '3.3', 'tiles', false)); N.null(); await ensureDem(S, S.params, planGeometry(S.params));
+  ok(S.dem.source === 'basemap-de-dgm5', 'Harz mit Terrain Tiles im Auftrag, Schalter an: lädt wie bisher das DGM5');
+  S = {}; applyOrder(S, await auftrag(AT, '3.4', 'tiles', false)); N.null(); await ensureDem(S, S.params, planGeometry(S.params));
+  ok(S.dem.source === 'mapterhorn', 'neuer Auftrag, Schalter nach dem Laden angeschaltet: lädt die Geländemodelle');
+  // neuer Auftrag hin und zurück
+  const neu = await laden(AT); S = {};
+  applyOrder(S, JSON.parse(orderJson(neu, AT, true))); N.null(); await ensureDem(S, S.params, planGeometry(S.params));
+  ok(!N.urls.length && S.dem.source === 'mapterhorn' && S.dem.credits[0].kurz === neu.dem.credits[0].kurz && abstand(S, fein, AT) < 6.5, 'neuer Auftrag: Höhen und Quellenvermerk bleiben, kein Abruf');
+}
+
+// ---------------------------------------------------------------------------
+await setup();
+const bauen = (p, dem, water = null) => { const r = buildModel(p, dem, water); const { meta, warnings } = r; freeAll(); return { meta, warnings, back: meta.back.join('\n'), lang: meta.credits.join('\n') }; };
+/** Meer westlich der Länge lo (Format wie Natural Earth). */
+const kueste = (p, lo) => { const b = planGeometry(p).bbox; return { source: 'ne10', sea: { land: [[[[lo, b[0] - 1], [b[3] + 1, b[0] - 1], [b[3] + 1, b[2] + 1], [lo, b[2] + 1]]]] }, lakes: [], rivers: [] }; };
+
+console.log('4. Quellenvermerk');
+{
+  const p = karte(47.1, 11.4, 8), S = await laden(p), r = bauen(p, S.dem);
+  ok(/^Höhen: BEV, LDBV, Copernicus \(über Mapterhorn\)$/m.test(r.back) && !/object/.test(r.back + r.lang), `Rückseite: ${r.meta.back.find((l) => /^Höhen/.test(l))}`);
+  ok(/^Höhendaten: Geländemodelle über Mapterhorn \(mapterhorn\.com\), Daten verändert: Bundesamt .* ALS DTM \[CC BY 4\.0\]/m.test(r.lang) && !/Terrain Tiles/.test(r.lang + r.back), 'Prüfbericht und LIESMICH.txt: Amt, Datensatz und Lizenz, ohne Terrain Tiles');
+  const viele = ['at1', 'atoberoesterreich', 'atsalzburg', 'atkaernten', 'atburgenland', 'at10', 'itbozen', 'tinitaly', 'glo30'].map((id) => ({ id, name: id, producer: id, license: '' }));
+  const z = wrapCredit('Höhen: ' + mapterhornCredit(viele).kurz);
+  ok(z.length === 4 && z.every((l) => l.length <= 56 && !l.endsWith(' ')) && z.join(' ') === 'Höhen: ' + mapterhornCredit(viele).kurz, `viele Ämter: ${z.length} Zeilen, höchstens ${Math.max(...z.map((l) => l.length))} Zeichen`);
+  const r2 = bauen(p, { ...S.dem, credits: [mapterhornCredit(viele)] });
+  ok(!r2.warnings.some((w) => /Rückseitentext/.test(w)) && r2.meta.back.length === 6, '… passen auf die Rückseite');
+  // Quellen aus den Ländern mit eigenem Dienst wie bisher; nur der doppelte Vorsatz „Höhen: Höhen:“ (USA, Japan) ist weg
+  const H = karte(51.8, 10.6, 8), J = await laden(H), rj = bauen(H, J.dem);
+  ok(/^Höhen: © GeoBasis-DE \/ BKG \d{4} \(Daten verändert\), CC BY 4\.0$/m.test(rj.back) && /^Höhendaten: © GeoBasis-DE/m.test(rj.lang), 'Harz: Quelle wie bisher');
+  const T = karte(35.36, 138.73, 8), K = await laden(T);
+  ok(K.dem.source === 'gsi-dem5a' && /^Höhen: Geospatial Information Authority of Japan \(GSI\)$/m.test(bauen(T, K.dem).back), 'Japan: „Höhen:“ steht nur einmal davor');
+}
+
+console.log('5. Anzeige');
+{
+  const labels = (p) => officialLabels(p, planGeometry(p));
+  ok((await labels(karte(47.1, 11.4, 8))).join() === 'Geländemodell 1 m aus dem Laserscan (BEV, LDBV, über Mapterhorn)', `Tirol: ${await labels(karte(47.1, 11.4, 8))}`);
+  N.null();
+  ok((await labels(karte(51.8, 10.6, 25))).join() === 'Digitales Geländemodell DGM5 aus dem Laserscan (basemap.de)' && !N.urls.length, 'Harz: DGM5, ohne Anfrage');
+  const w = await labels(karte(47.555, 12.93, 15));
+  ok(w.length === 2 && /DGM5/.test(w[0]) && /BEV/.test(w[1]) && !/LDBV/.test(w[1]), `Watzmann: ${w.join(' · ')}`);
+  ok((await labels(karte(47.45, 19.05, 15))).length === 0, 'Budapest: nichts Genaueres');
+  const u = await labels(karte(40.7, -74, 10));
+  ok(u.length === 1 && /USGS, über Mapterhorn/.test(u[0]), `New York: ${u}`);
+}
+
+console.log('6. Leere Kacheln');
+{
+  ok(Number.isNaN(terrarium(0, 0, 0)) && terrarium(128, 0, 0) === 0 && terrarium(85, 0, 0) === 85 * 256 - 32768 && terrarium(131, 232, 128) === 1000.5, 'leerer Bildpunkt = keine Daten, alles andere wie bisher (auch der tiefste Meeresgrund)');
+  const p = karte(37.751, 14.9934, 5, { detail: 'high' }), plan = planGeometry(p), z = chooseZoom(plan.bbox, plan.cellM);
+  const xs = new Set([8873, 8875]); // diese beiden Spalten sind am Ätna auf Zoomstufe 14 leer
+  const voll = await fetchDem(plan.bbox, plan.cellM);
+  N.leer = (Z, x) => Z === 14 && xs.has(x);
+  const luecke = await fetchDem(plan.bbox, plan.cellM);
+  let gleich = 0, anders = 0, groesst = 0, nan = 0;
+  for (let q = 0; q < voll.data.length; q++) { const x = voll.tx0 + Math.floor((q % voll.w) / 256), d = Math.abs(voll.data[q] - luecke.data[q]); if (!Number.isFinite(luecke.data[q])) nan++; if (xs.has(x)) { anders++; groesst = Math.max(groesst, d); } else if (d === 0) gleich++; }
+  ok(z === 14 && voll.filled === 0 && luecke.filled === anders && anders > 0 && gleich + anders === voll.data.length && !nan, `Ätna 5 km: ${anders / 65536} leere Kacheln gefüllt, alle anderen unverändert`);
+  ok(groesst < 5, `… höchstens ${zahl(groesst)} m daneben (vorher: 0 m statt ${Math.round(grob(37.751, 14.98))} m)`);
+  // Naht am 15. Längengrad (mittlere Kachel): eine Rinne von 6.000 m, einen Bildpunkt breit – so gesehen am 20. Längengrad
+  N.naht = (Z, x, i) => (Z === 14 && x === 8874 && i === 170 ? -6000 : 0);
+  const naht = await fetchDem(plan.bbox, plan.cellM);
+  let tief = 0; for (let q = 0; q < voll.data.length; q++) tief = Math.max(tief, Math.abs(naht.data[q] - voll.data[q]));
+  ok(tief < 5, `… mit Rinne in der Naht: höchstens ${zahl(tief)} m daneben`);
+  // Die gröbere Zoomstufe liegt anders (hier 12 m höher): kein Absatz am Rand der Lücke, innen ihre Höhe
+  N.naht = (Z, x, i, h) => (Z === 13 ? h + 12 : 0);
+  const soft = await fetchDem(plan.bbox, plan.cellM), y0 = 300;
+  const at = (x, i) => soft.data[y0 * soft.w + (x - soft.tx0) * 256 + i] - voll.data[y0 * soft.w + (x - soft.tx0) * 256 + i];
+  ok(Math.abs(at(8874, 0)) < 1e-6 && Math.abs(at(8873, 255)) < 0.5 && Math.abs(at(8875, 0)) < 0.5 && Math.abs(at(8873, 120) - 12) < 0.5 && Math.abs(at(8873, 240) - at(8873, 239)) < 0.5, `… 12 m Unterschied zur gröberen Zoomstufe laufen aus (${[255, 240, 220, 207, 120].map((i) => zahl(at(8873, i))).join(' / ')} m)`);
+  N.naht = () => 0;
+  N.leer = (Z, x) => (Z === 14 && xs.has(x)) || (Z === 13 && xs.has(x * 2 + 1));
+  const zwei = await fetchDem(plan.bbox, plan.cellM);
+  ok(zwei.data.every(Number.isFinite), '… auch wenn die gröbere Zoomstufe dort ebenfalls leer ist');
+  // Rampen (2.041 m je Bildpunkt, gesehen am Nullmeridian) und eine flache Naht (30 m); echtes Gelände bleibt, wie es ist
+  {
+    const w = 512, h = 512, d = new Float32Array(w * h), n = (q) => q % w;
+    for (let q = 0; q < d.length; q++) d[q] = 1500 + 1400 * Math.sin(n(q) / 30) * Math.cos(Math.floor(q / w) / 25) - (n(q) === 300 ? 250 : 0) * (Math.floor(q / w) === 40 ? 1 : 0);
+    const echt = d.slice(); dropBroken(d, w, h, 8);
+    ok(d.every((v, q) => v === echt[q]), 'steiles Gelände und ein einzelnes 250 m tiefes Loch: nichts wird angefasst');
+    for (let q = 0; q < d.length; q++) { const x = n(q); if (x >= 100 && x < 116) d[q] = Math.max(-32768, echt[q - x + 99] - 2041 * (x - 99)); else if (x >= 116 && x < 200) d[q] = NaN; else if (x === 400) d[q] = Math.min(d[q - 1], echt[q + 1]) - 30; }
+    dropBroken(d, w, h, 8);
+    let rampe = 0, rest = 0; for (let q = 0; q < d.length; q++) { const x = n(q); if (x >= 100 && x < 116) rampe += Number.isFinite(d[q]) ? 1 : 0; else if (x < 100 || x >= 200) rest = Math.max(rest, Math.abs(d[q] - echt[q])); }
+    ok(rampe === 0 && rest < 3, `Rampe in eine leere Kachel verworfen, flache Naht eingeebnet (${zahl(rest)} m)`);
+  }
+  N.leer = () => true;
+  const nichts = await fetchDem(plan.bbox, plan.cellM), r = (await setup(), bauen(p, nichts));
+  ok(r.warnings.some((w) => /fehlen Höhendaten/.test(w)), 'alles leer: Warnung statt stillem Flachland');
+  N.leer = () => false; N.aus.add('terrain');
+  let e = null; try { await fetchDem([37.75, 14.99, 37.751, 14.991], 40); } catch (x) { e = x; }
+  ok(e && /nicht erreichbar/.test(e.message), 'Dienst aus: Fehler wie bisher');
+  N.aus.clear();
+  // Stadtkarte: dieselben Kacheln, bis Zoomstufe 15
+  const bb = [37.745, 14.97, 37.757, 14.99], Z = stadtZoom(bb);
+  const sv = await stadtDem(bb);
+  N.leer = (zz, x) => (zz === 14 && xs.has(x)) || (zz === 15 && xs.has(x >> 1));
+  const sl = await stadtDem(bb), a = stadtSampler(sv), b = stadtSampler(sl);
+  let d = 0; for (let i = 0; i <= 40; i++) for (let j = 0; j <= 40; j++) { const la = bb[0] + ((bb[2] - bb[0]) * i) / 40, lo = bb[1] + ((bb[3] - bb[1]) * j) / 40; d = Math.max(d, Math.abs(a(la, lo) - b(la, lo))); }
+  ok(Z >= 14 && sl.data.every(Number.isFinite) && d < 5, `Stadtkarte (Zoomstufe ${Z}): ebenso gefüllt, höchstens ${zahl(d)} m daneben`);
+  N.leer = () => false;
+}
+
+console.log('7. „All rights reserved“');
+{
+  const p = karte(56.797, -5.0, 15, { detail: 'mid' }), S = await laden(p), warnt = (r) => r.warnings.some((w) => /All rights reserved/.test(w));
+  ok(S.dem.source === 'mapterhorn' && !warnt(bauen(p, S.dem)), 'Ben Nevis mit dem schottischen Geländemodell: keine Warnung');
+  const T = await laden({ ...p, relief: { ...p.relief, official: false } }), rt = bauen(T.params, T.dem);
+  ok(warnt(rt) && /Achtung/.test(rt.lang), 'Ben Nevis mit Terrain Tiles: Warnung wie bisher');
+  // im Westen fehlen Kacheln von Mapterhorn (dort beginnt eine bei 5,0977° West), dahinter liegen die Terrain Tiles
+  const rand = -5.0977;
+  N.meer = (z, x) => ((x + 1) / 2 ** z) * 360 - 180 <= rand + 1e-3;
+  const L = await laden(p);
+  N.meer = () => false;
+  ok(L.dem.kind === 'stack' && L.dem.credits.includes(null), 'Karte mit Lücken: Stapel aus Geländemodell und Terrain Tiles');
+  const meer = bauen(p, L.dem, kueste(p, rand + 0.005)), land = bauen(p, L.dem);
+  ok(!warnt(meer) && !/Terrain Tiles/.test(meer.back + meer.lang) && /über Mapterhorn/.test(meer.back), 'Terrain Tiles nur im Meer: keine Warnung, nicht genannt');
+  ok(warnt(land) && /Terrain Tiles/.test(land.back) && /Terrain Tiles/.test(land.lang), 'Terrain Tiles auch im Land: Warnung und Quellenvermerk');
+  // Aufträge ohne Mapterhorn: Die Rückseite nennt die Terrain Tiles auch dann, wenn sie nur das Meer füllen (wie bisher)
+  const alt = { ...L.dem, credits: ['© Amt', null], layers: L.dem.layers.map((l, i) => (i ? l : { ...l, source: 'basemap-de-dgm5' })) };
+  ok(TERRAIN_BACK.every((t) => bauen(p, alt, kueste(p, rand + 0.005)).back.includes(t)), 'früherer Auftrag: Rückseite unverändert');
+}
+
+console.log('8. Mapterhorn fällt aus');
+{
+  const p = karte(47.1, 11.4, 8), note = (r) => r.warnings.find((w) => /Genauere Höhen waren beim Laden nicht erreichbar/.test(w));
+  for (const dienst of ['verzeichnis', 'mapterhorn']) {
+    N.aus.add(dienst); _test.forget(); N.null();
+    const S = await laden(p), r = bauen(p, S.dem);
+    N.aus.clear();
+    ok(S.dem.source === 'terrain-tiles' && S.demKey === 'amtlich' && abstand(S, grob) < 6 && /Terrain Tiles/.test(r.back), `${dienst === 'mapterhorn' ? 'Kacheln' : 'Verzeichnis'} nicht erreichbar: Karte aus den Terrain Tiles`);
+    ok(/mapterhorn\.com antwortet mit 503/.test(note(r) || '') && /Daten neu laden/.test(note(r)), `… Hinweis: ${note(r)}`);
+    const T = {}; applyOrder(T, JSON.parse(orderJson(S, p, true)));
+    ok(note(bauen(p, T.dem)), '… steht auch da, wenn der Auftrag später geöffnet wird');
+    T.dem = null; await ensureDem(T, p, planGeometry(p));
+    ok(T.dem.source === 'mapterhorn' && !note(bauen(p, T.dem)), '… „Daten neu laden“ holt die genauen Höhen, der Hinweis ist weg');
+  }
+  N.wackelt = 1; _test.forget(); N.null();
+  const S = await laden(p);
+  ok(S.dem.source === 'mapterhorn' && !S.dem.outage, 'ein einzelner Aussetzer wird überbrückt');
+  // Teilausfall an der Grenze: DGM5 da, Mapterhorn nicht – die Lücke kommt aus den Terrain Tiles
+  N.aus.add('verzeichnis'); _test.forget();
+  const g = karte(47.555, 12.93, 15), G = await laden(g), rg = bauen(g, G.dem);
+  ok(G.dem.layers.map((l) => l.source).join() === 'basemap-de-dgm5,terrain-tiles' && note(rg), 'Watzmann: Deutschland aus dem DGM5, Österreich aus den Terrain Tiles, mit Hinweis');
+  let e = null; try { await officialLabels(p, planGeometry(p)); } catch (x) { e = x; }
+  ok(e, 'Anzeige in Schritt 3 meldet den Ausfall');
+  N.aus.clear(); N.null();
+  const D = await laden(karte(51.8, 10.6, 25));
+  ok(!D.dem.outage && !note(bauen(D.params, D.dem)), 'mitten in Deutschland ohne Belang');
+}
+
+N.zurueck();
+done('Höhendaten');

@@ -43,19 +43,155 @@ export function tileRange(bbox, z) {
   };
 }
 
-/** Terrarium: Höhe = R·256 + G + B/256 − 32768 (Meter). */
+// Bildpunkte ohne Farbe (0, 0, 0 = −32.768 m) heißen „keine Daten“. In Europa südlich von etwa 50° N stoßen auf
+// Zoomstufe 14 und 15 an jedem 5. Längen- und Breitengrad zwei Quelldateien der Terrain Tiles zusammen (Ätna 15° O, Hohe
+// Tatra 20° O): Die Kacheln daneben sind ganz leer, und in der Naht liegt manchmal eine Rinne von mehreren tausend
+// Metern Tiefe, einen Bildpunkt breit. repairTiles bringt beides in Ordnung.
+const EMPTY_M = -12000; // tiefer liegt kein Ort der Erde, auch kein Meeresgrund
+
+/** Terrarium-Kodierung: Höhe = R·256 + G + B/256 − 32768 (Meter); leere Bildpunkte: NaN. */
+export function terrarium(r, g, b) {
+  const v = r * 256 + g + b / 256 - 32768;
+  return v > EMPTY_M ? v : NaN;
+}
+
+/** Bildpunkte einer Kachel in das Raster out schreiben (stride: Breite des Rasters), linke obere Ecke bei ox, oy. */
 export function decodeTerrarium(rgba, out, ox, oy, stride) {
   for (let y = 0; y < TS; y++) {
     for (let x = 0; x < TS; x++) {
       const i = (y * TS + x) * 4;
-      out[(oy + y) * stride + ox + x] = rgba[i] * 256 + rgba[i + 1] + rgba[i + 2] / 256 - 32768;
+      out[(oy + y) * stride + ox + x] = terrarium(rgba[i], rgba[i + 1], rgba[i + 2]);
     }
   }
 }
 
 /**
+ * Unmögliche Werte aus einem Raster nehmen (cell: Bildpunkt in m): Rinnen und Nähte bekommen den Mittelwert ihrer beiden
+ * Nachbarn, der Rest wird zur Lücke (NaN). Echtes Gelände bleibt unberührt – so steil und schmal ist keines.
+ */
+export function dropBroken(data, w, h, cell) {
+  const deep = Math.max(300, 3 * cell), wall = Math.max(1000, 3 * cell), N = w * h;
+  const mean = (q, a) => { data[q] = (data[q - a] + data[q + a]) / 2; }; // NaN, wenn auch daneben nichts ist
+  // Rinne: auf beiden Seiten viel höher (eine Lücke zählt als höher)
+  const grooves = () => {
+    const hit = [];
+    for (let y = 0, q = 0; y < h; y++) for (let x = 0; x < w; x++, q++) {
+      const v = data[q] + deep;
+      if (x > 0 && x < w - 1 && !(data[q - 1] <= v) && !(data[q + 1] <= v) && (data[q - 1] > v || data[q + 1] > v)) hit.push(q, 1);
+      else if (y > 0 && y < h - 1 && !(data[q - w] <= v) && !(data[q + w] <= v) && (data[q - w] > v || data[q + w] > v)) hit.push(q, w);
+    }
+    for (let i = 0; i < hit.length; i += 2) mean(hit[i], hit[i + 1]);
+  };
+  grooves();
+  // Rampe in eine leere Kachel: tiefer als −500 m und gleich daneben eine Wand
+  const hit = [];
+  for (let q = 0; q < N; q++) {
+    if (!(data[q] < -500)) continue;
+    const v = data[q] + wall, x = q % w;
+    if ((x > 0 && data[q - 1] > v) || (x < w - 1 && data[q + 1] > v) || data[q - w] > v || data[q + w] > v) hit.push(q);
+  }
+  if (hit.length) { for (const q of hit) data[q] = NaN; grooves(); }
+  // Naht: Rinne ab 5 m Tiefe, schnurgerade über die ganze Kachel
+  const n = new Uint16Array(w);
+  for (let oy = 0; oy + TS <= h; oy += TS) {
+    n.fill(0);
+    for (let y = oy; y < oy + TS; y++) for (let x = 1, q = y * w + 1; x < w - 1; x++, q++) if (data[q - 1] - data[q] > 5 && data[q + 1] - data[q] > 5) n[x]++;
+    for (let x = 1; x < w - 1; x++) if (n[x] > 0.9 * TS) for (let y = oy; y < oy + TS; y++) mean(y * w + x, 1);
+  }
+  for (let y = 1; y < h - 1; y++) for (let ox = 0; ox + TS <= w; ox += TS) {
+    let k = 0;
+    for (let q = y * w + ox, e = q + TS; q < e; q++) if (data[q - w] - data[q] > 5 && data[q + w] - data[q] > 5) k++;
+    if (k > 0.9 * TS) for (let q = y * w + ox, e = q + TS; q < e; q++) mean(q, w);
+  }
+}
+
+const SOFT = 48; // so viele Bildpunkte weit läuft der Unterschied zwischen feiner und gröberer Zoomstufe aus
+
+/**
+ * Gefüllte Stellen (own = 0) an ihre Nachbarn anschließen: Die gröbere Zoomstufe liegt dort einige Meter anders, sonst
+ * stünde im Relief eine schnurgerade Kante. Der Unterschied am Rand läuft nach innen aus.
+ */
+function softenEdges(data, w, h, own) {
+  const N = w * h, off = new Float32Array(N), seen = own.slice();
+  let front = [];
+  const around = (q) => { const x = q % w; return [x > 0 ? -1 : 0, x < w - 1 ? 1 : 0, q >= w ? -w : 0, q < N - w ? w : 0]; };
+  for (let q = 0; q < N; q++) {
+    if (own[q] || !Number.isFinite(data[q])) continue;
+    let s = 0, n = 0;
+    for (const a of around(q)) if (a && own[q + a]) {
+      const b = q + 2 * a, further = b >= 0 && b < N && own[b] && Number.isFinite(data[b]);
+      s += (further ? 2 * data[q + a] - data[b] : data[q + a]) - data[q]; n++; // Höhe des Nachbarn, um einen Bildpunkt verlängert
+    }
+    if (n) { off[q] = s / n; front.push(q); }
+  }
+  // von Ring zu Ring nach innen; dabei gleichen sich die Unterschiede entlang des Rings an (sonst gäbe es Streifen)
+  for (const q of front) seen[q] = 1;
+  for (let k = 0; k < SOFT && front.length; k++) {
+    const ring = new Set(front), even = front.map((q) => { let s = 2 * off[q], n = 2; for (const a of around(q)) if (a && ring.has(q + a)) { s += off[q + a]; n++; } return s / n; });
+    front.forEach((q, i) => { off[q] = even[i]; });
+    const next = [];
+    for (const q of front) {
+      data[q] += off[q] * (1 - k / SOFT);
+      for (const a of around(q)) if (a && !seen[q + a] && Number.isFinite(data[q + a])) { seen[q + a] = 1; next.push(q + a); }
+    }
+    for (const q of next) { let s = 0, n = 0; for (const a of around(q)) if (a && ring.has(q + a)) { s += off[q + a]; n++; } off[q] = s / n; }
+    front = next;
+  }
+}
+
+/**
+ * Kachelraster der Terrain Tiles { z, tx0, ty0, w, h, data } in Ordnung bringen: unmögliche Werte verwerfen und Lücken
+ * aus der nächstgröberen Zoomstufe füllen (ist sie dort auch leer: aus der darüber), linear zwischen deren Bildpunkten.
+ * tile: async (z, x, y) => Float32Array (256 × 256, NaN = keine Daten) oder null. Rückgabe: Zahl der gefüllten Bildpunkte.
+ */
+export async function repairTiles({ z, tx0, ty0, w, h, data }, tile) {
+  const lat = Math.atan(Math.sinh(Math.PI * (1 - (2 * (ty0 + h / TS / 2)) / 2 ** z))); // Breite der Mitte (Bogenmaß)
+  const cell = (Z) => (156543.03 * Math.cos(lat)) / 2 ** Z;
+  dropBroken(data, w, h, cell(z));
+  const cache = new Map();
+  const coarse = (Z, X, Y) => {
+    const n = 2 ** Z, x = ((X % n) + n) % n, key = `${Z}/${x}/${Y}`;
+    if (!cache.has(key)) cache.set(key, tile(Z, x, Y).then((d) => { if (d) dropBroken(d, TS, TS, cell(Z)); return d; }));
+    return cache.get(key);
+  };
+  const blocks = [];
+  for (let oy = 0; oy < h; oy += TS) for (let ox = 0; ox < w; ox += TS) {
+    let gap = false;
+    for (let j = 0; j < TS && !gap; j++) for (let q = (oy + j) * w + ox, e = q + TS; q < e; q++) if (!Number.isFinite(data[q])) { gap = true; break; }
+    if (gap) blocks.push([ox, oy]);
+  }
+  if (!blocks.length) return 0;
+  const own = new Uint8Array(w * h);
+  for (let q = 0; q < own.length; q++) own[q] = Number.isFinite(data[q]) ? 1 : 0;
+  let filled = 0;
+  await Promise.all(blocks.map(async ([ox, oy]) => {
+    const tx = tx0 + ox / TS, ty = ty0 + oy / TS;
+    for (let up = 1; up <= 5 && z - up >= 0; up++) {
+      const f = 1 / 2 ** up, X = Math.floor(tx * f), Y = Math.floor(ty * f);
+      const d = await coarse(z - up, X, Y);
+      if (!d) continue;
+      const cx = (tx * f - X) * TS, cy = (ty * f - Y) * TS; // Ecke der feinen Kachel in der gröberen
+      let left = 0;
+      for (let j = 0; j < TS; j++) {
+        const gy = Math.min(TS - 1, Math.max(0, cy + (j + 0.5) * f - 0.5)), j0 = Math.min(TS - 2, Math.floor(gy)), fy = gy - j0;
+        for (let i = 0; i < TS; i++) {
+          const q = (oy + j) * w + ox + i;
+          if (Number.isFinite(data[q])) continue;
+          const gx = Math.min(TS - 1, Math.max(0, cx + (i + 0.5) * f - 0.5)), i0 = Math.min(TS - 2, Math.floor(gx)), fx = gx - i0, k = j0 * TS + i0;
+          const v = (d[k] * (1 - fx) + d[k + 1] * fx) * (1 - fy) + (d[k + TS] * (1 - fx) + d[k + TS + 1] * fx) * fy;
+          if (Number.isFinite(v)) { data[q] = v; filled++; } else left++;
+        }
+      }
+      if (!left) break;
+    }
+  }));
+  if (filled) softenEdges(data, w, h, own);
+  return filled;
+}
+
+/**
  * Höhendaten für einen Ausschnitt laden (Browser). Rückgabe:
- * { bbox, z, tx0, ty0, w, h, data: Float32Array } – Raster in Kachelpixeln.
+ * { bbox, z, tx0, ty0, w, h, data: Float32Array } – Raster in Kachelpixeln (NaN = keine Daten).
  */
 export async function fetchDem(bbox, { signal, onProgress } = {}) {
   const z = chooseZoom(bbox);
@@ -64,28 +200,41 @@ export async function fetchDem(bbox, { signal, onProgress } = {}) {
   if (nx * ny > 36) throw new Error('Ausschnitt für das Gelände zu groß');
   const w = nx * TS, h = ny * TS;
   const data = new Float32Array(w * h);
+  const pixels = async (Z, tx, ty) => {
+    const url = TERRAIN_URL.replace('{z}', Z).replace('{x}', tx).replace('{y}', ty);
+    const res = await fetch(url, { signal, mode: 'cors' });
+    if (!res.ok) throw new Error(`Höhendaten: Server antwortet mit ${res.status}`);
+    // ohne Farbraumumrechnung: die Höhe steckt in den genauen RGB-Werten
+    const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(TS, TS) : Object.assign(document.createElement('canvas'), { width: TS, height: TS });
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(bmp, 0, 0);
+    return ctx.getImageData(0, 0, TS, TS).data;
+  };
   let done = 0;
   const jobs = [];
   for (let ty = r.ty0; ty <= r.ty1; ty++) {
     for (let tx = r.tx0; tx <= r.tx1; tx++) {
       jobs.push((async () => {
-        const url = TERRAIN_URL.replace('{z}', z).replace('{x}', tx).replace('{y}', ty);
-        const res = await fetch(url, { signal, mode: 'cors' });
-        if (!res.ok) throw new Error(`Höhendaten: Server antwortet mit ${res.status}`);
-        // ohne Farbraumumrechnung: die Höhe steckt in den genauen RGB-Werten
-        const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-        const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(TS, TS) : Object.assign(document.createElement('canvas'), { width: TS, height: TS });
-        const ctx = cv.getContext('2d', { willReadFrequently: true });
-        ctx.drawImage(bmp, 0, 0);
-        const px = ctx.getImageData(0, 0, TS, TS).data;
-        decodeTerrarium(px, data, (tx - r.tx0) * TS, (ty - r.ty0) * TS, w);
+        decodeTerrarium(await pixels(z, tx, ty), data, (tx - r.tx0) * TS, (ty - r.ty0) * TS, w);
         done++;
         if (onProgress) onProgress(done / jobs.length);
       })());
     }
   }
   await Promise.all(jobs);
-  return { bbox, z, tx0: r.tx0, ty0: r.ty0, w, h, data };
+  const dem = { bbox, z, tx0: r.tx0, ty0: r.ty0, w, h, data };
+  await repairTiles(dem, async (Z, X, Y) => {
+    try {
+      const out = new Float32Array(TS * TS);
+      decodeTerrarium(await pixels(Z, X, Y), out, 0, 0, TS);
+      return out;
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      return null; // dann aus der Zoomstufe darüber, sonst aus der Umgebung (terrainLevels)
+    }
+  });
+  return dem;
 }
 
 /**

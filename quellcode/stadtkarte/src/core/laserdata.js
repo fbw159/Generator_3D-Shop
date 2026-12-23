@@ -16,6 +16,7 @@ import { collectContents, parseContent } from './tiles3d.js';
 import { ecefToGeo, projector } from './geodesy.js';
 import { mergeRoofFaces } from './roofs.js';
 import { readGeoTiff, tiffPart } from './tiff.js';
+import { terrarium } from './terrain.js';
 
 const YEAR = new Date().getFullYear();
 const D2R = Math.PI / 180;
@@ -165,7 +166,7 @@ export async function fetchOk(url, { signal, timeout = 60000, init } = {}) {
     return r;
   } catch (e) {
     if (signal && signal.aborted) throw new DOMException('Abgebrochen', 'AbortError');
-    if (e.name === 'AbortError') throw new Error(`${new URL(url).host} antwortet nicht (Zeitüberschreitung)`);
+    if (e.name === 'AbortError') throw Object.assign(new Error(`${new URL(url).host} antwortet nicht (Zeitüberschreitung)`), { timeout: true });
     throw e;
   } finally {
     clearTimeout(timer);
@@ -493,7 +494,7 @@ export function decodePixel(enc, R, G, B, A) {
     const v = -10000 + (R * 65536 + G * 256 + B) * 0.1;
     return v <= -9999 ? NaN : v;
   }
-  if (enc === 'terrarium') return R * 256 + G + B / 256 - 32768;
+  if (enc === 'terrarium') return terrarium(R, G, B);
   if (enc === 'gsi') {
     if (A === 0) return NaN;
     const x = R * 65536 + G * 256 + B;
@@ -754,9 +755,9 @@ export function inpaint(data, nx, ny, rounds, blocked = null) {
 /**
  * Lücken einer Quelle füllen: Löcher mitten in den Daten (Gebäude und Gewässer im Geländemodell)
  * ganz, Lücken am Rand des Rasters (Ausland, offenes Meer) nur edgeRounds Zellen weit – dort folgt
- * die nächste Quelle. Rückgabe: Zahl der gefüllten Zellen.
+ * die nächste Quelle. rim: optionale Liste, die diese Randzellen aufnimmt. Rückgabe: Zahl der gefüllten Zellen.
  */
-export function fillHoles(data, nx, ny, edgeRounds) {
+export function fillHoles(data, nx, ny, edgeRounds, rim = null) {
   const N = nx * ny;
   // Lücken, die den Rand berühren (4er-Nachbarschaft, Flutfüllung vom Rand aus)
   const outside = new Uint8Array(N);
@@ -772,7 +773,9 @@ export function fillHoles(data, nx, ny, edgeRounds) {
     if (q < N - nx) seed(q + nx);
   }
   const inner = inpaint(data, nx, ny, nx + ny, outside);
-  return inner + inpaint(data, nx, ny, edgeRounds);
+  const edge = inpaint(data, nx, ny, edgeRounds);
+  if (rim && edge) for (let q = 0; q < N; q++) if (outside[q] && Number.isFinite(data[q])) rim.push(q);
+  return inner + edge;
 }
 
 const EDGE_M = 30; // so weit wird eine Quelle über ihren Rand hinaus fortgesetzt
@@ -781,11 +784,13 @@ const EDGE_M = 30; // so weit wird eine Quelle über ihren Rand hinaus fortgeset
  * Laserscan-Gelände für den Ausschnitt. cellM: Rasterweite des Geländes im Modell (m).
  * makeSampler: aus terrain.js (für die Abdeckungsprüfung). fallback: async () => DEM der Terrain Tiles.
  * more: optional async (bbox, cellM, genutzte Quellen, ctx) => DEM oder null – weitere Quelle für Lücken.
+ * exactEdge: Liefert „more“ etwas, endet jede Quelle davor genau an ihrem Rand, statt sich EDGE_M weit fortzusetzen –
+ * im Gebirge stünde dort sonst eine Stufe von einigen zehn Metern (Topografie, Watzmann).
  * Rückgabe: DEM (ein Raster oder ein Stapel mit Terrain Tiles als Lückenfüller) oder null.
  */
-export async function loadTerrain(bbox, cellM, { makeSampler, fallback, more, ...ctx } = {}) {
+export async function loadTerrain(bbox, cellM, { makeSampler, fallback, more, exactEdge = false, ...ctx } = {}) {
   const box = expand(bbox, Math.max(20, cellM * 4));
-  const layers = [], used = [];
+  const layers = [], used = [], rims = [];
   /** Eine Quelle laden; true, wenn sie den ganzen Ausschnitt abdeckt. */
   const take = async (src) => {
     try {
@@ -794,11 +799,13 @@ export async function loadTerrain(bbox, cellM, { makeSampler, fallback, more, ..
       // erst prüfen, ob die Quelle hier überhaupt Daten hat, dann Lücken (Gebäude, Wasser) füllen
       if (coverage(dem, bbox, makeSampler(dem)) < 0.02) return false;
       const nx = dem.kind === 'tiles' ? dem.w : dem.nx, ny = dem.kind === 'tiles' ? dem.h : dem.ny;
-      dem.filled = fillHoles(dem.data, nx, ny, Math.min(200, Math.ceil(EDGE_M / Math.max(0.2, demCellM(dem, (bbox[0] + bbox[2]) / 2)))));
+      const rim = exactEdge ? [] : null;
+      dem.filled = fillHoles(dem.data, nx, ny, Math.min(200, Math.ceil(EDGE_M / Math.max(0.2, demCellM(dem, (bbox[0] + bbox[2]) / 2)))), rim);
       const cov = coverage(dem, bbox, makeSampler(dem));
       if (cov < 0.02) return false;
       dem.source = src.id; dem.label = src.label; dem.coverage = cov;
       layers.push(dem); used.push(src);
+      if (rim) rims.push([dem.data, rim]);
       return cov > 0.999;
     } catch (e) {
       if (e.name === 'AbortError') throw e;
@@ -811,12 +818,15 @@ export async function loadTerrain(bbox, cellM, { makeSampler, fallback, more, ..
   for (const src of list) if (!late.includes(src) && await take(src)) break;
   const covered = () => coverage(null, bbox, (la, lo) => { for (const d of layers) { const v = makeSampler(d)(la, lo); if (Number.isFinite(v)) return v; } return NaN; });
   const credits = used.map((s) => s.credit);
-  // Stadtkarte seit 3.2: Wo kein amtlicher Dienst (oder nur für einen Teil) etwas liefert, die gesammelten
-  // Geländemodelle weiterer Länder (mapterhorn.js). Die Topografie übergibt „more“ nicht.
+  // Stadtkarte seit 3.2, Topografie seit 3.4: Wo kein amtlicher Dienst (oder nur für einen Teil) etwas liefert,
+  // die gesammelten Geländemodelle weiterer Länder (mapterhorn.js).
   if (more && (!layers.length || covered() < 0.999)) {
     try {
       const dem = await more(box, cellM, used, ctx);
-      if (dem) { layers.push(dem); used.push(dem); credits.push(...dem.credits); }
+      if (dem) {
+        layers.push(dem); used.push(dem); credits.push(...dem.credits);
+        for (const [data, rim] of rims) for (const q of rim) data[q] = NaN;
+      }
     } catch (e) {
       if (e.name === 'AbortError') throw e;
       if (ctx.onWarn) ctx.onWarn(`Geländemodelle (Mapterhorn): ${e.message}`);

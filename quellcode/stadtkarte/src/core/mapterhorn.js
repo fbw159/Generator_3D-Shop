@@ -1,4 +1,4 @@
-// mapterhorn.js – Geländemodelle weiterer Länder über Mapterhorn (seit 3.2, nur Stadtkarte).
+// mapterhorn.js – Geländemodelle weiterer Länder über Mapterhorn (Stadtkarte seit 3.2, Topografie seit 3.4).
 //
 // Mapterhorn (mapterhorn.com) sammelt die offenen Laserscan-Geländemodelle der Vermessungsämter
 // (Österreich, Dänemark, Schweden, Finnland, Norwegen, Polen, Slowakei, Slowenien, Belgien, Luxemburg,
@@ -18,6 +18,11 @@ const INDEX = 'https://download.mapterhorn.com/coverage-index.pmtiles';
 const TS = 512;
 const BASE_Z = 12; // so fein gibt es Kacheln überall
 const MAX_RES = 20; // gröbere Quellen (GLO-30) zählen nicht als Laserscan
+const WAIT = 20000; // so lange auf eine Antwort warten (ms); danach gilt Mapterhorn als nicht erreichbar
+// Kacheln werden nach Norden schmaler: Eine 25 km breite Karte braucht im Verzeichnis der Quellen in den Alpen rund 30,
+// auf den Lofoten 80, auf Spitzbergen 210 und in Nordgrönland über 800. Fast alle haben denselben Inhalt, und der wird
+// nur einmal geladen (pmtiles.js).
+const MAX_INDEX = 3000;
 
 // Kurzname für die Rückseite der Karte und Lizenz; dazu das Land (Vorsilbe der Kennung), damit ein Land,
 // dessen eigener Dienst schon geliefert hat, nicht doppelt geladen wird.
@@ -36,6 +41,19 @@ const byPrefix = (table, id) => {
   return null;
 };
 
+/** Ein zweiter Versuch bei kurzen Aussetzern: Sonst fiele die ganze Karte auf die gröberen Daten zurück. */
+async function twice(fn, signal) {
+  try { return await fn(); } catch (e) {
+    if (e.name === 'AbortError' || e.timeout || (e.status >= 400 && e.status < 500 && e.status !== 429) || e.status === 204) throw e;
+    await new Promise((r) => setTimeout(r, 1000));
+    if (signal && signal.aborted) throw new DOMException('Abgebrochen', 'AbortError');
+    return fn();
+  }
+}
+
+/** Kachelspalte: über die Datumsgrenze hinweg geht es bei 0 weiter. */
+const wrapX = (x, z) => { const n = 2 ** z; return ((x % n) + n) % n; };
+
 let index = null;
 
 /**
@@ -44,20 +62,28 @@ let index = null;
  */
 export async function mapterhornSources(bbox) {
   if (within(DE_INNEN, bbox)) return [];
-  if (!index) index = new PMTiles(INDEX, (u, a, n) => getRange(u, a, n)); // bleibt für alle Abrufe, daher ohne Abbruchsignal
+  // bleibt für alle Abrufe, daher ohne Abbruchsignal
+  if (!index) index = new PMTiles(INDEX, (u, a, n) => twice(() => getRange(u, a, n, { timeout: WAIT })));
+  const archive = index;
   const x0 = Math.floor(lon2tile(bbox[1], BASE_Z)), x1 = Math.floor(lon2tile(bbox[3], BASE_Z));
   const y0 = Math.floor(lat2tile(bbox[2], BASE_Z)), y1 = Math.floor(lat2tile(bbox[0], BASE_Z));
   const jobs = [];
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) jobs.push([x, y]);
-  if (jobs.length > 64) throw new Error('Ausschnitt zu groß');
-  const all = new Map();
-  await pool(jobs, 4, async ([x, y]) => {
-    const b = await index.tile(BASE_Z, x, y);
-    if (!b) return;
-    for (const [id, v] of Object.entries(JSON.parse(new TextDecoder().decode(b)))) {
-      if (!all.has(id)) all.set(id, { id, res: +v.resolution || 30, name: v.name, producer: v.producer, short: v.producer_short, license: v.license, website: v.website });
-    }
-  });
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) jobs.push([wrapX(x, BASE_Z), y]);
+  if (jobs.length > MAX_INDEX) throw new Error('Ausschnitt zu groß');
+  const all = new Map(), seen = new Set();
+  try {
+    await pool(jobs, 4, async ([x, y]) => {
+      const b = await archive.tile(BASE_Z, x, y);
+      if (!b || seen.has(b)) return;
+      seen.add(b);
+      for (const [id, v] of Object.entries(JSON.parse(new TextDecoder().decode(b)))) {
+        if (!all.has(id)) all.set(id, { id, res: +v.resolution || 30, name: v.name, producer: v.producer, short: v.producer_short, license: v.license, website: v.website });
+      }
+    });
+  } catch (e) {
+    if (index === archive) index = null; // beim nächsten Mal von vorn (auch falls die Datei inzwischen eine neue ist)
+    throw e;
+  }
   return [...all.values()].sort((a, b) => a.res - b.res || (a.id < b.id ? -1 : 1));
 }
 
@@ -78,10 +104,12 @@ function freshSources(sources, used) {
   return sources.filter((s) => s.res <= MAX_RES && !have.has(byPrefix(COUNTRY, s.id)));
 }
 
-/** Bezeichnung für die Oberfläche oder null, wenn es im Ausschnitt nichts Genaueres als GLO-30 gibt. */
+/** Bezeichnung für die Oberfläche (die feinsten Modelle im Ausschnitt) oder null, wenn es nichts Genaueres als GLO-30 gibt. */
 export function mapterhornLabel(sources, used = []) {
-  const s = freshSources(sources, used)[0];
-  return s ? `Geländemodell ${String(s.res).replace('.', ',')} m${s.res <= 5 ? ' aus dem Laserscan' : ''} (${byPrefix(NAMES, s.id) || s.short}, über Mapterhorn)` : null;
+  const fresh = freshSources(sources, used), res = fresh.length && fresh[0].res;
+  if (!res) return null;
+  const names = [...new Set(fresh.filter((s) => s.res === res).map((s) => byPrefix(NAMES, s.id) || s.short))];
+  return `Geländemodell ${String(res).replace('.', ',')} m${res <= 5 ? ' aus dem Laserscan' : ''} (${names.join(', ')}, über Mapterhorn)`;
 }
 
 /** Kachel holen; gibt es sie nicht (404), den passenden Ausschnitt der nächstgröberen (bis Zoom 12). */
@@ -91,7 +119,7 @@ async function tileData(z, x, y, ctx, cache) {
     if (!cache.has(key)) {
       cache.set(key, (async () => {
         let buf;
-        try { buf = await getBuffer(TILES.replace('{z}', Z).replace('{x}', X).replace('{y}', Y), ctx); } catch (e) {
+        try { buf = await twice(() => getBuffer(TILES.replace('{z}', Z).replace('{x}', wrapX(X, Z)).replace('{y}', Y), { ...ctx, timeout: WAIT }), ctx.signal); } catch (e) {
           if (e.status === 404 || e.status === 204) return null;
           throw e;
         }
@@ -138,21 +166,30 @@ export async function loadMapterhorn(bbox, cellM, used = [], ctx = {}) {
     r = { x0: Math.floor(lon2tile(bbox[1], z)), x1: Math.floor(lon2tile(bbox[3], z)), y0: Math.floor(lat2tile(bbox[2], z)), y1: Math.floor(lat2tile(bbox[0], z)) };
     if ((r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1) <= 36 || z <= 6) break;
   }
-  const nx = r.x1 - r.x0 + 1, ny = r.y1 - r.y0 + 1, w = nx * TS, h = ny * TS;
+  // Format von fetchDem: 256er-Kacheln, eine Zoomstufe tiefer. Behalten wird nur, was der Ausschnitt davon braucht – sonst
+  // wäre die Auftragsdatei doppelt so groß
+  const B = TS / 2, tx0 = Math.floor(lon2tile(bbox[1], z + 1)), ty0 = Math.floor(lat2tile(bbox[2], z + 1));
+  const w = (Math.floor(lon2tile(bbox[3], z + 1)) - tx0 + 1) * B, h = (Math.floor(lat2tile(bbox[0], z + 1)) - ty0 + 1) * B;
   const data = new Float32Array(w * h).fill(NaN);
   const jobs = [], cache = new Map();
   for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) jobs.push([x, y]);
   let done = 0;
   await pool(jobs, 6, async ([x, y]) => {
     const t = await tileData(z, x, y, ctx, cache);
-    if (t) for (let j = 0; j < TS; j++) data.set(t.subarray(j * TS, (j + 1) * TS), ((y - r.y0) * TS + j) * w + (x - r.x0) * TS);
+    if (t) {
+      const ox = x * TS - tx0 * B, oy = y * TS - ty0 * B; // Lage der Kachel im Raster
+      const i0 = Math.max(0, -ox), i1 = Math.min(TS, w - ox);
+      for (let j = Math.max(0, -oy); j < Math.min(TS, h - oy); j++) data.set(t.subarray(j * TS + i0, j * TS + i1), (oy + j) * w + ox + i0);
+    }
     done++;
     if (ctx.onProgress) ctx.onProgress(`Gelände laden … ${Math.round((done / jobs.length) * 100)} %`, 0.2 + 0.1 * (done / jobs.length));
   });
   return {
-    // Kacheln mit 512 Pixeln entsprechen 256er-Kacheln eine Zoomstufe tiefer (Format von fetchDem)
-    kind: 'tiles', z: z + 1, tx0: r.x0 * 2, ty0: r.y0 * 2, w, h, data, bbox,
+    kind: 'tiles', z: z + 1, tx0, ty0, w, h, data, bbox,
     source: 'mapterhorn', label: mapterhornLabel(sources, used),
     credits: [mapterhornCredit(sources)], sources: sources.map((s) => s.id),
   };
 }
+
+/** Nur für Tests: Verzeichnis der Quellen vergessen (sonst wird es je Seite nur einmal geladen). */
+export const _test = { forget() { index = null; } };

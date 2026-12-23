@@ -606,7 +606,7 @@ export function besideLandmark(meta) {
 }
 
 /** Ist die Version v („3.1“, „2.9.3“) älter als a.b? */
-function before(v, a, b) {
+export function before(v, a, b) {
   const [x, y] = String(v || '0').split('.').map((n) => parseInt(n, 10) || 0);
   return x < a || (x === a && (y || 0) < b);
 }
