@@ -7,7 +7,8 @@
 // des Generators und kann im internen Generator nach dem Öffnen des Auftrags geändert werden. Rechenweg, Datenabruf und Auftragsdatei kommen aus der
 // internen Fassung (stadtkarte/src/ui/engine.js). Wahrzeichen (seit 3.3) sind immer an; welche auf der Karte stehen, sagt
 // in der 3D-Ansicht die Zeile „Auf Ihrer Karte“ – ohne eingetragene Marken und ohne Bauwerke mit offener Rechtefrage.
-import { withDefaults, planGeometry, fmtCoord, DEFAULTS, applyPlace, autoPlaces, forgetPlace } from '../stadtkarte/src/core/model.js';
+import { withDefaults, planGeometry, fmtCoord, DEFAULTS, applyPlace, applyCoords, autoPlaces, forgetPlace } from '../stadtkarte/src/core/model.js';
+import { oneStand, inHeart } from '../stadtkarte/src/core/shapes.js';
 import { BLOCK_MPMM } from '../stadtkarte/src/core/buildings.js';
 import { FOOTWAY_MPMM } from '../stadtkarte/src/core/features.js';
 import { printLines } from '../stadtkarte/src/core/druck.js';
@@ -31,10 +32,13 @@ const SIZES = [['S', 'Klein'], ['M', 'Mittel'], ['L', 'Groß']];
 // Breite in mm. „Groß“ je Form so, dass der Reinigungsturm des Geländes in vier Farben noch mit auf die
 // Druckplatte des P1S passt (256 mm): bei Quadrat und Kreis mit 21 cm steht die Karte dafür am Rand und der
 // Turm daneben (model.js, placeOne; Prüfung in stadtkarte/tests/test_turm.mjs)
-const WIDTHS = { S: 150, M: 180, L: { square: 210, circle: 210, rect: 230, hex: 230 } };
+const WIDTHS = { S: 150, M: 180, L: { square: 210, circle: 210, rect: 230, hex: 230, heart: 230 } };
 const widthOf = (size, shape) => { const w = WIDTHS[size] || WIDTHS.M; return typeof w === 'object' ? w[shape] || 210 : w; };
 const RECT = 0.8;   // Rechteck im Querformat 5:4
-const SHAPES = { square: 'Quadrat', rect: 'Rechteck', circle: 'Kreis', hex: 'Sechseck' };
+// Neues ist immer in beiden Fassungen zu sehen, auch vor dem Testdruck (Finn, 24.12.2026). Soll die Herzform zum Start doch
+// fehlen, hier false setzen und den Text der Kachel in gemeinsam/produkte.js kürzen.
+const HERZ_ZEIGEN = true;
+const SHAPES = { square: 'Quadrat', rect: 'Rechteck', circle: 'Kreis', hex: 'Sechseck', ...(HERZ_ZEIGEN ? { heart: 'Herz' } : {}) };
 // Feste Farben (keine Auswahl): so stehen sie in der Zusammenfassung und im Auftrag
 const FARBEN = 'Weiß, Marineblau (Wasser), Grün (Grünflächen), Schwarz (Straßen, Schrift, Markierung)';
 const FONTS = [['fira-xb', 'Fira Sans ExtraBold'], ['archivo', 'Archivo Black'], ['pacifico', 'Pacifico']];
@@ -90,7 +94,7 @@ function sizeLabel(shape, w) {
   const h = shape === 'rect' ? Math.round(w * RECT) : w;
   const cm = (v) => fmtNum(v / 10, v % 10 ? 1 : 0);
   if (shape === 'circle') return `Ø ${cm(w)} cm`;
-  if (shape === 'hex') return `${cm(w)} cm breit`;
+  if (shape === 'hex' || shape === 'heart') return `${cm(w)} cm breit`;
   return `${cm(w)} × ${cm(h)} cm`;
 }
 
@@ -140,16 +144,20 @@ function scaleText(p, plan) {
 
 // ------------------------------------------------------------------ Anzeige
 function render() {
-  const p = S.params;
+  const p = S.params, heart = p.shape === 'heart';
+  applyCoords(p);   // Herz: rechts stehen die Koordinaten, bis jemand etwas anderes einträgt
   const plan = planGeometry(p);
   for (const b of $$('#formen .opt')) b.setAttribute('aria-pressed', String(b.dataset.v === p.shape));
   $('#groessen').innerHTML = SIZES.map(([k, name]) => `<button type="button" class="opt" data-v="${k}" aria-pressed="${k === S.size}">${name}<small>${sizeLabel(p.shape, widthOf(k, p.shape))}</small></button>`).join('');
   const stand = p.mount.feet ? 'stehen' : 'wand';
   for (const b of $$('#halt .opt')) b.setAttribute('aria-pressed', String(b.dataset.v === stand));
-  $('#stehen-text').textContent = p.shape === 'circle' ? 'Mit Ständer' : 'Mit Standfüßen';
+  $('#stehen-text').textContent = oneStand(p.shape) ? 'Mit Ständer' : 'Mit Standfüßen';
   $('#fussfarbe-box').hidden = !p.mount.feet;
-  $('#fussfarbe-titel').textContent = p.shape === 'circle' ? 'Farbe des Ständers' : 'Farbe der Standfüße';
+  $('#fussfarbe-titel').textContent = oneStand(p.shape) ? 'Farbe des Ständers' : 'Farbe der Standfüße';
   for (const b of $$('#fussfarbe .opt')) b.setAttribute('aria-pressed', String(b.dataset.v === p.mount.feetColor));
+  $('#t-oben-titel').textContent = heart ? 'Links' : 'Oben';
+  $('#t-unten-titel').innerHTML = heart ? 'Rechts' : 'Unten <small>(optional)</small>';
+  $('#t-hinweis').textContent = heart ? 'Rechts stehen die Koordinaten, bis Sie etwas anderes eintragen – zum Beispiel einen Namen oder ein Datum.' : '';
   if (document.activeElement !== $('#t-oben')) $('#t-oben').value = p.text.top;
   if (document.activeElement !== $('#t-unten')) $('#t-unten').value = p.text.bottom;
   const sample = (p.text.top || p.name || 'Rostock').trim() || 'Rostock';
@@ -282,6 +290,7 @@ function markerInside(p, m) {
   const pts = pin ? [[x - half, y], [x + half, y], [x - half, y + 2.9 * half], [x + half, y + 2.9 * half]] : [[x, y]];
   const inside = ([u, v]) => {
     if (p.shape === 'circle') return Math.hypot(u, v) <= d.innerW / 2 - r;
+    if (p.shape === 'heart') return inHeart(d.outerW, (d.outerW - d.innerW) / 2 + r, u, v);
     if (p.shape === 'hex') {
       const ap = d.innerH / 2 - r;
       return [90, 30, -30].every((a) => Math.abs(u * Math.cos((a * Math.PI) / 180) + v * Math.sin((a * Math.PI) / 180)) <= ap);
@@ -450,9 +459,10 @@ function renderMarkerNote() {
 function summary(p) {
   const plan = planGeometry(p);
   const onMap = landmarkLine(landmarksOnMap()), am = markBeside();
-  const stand = p.mount.feet ? (p.shape === 'circle' ? `mit Ständer zum Hinstellen (${FUSSFARBE[p.mount.feetColor] || 'weiß'})`
+  const stand = p.mount.feet ? (oneStand(p.shape) ? `mit Ständer zum Hinstellen (${FUSSFARBE[p.mount.feetColor] || 'weiß'})`
     : `mit Standfüßen zum Hinstellen (${FUSSFARBE[p.mount.feetColor] || 'weiß'})`) : 'zum Aufhängen (Schlüssellöcher)';
-  const text = [p.text.top && `oben „${p.text.top}“`, p.text.bottom && `unten „${p.text.bottom}“`].filter(Boolean).join(', ');
+  const [wo1, wo2] = p.shape === 'heart' ? ['links', 'rechts'] : ['oben', 'unten'];
+  const text = [p.text.top && `${wo1} „${p.text.top}“`, p.text.bottom && `${wo2} „${p.text.bottom}“`].filter(Boolean).join(', ');
   const font = (FONTS.find((f) => f[0] === p.text.font) || FONTS[0])[1];
   const m = p.marker;
   return [
@@ -565,6 +575,8 @@ function restore() {
 }
 
 function init() {
+  for (const b of $$('#formen .opt')) if (!SHAPES[b.dataset.v]) b.remove();
+  $('#formen').style.setProperty('--n', Object.keys(SHAPES).length);
   const saved = restore();
   S.follower = new PlaceFollower(onPlace, { current: () => autoPlaces(S.params) });
   // Gespeicherter Stand: einmal nachsehen, ob der Ort noch zur Kartenmitte passt (bis 2.8 blieb er nach dem
@@ -617,11 +629,17 @@ function init() {
     S.params.text.topManual = e.target.value.trim() !== '';   // von Hand: bleibt; geleert: wieder automatisch
     changed();
   });
-  $('#t-unten').addEventListener('input', (e) => { S.params.text.bottom = e.target.value; changed(); });
+  $('#t-unten').addEventListener('input', (e) => {
+    S.params.text.bottom = e.target.value;
+    S.params.text.bottomManual = e.target.value.trim() !== '';
+    changed();
+  });
+  $('#t-unten').addEventListener('change', () => { $('#t-unten').value = S.params.text.bottom; });   // geleert: beim Herz wieder die Koordinaten
   $('#btn-koord').addEventListener('click', () => {
     const p = S.params, m = p.marker;
     const lat = m.enabled && m.lat != null ? m.lat : p.center.lat, lon = m.enabled && m.lon != null ? m.lon : p.center.lon;
     p.text.bottom = fmtCoord(lat, lon);
+    p.text.bottomManual = true;
     $('#t-unten').value = p.text.bottom;
     changed();
   });

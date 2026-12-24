@@ -10,7 +10,7 @@
 import { zipSync, strToU8 } from 'fflate';
 
 export const SHOP = '3D-Druckservice Rostock';
-export const KUNDEN_VERSION = '3.12';
+export const KUNDEN_VERSION = '3.13';
 
 export const $ = (s) => document.querySelector(s);
 export const $$ = (s) => Array.from(document.querySelectorAll(s));

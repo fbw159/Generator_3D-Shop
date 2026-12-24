@@ -11,8 +11,8 @@
 import * as G from './geo.js';
 import { makeProjection, extractFeatures, detailForScale } from './features.js';
 import { coastWater } from './coast.js';
-import { textStraight, textArc, hasFont } from './text.js';
-import { shapeDims, shapePoints, outline, inset, ring, markerShape, keyholeProfile, KEYHOLE, footProfile, cradleSolid, CRADLE_FRONT, FOOT } from './shapes.js';
+import { textStraight, textArc, layoutText, hasFont } from './text.js';
+import { shapeDims, shapePoints, outline, inset, ring, markerShape, keyholeProfile, KEYHOLE, footProfile, cradleSolid, CRADLE_FRONT, FOOT, heartGeom, heartTextFit, heartStand, HEART_STAND, oneStand } from './shapes.js';
 import { layerFilaments, swapEstimate, towerEstimate, primeVolume, plateDensity, flushMatrix, BED, EXCLUDE, SWAP_SECONDS, TOWER } from './checks.js';
 import { buildBuildings, aggregation, csPerimeter, COL_GAP } from './buildings.js';
 import { terrainLevels, TERRAIN_BACK, rasterCells } from './terrain.js';
@@ -28,7 +28,7 @@ import { placeOne, layoutPlate, towerRange, PLACE, PURGE } from './platte.js';
 // Plattenbelegung (seit 3.1 in platte.js, auch für die Topografie)
 export { placeOne, towerRange, PLACE, PURGE };
 
-export const VERSION = '3.12';
+export const VERSION = '3.13';
 
 // Markierung über den Gebäuden daneben (seit 2.9.2): Umkreis um den Umriss und Überstand in mm
 export const MARKER = { near: 2, over: 1 };
@@ -37,7 +37,8 @@ export const DEFAULTS = {
   name: 'Rostock',
   // Ort und Überschrift folgen der gewählten Adresse (bzw. dem Ort in der Kartenmitte), bis sie von Hand
   // geändert werden (seit 2.9): nameManual für „Name des Auftrags“ (nur intern), text.topManual für die
-  // Überschrift. Ein geleertes Feld gilt wieder als automatisch.
+  // Überschrift. Ein geleertes Feld gilt wieder als automatisch. text.bottomManual: ebenso für den zweiten Text, den
+  // nur das Herz von selbst bekommt (applyCoords).
   nameManual: false,
   center: { lat: 54.0887, lon: 12.1405 },
   rotation: 0,
@@ -50,7 +51,7 @@ export const DEFAULTS = {
   // feetColor (seit 3.0): Farbe der Standfüße bzw. des Ständers, 'weiss' oder 'schwarz' – die Oberflächen setzen
   // damit slots.feet (der Rechenkern liest nur slots.feet).
   mount: { keyholes: true, feet: false, tilt: 12, footWidth: 16, feetColor: 'weiss' },
-  text: { top: 'ROSTOCK', bottom: '', font: 'fira-xb', cap: 0, spacing: 0.3, topManual: false },
+  text: { top: 'ROSTOCK', bottom: '', font: 'fira-xb', cap: 0, spacing: 0.3, topManual: false, bottomManual: false },
   marker: { enabled: false, kind: 'heart', lat: null, lon: null, size: 7, height: 4.0 },
   back: { enabled: true, custom: '' },
   layers: {
@@ -116,6 +117,8 @@ export function withDefaults(p) {
     const top = String(out.text.top || '').trim();
     out.text.topManual = !!top && top !== DEFAULTS.text.top && top !== String(out.name || '').trim().toUpperCase();
   }
+  // Ein zweiter Text aus der Zeit vor dem Herz (bis 3.12) wurde immer von Hand gesetzt
+  if (!(p && p.text && typeof p.text.bottomManual === 'boolean')) out.text.bottomManual = !!String(out.text.bottom || '').trim();
   return out;
 }
 
@@ -131,6 +134,20 @@ export function applyPlace(p, place) {
   const top = place.toUpperCase();
   if (!p.text.topManual && p.text.top !== top) { p.text.top = top; changed = true; }
   return changed;
+}
+
+/**
+ * Zweiter Text auf dem Herz: Mit nur einem Text wäre es einseitig beschriftet. Solange dort niemand etwas einträgt, stehen
+ * rechts die Koordinaten der Markierung bzw. der Kartenmitte, und sie wandern mit. Ohne Text links bleibt auch rechts frei
+ * (Herz ohne Schrift); andere Formen bekommen nichts von selbst. Rückgabe: true, wenn sich etwas geändert hat.
+ */
+export function applyCoords(p) {
+  if (p.text.bottomManual) return false;
+  const m = p.marker, own = m.enabled && m.lat != null && m.lon != null;
+  const t = p.shape === 'heart' && p.frame.mode !== 'none' && String(p.text.top || '').trim() ? fmtCoord(own ? m.lat : p.center.lat, own ? m.lon : p.center.lon, true) : '';
+  if (p.text.bottom === t) return false;
+  p.text.bottom = t;
+  return true;
 }
 
 /** Ortsnamen, die gerade von selbst gesetzt sind (Name des Auftrags, Überschrift) – für PlaceFollower (engine.js). */
@@ -159,20 +176,24 @@ export function planGeometry(pIn) {
   const scale = d.innerW / p.groundWidth; // mm je m
   const proj = makeProjection(p.center.lat, p.center.lon, p.rotation, scale);
   const toLL = (pts) => pts.map(([x, y]) => proj.toLatLon(x, y));
-  const innerPts = shapePoints(p.shape, d.innerW, d.innerH);
+  const heart = p.shape === 'heart';
+  const innerPts = heart ? shapePoints('heart', d.outerW, 0, 0, 0, fw) : shapePoints(p.shape, d.innerW, d.innerH);
   const outerPts = shapePoints(p.shape, d.outerW, d.outerH);
   const m = Math.max(6, 0.05 * d.innerW);
-  const hw = d.innerW / 2 + m, hh = d.innerH / 2 + m;
+  // Beim Herz liegt die Mitte der Öffnung etwas über der Kartenmitte: der höhere der beiden Abstände zählt
+  const hw = d.innerW / 2 + m, hh = (heart ? Math.max(...innerPts.map((q) => Math.abs(q[1]))) : d.innerH / 2) + m;
   const corners = toLL([[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]);
   const lats = corners.map((c) => c[0]), lons = corners.map((c) => c[1]);
   const bbox = [Math.min(...lats), Math.min(...lons), Math.max(...lats), Math.max(...lons)];
   const groundH = d.innerH / scale;
   const mpmm = 1 / scale;
+  // Pfeil nach Kartenoben: bis zum Rand, beim Herz bis zur Kerbe
+  const topY = heart ? heartGeom(d.outerW).notch - heartGeom(d.outerW).r - fw : d.innerH / 2;
   return {
     params: p, dims: d, scale, ratio: Math.round(1000 / scale), proj, mpmm, detail: detailForScale(mpmm),
     groundW: p.groundWidth, groundH,
     inner: toLL(innerPts), outer: toLL(outerPts), bbox,
-    upArrow: toLL([[0, d.innerH / 2 * 0.82], [0, d.innerH / 2 * 1.0]]),
+    upArrow: toLL([[0, topY * 0.82], [0, topY * 1.0]]),
   };
 }
 
@@ -245,6 +266,23 @@ function addStrokes(lines, out) {
   return out;
 }
 
+/**
+ * Prüfer für Häuser mit Dachkörper: Liegt der Grundriss (Ring) mit 0,3 mm Abstand ganz auf der Karte? Bei konvexen Formen
+ * genügen seine Ecken; beim Herz kann eine Wand trotzdem durch die Kerbe laufen, dort zählt die Fläche.
+ */
+function insideTest(MA) {
+  const area = G.offset2(MA, -0.3, 'Miter'), polys = area.toPolygons();
+  if (polys.length !== 1) return null;
+  const P = polys[0], corners = (ring) => ring.every((q) => pointInRing(P, q[0], q[1]));
+  if (!G.isConcave(MA)) return corners;
+  return (ring) => {
+    if (!corners(ring)) return false;
+    const cs = G.poly2([ring]), out = G.diff2(cs, area), a = out.isEmpty() ? 0 : out.area();
+    G.freeExcept([area], cs, out);
+    return a < 1e-4;
+  };
+}
+
 function containedIn(cs, region, tol = 1e-3) {
   if (cs.isEmpty()) return true;
   return G.diff2(cs, region).area() <= tol * Math.max(1, cs.area());
@@ -312,7 +350,15 @@ function ribShapes(shape, dims, I, prot) {
   const rb = 1.0;
   const pts = [];
   const a = dims.innerW / 2, b = dims.innerH / 2;
-  if (shape === 'circle') {
+  if (shape === 'heart') {
+    // je Seite zwei auf der Flanke und zwei auf dem Bogen, mit etwa gleichem Abstand; in der Kerbe keine
+    const g = heartGeom(dims.outerW), r = g.R - (dims.outerW - dims.innerW) / 2, n = [Math.cos(g.phi), -Math.sin(g.phi)];
+    const q0 = [g.a + r * n[0], g.yc + r * n[1]], len = (q0[1] - (g.tipY + (dims.outerW - dims.innerW) / 2 / Math.sin(g.phi))) / Math.cos(g.phi);
+    for (const s of [-1, 1]) {
+      for (const t of [0.12, 0.62]) pts.push([s * (q0[0] - t * len * Math.sin(g.phi)), q0[1] - t * len * Math.cos(g.phi), s * n[0], n[1]]);
+      for (const w of [15, 85]) { const t = (w * Math.PI) / 180; pts.push([s * (g.a + r * Math.cos(t)), g.yc + r * Math.sin(t), s * Math.cos(t), Math.sin(t)]); }
+    }
+  } else if (shape === 'circle') {
     for (let k = 0; k < 8; k++) {
       const t = ((22.5 + 45 * k) * Math.PI) / 180;
       pts.push([a * Math.cos(t), a * Math.sin(t), Math.cos(t), Math.sin(t)]);
@@ -404,13 +450,57 @@ function frameText(txt, where, p, O, I, dims, fw, warnings, opt = {}) {
   return { cs, cap };
 }
 
+/**
+ * Schrift auf dem Herz: „Text oben“ läuft über den linken Bogen, „Text unten“ über den rechten, beide von links nach rechts.
+ * Beide sitzen gleich hoch und sind gleich groß, solange nicht einer viel länger ist (heartTextFit). Die Kerbe bleibt frei,
+ * die Flanken auch – dort greift der Ständer. Rückgabe { top, bottom }, je { cs, cap } oder null.
+ */
+function heartText(p, O, I, dims, fw, warnings) {
+  const txt = ['top', 'bottom'].map((k) => String(p.text[k] || '').trim());
+  const out = { top: null, bottom: null };
+  if (!txt[0] && !txt[1]) return out;
+  if (!hasFont(p.text.font)) { warnings.push('Schrift nicht geladen – Text entfällt'); return out; }
+  const marg = p.layers.capT + 0.5, flat = ring(O, I, marg, marg), bandW = fw - 2 * marg;
+  if (bandW < 3) { warnings.push('Rahmen zu schmal für Text'); return out; }
+  const font = p.text.font, sp = p.text.spacing, missing = new Set();
+  const len = txt.map((t) => {
+    if (!t) return null;
+    const L = layoutText(t, font, 1, 0);
+    L.missing.forEach((c) => missing.add(c));
+    return { k: L.width, c: Math.max(0, L.glyphs.length - 1) * sp };
+  });
+  if (missing.size) warnings.push(`Zeichen fehlen in der Schrift und werden weggelassen: ${[...missing].join(' ')}`);
+  let capMax = Math.min(p.text.cap > 0 ? p.text.cap : 99, bandW * 0.62), cs = [null, null], fit = null;
+  for (let iter = 0; iter < 16; iter++, capMax *= 0.94) {
+    fit = heartTextFit(dims.outerW, fw, len, capMax);
+    cs = [0, 1].map((i) => {
+      if (!fit.cap[i]) return null;
+      const t = textArc(txt[i], font, fit.cap[i], fit.r, i ? fit.mid : 180 - fit.mid, false, sp).cs;
+      return t.isEmpty() ? null : G.translate2(t, i ? fit.g.a : -fit.g.a, fit.g.yc);
+    });
+    if (cs.every((c) => !c || containedIn(c, flat, 0.002))) break;
+    if (iter === 15) cs = [null, null];
+  }
+  ['top', 'bottom'].forEach((k, i) => {
+    if (!txt[i] || !len[i].k) return;
+    if (!cs[i]) { warnings.push(`Text „${txt[i]}“ passt nicht auf den Rahmen`); return; }
+    if (fit.cap[i] < 3.5) warnings.push(`Text „${txt[i]}“ ist sehr klein (Versalhöhe ${fit.cap[i].toFixed(1)} mm) – kürzer fassen oder Rahmen breiter machen`);
+    const c = G.inter2(cs[i], flat), thin = G.thinArea(c, 0.42);
+    if (thin > Math.max(1.5, 0.03 * c.area())) warnings.push(`Text „${txt[i]}“ hat feine Stellen unter 0,42 mm (${thin.toFixed(1)} mm²) – fettere Schrift oder größer wählen`);
+    out[k] = { cs: c, cap: fit.cap[i] };
+  });
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Rückseite: Quellenhinweis spiegelverkehrt eingeprägt
 // ---------------------------------------------------------------------------
-function backText(lines, region, warnings) {
+// Beim Herz steht er höher als in der Mitte: Zur Spitze hin wird die Fläche schmal, die Schrift müsste kleiner werden
+function backText(lines, region, warnings, heart = false) {
   const L = lines.filter((s) => s && s.trim());
   if (!L.length || !hasFont('fira-b')) return null;
   const b = G.bounds2(region);
+  if (heart) { const up = 0.24 * (b[3] - b[1]); b[1] += up; b[3] += up; }
   const maxW = (b[2] - b[0]) * 0.8;
   let cap = 3.2;
   for (let iter = 0; iter < 10; iter++) {
@@ -791,8 +881,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
         fill.push({ ...b, h, est: src === 'default', src, wall: null });
       }
       if (fill.length) {
-        const inPoly = G.offset2(MA, -0.3, 'Miter').toPolygons();
-        const inside = inPoly.length === 1 ? (x, y) => pointInRing(inPoly[0], x, y) : null;
+        const inside = insideTest(MA);
         bld = buildBuildings(fill, { scale, layers: Lr, rule, MA, M: G.union2([MB, cover]), minF, roofs: p.roofs, agg, cutters: agg ? cutters : null, baseLevel, uniformLevel, inside });
         B_all = G.union2([lod.all, bld.all]);
         counts.buildingsOsm = fill.length;
@@ -815,9 +904,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
       counts.builtUp = list.length;
     }
     if (list.length) {
-      // Punkt-in-Karte-Test (alle Formen sind konvex) für Häuser mit Dachkörper
-      const inPoly = G.offset2(MA, -0.3, 'Miter').toPolygons();
-      const inside = inPoly.length === 1 ? (x, y) => pointInRing(inPoly[0], x, y) : null;
+      const inside = insideTest(MA);
       bld = buildBuildings(list, { scale, layers: Lr, rule, MA, M: MB, minF, roofs: p.roofs, agg: aggUse, cutters: aggUse ? cutters : null, baseLevel, uniformLevel, inside });
       B_all = bld.all;
       counts.roofs = bld.stats.roofs;
@@ -910,7 +997,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     if (p.back.custom && p.back.custom.trim()) lines.push(p.back.custom.trim());
     let region = G.offset2(MA, -4, 'Round');
     if (mode === 'separate') region = G.inter2(region, G.offset2(I, -(p.frame.ledge + 3), 'Round'));
-    backCS = backText(lines, region, warnings);
+    backCS = backText(lines, region, warnings, p.shape === 'heart');
   }
 
   // ---- 3D-Teile der Karte ----
@@ -1141,13 +1228,14 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     const flatBottom = p.shape === 'hex' ? dims.outerW / 2 - 2 * p.corner : dims.outerW - 2 * p.corner;
     const footRoom = p.mount.footWidth + 5;
     const bottomOpt = !feetOn ? {} : p.shape === 'circle' ? { standFront: CRADLE_FRONT } : { maxLen: flatBottom - 2 * footRoom };
+    const onLobes = p.shape === 'heart' ? heartText(p, O, I, dims, fw, warnings) : null;
     for (const where of ['top', 'bottom']) {
-      const r = frameText(p.text[where], where, p, O, I, dims, fw, warnings, where === 'bottom' ? bottomOpt : {});
+      const r = onLobes ? onLobes[where] : frameText(p.text[where], where, p, O, I, dims, fw, warnings, where === 'bottom' ? bottomOpt : {});
       if (r) {
         tt.push(r.cs); textInfo[where] = r.cap;
         if (where === 'bottom') {
           bottomText = true;
-          if (feetOn && p.shape !== 'circle') {
+          if (feetOn && !oneStand(p.shape)) {
             // Platz für die Füße neben dem Text prüfen
             const b = G.bounds2(r.cs);
             const free = flatBottom / 2 - Math.max(-b[0], b[2]);
@@ -1161,7 +1249,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     }
   }
 
-  // Standfüße bzw. Ständer (Kreis: eine Nut, die dem Rand folgt). Hintere Nutwand 14 mm hoch; die Nut
+  // Standfüße bzw. Ständer (Kreis: eine Nut, die dem Rand folgt; Herz: eine V-förmige Nut für die Flanken). Hintere Nutwand 14 mm hoch; die Nut
   // umfasst nur den Rahmen (Schrift liegt nie darin: eckig stehen die Füße neben dem Text, beim
   // Kreis sitzt der Text über der vorderen Kante, die dann CRADLE_FRONT mm hoch ist).
   // Seit 2.9.3: Nut = Rahmendicke + FOOT.play (0,6 mm, vorher 0,3 mm – zu eng, die Karten passten nicht
@@ -1173,8 +1261,12 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
   if (mode !== 'none' && p.mount.feet) {
     footSlot = r2(Zf + FOOT.play);
     const frontMax = Math.min(FOOT.depth, r2(fw - FOOT.gap));
-    footFront = p.shape === 'circle' && bottomText ? Math.min(CRADLE_FRONT, frontMax) : frontMax;
-    if (p.shape === 'circle') {
+    footFront = p.shape === 'heart' ? Math.min(HEART_STAND.front, frontMax) : p.shape === 'circle' && bottomText ? Math.min(CRADLE_FRONT, frontMax) : frontMax;
+    if (p.shape === 'heart') {
+      const c = heartStand({ w: dims.outerW, slotW: footSlot, tilt: p.mount.tilt, front: footFront });
+      const m = G.tidy3(G.track(c.m.scale([1, 1, 1 / G.ZU])));
+      feet.push({ key: 'foot', name: 'Ständer', slot: p.slots.feet, mesh: m, ranges: [[0, r2(c.height)]] });
+    } else if (p.shape === 'circle') {
       const c = cradleSolid({ R: dims.outerW / 2, slotW: footSlot, tilt: p.mount.tilt, front: footFront });
       const m = G.tidy3(G.track(c.m.scale([1, 1, 1 / G.ZU])));
       feet.push({ key: 'foot', name: 'Ständer', slot: p.slots.feet, mesh: m, ranges: [[0, r2(c.height)]] });
@@ -1184,7 +1276,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
       for (const nm of ['Standfuß 1', 'Standfuß 2']) feet.push({ key: 'foot', name: nm, slot: p.slots.feet, mesh: m, ranges: [[0, q2(p.mount.footWidth)]] });
     }
   }
-  const feetPlate = p.shape === 'circle' ? 'Ständer' : 'Standfüße';
+  const feetPlate = oneStand(p.shape) ? 'Ständer' : 'Standfüße';
 
   // ---- Objekte und Platten ----
   progress('Platten belegen', 0.88);
@@ -1263,7 +1355,7 @@ export function buildModel(osm, pIn, progress = () => {}, extra = {}) {
     lod: { mpmm: r2(mpmm), detail: plan.detail, blocks: !!agg },
     roofs: bld ? bld.stats.roofs : 0,
     terrain: TL ? { levels: Rterr.length, step: TL.step, exaggeration: r2(TL.exagEff), range: Math.round(TL.range), low: Math.round(TL.lo), high: Math.round(TL.hi), flatWater } : null,
-    stand: feet.length && p.shape === 'circle' ? 'cradle' : feet.length ? 'feet' : null,
+    stand: feet.length && oneStand(p.shape) ? 'cradle' : feet.length ? 'feet' : null,
     lod2: lod ? { ...lod.stats, sources: lodData.sources || null, label: lodData.label || null } : null,
     lod2Fill: fillInfo,
     // vermessene Häuser (hausform.js): Quellen, Zahl je Form, Versatz zwischen Grundrissen und Laserscan
@@ -1371,9 +1463,11 @@ function pointInRing(ring, x, y) {
   return inside;
 }
 
-export function fmtCoord(lat, lon) {
+/** Koordinaten in Grad, Minuten und Sekunden; kurz: nur Grad und Minuten (54°05'N 12°08'O). */
+export function fmtCoord(lat, lon, kurz = false) {
   const f = (v, pos, neg) => {
     const a = Math.abs(v);
+    if (kurz) { const n = Math.round(a * 60); return `${Math.floor(n / 60)}°${String(n % 60).padStart(2, '0')}'${v >= 0 ? pos : neg}`; }
     let d = Math.floor(a), m = Math.floor((a - d) * 60), s = Math.round(((a - d) * 60 - m) * 60);
     if (s === 60) { s = 0; m += 1; }
     if (m === 60) { m = 0; d += 1; }

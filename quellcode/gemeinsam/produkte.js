@@ -66,7 +66,7 @@ export const PRODUKTE = [
       aktiv: true,
       mehrzahl: '3D-Stadtkarten', beschreibung: 'eine 3D-Stadtkarte Ihres Lieblingsortes', wahl: 'Ort',
       titel: '3D-Stadtkarte',
-      text: 'Ihr Lieblingsort als Relief mit Rahmen und Beschriftung – vom Viertel bis zur ganzen Stadt, auf Wunsch mit Herz.',
+      text: 'Ihr Lieblingsort als Relief mit Rahmen und Beschriftung – vom Viertel bis zur ganzen Stadt, auch in Herzform.',
       knopf: 'Stadtkarte gestalten',
     },
     intern: {

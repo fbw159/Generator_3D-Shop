@@ -1,6 +1,7 @@
 // main.js – Oberfläche des Stadtkarten-Generators.
 import { zipSync, strToU8 } from 'fflate';
-import { DEFAULTS, withDefaults, planGeometry, fmtCoord, VERSION, applyPlace, autoPlaces, forgetPlace } from '../core/model.js';
+import { DEFAULTS, withDefaults, planGeometry, fmtCoord, VERSION, applyPlace, applyCoords, autoPlaces, forgetPlace } from '../core/model.js';
+import { oneStand, inHeart } from '../core/shapes.js';
 import { OVERPASS_SERVERS } from '../core/osm.js';
 import { FOOTWAY_MPMM } from '../core/features.js';
 import { printLines, PRINT_PROCESS_LABEL } from '../core/druck.js';
@@ -104,14 +105,16 @@ function updateVisibility() {
   for (const el of $$('.frame-on')) el.classList.toggle('hidden', mode === 'none');
   for (const el of $$('.frame-sep')) el.classList.toggle('hidden', mode !== 'separate');
   for (const el of $$('.only-rect')) el.classList.toggle('hidden', p.shape !== 'rect');
-  for (const el of $$('.not-circle')) el.classList.toggle('hidden', p.shape === 'circle');
+  const heart = p.shape === 'heart', stand = oneStand(p.shape); // Kreis und Herz: ein Ständer statt zweier Füße
+  for (const el of $$('.has-corner')) el.classList.toggle('hidden', stand);
   for (const el of $$('.feet-on')) el.classList.toggle('hidden', mode === 'none' || !p.mount.feet);
-  // Farbe der Füße: nur Farben, die die Karte hat (Weiß bzw. Schwarz); der Ständer heißt beim Kreis anders
+  // Farbe der Füße: nur Farben, die die Karte hat (Weiß bzw. Schwarz); bei Kreis und Herz ist es ein Ständer
   for (const b of $$('[data-seg="mount.feetColor"] button')) {
     b.disabled = !feetSlot(p.filaments, b.dataset.v);
-    b.textContent = `${p.shape === 'circle' ? 'Ständer' : 'Füße'} ${(FEET_COLORS.find((x) => x[0] === b.dataset.v) || [])[1].toLowerCase()}`;
+    b.textContent = `${stand ? 'Ständer' : 'Füße'} ${(FEET_COLORS.find((x) => x[0] === b.dataset.v) || [])[1].toLowerCase()}`;
   }
   const fh2 = mode === 'none' ? ''
+    : heart ? (p.mount.feet ? 'Das Herz steht mit seiner Spitze in einem Ständer mit V-förmiger Nut und rutscht darin von selbst in die Mitte.' : 'Beim Herz gibt es statt zweier Füße einen Ständer mit V-förmiger Nut für die Spitze.')
     : p.shape === 'circle' ? (p.mount.feet ? 'Der Kreis steht in einem Ständer, dessen Nut dem runden Rand folgt. Der untere Text wird dafür kleiner und sitzt über der vorderen Kante des Ständers.' : 'Beim Kreis gibt es statt zweier Füße einen Ständer, dessen Nut dem runden Rand folgt.')
       : p.mount.feet ? 'Die beiden Füße links und rechts neben den unteren Text stellen, möglichst weit außen.' : '';
   $('#feet-hint').textContent = fh2;
@@ -119,9 +122,12 @@ function updateVisibility() {
   $('#terrain-src').textContent = p.laser && p.laser.enabled
     ? 'Höhendaten: wo vorhanden aus dem Laserscan-Geländemodell der Vermessung (siehe Laserscan oben), sonst EU-DEM (Copernicus), SRTM (USGS) über Terrain Tiles.'
     : 'Höhendaten: EU-DEM (Copernicus), SRTM (USGS) über Terrain Tiles.';
-  $('#feet-label').textContent = p.shape === 'circle' ? 'Ständer zum Hinstellen' : 'Zwei Standfüße';
+  $('#feet-label').textContent = stand ? 'Ständer zum Hinstellen' : 'Zwei Standfüße';
+  $('#top-label').textContent = heart ? 'Text links' : 'Text oben';
+  $('#bottom-label').textContent = heart ? 'Text rechts' : 'Text unten';
+  $('#text-hint').textContent = heart ? 'Auf dem Herz läuft die Schrift über die beiden Bögen. Rechts stehen die Koordinaten, bis dort etwas anderes eingetragen ist; ohne Text links bleiben beide Bögen frei.' : '';
   const ft = $('#slot-grid [data-slot="feet"] .t');
-  if (ft) ft.textContent = p.shape === 'circle' ? 'Ständer' : 'Standfüße';
+  if (ft) ft.textContent = stand ? 'Ständer' : 'Standfüße';
   const fh = { integrated: 'Karte und Rahmen in einem Druck.', separate: 'Rahmen separat, auch in eigener Farbe; die Karte wird von vorn eingedrückt.', none: 'Nur die Kartenplatte, z. B. als Untersetzer.' };
   $('[data-hint="frame.mode"]').textContent = fh[mode] || '';
   updateSummaries();
@@ -135,9 +141,9 @@ function updateSummaries() {
   const set = (k, html) => { const el = $(`[data-sum="${k}"]`); if (el) el.innerHTML = html; };
   set('place', esc(`${p.name ? p.name + ', ' : ''}${fmtKm(p.groundWidth)}`));
   const d = planGeometry(p).dims;
-  set('shape', esc(`${shapeName(p.shape)}, ${fmtNum(d.outerW)}${p.shape === 'rect' ? ' × ' + fmtNum(d.outerH) : ''} mm`));
+  set('shape', esc(`${shapeName(p.shape)}, ${fmtNum(d.outerW)}${p.shape === 'rect' || p.shape === 'heart' ? ' × ' + fmtNum(d.outerH) : ''} mm`));
   const fm = { integrated: 'Einteilig', separate: 'Bilderrahmen', none: 'Ohne Rahmen' }[p.frame.mode];
-  const mounts = p.frame.mode === 'none' ? [] : [p.mount.keyholes ? 'Wand' : null, p.mount.feet ? (p.shape === 'circle' ? 'Ständer' : 'Füße') : null].filter(Boolean);
+  const mounts = p.frame.mode === 'none' ? [] : [p.mount.keyholes ? 'Wand' : null, p.mount.feet ? (oneStand(p.shape) ? 'Ständer' : 'Füße') : null].filter(Boolean);
   set('frame', esc([fm, ...mounts].join(', ')));
   set('text', esc(p.text.top || p.text.bottom ? [p.text.top, p.text.bottom].filter(Boolean).join(' / ') : 'ohne Text'));
   const mk = { heart: 'Herz', star: 'Stern', dot: 'Punkt', pin: 'Pin' }[p.marker.kind] || '';
@@ -243,7 +249,7 @@ function lodHint(plan, p) {
 }
 
 function shapeName(s) {
-  return { square: 'Quadrat', rect: 'Rechteck', circle: 'Kreis', hex: 'Sechseck' }[s] || s;
+  return { square: 'Quadrat', rect: 'Rechteck', circle: 'Kreis', hex: 'Sechseck', heart: 'Herz' }[s] || s;
 }
 
 let saveTimer = null;
@@ -251,6 +257,10 @@ let saveTimer = null;
 // Markierung geprüft, sonst ginge ein fester Punkt beim Tippen einer Zahl verloren.
 function paramsChanged(rebuildHint = true, commit = false) {
   readForm();
+  if (applyCoords(S.params)) {
+    const el = $('[data-p="text.bottom"]');
+    if (el !== document.activeElement) el.value = S.params.text.bottom;
+  }
   updateVisibility();
   const plan = refreshSelection();
   if (commit) checkMarker(plan);
@@ -269,6 +279,7 @@ function markerInside(plan, m) {
   const [x, y] = plan.proj.toMM(m.lat, m.lon);
   const d = plan.dims, r = (m.size || 7) / 2 + 0.8;
   if (S.params.shape === 'circle') return Math.hypot(x, y) <= d.innerW / 2 - r;
+  if (S.params.shape === 'heart') return inHeart(d.outerW, (d.outerW - d.innerW) / 2 + r, x, y);
   if (S.params.shape === 'hex') {
     const ap = d.innerH / 2 - r;
     return [90, 30, -30].every((a) => Math.abs(x * Math.cos((a * Math.PI) / 180) + y * Math.sin((a * Math.PI) / 180)) <= ap);
@@ -605,7 +616,8 @@ function extraInfo(m) {
   const bp = S.builtParams || S.params;
   const fc = ((bp.filaments || [])[((bp.slots && bp.slots.feet) || 1) - 1] || {}).label;
   const farbe = fc ? ` Farbe: ${fc}.` : '';
-  if (m.stand === 'cradle') out.push(`Ständer für den Kreis: Die Nut folgt dem runden Rand, die Karte steht 12° nach hinten geneigt.${slot}${farbe}${m.text && m.text.bottom ? ` Vorne ist die Kante ${fmtNum(m.standFront, 0)} mm hoch; der untere Text sitzt darüber (Versalhöhe ${fmtNum(m.text.bottom, 1)} mm).` : ''}`);
+  if (m.stand === 'cradle' && bp.shape === 'heart') out.push(`Ständer fürs Herz: Die Flanken liegen in einer V-förmigen Nut, die Spitze hängt frei; die Karte steht 12° nach hinten geneigt.${slot}${farbe} Der Ständer ist auf die Breite des Herzens abgestimmt.`);
+  else if (m.stand === 'cradle') out.push(`Ständer für den Kreis: Die Nut folgt dem runden Rand, die Karte steht 12° nach hinten geneigt.${slot}${farbe}${m.text && m.text.bottom ? ` Vorne ist die Kante ${fmtNum(m.standFront, 0)} mm hoch; der untere Text sitzt darüber (Versalhöhe ${fmtNum(m.text.bottom, 1)} mm).` : ''}`);
   if (m.stand === 'feet') out.push(`Standfüße:${slot}${farbe} Die Füße links und rechts neben den unteren Text stellen.`);
   return out.length ? `<p class="hint">${out.map(esc).join('<br>')}</p>` : '';
 }
@@ -826,6 +838,7 @@ function init() {
     if (e.target.dataset.p === 'groundWidth') $('#gw-range').value = e.target.value;
     // von Hand eingegeben: bleibt bei neuen Adressen stehen; geleert: wieder automatisch
     if (e.target.dataset.p === 'text.top') S.params.text.topManual = e.target.value.trim() !== '';
+    if (e.target.dataset.p === 'text.bottom') S.params.text.bottomManual = e.target.value.trim() !== '';
     if (e.target.dataset.p === 'name') S.params.nameManual = e.target.value.trim() !== '';
     paramsChanged();
   });
@@ -879,6 +892,7 @@ function init() {
     const lat = m.enabled && m.lat != null ? m.lat : S.params.center.lat;
     const lon = m.enabled && m.lon != null ? m.lon : S.params.center.lon;
     $('[data-p="text.bottom"]').value = fmtCoord(lat, lon);
+    S.params.text.bottomManual = true;
     paramsChanged();
   });
   $('#btn-marker-center').addEventListener('click', () => { S.params.marker.lat = null; S.params.marker.lon = null; S.params.marker.enabled = true; writeForm(); paramsChanged(true, true); });

@@ -34,6 +34,7 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
 .info .spulen { flex: none; }
 .probe { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 17px; line-height: 1.35; padding: 2px 0; }
 .form-ico { width: 34px; height: 30px; }
+@media (max-width: 350px) { #formen { --n: 3 !important; } }   /* fünf Formen nebeneinander passen erst ab 360 px */
 </style>
 </head>
 <body>
@@ -74,11 +75,12 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
 
       <section class="step" id="s-form">
         <h2><span class="no">2</span>Form und Größe</h2>
-        <div class="opts" id="formen" style="--n:4">
+        <div class="opts" id="formen" style="--n:5">
           <button type="button" class="opt" data-v="square"><svg class="form-ico" viewBox="0 0 34 30"><rect x="5" y="3" width="24" height="24" rx="2"/></svg>Quadrat</button>
           <button type="button" class="opt" data-v="rect"><svg class="form-ico" viewBox="0 0 34 30"><rect x="2" y="6" width="30" height="20" rx="2"/></svg>Rechteck</button>
           <button type="button" class="opt" data-v="circle"><svg class="form-ico" viewBox="0 0 34 30"><circle cx="17" cy="15" r="12.5"/></svg>Kreis</button>
           <button type="button" class="opt" data-v="hex"><svg class="form-ico" viewBox="0 0 34 30"><path d="M3 15 10 3h14l7 12-7 12H10Z"/></svg>Sechseck</button>
+          <button type="button" class="opt" data-v="heart"><svg class="form-ico" viewBox="0 0 34 30"><path d="M17 27.5 5.1 15.2A7.5 7.5 0 1 1 17 6 7.5 7.5 0 1 1 28.9 15.2Z"/></svg>Herz</button>
         </div>
         <div class="opts" id="groessen" style="--n:3"></div>
         <div class="opts" id="halt" style="--n:2">
@@ -96,10 +98,11 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
 
       <section class="step" id="s-text">
         <h2><span class="no">3</span>Beschriftung</h2>
-        <label class="field"><span>Oben</span><input class="input" id="t-oben" maxlength="40" autocomplete="off"></label>
+        <label class="field"><span id="t-oben-titel">Oben</span><input class="input" id="t-oben" maxlength="40" autocomplete="off"></label>
         <div class="field">
-          <label for="t-unten"><span class="sublabel">Unten <small>(optional)</small></span></label>
+          <label for="t-unten"><span class="sublabel" id="t-unten-titel">Unten <small>(optional)</small></span></label>
           <div class="row"><input class="input" id="t-unten" maxlength="50" autocomplete="off" placeholder="z. B. ein Datum"><button class="btn small" id="btn-koord" type="button" title="Koordinaten der Markierung bzw. der Kartenmitte einsetzen">Koordinaten</button></div>
+          <p class="hint" id="t-hinweis"></p>
         </div>
         <div class="sublabel">Schrift</div>
         <div class="opts" id="schriften" style="--n:3"></div>

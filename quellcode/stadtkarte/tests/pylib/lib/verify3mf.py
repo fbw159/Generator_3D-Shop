@@ -188,6 +188,19 @@ def _profiles(profile_dir):
     return {"load": load, "flat": flat, "name_map": name_map}
 
 
+def _hull_hits(P, w, h):
+    """Schneidet die konvexe Hülle der Punkte P (n × 2) das Rechteck [0, w] × [0, h]? So prüft Bambu Studio die gesperrte
+    Ecke (PartPlate::check_outside, Print::validate) – nicht mit dem Umrisskasten, der beim Herz leere Ecken hat."""
+    from scipy.spatial import ConvexHull
+    H = P[ConvexHull(P).vertices]
+    E, R = np.roll(H, -1, 0) - H, np.array([[0, 0], [w, 0], [w, h], [0, h]], float)
+    for n in np.vstack([[[1.0, 0.0], [0.0, 1.0]], np.c_[-E[:, 1], E[:, 0]]]):   # Trennachsen
+        a, b = H @ n, R @ n
+        if a.max() <= b.min() + 1e-9 or b.max() <= a.min() + 1e-9:
+            return False
+    return True
+
+
 def verify(path, profile_dir=None, verbose=True):
     errs, warns, info = [], [], {}
     z = zipfile.ZipFile(path)
@@ -423,17 +436,18 @@ def verify(path, profile_dir=None, verbose=True):
                 errs.append(f"Objekt {oid} liegt auf mehreren Platten")
             seen.add(oid)
             t = items[oid]
-            lo, hi = np.full(3, 1e9), np.full(3, -1e9)
+            lo, hi, xy = np.full(3, 1e9), np.full(3, -1e9), []
             for key, ct in objects[oid]:
                 V = meshes[key][0] + np.array(ct[9:12]) + np.array(t[9:12])
                 lo, hi = np.minimum(lo, V.min(0)), np.maximum(hi, V.max(0))
+                xy.append(V[:, :2] - [ox, oy])
             if abs(lo[2]) > 0.01:
                 errs.append(f"Objekt {oid}: Unterkante bei z = {lo[2]:.3f} statt 0")
             if lo[0] < ox or lo[1] < oy or hi[0] > ox + BED or hi[1] > oy + BED:
                 errs.append(f"Objekt {oid}: liegt nicht innerhalb von Platte {idx + 1}")
             if hi[2] > 250:
                 errs.append(f"Objekt {oid}: höher als 250 mm")
-            if lo[0] - ox < 18 and lo[1] - oy < 28:
+            if lo[0] - ox < 18 and lo[1] - oy < 28 and _hull_hits(np.vstack(xy), 18, 28):
                 errs.append(f"Objekt {oid}: in der gesperrten Ecke des P1S")
     if seen != set(objects):
         errs.append("nicht alle Objekte sind einer Platte zugeordnet")

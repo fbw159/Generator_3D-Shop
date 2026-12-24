@@ -10,7 +10,7 @@ import { shapeDims, shapePoints } from '../../../stadtkarte/src/core/shapes.js';
 
 // Der Generator 3D-Shop hat eine Versionsnummer für alle Generatoren und beide Fassungen
 // (auch in package.json, kunde/auftrag.js und stadtkarte/src/core/model.js – build.mjs prüft das).
-export const VERSION = '3.12';
+export const VERSION = '3.13';
 export const R_EARTH = 6371008.8;
 const D2R = Math.PI / 180;
 

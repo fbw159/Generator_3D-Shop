@@ -4,7 +4,7 @@
 // sich aus Kartenmitte und Zoomstufe.
 import L from 'leaflet';
 import { BASEMAP_HTML } from '../stadtkarte/src/core/quellen.js';
-import { shapeDims, shapePoints, CRADLE_FRONT } from '../stadtkarte/src/core/shapes.js';
+import { shapeDims, shapePoints, CRADLE_FRONT, heartTextFit } from '../stadtkarte/src/core/shapes.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const EARTH = 40075016.686;                 // Erdumfang (Web-Mercator), m
@@ -217,7 +217,9 @@ export class Sucher {
     this.svg.setAttribute('width', w);
     this.svg.setAttribute('height', h);
     const outer = this._shapePath(p.shape, d.outerW, d.outerH, p.corner || 0, cx, cy, s);
-    const inner = this._shapePath(p.shape, d.innerW, d.innerH, Math.max(0, (p.corner || 0) - fw), cx, cy, s);
+    // Herz: Die Öffnung ist der um die Rahmenbreite versetzte Umriss, kein kleineres Herz
+    const inner = p.shape === 'heart' ? this._shapePath('heart', d.outerW, 0, 0, cx, cy, s, fw)
+      : this._shapePath(p.shape, d.innerW, d.innerH, Math.max(0, (p.corner || 0) - fw), cx, cy, s);
     this.veil.setAttribute('d', `M0 0H${w}V${h}H0Z ${outer}`);
     this.band.setAttribute('d', fw > 0 ? `${outer} ${inner}` : '');
     this.band.setAttribute('fill', this.look ? this.look.frame : '#fff');
@@ -225,7 +227,7 @@ export class Sucher {
     for (const where of ['top', 'bottom']) this._text(where, d, fw, s, cx, cy);
   }
 
-  _shapePath(shape, wmm, hmm, corner, cx, cy, s) {
+  _shapePath(shape, wmm, hmm, corner, cx, cy, s, inset = 0) {
     if (shape === 'circle') {
       const r = (wmm / 2) * s;
       return `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
@@ -235,7 +237,7 @@ export class Sucher {
       const x0 = cx - W / 2, y0 = cy - H / 2;
       return `M${x0 + r} ${y0}H${x0 + W - r}A${r} ${r} 0 0 1 ${x0 + W} ${y0 + r}V${y0 + H - r}A${r} ${r} 0 0 1 ${x0 + W - r} ${y0 + H}H${x0 + r}A${r} ${r} 0 0 1 ${x0} ${y0 + H - r}V${y0 + r}A${r} ${r} 0 0 1 ${x0 + r} ${y0}Z`;
     }
-    const pts = shapePoints(shape, wmm, hmm);
+    const pts = shapePoints(shape, wmm, hmm, 0, 0, inset);
     return 'M' + pts.map(([x, y]) => `${(cx + x * s).toFixed(1)} ${(cy - y * s).toFixed(1)}`).join('L') + 'Z';
   }
 
@@ -258,6 +260,7 @@ export class Sucher {
     t.setAttribute('font-family', `"${FONT_FAMILY[font] || 'Karte Fira'}", "Fira Sans", sans-serif`);
     t.setAttribute('letter-spacing', ((p.text.spacing || 0) * s).toFixed(2));
     const feet = p.mount && p.mount.feet;
+    if (p.shape === 'heart') { this._heartText(where, d, fw, s, cx, cy, cap, ratio); return; }
     if (p.shape === 'circle') {
       let rMid = (d.outerW / 2 + d.innerW / 2) / 2;
       if (where === 'bottom' && feet) {
@@ -297,6 +300,32 @@ export class Sucher {
     place(cap);
     const len = t.getComputedTextLength ? t.getComputedTextLength() : 0;
     if (len > maxLen * s && len > 0) place(cap * Math.max(0.5, (maxLen * s) / len) * 0.98);
+  }
+
+  /** Herz: Text oben auf dem linken, Text unten auf dem rechten Bogen (heartTextFit, wie im Modell). */
+  _heartText(where, d, fw, s, cx, cy, capMax, ratio) {
+    const p = this.p, t = this.texts[where], gap = p.text.spacing || 0;
+    // Länge je mm Versalhöhe ohne Zusatzabstand, mit der Schrift des Rahmens gemessen (in 100 Einheiten je Geviert)
+    const measure = (txt) => {
+      if (!txt) return null;
+      t.textContent = txt;
+      t.setAttribute('font-size', '100');
+      t.setAttribute('letter-spacing', '0');
+      const len = t.getComputedTextLength ? t.getComputedTextLength() : 0;
+      return len > 0 ? { k: len * (1 / ratio) / 100, c: Math.max(0, Array.from(txt).length - 1) * gap } : null;
+    };
+    const txt = ['top', 'bottom'].map((k) => (p.text[k] || '').trim()), i = where === 'top' ? 0 : 1;
+    const fit = heartTextFit(d.outerW, fw, txt.map(measure), capMax), cap = fit.cap[i];
+    t.textContent = '';
+    if (!(cap > 0)) return;
+    const mid = ((i ? fit.mid : 180 - fit.mid) * Math.PI) / 180, r = (fit.r - cap / 2) * s;
+    const x0 = cx + (i ? fit.g.a : -fit.g.a) * s, y0 = cy - fit.g.yc * s;
+    // Bogen von links nach rechts, die Textmitte genau in seiner Mitte (je 85° zu beiden Seiten)
+    const at = (a) => `${(x0 + r * Math.cos(a)).toFixed(2)} ${(y0 - r * Math.sin(a)).toFixed(2)}`, half = (85 * Math.PI) / 180;
+    this.arcs[where].setAttribute('d', `M${at(mid + half)}A${r.toFixed(2)} ${r.toFixed(2)} 0 0 1 ${at(mid - half)}`);
+    t.setAttribute('font-size', ((cap / ratio) * s).toFixed(2));
+    t.setAttribute('letter-spacing', (gap * s).toFixed(2));
+    el('textPath', { href: `#${this.arcs[where].id}`, startOffset: '50%', 'text-anchor': 'middle' }, t).textContent = txt[i];
   }
 
   // ---------------------------------------------------------------- Markierung

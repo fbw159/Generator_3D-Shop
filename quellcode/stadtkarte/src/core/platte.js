@@ -1,6 +1,6 @@
 // platte.js – Plattenbelegung für den P1S: Objekt und Reinigungsturm stellen (wie Bambu Studio 2.9).
 // Aus model.js herausgelöst (3.1), damit Stadtkarte und Topografie dieselben Regeln nutzen.
-import { shapePoints } from './shapes.js';
+import { shapePoints, heartGeom } from './shapes.js';
 import { BED, EXCLUDE, TOWER } from './checks.js';
 
 const fmtMM = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
@@ -28,9 +28,18 @@ function blocked(r) {
 const onBed = (r) => r[0] >= PLACE.edge - 1e-9 && r[1] >= PLACE.edge - 1e-9 && r[2] <= BED - PLACE.edge + 1e-9 && r[3] <= BED - PLACE.edge + 1e-9;
 
 // Umriss des Objekts für die Abstände – Bambu Studio prüft den Turm gegen die konvexe Hülle der Objekte:
-// Kreis { c, r }, Sechseck (Spitzen links und rechts, shapePoints) oder Umrisskasten als Vieleck { pts }.
+// Kreis { c, r }, Sechseck (Spitzen links und rechts, shapePoints), Herz (heartHull) oder Umrisskasten als Vieleck { pts }.
 // Abgerundete Ecken liegen innerhalb, der Abstand ist dann eher zu klein gerechnet.
+/** Konvexe Hülle des Herzens (Breite w) als Vieleck mit wenigen Ecken, die um die Bögen herum liegen (höchstens 0,3 mm). */
+function heartHull(w) {
+  const g = heartGeom(w), n = 12, a0 = -g.phi, a1 = Math.PI / 2, st = (a1 - a0) / n, r = g.R / Math.cos(st / 2);
+  const right = [[g.lift * Math.tan(g.phi), -g.H / 2]];
+  for (let i = 0; i < n; i++) right.push([g.a + r * Math.cos(a0 + (i + 0.5) * st), g.yc + r * Math.sin(a0 + (i + 0.5) * st)]);
+  right.push([g.a, g.H / 2]);
+  return right.concat(right.slice().reverse().map(([x, y]) => [-x, y]));
+}
 function outlineAt(shape, bw, bh, cx, cy) {
+  if (shape === 'heart') return { pts: heartHull(bw).map(([x, y]) => [x + cx, y + cy]) };
   if (shape === 'circle') return { c: [cx, cy], r: Math.max(bw, bh) / 2 };
   if (shape === 'hex') return { pts: shapePoints('hex', bw, bh).map(([x, y]) => [x + cx, y + cy]) };
   return { pts: [[cx - bw / 2, cy - bh / 2], [cx + bw / 2, cy - bh / 2], [cx + bw / 2, cy + bh / 2], [cx - bw / 2, cy + bh / 2]] };
@@ -98,7 +107,7 @@ function footAt(o, t) {
 /**
  * Mögliche Ursprünge für den Turm am Objekt r (Umrisskasten): vorn, hinten, links und rechts mit Abstand want
  * (quer dazu mittig, sonst schrittweise daneben) und den Rand von Bambus Bereich entlang – dort liegen die
- * freien Ecken neben Kreis und Sechseck. Ergebnis [{ o, side }]; side nur bei den Plätzen neben dem Objekt.
+ * freien Ecken neben Kreis, Sechseck und Herz. Ergebnis [{ o, side }]; side nur bei den Plätzen neben dem Objekt.
  */
 function towerSpots(r, t, want) {
   const L = towerRange(t);
@@ -147,7 +156,7 @@ function towerNear(r, ol, t, want) {
 }
 
 /**
- * Objekt (bw × bh, Form shape: circle, hex oder Kasten) und Reinigungsturm auf die Platte stellen. Ohne Turm:
+ * Objekt (bw × bh, Form shape: circle, hex, heart oder Kasten) und Reinigungsturm auf die Platte stellen. Ohne Turm:
  * Objekt in die Mitte. Mit Turm (towerEstimate): erst so nah an der Mitte wie möglich mit 5 mm Abstand zum
  * Turm; reicht das nicht, dann mit dem größten Abstand, der geht (mindestens 2 mm) – Karte an den Rand, Turm
  * daneben oder in eine freie Ecke. Der Turm bleibt in Bambus Bereich (towerRange).

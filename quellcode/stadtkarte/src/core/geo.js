@@ -218,6 +218,11 @@ export function filled2(cs) {
   return track(new (wasm().CrossSection)(outer, 'Positive'));
 }
 
+/** Hat die Fläche einspringende Ecken oder Bögen (wie die Kerbe eines Herzens)? */
+export function isConcave(cs) {
+  return !cs.isEmpty() && track(wasm().CrossSection.hull([cs])).area() - cs.area() > 0.5;
+}
+
 /** Druckgerecht glätten: Stege und Spitzen < w verschwinden, Kerben < w werden gefüllt. */
 export function printable(cs, w = 0.5, minArea = 0.08) {
   const o = opened(cs, w);

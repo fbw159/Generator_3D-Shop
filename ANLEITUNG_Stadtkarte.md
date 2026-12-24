@@ -6,7 +6,7 @@
 
 Ort suchen, Ausschnitt festlegen, Form, Größe, Rahmen, Beschriftung und Farben einstellen. Der Generator lädt die Kartendaten und baut daraus eine druckfertige 3D-Stadtkarte mit Gebäuden, Straßen, Wasser und Grünflächen. Heraus kommt eine Projektdatei für Bambu Studio (P1S, Filamente und Platten vorbelegt), dazu STL-Einzelteile, Vorschaubild und Prüfbericht.
 
-**Stadtkarte mit Laserscan · Generator 3D-Shop 3.12 · Stand 24.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
+**Stadtkarte mit Laserscan · Generator 3D-Shop 3.13 · Stand 24.12.2026** · Teil des Generator 3D-Shop (Startseite → *Stadtkarte erstellen*). Gestaltung, Rahmen, Halterungen und Programm sind selbst entwickelt. Seit 15.12.2026 im gleichen Design wie die Kundenversion; Standardfarben **Weiß, Blau, Schwarz, Grün**.
 
 ---
 
@@ -178,9 +178,9 @@ Aufträge aus der [Kundenversion](https://github.com/fbw159/3D-Shop_Kundenversio
 Links liegt die Bühne mit dem Umschalter *Karte · 3D-Vorschau · Prüfbericht*, rechts die Leiste mit den Schritten; unten in der Leiste stehen Status, **Modell erzeugen** und die Downloads. Eingeklappt zeigt jeder Schritt rechts seine aktuelle Einstellung.
 
 1. **Ort und Ausschnitt:** Adresse, Ort oder Koordinaten (`54.0887, 12.1405`) suchen und einen Treffer anklicken. Der Ort des Treffers wird *Text oben* (Schritt 4) und *Name des Auftrags* (unter „Auftrag und Daten“); wer einen Ortsteil sucht, bekommt seit 3.9 dessen Namen (Warnemünde statt Rostock, Blankenese statt Hamburg) – auch wenn die Karte danach in einen anderen Ort geschoben wird oder Koordinaten eingegeben werden: Dann fragt der Generator einmal nach dem Ort in der Kartenmitte, sobald die Karte steht. Was man in diese beiden Felder selbst eintippt, bleibt stehen; ein geleertes Feld folgt wieder dem Ort (seit 2.9, wie in der Kundenversion). *Modell erzeugen* wartet auf die Antwort, höchstens acht Sekunden. Antwortet niemand, bleibt der alte Ort nur bis 3 km Entfernung stehen; weiter weg sind beide Felder leer, mit Hinweis (seit 3.7, vorher blieb der falsche Ort stehen). *Kartenbreite* in Metern legt den Maßstab fest (angezeigt als 1:…). Auf der Karte den Mittelpunkt ⊕ verschieben; *Drehung* dreht die Karte (0° = Norden oben). *Ausschnitt hierher* holt den Ausschnitt in die Mitte der angezeigten Karte. Der Rahmen auf der Karte zeigt genau, was gedruckt wird; der Strich zeigt nach oben.
-2. **Form und Größe:** Quadrat, Rechteck, Kreis oder Sechseck; Breite in mm (Außenmaß mit Rahmen).
-3. **Rahmen und Halterung:** einteilig, als Bilderrahmen oder ohne Rahmen; Schlüssellöcher für die Wand, Standfüße (beim Kreis ein Ständer) – seit 3.0 wahlweise **weiß oder schwarz** (Umschalter unter dem Haken, wie in der Kundenversion).
-4. **Beschriftung:** Text oben und unten auf dem Rahmen; *Koordinaten* setzt die Koordinaten der Markierung ein; vier Schriften, Größe automatisch.
+2. **Form und Größe:** Quadrat, Rechteck, Kreis, Sechseck oder Herz (seit 3.13); Breite in mm (Außenmaß mit Rahmen).
+3. **Rahmen und Halterung:** einteilig, als Bilderrahmen oder ohne Rahmen; Schlüssellöcher für die Wand, Standfüße (bei Kreis und Herz ein Ständer) – seit 3.0 wahlweise **weiß oder schwarz** (Umschalter unter dem Haken, wie in der Kundenversion).
+4. **Beschriftung:** Text oben und unten auf dem Rahmen, beim Herz links und rechts auf den Bögen; *Koordinaten* setzt die Koordinaten der Markierung ein; vier Schriften, Größe automatisch.
 5. **Markierung:** Herz, Stern, Punkt oder Pin. Steht in der Kartenmitte, bis man sie auf der Karte zieht oder *Auf Suchergebnis* wählt; *Auf Kartenmitte* setzt sie zurück. Die Spitze kann eine eigene Farbe haben. Unter der Markierung steht nichts, auch nicht im Loch des Pin-Kopfs (seit 2.8): Dort sieht man nur den Untergrund – Land, im Wasser das Wasser. *Höhe* (Feineinstellungen) ist die Mindesthöhe über dem Land (4 mm). Seit 2.9.2 ist die Markierung nie niedriger als die Gebäude daneben: Was sie berührt oder höchstens 2 mm daneben steht, überragt sie um 1 mm (der Prüfbericht nennt die Höhe). Sonst stand ein Pin auf einem hohen Haus wie in einem Loch, weil das Haus unter dem Umriss ausgespart ist. Eine höhere Markierung kann ein paar Farbwechsel mehr kosten, weil ihre Spitze höher liegt. Steht sie auf einem Wahrzeichen oder einer Kirche, rückt sie direkt daneben (seit 3.3.1, siehe oben).
 6. **Karteninhalt:** *Laserscan-Daten verwenden* und *Wahrzeichen und Kirchen hervorheben* (siehe oben), was auf die Karte kommt (Gebäude, Straßen, Wasser, Grün …), Dächer und der Schalter *Gelände als Höhenrelief*. **Fuß- und Radwege** sind seit 2.7 Standard (wie in der Kundenversion), gezeichnet aber nur bis Maßstab 1:8.000 – bei größeren Ausschnitten entfallen sie von selbst, mit ihnen Parkplatzgassen und Grundstückszufahrten (der Hinweis unter dem Maßstab sagt es). Ihre Brücken über Wasser bleiben. Bei 200 mm Breite (Kartenfläche 172 mm) also bis etwa 1,4 km.
 7. **Farben:** Standard ist **Weiß, Marineblau, Schwarz, Grün** in PLA Matte (wie in der Kundenversion). Für Sonderwünsche eine andere Vorlage wählen oder bis zu vier Filamente selbst festlegen und jedem Teil eine Farbe zuordnen.
@@ -215,6 +215,26 @@ Unter *Weitere Einstellungen* liegen Höhen und Schichten, die Rückseite und *A
 **Ständer für runde Karten:** Die Nut ist ein Stück des Kreisbogens (Radius der Karte + 0,3 mm Spiel am Nutgrund, Breite wie bei den Füßen Rahmendicke + 0,6 mm), 12° nach hinten geneigt und gleich lang abgestützt wie die Füße. Die vordere Kante endet wie bei den Füßen 1 mm unter der Rahmeninnenkante (13 mm); steht unten ein Text, ist sie 6 mm hoch, und der untere Text wird so viel kleiner, dass er darüber Platz hat. Er wird ohne Stützen gedruckt.
 
 <p><img src="quellcode/stadtkarte/tests/bilder/staender_vorn.png" width="55%" alt="Runde Karte im Ständer, Ansicht von vorn"></p>
+
+### Herzform (seit 3.13)
+
+<p><img src="bilder/stadtkarte/herz.jpg" width="98%" alt="Stadtkarte in Herzform mit 15, 18 und 23 cm Breite im Ständer: Campus Südstadt Rostock mit amtlichen 3D-Gebäuden und Gelände"></p>
+
+Zwei Kreisbögen und zwei gerade Flanken, der Rahmen ist überall gleich breit. Bögen, Winkel und Rundungen sind in jeder Größe gleich, die Höhe ergibt sich aus der Breite.
+
+| Breite | Höhe | Kartenfläche breit | Ständer (Breite × Tiefe × Höhe) | Ständer im Slicer |
+|---|---|---|---|---|
+| 15 cm (Kundenversion „Klein“) | 13,7 cm | 122 mm | 48 × 51 × 24 mm | 15 g, 25 min |
+| 18 cm („Mittel“) | 16,5 cm | 152 mm | 58 × 61 × 29 mm | 22 g, 34 min |
+| 23 cm („Groß“) | 21,1 cm | 202 mm | 74 × 77 × 35 mm | 39 g, 48 min |
+
+- **Schrift:** *Links* und *Rechts* stehen auf den beiden Bögen und sind gleich groß. Nur wenn ein Text viel länger ist als der andere, wird er kleiner. Rechts trägt der Generator kurze Koordinaten ein (54°05'N 12°08'O). Sie folgen der Karte, bis man selbst etwas eintippt; ein geleertes Feld bekommt sie wieder. Ohne linken Text bleibt auch rechts leer. *Koordinaten* setzt wie bei den anderen Formen die genauen ein.
+- **Aufhängen:** zwei Schlüssellöcher, gleich hoch und über dem Schwerpunkt, deshalb hängt es gerade.
+- **Ständer:** ein Stück mit V-förmiger Nut. Das Herz liegt mit beiden Flanken auf und rutscht von selbst in die Mitte, die Spitze hängt gut 1 mm frei. Nut (Rahmendicke + 0,6 mm) und Neigung (12°) sind wie bei Füßen und Kreis. Der Ständer wächst mit der Karte, denn der Schwerpunkt eines Herzens liegt hoch, bei 60 % der Höhe. So kippt es in jeder Größe erst, wenn man es um mehr als 10° weiter nach hinten neigt. Er wird stehend gedruckt, ohne Stützen.
+- **Druckplatte:** Die Karte liegt in der Plattenmitte, der Reinigungsturm steht neben der Spitze. Das passt bis 23,6 cm Breite.
+- **Häuser an der Kerbe** enden am Rahmen, wie überall sonst am Kartenrand.
+
+Gedruckt ist noch kein Herz. Soll es zum Start in der Kundenversion fehlen, `HERZ_ZEIGEN` in `quellcode/kunde/stadtkarte.js` auf `false` setzen und den Text der Kachel in `quellcode/gemeinsam/produkte.js` kürzen.
 
 ---
 
@@ -288,6 +308,14 @@ Die Tabelle stammt aus Versionen mit PLA Basic. Seit 3.0.1 rechnet der Generator
 
 ## Was geprüft wurde
 
+**Version 3.13 (24.12.2026), Herzform:**
+
+- **33 Herzen mit echten Daten** (Campus Südstadt Rostock an sechs Stellen, auch gedreht, dazu drei echte Aufträge aus Hamburg und Kiel als Herz): einteilig und als Bilderrahmen, 15 bis 23 cm breit, Prüfbericht überall ohne Fehler.
+- **Ständer:** im Netz nachgemessen. Das Herz steht ohne Überschneidung in der Nut, auch an jede Wand gelehnt, und liegt links und rechts gleich auf. Kippreserve nach hinten mindestens 10°, nach vorn 18°, zur Seite 15°.
+- **Slicer** (Rechenkern von Bambu Studio 2.9.2, unsere Projektdateien): vier dieser Herzen, keine Warnung, der Reinigungsturm bleibt, wo er hingehört. Mit 23 cm und Gelände brauchen Kiel 7 h 25 min (196 g, 76 Wechsel) und der Campus 7 h 2 min (195 g, 84 Wechsel), Hamburg mit 15 cm 2 h 50 min (73 g, 32 Wechsel). Die gesperrte Ecke des P1S prüft Bambu Studio mit der Hülle des Teils, nicht mit seinem Umrisskasten, deshalb passt das Herz auch mit 23 cm.
+- **Unverändert:** 27 Karten in den anderen Formen, drei echte Aufträge aus 2.9.2 und 19 Reliefkarten bestehen aus denselben Dreiecken wie in 3.12.
+- **Neue Tests:** `test_herz.mjs` und `kunde/tests/herz_e2e.py` (beide Fassungen, Handy, Auftrag hin und zurück). Alle bisherigen Tests laufen durch.
+
 **Version 3.9 (24.12.2026), Lücken geschlossen:**
 
 - **Zwölf echte Karten mit 3.8 und 3.9 nebeneinander** (1,2 bis 10 km: Delft, Rostock, Köln, Stralsund, Spandau, Porta Westfalica, Conwy, Nürnberg, Münster, Passau, Görlitz, Warnemünde): jede als Bild angesehen, Prüfbericht überall ohne Fehler. Neu da sind zum Beispiel 55 Häuser in Rostock (1,5 km), 107 in Köln (1,8 km), 80 Häuser und acht Brücken in Stralsund (1,6 km) und acht Fußgängerbrücken in Passau. Material und Farbwechsel bleiben gleich, nur Stralsund braucht zwei Wechsel mehr.
@@ -341,6 +369,7 @@ Die Tabelle stammt aus Versionen mit PLA Basic. Seit 3.0.1 rechnet der Generator
 
 ## Was nicht geprüft wurde
 
+- Ein **Herz im Druck** (seit 3.13): Steht es sicher im Ständer, geht es leicht in die Nut, hängt es gerade?
 - Ein **Druck mit Wahrzeichen** (seit 3.3): Schlanke Türme sind 1 bis 2 mm dick und bis 20 mm hoch. Zuerst die kleine Testplatte drucken (etwa 35 Minuten, 16 g: fünf Stäbe von 0,8 bis 2,0 mm Dicke und 20 mm Höhe, dazu zwölf Wahrzeichen im Maßstab der Karte; `node stadtkarte/tests/testplatte_wahrzeichen.mjs <ziel.3mf>`), dann eine ganze Karte, danach den Versand testen. Brechen die Türme, lassen sich die Mindestdicken in `form.js` (`slim`, `tip`, `RATIO`) und `spitzen.js` (`TIP`, `FULL`) und die Höhe in `hoehe.js` ändern.
 - Das Fenster von **Bambu Studio** selbst (geslict ist nur mit seinem Rechenkern), ein **echter Druck** (Dächer und Geländestufen aus dem Laserscan im Druck, Passungen).
 - Das Startskript `Generator starten.bat` unter **Windows**.

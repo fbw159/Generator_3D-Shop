@@ -30,6 +30,8 @@ export const VARIANTS = {
   F_flachdach: { roofs: 'off', text: { top: 'FLACHDÄCHER' } },
   G_sechseck_fuesse: { shape: 'hex', width: 200, text: { top: 'ROSTOCK', bottom: 'Stadthafen' }, mount: { feet: true } },
   G_kreis_koordinaten: { shape: 'circle', width: 200, frame: { mode: 'separate' }, text: { top: 'ZUHAUSE', bottom: '54°05\'19"N 12°08\'26"O' }, mount: { feet: true }, marker: { enabled: true } },
+  H_herz: { shape: 'heart', width: 180, text: { top: 'ANNA & BEN', bottom: '12.06.2026' }, marker: { enabled: true, kind: 'heart' }, terrain: { enabled: true }, mount: { keyholes: true, feet: true }, _dem: 'synth' },
+  H_herz_rahmen: { shape: 'heart', width: 230, frame: { mode: 'separate' }, text: { top: 'ZUHAUSE', bottom: 'Seit 2019', font: 'pacifico' }, mount: { keyholes: true, feet: true }, slots: { feet: 3 } },
   A_einfarbig: { slots: { base: 1, land: 1, water: 1, roads: 1, rail: 1, green: 1, buildings: 1, marker: 1, markerCap: 1, frame: 1, text: 1, feet: 1 }, filaments: [{ color: '#F2F2F2', label: 'Weiß' }], text: { top: 'ROSTOCK' } },
 };
 

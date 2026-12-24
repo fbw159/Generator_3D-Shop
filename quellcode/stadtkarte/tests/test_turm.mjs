@@ -4,7 +4,7 @@
 //   2. Platzierung für alle Formen und Größen der Kundenversion mit dem Turm des Geländes in vier Farben
 //      (3 Wechsel je Schicht, PLA Basic 30 mm³ und PLA Matte 45 mm³): Turm an, nichts überschneidet sich –
 //      weder mit dem Kasten, den Bambu vor dem Slicen prüft, noch mit dem Turm danach (gerechnet gegen den
-//      echten Umriss von Kreis und Sechseck) –, alles auf der Platte und außerhalb der gesperrten Ecke,
+//      echten Umriss von Kreis, Sechseck und Herz) –, alles auf der Platte und außerhalb der gesperrten Ecke,
 //      mindestens 2 mm Abstand. Der Turm steht in Bambus Bereich (vor dem Slicen 15 mm vom Plattenrand), so
 //      dass Bambu Studio ihn beim Verschieben, Anordnen oder Ändern nicht in die Karte zieht. Beim 21-cm-Quadrat
 //      der schmale Turm, sonst Bambus Turm mit Rippen.
@@ -19,7 +19,7 @@ import { setup, TESTS } from './lib.mjs';
 import { parseOverpass } from '../src/core/osm.js';
 import { buildModel, planGeometry, withDefaults, placeOne, towerRange, PLACE, PURGE } from '../src/core/model.js';
 import { towerShape, towerPreSlice, towerPreBox, towerEstimate, primeVolume, TOWER, BED, EXCLUDE } from '../src/core/checks.js';
-import { shapePoints } from '../src/core/shapes.js';
+import { shapePoints, heartPoints } from '../src/core/shapes.js';
 import { makeReport, make3mf } from '../src/core/export.js';
 import { printLines } from '../src/core/druck.js';
 import { synthDem } from './synth_dem.mjs';
@@ -77,13 +77,13 @@ function ribPolygon(W, D, rib = 8) {
   const mx = Math.min(...P.map((q) => q[0])), my = Math.min(...P.map((q) => q[1]));
   return P.map(([x, y]) => [x - mx, y - my]);
 }
-// Umriss der Karte unabhängig von model.js: dicht abgetastet (Kreis 3600 Punkte, Sechseck und Kasten je Kante 400)
+// Umriss der Karte unabhängig von model.js: dicht abgetastet (Kreis 3600 Punkte, Sechseck und Kasten je Kante 400, Herz je Stück 40)
 function outlineSamples(shape, bw, bh, cx, cy) {
   let P;
   if (shape === 'circle') P = Array.from({ length: 3600 }, (_, i) => [bw / 2 * Math.cos(i * Math.PI / 1800), bw / 2 * Math.sin(i * Math.PI / 1800)]);
   else {
-    const C = shape === 'hex' ? shapePoints('hex', bw, bh) : [[-bw / 2, -bh / 2], [bw / 2, -bh / 2], [bw / 2, bh / 2], [-bw / 2, bh / 2]];
-    P = C.flatMap((a, i) => { const b = C[(i + 1) % C.length]; return Array.from({ length: 400 }, (_, k) => [a[0] + (b[0] - a[0]) * k / 400, a[1] + (b[1] - a[1]) * k / 400]); });
+    const C = shape === 'hex' ? shapePoints('hex', bw, bh) : shape === 'heart' ? heartPoints(bw, 0, 0.5) : [[-bw / 2, -bh / 2], [bw / 2, -bh / 2], [bw / 2, bh / 2], [-bw / 2, bh / 2]];
+    P = C.flatMap((a, i) => { const b = C[(i + 1) % C.length]; const n = shape === 'heart' ? 40 : 400; return Array.from({ length: n }, (_, k) => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); });
   }
   return P.map(([x, y]) => [x + cx, y + cy]);
 }
@@ -98,6 +98,7 @@ const sizes = [
   ['Kreis', 'circle', 150], ['Kreis', 'circle', 180], ['Kreis', 'circle', 210],
   ['Rechteck', 'rect', 150], ['Rechteck', 'rect', 180], ['Rechteck', 'rect', 230],
   ['Sechseck', 'hex', 150], ['Sechseck', 'hex', 180], ['Sechseck', 'hex', 230],
+  ['Herz', 'heart', 150], ['Herz', 'heart', 180], ['Herz', 'heart', 230],
 ];
 for (const [prime, kind] of [[30, 'PLA Basic'], [45, 'PLA Matte']]) {
   const rib = towerEstimate([0, 3, 3, 2, 1], { prime, nUsed: 4, height: 13, maxColors: 4 });

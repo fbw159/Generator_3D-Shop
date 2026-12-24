@@ -97,6 +97,14 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 
 ## Erledigt
 
+- **24.12.2026:** Version 3.13 (interne Fassung und Kundenversion) – **Stadtkarte in Herzform** (Wunsch und Go von Finn, 24.12.2026; noch nicht gedruckt, in der Kundenversion abschaltbar mit `HERZ_ZEIGEN` in `quellcode/kunde/stadtkarte.js`):
+  - **Umriss** (`HEART` und `heartGeom` in `shapes.js`): zwei Kreisbögen und zwei gerade Flanken, Spitze 86°, Rahmen überall gleich breit. Kundenversion 15, 18 und 23 cm breit.
+  - **Schrift** (`heartTextFit`): *Text oben* läuft auf dem linken Bogen, *Text unten* auf dem rechten, beide gleich groß; die Felder heißen beim Herz „Links“ und „Rechts“. Rechts stehen von selbst kurze Koordinaten, bis man etwas einträgt (`text.bottomManual` und `applyCoords` in `model.js`). Verworfen: Schrift auf den Flanken (steht schräg, schlecht zu lesen), gerades Feld in der Spitze (kostet Kartenfläche).
+  - **Aufhängen** wie bei den anderen Formen, zwei Schlüssellöcher gleich hoch über dem Schwerpunkt.
+  - **Ständer** (`heartStand`): ein Stück mit V-förmiger Nut, das Herz liegt auf beiden Flanken und richtet sich selbst aus. Er wächst mit der Karte, sonst bliebe bei 23 cm zu wenig Reserve gegen Umkippen. Verworfen: abgeflachte Spitze, zwei Füße mit Steg, Staffelei, Stütze hinten.
+  - **Kerbe:** Das Herz ist die erste Form, die nach innen springt. Häuser, Wahrzeichen und Reinigungsturm rechnen deshalb mit dem echten Umriss (`isConcave` in `geo.js`, `insideTest` in `model.js`, `heartHull` in `platte.js`).
+  - **Unverändert:** 27 Karten in den anderen Formen bestehen aus denselben Dreiecken wie vorher, auch frühere Aufträge.
+  - **Tests:** neu `test_herz` und `kunde/tests/herz_e2e.py`; `test_turm` und `build_variants` kennen das Herz.
 - **24.12.2026:** Version 3.12 (interne Fassung und Kundenversion) – **„NUR LED“ in den Halterungen der Lithophanie** (Go von Finn, aus der Prüfung der Produktsicherheit):
   - Vertieft im Boden jeder Schale und Mulde, bei Füßen ohne Licht hinter dem Bild und von hinten zu lesen (`lithophanie/src/core/nurled.js`). Der Bilderrahmen braucht es nicht, dort passt keine Kerze hinein.
   - Intern ein Häkchen unter „Halterung und Licht“, bei neuen Fotos an. In der Kundenversion immer an, die Zusammenfassung nennt es.

@@ -68,11 +68,12 @@ const footOf = (b) => (b.faces
  */
 export function landmarks(ctx) {
   const { proj, scale, vz, rule, MA } = ctx;
-  const maR = MA.toPolygons(), maBox = G.bounds2(MA);
+  const maR = MA.toPolygons(), maBox = G.bounds2(MA), notch = G.isConcave(MA);
   const onMap = (rings, m = 0) => rings.every((r) => r.every((q) => q[0] >= maBox[0] && q[0] <= maBox[2] && q[1] >= maBox[1] && q[1] <= maBox[3])) && (() => {
-    // Kartenformen sind konvex: alle Punkte innen genügt; mit Abstand m zum Rand
-    const lim = m ? G.offset2(MA, -m, 'Miter').toPolygons() : maR;
-    return rings.every((r) => r.every((q) => lim.some((p) => inRing(p, q[0], q[1]))));
+    // Konvexe Kartenformen: alle Punkte innen genügt; mit Abstand m zum Rand. Beim Herz kann ein Bauwerk mit allen Ecken auf
+    // der Karte liegen und trotzdem in die Kerbe ragen
+    const cs = m ? G.offset2(MA, -m, 'Miter') : MA, lim = m ? cs.toPolygons() : maR;
+    return rings.every((r) => r.every((q) => lim.some((p) => inRing(p, q[0], q[1])))) && (!notch || G.diff2(G.poly2(rings), cs).area() < 1e-3);
   })();
   let lods = ctx.lods, osm = ctx.osm || [];
   const res = { forms: [], list: [] };

@@ -341,7 +341,7 @@ export function buildBuildings(bl, ctx) {
       stats.measuredPlanes++;
       const kU = ctx.baseLevel ? (ctx.uniformLevel ? ctx.uniformLevel(bb) : null) : 0;
       const low = Math.min(...outer.flat().map((q) => planeZ(h.planes, q)));
-      if (kU != null && outer.length === 1 && low >= Lr.bldMin && (!ctx.inside || outer[0].every((q) => ctx.inside(q[0], q[1]))) && !(markerBox && boxHit(bb, markerBox, 0.3))) hullCands.push({ ...h, kb: kU });
+      if (kU != null && outer.length === 1 && low >= Lr.bldMin && (!ctx.inside || ctx.inside(outer[0])) && !(markerBox && boxHit(bb, markerBox, 0.3))) hullCands.push({ ...h, kb: kU });
       else stepPlanes(h, kb);
       continue;
     }
@@ -403,7 +403,7 @@ export function buildBuildings(bl, ctx) {
     // Mit Gelände nur, wenn das Haus mit Abstand ganz auf einer Geländestufe steht.
     const kU = ctx.baseLevel ? (ctx.uniformLevel ? ctx.uniformLevel(bb) : null) : 0;
     if (kU != null && !agg && outer.length === 1 && !inner.length && isConvex(outer[0]) && box.short >= minF * 1.2
-      && (!ctx.inside || outer[0].every((q) => ctx.inside(q[0], q[1]))) && !(markerBox && boxHit(bb, markerBox, 0.3))) {
+      && (!ctx.inside || ctx.inside(outer[0])) && !(markerBox && boxHit(bb, markerBox, 0.3))) {
       hullCands.push({ ring: outer[0], box, kE, kT, type: plan.type, bb, kb: kU });
       continue;
     }
