@@ -98,6 +98,9 @@ def main():
         check(P()['text']['bottom'] == "54°06'N 12°06'O" and pg.input_value('#t-unten') == "54°06'N 12°06'O", f"Karte verschoben: Koordinaten wandern mit ({P()['text']['bottom']})")
         pg.evaluate("() => { const k = window.__kunde, m = k.S.params.marker; m.enabled = true; m.lat = 54.102; m.lon = 12.109; document.querySelector('#gw').dispatchEvent(new Event('change')); }")
         check(P()['text']['bottom'] == "54°06'N 12°07'O", f"Markierung an eigener Stelle: ihre Koordinaten ({P()['text']['bottom']})")
+        pg.evaluate(schieben, {'lat': 54.15, 'lon': 12.20})
+        pg.wait_for_timeout(300)
+        check(P()['marker']['lat'] is None and P()['text']['bottom'] == "54°09'N 12°12'O" and pg.input_value('#t-unten') == "54°09'N 12°12'O", f"Karte weit weg geschoben: Markierung in der Mitte, Koordinaten auch ({P()['text']['bottom']})")
         pg.click('#t-unten')
         pg.fill('#t-unten', '12.06.2026')
         pg.evaluate(schieben, {'lat': 54.0887, 'lon': 12.1405})
@@ -219,6 +222,18 @@ def main():
         # Text rechts von Hand geleert: Koordinaten; Koordinaten-Knopf: genau und fest
         ip.evaluate("""() => { const f = document.querySelector('[data-p="text.bottom"]'); f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); f.dispatchEvent(new Event('change', { bubbles: true })); }""")
         check(ip.evaluate('window.__app.S.params.text.bottom') == "54°05'N 12°08'O" and ip.input_value('[data-p="text.bottom"]') == "54°05'N 12°08'O", 'Intern: Feld geleert, rechts stehen die Koordinaten')
+        # Eigener Punkt der Markierung, dann die Karte weggeschoben: Markierung und Koordinaten kommen in die Mitte
+        ip.evaluate("() => { const a = window.__app; a.S.params.marker.enabled = true; a.writeForm(); a.mapView.onMarker({ lat: 54.0921, lng: 12.1352 }, true); }")
+        eigen = ip.evaluate('window.__app.S.params.text.bottom')
+        ip.evaluate("() => { window.__app.mapView.onCenter({ lat: 54.18, lng: 12.09 }, true); }")
+        q = ip.evaluate('window.__app.S.params')
+        check(eigen == "54°06'N 12°08'O" and q['marker']['lat'] is None and q['text']['bottom'] == "54°11'N 12°05'O" and ip.input_value('[data-p="text.bottom"]') == "54°11'N 12°05'O",
+              f"Intern: eigener Punkt {eigen}, nach dem Wegschieben die Kartenmitte ({q['text']['bottom']})")
+        # knapp am Rand: Die Oberfläche setzt die Markierung schon zurück, die Koordinaten gehen mit
+        ip.evaluate("() => { const a = window.__app, p = a.S.params, g = a.planGeometry(p), ll = g.proj.toLatLon(-g.dims.innerW / 2 + 1.5, 36); a.mapView.onMarker({ lat: ll[0], lng: ll[1] }, true); }")
+        q = ip.evaluate('window.__app.S.params')
+        check(q['marker']['lat'] is None and q['text']['bottom'] == "54°11'N 12°05'O", f"Intern: Markierung am Rand springt in die Mitte, Koordinaten auch ({q['text']['bottom']})")
+        ip.evaluate("() => { window.__app.mapView.onCenter({ lat: 54.0887, lng: 12.1405 }, true); }")
         ip.evaluate("document.querySelector('#btn-coords').click()")
         t = ip.evaluate('window.__app.S.params.text')
         check(t['bottom'] == '54°05\'19"N 12°08\'26"O' and t['bottomManual'], f"Knopf „Koordinaten“: genau und fest ({t['bottom']})")

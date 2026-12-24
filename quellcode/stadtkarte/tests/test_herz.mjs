@@ -93,9 +93,13 @@ console.log('\nC. Koordinaten von selbst');
 {
   const p = withDefaults({ shape: 'heart', center: { lat: 54.0887, lon: 12.1405 } });
   ok(applyCoords(p) && p.text.bottom === "54°05'N 12°08'O" && !applyCoords(p), `rechts stehen die Koordinaten der Kartenmitte (${p.text.bottom})`);
-  p.marker = { ...p.marker, enabled: true, lat: 53.9999, lon: -0.0001 };
+  p.marker = { ...p.marker, enabled: true, lat: 54.0921, lon: 12.1352 };
   applyCoords(p);
-  ok(p.text.bottom === "54°00'N 0°00'W", `eigener Ort der Markierung, gerundet ohne „60 Minuten“ (${p.text.bottom})`);
+  ok(p.text.bottom === "54°06'N 12°08'O", `eigener Ort der Markierung (${p.text.bottom})`);
+  p.center = { lat: 54.18, lon: 12.09 }; applyCoords(p);
+  ok(p.text.bottom === "54°11'N 12°05'O", `Karte woanders, Markierung nicht mehr darauf: Es zählt die Kartenmitte (${p.text.bottom})`);
+  Object.assign(p, { center: { lat: 53.9999, lon: -0.0001 }, marker: { ...p.marker, lat: null, lon: null } }); applyCoords(p);
+  ok(p.text.bottom === "54°00'N 0°00'W", `gerundet ohne „60 Minuten“ (${p.text.bottom})`);
   p.shape = 'square'; applyCoords(p);
   ok(p.text.bottom === '', 'andere Form: unten steht nichts von selbst');
   Object.assign(p.text, { bottom: 'Seit 2019', bottomManual: true }); p.shape = 'heart';

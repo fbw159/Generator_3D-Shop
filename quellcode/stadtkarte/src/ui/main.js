@@ -257,10 +257,7 @@ let saveTimer = null;
 // Markierung geprüft, sonst ginge ein fester Punkt beim Tippen einer Zahl verloren.
 function paramsChanged(rebuildHint = true, commit = false) {
   readForm();
-  if (applyCoords(S.params)) {
-    const el = $('[data-p="text.bottom"]');
-    if (el !== document.activeElement) el.value = S.params.text.bottom;
-  }
+  followCoords();
   updateVisibility();
   const plan = refreshSelection();
   if (commit) checkMarker(plan);
@@ -271,6 +268,13 @@ function paramsChanged(rebuildHint = true, commit = false) {
   saveTimer = setTimeout(() => {
     try { localStorage.setItem('stadtkarte.params', JSON.stringify(S.params)); } catch (e) { /* ohne Speicher weiter */ }
   }, 400);
+}
+
+/** Herz: Die Koordinaten rechts folgen der Markierung bzw. der Kartenmitte (applyCoords), auch im Eingabefeld. */
+function followCoords() {
+  if (!applyCoords(S.params)) return;
+  const el = $('[data-p="text.bottom"]');
+  if (el !== document.activeElement) el.value = S.params.text.bottom;
 }
 
 /** Liegt die Markierung (eigener Punkt) noch im Ausschnitt? Sonst zurück in die Mitte. */
@@ -292,6 +296,7 @@ function checkMarker(plan) {
   if (!m.enabled || markerInside(plan, m)) return;
   m.lat = null;
   m.lon = null;
+  followCoords();
   refreshSelection();
   updateSummaries();
   toast('Die Markierung lag außerhalb des Ausschnitts und steht jetzt in der Kartenmitte.', 5000);

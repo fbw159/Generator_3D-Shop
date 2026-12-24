@@ -12,7 +12,7 @@ import * as G from './geo.js';
 import { makeProjection, extractFeatures, detailForScale } from './features.js';
 import { coastWater } from './coast.js';
 import { textStraight, textArc, layoutText, hasFont } from './text.js';
-import { shapeDims, shapePoints, outline, inset, ring, markerShape, keyholeProfile, KEYHOLE, footProfile, cradleSolid, CRADLE_FRONT, FOOT, heartGeom, heartTextFit, heartStand, HEART_STAND, oneStand } from './shapes.js';
+import { shapeDims, shapePoints, outline, inset, ring, markerShape, keyholeProfile, KEYHOLE, footProfile, cradleSolid, CRADLE_FRONT, FOOT, heartGeom, heartTextFit, heartStand, HEART_STAND, oneStand, inHeart } from './shapes.js';
 import { layerFilaments, swapEstimate, towerEstimate, primeVolume, plateDensity, flushMatrix, BED, EXCLUDE, SWAP_SECONDS, TOWER } from './checks.js';
 import { buildBuildings, aggregation, csPerimeter, COL_GAP } from './buildings.js';
 import { terrainLevels, TERRAIN_BACK, rasterCells } from './terrain.js';
@@ -138,13 +138,22 @@ export function applyPlace(p, place) {
 
 /**
  * Zweiter Text auf dem Herz: Mit nur einem Text wäre es einseitig beschriftet. Solange dort niemand etwas einträgt, stehen
- * rechts die Koordinaten der Markierung bzw. der Kartenmitte, und sie wandern mit. Ohne Text links bleibt auch rechts frei
- * (Herz ohne Schrift); andere Formen bekommen nichts von selbst. Rückgabe: true, wenn sich etwas geändert hat.
+ * rechts die Koordinaten der Markierung bzw. der Kartenmitte, und sie wandern mit. Eine Markierung, die nicht mehr auf der
+ * Karte liegt, zählt nicht: Sie entfällt im Modell oder springt in die Mitte. Ohne Text links bleibt auch rechts frei (Herz
+ * ohne Schrift); andere Formen bekommen nichts von selbst. Rückgabe: true, wenn sich etwas geändert hat.
  */
 export function applyCoords(p) {
   if (p.text.bottomManual) return false;
-  const m = p.marker, own = m.enabled && m.lat != null && m.lon != null;
-  const t = p.shape === 'heart' && p.frame.mode !== 'none' && String(p.text.top || '').trim() ? fmtCoord(own ? m.lat : p.center.lat, own ? m.lon : p.center.lon, true) : '';
+  let t = '';
+  if (p.shape === 'heart' && p.frame.mode !== 'none' && String(p.text.top || '').trim()) {
+    const m = p.marker;
+    let at = p.center;
+    if (m.enabled && m.lat != null && m.lon != null) {
+      const g = planGeometry(p), [x, y] = g.proj.toMM(m.lat, m.lon);
+      if (inHeart(g.dims.outerW, (g.dims.outerW - g.dims.innerW) / 2, x, y)) at = m;
+    }
+    t = fmtCoord(at.lat, at.lon, true);
+  }
   if (p.text.bottom === t) return false;
   p.text.bottom = t;
   return true;
