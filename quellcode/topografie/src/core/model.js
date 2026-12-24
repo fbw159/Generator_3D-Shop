@@ -3,6 +3,8 @@
 // automatisch (relief.js), natürliche Farbgrenzen, Sockel und Rahmen weiß, Ergebnis im selben Format wie die
 // Stadtkarte (Platten, Objekte, Teile) – so gelten Vorschau, Prüfbericht, Projektdatei und Plattenbelegung für beide.
 //
+// Seit 24.12.2026: Fels und Schnee mit natürlichen Zungen (zonen.js), GPX-Strecke zum Einschieben in eine Nut (einlage.js).
+//
 // Aufbau (Z nach oben, Rückseite liegt auf dem Druckbett):
 //   0 … zW                 Sockel in Rahmenfarbe (Rückseite mit eingeprägtem Quellenhinweis); zW = base − 0,8 mm
 //   zW …                   Gelände in Landfarbe als durchgehendes Relief (Höhe × Überhöhung)
@@ -27,6 +29,8 @@ import { planGeometry, nearLon, fmtCoord, fmtInt, fmtFactor, fmtHeights, VERSION
 import { makeSampler } from './sampler.js';
 import { fillGaps, gaussBlur, signedArea, simplifyLine, simplifyRing, clipRingLL, ringBoxLL, boxesHit, strokeContours, rasterize, contours, components } from './raster.js';
 import { terrainStats, autoRelief, bumpShare, belowSea, BELOW, lavaNear, lavaLine, zoneLines, naturalOffsets, zoneMask, ZONES, RELIEF } from './relief.js';
+import { ZONEN, LOOK, northCap, bands, zoneFeatures, pickZones, mixedLayers } from './zonen.js';
+import { EINLAGE, smoothPath, insertShapes, insertSolid } from './einlage.js';
 import { trackStats, statLines } from './gpx.js';
 
 export { VERSION };
@@ -46,6 +50,8 @@ const MARK_PED = 0.4; // Plattform so weit über dem höchsten Geländepunkt dar
 const MARK_RISE = 4.0; // höchstens so weit über dem tiefsten Geländepunkt darunter (mm); am Steilhang sitzt sie dafür etwas im Hang
 const KEY_MIN_FRAME = 7.0; // Rahmenhöhe für Schlüssellöcher (Kanal 4,8 mm + 1,6 mm Decke + Rand)
 const BASE_MIN = 1.6; // dünnster Sockel bis zum Meeresspiegel (mm)
+// Kleine Seen über dem Rahmen bleiben seit 24.12.2026 in Landfarbe (Lennart): Jeder kostet sonst drei bis fünf Farbwechsel
+export const LAKE_BLUE = 20; // mm²: ab dieser Fläche auf der Karte ist ein See auch oben am Berg blau
 
 export const TERRAIN_BACK = ['Höhen: Terrain Tiles (Mapzen) – EU-DEM (Copernicus),', 'SRTM, GMTED2010 (USGS), ETOPO1 (NOAA) u. a.'];
 export const SOURCE_BACK = { osm: 'Gewässer © OpenStreetMap-Mitwirkende (ODbL), openstreetmap.org/copyright', ne10: 'Gewässer: Natural Earth (gemeinfrei)', ne50: 'Gewässer: Natural Earth (gemeinfrei)' };
@@ -530,6 +536,9 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   if (rel.limit === 'hoch') warnings.push(`Relief auf ${de(reliefMM)} mm begrenzt (Überhöhung dafür ${fmtFactor(exag)})`);
   if (reliefMM < 1.5 && hi > lo + 1) warnings.push(`Das Gelände ist hier fast eben: Relief nur ${de(reliefMM)} mm hoch (Höhen ${fmtFactor(exag)}).`);
 
+  // Aussehen seit 24.12.2026 (dem.look, engine.js; ältere Aufträge: nein): Fels und Schnee nach zonen.js, kleine Bergseen grün
+  const look = !!(dem && dem.look >= LOOK);
+
   // Höhen (mm) je Knoten
   const Z = new Float64Array(N);
   for (let q = 0; q < N; q++) Z[q] = base + LIFT + (elev[q] - lo) * k;
@@ -544,6 +553,8 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     const flat = !lk.river && (!lk.osm || (P80 - P10) * k <= 1.0);
     lk.flat = flat;
     const zl = Math.max(base, base + LIFT + (Math.max(lo, P10) - lo) * k - DW);
+    // kleine Bergseen (dem.look, ältere Aufträge: nein): eingetieft in Landfarbe, wie die Flüsse oberhalb des Rahmens
+    lk.plain = look && !p.water.smallLakes && zl > (p.frame.enabled ? Zf : base + LIFT + 2) && lk.nodes.length * c * c < LAKE_BLUE;
     for (const q of lk.nodes) Z[q] = flat ? zl : Math.max(base, Z[q] - DW);
     lakeInfo.push({ flat, level: P10 });
   });
@@ -558,17 +569,19 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   const colorWater = p.slots.water !== p.slots.land;
 
   // GPX-Strecke: Linie (mit Start und Ziel) in mm
-  let trackCS = G.empty2(), gpxStats = null;
+  let trackCS = G.empty2(), gpxStats = null, insert = null;
   const gpxOn = !!(p.gpx && p.gpx.enabled && track && track.segments && track.segments.length);
   if (gpxOn) {
     progress('Strecke', 0.28);
-    const w = Math.max(0.8, p.gpx.width || 1.2);
+    const asInsert = p.gpx.style === 'insert', ins = p.gpx.insert || {};
+    const w = asInsert ? Math.max(EINLAGE.MIN_WIDTH, Math.min(EINLAGE.MAX_WIDTH, +ins.width || 2)) : Math.max(0.8, p.gpx.width || 1.2);
     const lines = [];
     for (const seg of track.segments) {
-      const pts = simplifyLine(seg.map(([lon, lat]) => proj.toMM(lat, lon)), Math.min(tol, 0.08));
+      let pts = simplifyLine(seg.map(([lon, lat]) => proj.toMM(lat, lon)), Math.min(tol, 0.08));
+      if (asInsert && pts.length > 2) pts = smoothPath(pts);
       if (pts.length >= 2) lines.push({ pts, w });
     }
-    const cont = strokeContours(lines);
+    const cont = strokeContours(lines), strokes = cont.length;
     if (p.gpx.markers && lines.length) {
       const s0 = lines[0].pts[0], sl = lines[lines.length - 1].pts, s1 = sl[sl.length - 1];
       const m = Math.max(3.2, 2.6 * w);
@@ -580,6 +593,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     const outside = lines.length ? 1 - trackCS.area() / Math.max(1e-6, all.area()) : 0;
     if (outside > 0.05) warnings.push(`${Math.round(outside * 100)} % der Strecke liegen außerhalb der Karte – „Ausschnitt an Strecke anpassen“ hilft`);
     gpxStats = trackStats(track, sample);
+    if (asInsert) insert = { lines, marks: cont.slice(strokes), w, play: Math.max(0, Math.min(0.6, Number.isFinite(+ins.play) ? +ins.play : 0.2)), rise: q2(Math.min(5, Number.isFinite(+ins.rise) ? +ins.rise : 0.8)), noses: ins.noses !== false };
   }
 
   // Markierung (Herz, Stern, Punkt, Pin) – ebene Plattform auf dem Gelände (siehe MARK_CAP)
@@ -591,6 +605,13 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     markCS = G.inter2(G.translate2(shape, mx, my), G.offset2(innerCS, -0.6, 'Round', 32));
     if (markCS.isEmpty()) warnings.push('Die Markierung liegt außerhalb der Karte');
     else markInfo = { shape: p.mark.shape, lat: at.lat, lon: at.lon };
+  }
+
+  // Strecke zum Einschieben: Grundrisse von Streifen und Nut (einlage.js)
+  if (insert) {
+    insert.cs = insertShapes({ lines: insert.lines, marks: insert.marks, w: insert.w, play: insert.play, noses: insert.noses, inner: innerCS, framed: p.frame.enabled, taken: markCS });
+    if (!insert.cs) { insert = null; warnings.push('Die Strecke liegt außerhalb der Karte – ohne Nut und Streifen'); }
+    trackCS = G.empty2(); // nichts auf- oder eindrucken
   }
 
   // Körper: Gelände ab der Sockeloberkante zW
@@ -621,8 +642,8 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     const FL = new Float64Array(N);
     for (let q = 0; q < N; q++) FL[q] = Number.isNaN(LV[q]) ? -1 : LV[q] + 0.3 - Z[q];
     const calm = maskRegion(FL, g, tol);
-    const flatCS = G.inter2(G.union2([seaCS, ...lakes.filter((l) => l.flat).map((l) => l.cs)]), calm);
-    const list = [flatCS, ...lakes.filter((l) => !l.flat).map((l) => l.cs)];
+    const flatCS = G.inter2(G.union2([seaCS, ...lakes.filter((l) => l.flat && !l.plain).map((l) => l.cs)]), calm);
+    const list = [flatCS, ...lakes.filter((l) => !l.flat && !l.plain).map((l) => l.cs)];
     if (p.water.rivers === 'colorAll') list.push(riverCS);
     else if (p.water.rivers === 'color' && !riverCS.isEmpty()) {
       // Flüsse farbig, soweit sie nicht höher liegen als der Rahmen (dort liegen ohnehin zwei Farben je Schicht);
@@ -652,6 +673,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   let taken = G.empty2();
   for (const O of overlays) { O.cs = G.diff2(O.cs, taken); taken = G.union2([taken, O.cs]); }
   if (!taken.isEmpty()) for (const L of coats) L.cs = G.diff2(L.cs, taken);
+  if (insert) for (const L of coats) L.cs = G.diff2(L.cs, insert.cs.groove);
   if (carve && !taken.isEmpty()) trackCS = G.diff2(trackCS, taken); // unter der Markierung keine Rinne
   let landM = TI;
   let Tdown = null;
@@ -668,6 +690,19 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     const Sg = G.track(prism(trackCS).subtract(Tdown));
     landM = G.track(landM.subtract(Sg));
     for (const L of coats) L.mesh = G.track(L.mesh.subtract(Sg));
+  }
+  // Strecke zum Einschieben: Nut mit senkrechten Wänden bis auf den Sockel; der Streifen folgt oben dem Gelände
+  if (insert) {
+    progress('Nut für die Strecke', 0.57);
+    landM = G.track(landM.subtract(prism(insert.cs.groove)));
+    const m = insertSolid(insert.cs, (dz) => heightSolid(Z, g, 0, 0, nx - 1, ny - 1, dz, zW), insert.rise, zW, Math.ceil(zTop + insert.rise + 3));
+    insert.mesh = G.clean3(G.track(m.simplify(0.004)), 1);
+    if (insert.mesh.isEmpty()) insert = null;
+    else {
+      const b = G.bbox3(insert.mesh);
+      insert.mesh = G.translate3(insert.mesh, 0, 0, -zW); // Unterkante auf dem Druckbett
+      insert.info = { width: insert.w, play: insert.play, rise: insert.rise, noses: insert.cs.spots, height: r1(b[5] - b[2]), size: [r1(b[3] - b[0]), r1(b[4] - b[1])], pieces: insert.cs.strip.decompose().length, z: zW };
+    }
   }
   // Erhabene Auflagen als Band auf dem Gelände; in Landfarbe überlappend vereinigen
   // (nur aufliegende Flächen vereinigen sich unsauber)
@@ -716,8 +751,10 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   // Fels und Schnee: eine Höhe je Grenze (Klima und Maßstab, relief.js). Mit natürlichen Übergängen folgt der Rand
   // dem Gelände und weicht höchstens „band“ von dieser Höhe ab: Zwei Geländefarben liegen dann nur in
   // (2 × band + SKIN) / 0,2 Schichten nebeneinander. Winzige Flecken und Löcher entfallen (zoneMask).
+  // Seit 24.12.2026 (look) rechnet zonen.js: breiteres Band, Zungen entlang der Falllinie, Grenzen einzeln einstellbar.
   const zoneParts = [];
-  const zoneInfo = { rock: null, snow: null, band: 0, natural: !!p.zones.natural, shift: p.zones.shift, clim: null, layers: 0 };
+  const zoneInfo = { rock: null, snow: null, band: 0, natural: !!p.zones.natural, shift: p.zones.shift, clim: null, layers: 0, look: look ? LOOK : 1 };
+  let live = null; // Raster für die Sofortvorschau der Oberflächen (ui/vorschau.js)
   const wantRock = !!p.zones.rock && p.slots.rock !== p.slots.land;
   const wantSnow = !!p.zones.snow && p.slots.snow !== p.slots.land;
   if ((wantRock || wantSnow) && st.n && hi > lo + 1) {
@@ -726,58 +763,75 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     // Vulkane im Ausschnitt (dem.lava, engine.js; ältere Aufträge: nein)
     const vulkane = dem && dem.lava ? lavaNear(plan.bbox) : [];
     const lava = vulkane.length ? (q) => { const i = q % nx, [la, lo] = proj.toLatLon(g.x0 + i * c, g.y0 + ((q - i) / nx) * c); return lavaLine(la, lo, vulkane); } : null;
-    const zl = zoneLines(elev, land, g, wide ? (q) => latOf[q] : p.center.lat, c / scale, demCellM(dem, p.center.lat), { rock: wantRock, snow: wantSnow, shift: p.zones.shift, lo, lava });
+    const zl = zoneLines(elev, land, g, wide ? (q) => latOf[q] : p.center.lat, c / scale, demCellM(dem, p.center.lat), { rock: wantRock, snow: wantSnow, shift: p.zones.shift, lo, lava, ...(look ? { early: ZONEN.EARLY, cap: northCap(p.center), rockAt: p.zones.rockAt, snowAt: p.zones.snowAt } : {}) });
     zoneInfo.clim = { tree: Math.round(zl.clim.tree), rock: Math.round(zl.clim.rock), snow: Math.round(zl.clim.snow) };
     zoneInfo.auto = { rock: zl.auto.rock != null ? Math.round(zl.auto.rock) : null, snow: zl.auto.snow != null ? Math.round(zl.auto.snow) : null };
     const zOf = (m) => q2(base + LIFT + (m - lo) * k);
     let zr = zl.rock != null ? zOf(zl.rock) : null, zs = zl.snow != null ? zOf(zl.snow) : null;
     if (zr != null && zr >= zTop - 0.2) zr = null;
     if (zs != null && zs >= zTop - 0.2) zs = null;
-    let band = p.zones.natural ? ZONES.BAND : 0;
     // Schnee in der Farbe des Felses hätte keinen Sinn: gleiche Farbe = eine Zone
     if (zr != null && zs != null && p.slots.rock === p.slots.snow) zs = null;
-    if (zr != null && zs != null) {
-      if (zs - zr < 0.6) zr = null; // Felsband zu dünn
-      else band = Math.min(band, Math.floor(((zs - zr - ZONES.SKIN) / 2) * 5 + 1e-6) / 5);
-    }
-    if (band < 0.2) band = 0;
-    const off = band ? naturalOffsets(Z, g, band, land, p.center.lat < 0) : { rock: null, snow: null };
     const minN = Math.max(ZONES.MIN_AREA / (c * c), ZONES.MIN_SHARE * st.n);
     // Zonen auch unter dem Rahmenrand bestimmen (alles außer Meer), sonst bliebe am Rand ein grüner Saum;
     // gezählt wird nur, was auf der Karte liegt
     const landZ = new Uint8Array(N);
     for (let q = 0; q < N; q++) landZ[q] = label[q] !== 1 ? 1 : 0;
-    const onMap = (M) => { let n = 0; for (let q = 0; q < N; q++) if (M.on[q] && land[q]) n++; M.n = n; return n; };
-    let rockM = zr != null ? zoneMask(Z, off.rock, g, landZ, zr, band) : null;
-    if (rockM && onMap(rockM) < minN) rockM = null;
-    let snowM = zs != null ? zoneMask(Z, off.snow, g, landZ, zs, band, rockM ? rockM.on : null) : null;
-    if (snowM && onMap(snowM) < minN) snowM = null;
-    zoneInfo.band = band;
-    const skin = band ? ZONES.SKIN : 0;
-    // von oben nach unten abtrennen: erst Schnee, dann Fels (der Schnee liegt im Fels)
-    const cutZone = (key, name, M, z, m, slot) => {
-      const F = new Float64Array(N);
-      const o = key === 'snow' ? off.snow : off.rock;
+    // rockM, snowM: { on (Maske), … }; fieldOf: Feld, dessen Nulllinie die Grenze ist; lowOf: Unterkante der Farbe (mm)
+    let rockM = null, snowM = null, fieldOf = null, lowOf = null, layersOf = null;
+    if (look) {
+      const B = bands(p.zones.blend, reliefMM), F = zoneFeatures(Z, g, landZ, p.center.lat < 0, Math.max(c / scale, demCellM(dem, p.center.lat)));
+      const M = pickZones({ F, Z, g, land: landZ, show: land, z: { rock: zr, snow: zs }, B, minN, zTop });
+      rockM = M.rock; snowM = M.snow;
+      if (rockM) rockM.share = M.share.rock;
+      if (snowM) snowM.share = M.share.snow;
+      zoneInfo.band = r1(B.rock.down); zoneInfo.blend = p.zones.blend;
+      fieldOf = (key) => M[key].f;
+      lowOf = (key, z) => q2(z - B[key].down - (B[key].down > 0 ? ZONEN.SKIN : 0));
+      layersOf = (key) => mixedLayers({ [key]: M[key] }, Z, land, M.z, B);
+      live = { nx, ny, c, x0: g.x0, y0: g.y0, Z: Float32Array.from(Z), land: landZ, show: land, F, lo, hi, k, z0: base + LIFT, zTop, minN, relief: reliefMM, auto: zl.auto, want: { rock: wantRock, snow: wantSnow } };
+    } else {
+      let band = p.zones.natural ? ZONES.BAND : 0;
+      if (zr != null && zs != null) {
+        if (zs - zr < 0.6) zr = null; // Felsband zu dünn
+        else band = Math.min(band, Math.floor(((zs - zr - ZONES.SKIN) / 2) * 5 + 1e-6) / 5);
+      }
+      if (band < 0.2) band = 0;
+      const off = band ? naturalOffsets(Z, g, band, land, p.center.lat < 0) : { rock: null, snow: null };
+      const onMap = (M) => { let n = 0; for (let q = 0; q < N; q++) if (M.on[q] && land[q]) n++; M.n = n; return n; };
+      rockM = zr != null ? zoneMask(Z, off.rock, g, landZ, zr, band) : null;
+      if (rockM && onMap(rockM) < minN) rockM = null;
+      snowM = zs != null ? zoneMask(Z, off.snow, g, landZ, zs, band, rockM ? rockM.on : null) : null;
+      if (snowM && onMap(snowM) < minN) snowM = null;
+      for (const M of [rockM, snowM]) if (M) M.share = r1((100 * M.n) / st.n);
+      if (rockM && snowM) rockM.share = r1(rockM.share - snowM.share);
+      zoneInfo.band = band;
+      const skin = band ? ZONES.SKIN : 0;
       // Grenze zwischen den Knoten dort, wo Höhe plus Versatz die Grenzhöhe erreicht; Knoten, die die
       // Fleckenregel umgedreht hat, zählen knapp auf ihre neue Seite
-      for (let q = 0; q < N; q++) {
-        const f = Z[q] + (o ? o[q] : 0) - z;
-        F[q] = M.on[q] ? Math.max(f, 0.02) : Math.min(f, -0.02);
-      }
+      fieldOf = (key, z, M) => {
+        const F = new Float64Array(N), o = off[key];
+        for (let q = 0; q < N; q++) { const f = Z[q] + (o ? o[q] : 0) - z; F[q] = M.on[q] ? Math.max(f, 0.02) : Math.min(f, -0.02); }
+        return F;
+      };
+      lowOf = (key, z) => q2(z - band - skin);
+      layersOf = () => Math.round((2 * band + skin) / 0.2) || 1;
+    }
+    // von oben nach unten abtrennen: erst Schnee, dann Fels (der Schnee liegt im Fels)
+    const cutZone = (key, name, M, z, m, slot) => {
       // nicht am Kartenrand abschneiden: Die Fläche reicht unter den Rahmen (das Gelände endet ohnehin am Rand) –
       // deckungsgleiche Wände am Rand ließen hauchdünne Reste der unteren Farbe stehen
-      const cs = maskRegion(F, g, Math.min(0.06, c * 0.2));
+      const cs = maskRegion(fieldOf(key, z, M), g, Math.min(0.06, c * 0.2));
       if (cs.isEmpty()) return null;
-      const cut = G.slab(cs, q2(z - band - skin), Math.ceil(zTop + 3));
+      const cut = G.slab(cs, lowOf(key, z), Math.ceil(zTop + 3));
       const part = dropSlivers(G.track(landM.intersect(cut)));
       landM = dropSlivers(G.track(landM.subtract(cut)));
       if (part.isEmpty()) return null;
       zoneParts.push({ key, name: `${name} ab ${fmtInt(Math.round(m / 10) * 10)} m`, slot, mesh: part });
-      return { m: Math.round(m), z, share: r1((100 * M.n) / st.n), specks: M.specks, holes: M.holes, layers: Math.round((2 * band + skin) / 0.2) || 1 };
+      return { m: Math.round(m), z, share: M.share, specks: M.specks, holes: M.holes, layers: layersOf(key) };
     };
     if (snowM) zoneInfo.snow = cutZone('snow', 'Schnee', snowM, zs, zl.snow, p.slots.snow);
     if (rockM) zoneInfo.rock = cutZone('rock', 'Fels', rockM, zr, zl.rock, p.slots.rock);
-    if (zoneInfo.rock && zoneInfo.snow) zoneInfo.rock.share = r1(zoneInfo.rock.share - zoneInfo.snow.share);
     zoneInfo.layers = (zoneInfo.rock ? zoneInfo.rock.layers : 0) + (zoneInfo.snow ? zoneInfo.snow.layers : 0);
     // Hinweise, wenn eine gewünschte Zone nicht vorkommt, stehen in meta (die Oberfläche zeigt sie ruhig an)
     zoneInfo.lines = { rock: zl.rock != null ? Math.round(zl.rock) : null, snow: zl.snow != null ? Math.round(zl.snow) : null };
@@ -911,6 +965,14 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     const feetParts = ['Standfuß 1', 'Standfuß 2'].map((nm) => ({ key: 'foot', name: nm, slot: p.slots.feet || p.slots.frame, mesh: foot.mesh, ranges: [[0, footW]] }));
     plates.push({ name: 'Standfüße', objects: feetParts.map((f) => ({ name: f.name, parts: [f] })) });
   }
+  // Strecke zum Einschieben: eigene Platte, einfarbig
+  let strip = null;
+  if (insert) {
+    let slot = p.slots.track;
+    if (!(slot >= 1 && slot <= p.filaments.length)) slot = 1;
+    strip = { key: 'track', name: 'Strecke zum Einschieben', slot, mesh: insert.mesh };
+    plates.push({ name: 'Strecke', objects: [{ name: 'Strecke', parts: [strip] }] });
+  }
   const colors = p.filaments.map((f) => f.color);
   const flush = flushMatrix(colors);
   for (const pl of plates) {
@@ -945,7 +1007,8 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     for (const pl of plates) if (pl.primeTower && !pl.tower.narrow) layoutPlate(pl, warnings, true);
   }
   const sw0 = plates[0].swaps;
-  if (sw0.swaps > 60) {
+  // Mit den natürlichen Übergängen (look) sind im Gebirge 50 bis 70 Wechsel normal – gewarnt wird erst darüber
+  if (sw0.swaps > (look ? 75 : 60)) {
     // Ursachen messen statt raten: In wie vielen Schichten oberhalb von Rahmen und Schrift liegt Wasserfarbe?
     // (Dort lägen sonst nur die Geländefarben – jede Schicht mit Wasserfarbe kostet einen Wechsel mehr.)
     const lay = plates[0].layers || [];
@@ -956,13 +1019,14 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     if (overlays.some((O) => O.key === 'track' && O.mesh && O.slot !== p.slots.land)) { why.push('die farbige Strecke'); tips.push('Strecke eingetieft oder in Landfarbe'); }
     if (p.water.rivers === 'colorAll' && !riverCS.isEmpty() && colorWater) { why.push('Flüsse bis zur Quelle farbig'); tips.push('Flüsse nur bis zur Rahmenhöhe farbig'); }
     else if (nWater >= 8) { why.push(`Seen in vielen Höhen (Wasserfarbe in ${nWater} Schichten über dem Rahmen)`); tips.push('Seen aus'); }
-    if (zoneInfo.band > 0 && zoneInfo.layers > 2) { why.push('natürliche Übergänge'); tips.push('Übergänge „gerade“'); }
+    if (zoneInfo.band > 0 && zoneInfo.layers > 2) { why.push('natürliche Übergänge'); tips.push(look ? 'Übergang weniger verzahnt' : 'Übergänge „gerade“'); }
     tips.push('Relief flacher');
-    warnings.push(`${sw0.swaps} Farbwechsel (je etwa ${SWAP_SECONDS} s und etwas Spülmaterial)${why.length ? ` – vor allem durch ${why.join(', ')}` : ''}. Weniger Wechsel: ${tips.join(', ')}.`);
+    warnings.push(`${sw0.swaps} Farbwechsel (${look ? 'laut Slicer je rund 2½ Minuten' : `je etwa ${SWAP_SECONDS} s`} und etwas Spülmaterial)${why.length ? ` – vor allem durch ${why.join(', ')}` : ''}. Weniger Wechsel: ${tips.join(', ')}.`);
   }
 
   // Zusammenbau für die Vorschau (Produkt): die Karte, wie sie ist
   const assembled = finalParts.map((q) => ({ ...q, offset: [0, 0, 0] }));
+  if (strip) assembled.push({ ...strip, offset: [0, 0, insert.info.z] });
 
   const credits = [];
   for (const cr of demCredits.filter(Boolean)) credits.push('Höhendaten: ' + (cr.lang || cr));
@@ -982,14 +1046,14 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     heights: { base, sole: zW, frame: p.frame.enabled ? Zf : 0, top: r1(Math.max(zTop, markTop)) }, frameW: fw,
     cell: c, nodes: N, source: water.source || null, demZoom: dem && dem.z != null ? dem.z : null,
     demSource: dem ? dem.source || 'terrain-tiles' : null, demLabel, demCredits, outage: tilesUsed && dem.outage && dem.outage.length ? dem.outage : null,
-    lakes: lakes.length, flatLakes: lakeInfo.filter((x) => x && x.flat).length, sea: !seaCS.isEmpty(), rivers: !riverCS.isEmpty(), riverColor: riverNote,
+    lakes: lakes.length, flatLakes: lakeInfo.filter((x) => x && x.flat).length, plainLakes: colorWater ? lakes.filter((l) => l.plain).length : 0, sea: !seaCS.isEmpty(), rivers: !riverCS.isEmpty(), riverColor: riverNote,
     waterArea: waterCS.isEmpty() ? 0 : G.inter2(waterCS, innerCS).area(),
-    zones: zoneInfo, land: { total: comps.length, dropped: drop.size }, mark: markInfo, gpx: gpxStats, gpxStyle: gpxOn ? p.gpx.style : null,
+    zones: zoneInfo, land: { total: comps.length, dropped: drop.size }, mark: markInfo, gpx: gpxStats, gpxStyle: gpxOn ? p.gpx.style : null, insert: insert ? insert.info : null,
     keyholes: keyholes.length, text: textInfo, back: backCS ? backLines : [], frameZ: p.frame.enabled ? Zf : 0,
     stand: foot ? 'feet' : null, feet: foot ? { front: foot.front, slotW: foot.slotW, width: foot.width } : null,
     volume: vol, credits, credit: credits.join(' · ') || null, ms: Date.now() - t0,
   };
-  const result = { plates, assembled, meta, warnings, params: p, plan: { bbox: plan.bbox, ratio: plan.ratio } };
+  const result = { plates, assembled, meta, warnings, params: p, plan: { bbox: plan.bbox, ratio: plan.ratio }, live };
   // Netze vorab eintragen (export.js, meshesOf): spart die zweite Umrechnung der großen Geländenetze
   for (const pl of plates) for (const o of pl.objects) for (const q of o.parts) q.arrays = arraysOf(q.mesh);
   for (const a of assembled) a.arrays = arraysOf(a.mesh);

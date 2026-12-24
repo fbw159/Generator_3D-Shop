@@ -78,6 +78,8 @@ export const FIL = {
   gruen: { color: '#61C680', label: 'Grün', kind: 'PLA-Matte' },
   grau: { color: '#9B9EA0', label: 'Grau', kind: 'PLA-Matte' },
   rot: { color: '#DE4343', label: 'Rot', kind: 'PLA-Matte' },
+  // PLA Basic: für die Strecke zum Einschieben – sie klemmt und biegt sich (Dokument 08: „Basic für Teile, die federn“)
+  rotbasic: { color: '#C12E1F', label: 'Rot', kind: 'PLA' },
   schwarz: { color: '#000000', label: 'Schwarz', kind: 'PLA-Matte' },
   beige: { color: '#E8DBB7', label: 'Beige', kind: 'PLA-Matte' },
   braun: { color: '#AE835B', label: 'Braun', kind: 'PLA-Matte' },
@@ -99,10 +101,13 @@ export const DEFAULTS = {
   relief: { adjust: 0, factor: 0, base: 2.0, smooth: 1, official: true },
   // Höhenfarben: Fels (grau) und Schnee (weiß) nach Klima; shift: Regler −50 … +50 % (mehr = Grenzen tiefer).
   // natural: Grenzen folgen dem Gelände (Schattenhänge, Mulden, Steilhänge) statt einer Höhenlinie.
-  zones: { rock: true, snow: true, shift: 0, natural: true },
+  // Seit 24.12.2026 (zonen.js, dem.look) gelten statt natural: blend – Übergang 0 (gerade) … 50 (Standard) … 100 (stark
+  // verzahnt); rockAt, snowAt – von Hand gesetzte Grenzen in m (null: Automatik, verschoben um shift).
+  zones: { rock: true, snow: true, shift: 0, natural: true, blend: 50, rockAt: null, snowAt: null },
   // rivers: color (farbig, soweit sie nicht höher liegen als der Rahmen – darüber nur eingetieft: jede Schicht mit
   // Wasserfarbe kostet einen Farbwechsel) | colorAll (überall farbig) | carve (nur eingetieft) | off
-  water: { sea: true, lakes: true, rivers: 'color', riverWidth: 1.0, streams: false },
+  // smallLakes: auch kleine Seen oberhalb des Rahmens blau (seit 24.12.2026 sonst eingetieft in Landfarbe)
+  water: { sea: true, lakes: true, rivers: 'color', riverWidth: 1.0, streams: false, smallLakes: false },
   frame: { enabled: true, width: 12, height: 4.0 },
   text: { top: 'ZUGSPITZE', bottom: '', font: 'fira-xb', cap: 0, topManual: false },
   back: { enabled: true, custom: '' },
@@ -111,8 +116,10 @@ export const DEFAULTS = {
   land: { drop: [], keepOnly: null, keep: [], keepWhole: true },
   mark: { enabled: false, shape: 'heart', size: 10, lat: null, lon: null },
   detail: 'auto',
-  // Strecke aus einer GPX-Datei: style color (eigene Farbe, Standard Rot) | relief (erhaben in Landfarbe) | carve (eingetieft)
-  gpx: { enabled: false, style: 'color', width: 1.2, markers: true, name: '', date: '', backStats: { dist: true, elev: true, time: true, date: true } },
+  // Strecke aus einer GPX-Datei: style insert (Nut im Relief, Strecke als eigener Streifen zum Einschieben – einlage.js) |
+  // color (aufgedruckt in eigener Farbe, Standard Rot) | relief (erhaben in Landfarbe) | carve (eingetieft).
+  // insert: Breite, Höhe über dem Gelände, Spiel je Seite (mm), Klemmnasen
+  gpx: { enabled: false, style: 'insert', width: 1.2, markers: true, name: '', date: '', insert: { width: 2.0, rise: 0.8, play: 0.2, noses: true }, backStats: { dist: true, elev: true, time: true, date: true } },
   mount: { keyholes: false, feet: false, tilt: 12, footWidth: 16 },
   // Farben: 'auto' = Standard (unten), mit farbiger Strecke Rot statt Grau, ohne Fels drei Farben.
   // 'manual' = filaments und slots gelten so, wie sie sind (interne Fassung, Schritt Farben).
@@ -123,8 +130,9 @@ export const DEFAULTS = {
 
 /**
  * Farben für die Einstellungen p (verändert p): Rahmen, Sockel und Schnee weiß, Gewässer, Schrift und Markierung
- * marineblau, Land grün, Fels grau. Höchstens vier Farben (ein AMS): Eine farbige Strecke ist rot und
- * nimmt den Platz von Grau – das Felsband entfällt dann.
+ * marineblau, Land grün, Fels grau. Höchstens vier Farben je Platte (ein AMS): Eine aufgedruckte Strecke ist rot und
+ * nimmt den Platz von Grau – das Felsband entfällt dann. Die Strecke zum Einschieben liegt auf einer eigenen Platte und
+ * bekommt ihr Rot als weiteres Filament.
  */
 export function applyPalette(p) {
   if (p.palette === 'manual') return p;
@@ -140,6 +148,7 @@ export function applyPalette(p) {
     p.filaments = fil('weiss', 'marine', 'gruen');
     p.slots = { base: 1, frame: 1, snow: 1, feet: 1, water: 2, text: 2, mark: 2, land: 3, rock: 3, track: 3 };
   }
+  if (p.gpx && p.gpx.enabled && p.gpx.style === 'insert') { p.filaments.push(...fil('rotbasic')); p.slots.track = p.filaments.length; }
   return p;
 }
 
@@ -165,6 +174,9 @@ export function withDefaults(p) {
   for (const k of ['snow', 'rock', 'lifts', 'poi']) delete out[k];
   out.relief.adjust = Math.max(-50, Math.min(50, +out.relief.adjust || 0));
   out.zones.shift = Math.max(-50, Math.min(50, +out.zones.shift || 0));
+  const bl = +out.zones.blend;
+  out.zones.blend = Number.isFinite(bl) ? Math.max(0, Math.min(100, bl)) : 50;
+  for (const k of ['rockAt', 'snowAt']) { const v = out.zones[k]; out.zones[k] = v == null || v === '' || !Number.isFinite(+v) ? null : +v; }
   return applyPalette(out);
 }
 

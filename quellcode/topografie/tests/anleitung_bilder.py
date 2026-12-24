@@ -87,27 +87,28 @@ def main():
         reihe(bilder, texte, os.path.join(ZIEL, 'relief_regler.png'))
         page.evaluate(SET, ['[data-p="relief.adjust"]', 0])
 
-        # ---- Regler Fels und Schnee
+        # ---- Fels und Schnee: Regler der Kundenversion (intern gibt es je einen für Schnee und Fels)
+        ZONEN = '(z) => { Object.assign(window.__app.S.params.zones, z); window.__app.writeForm(); window.__app.paramsChanged(true, true); }'
         bilder, texte = [], []
         for v in (-50, 0, 50):
-            page.evaluate(SET, ['[data-p="zones.shift"]', v])
+            page.evaluate(ZONEN, {'shift': v})
             m = bauen(f'window.__app.S.built.meta.zones.shift === {v} && window.__app.S.built.meta.relief.adjust === 0')
             z = m['zones']
             bilder.append(bild(900, 675, 'top'))
             was = ', '.join(t for t in [z['rock'] and f"Fels ab {tsd(z['rock']['m'])} m", z['snow'] and f"Schnee ab {tsd(z['snow']['m'])} m"] if t) or 'alles grün'
             texte.append(('Automatik' if not v else ('weniger' if v < 0 else 'mehr') + f' ({"+" if v > 0 else "–"}{abs(v)} %)') + f': {was}')
         reihe(bilder, texte, os.path.join(ZIEL, 'fels_regler.png'))
-        page.evaluate(SET, ['[data-p="zones.shift"]', 0])
+        page.evaluate(ZONEN, {'shift': 0})
 
-        # ---- Übergänge: natürlich und gerade, Ausschnitt von oben
-        bilder = []
-        for nat in ('true', 'false'):
-            page.locator(f'[data-seg="zones.natural"] button[data-v="{nat}"]').dispatch_event('click')
-            bauen(f'window.__app.S.built.meta.zones.natural === {nat} && window.__app.S.built.meta.zones.shift === 0')
-            b = bild(1800, 1350, 'top')
-            bilder.append(b.crop((560, 250, 1160, 700)))
-        page.locator('[data-seg="zones.natural"] button[data-v="true"]').dispatch_event('click')
-        reihe(bilder, ['Natürlich: 7 Schichten mit zwei Farben je Grenze', 'Gerade: 1 Schicht je Grenze'], os.path.join(ZIEL, 'uebergaenge.png'), 1200)
+        # ---- Übergang: gerade, Standard und stark, Ausschnitt von oben
+        bilder, texte = [], []
+        for v, name in ((0, 'gerade'), (50, 'natürlich (Standard)'), (100, 'stark verzahnt')):
+            page.evaluate(SET, ['[data-p="zones.blend"]', v])
+            bauen(f'window.__app.S.built.meta.zones.blend === {v} && window.__app.S.built.meta.zones.shift === 0')
+            bilder.append(bild(1800, 1350, 'top').crop((960, 660, 1360, 1060)))
+            texte.append(f"{name}: {page.evaluate('window.__app.S.built.report.plates[0].swaps')} Farbwechsel")
+        page.evaluate(SET, ['[data-p="zones.blend"]', 50])
+        reihe(bilder, texte, os.path.join(ZIEL, 'uebergaenge.png'), 1500)
         br.close()
     httpd.shutdown()
 

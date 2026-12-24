@@ -2,14 +2,14 @@
 import { zipSync, strToU8 } from 'fflate';
 import { DEFAULTS, withDefaults, planGeometry, applyPalette, fmtCoord, fmtInt, fmtSpan, fmtFactor, fmtHeights, fmtKm, VERSION, OSM_MAX_M, LAKES_MAX_M, GROUND_MIN, GROUND_MAX } from '../core/proj.js';
 import { OVERPASS_SERVERS } from '../core/data.js';
-import { reliefText, reliefWhy, zoneText, modelLines } from '../core/texte.js';
-import { ZONES } from '../core/relief.js';
+import { reliefText, reliefWhy, zoneText, modelLines, insertLines } from '../core/texte.js';
+import { LOOK } from '../core/zonen.js';
 import { printLines, PRINT_PROCESS_LABEL } from '../../../stadtkarte/src/core/druck.js';
-import { Preview } from '../../../stadtkarte/src/ui/preview.js';
+import { TopoPreview, zonesNow, bindDock } from './vorschau.js';
 import { MapView } from './mapview.js';
 import {
   fmtNum, parseCoords, searchPlaces, needsNarrow, narrowHit, widthForBbox, niceWidth, readGpx, fitToTrack, wantsOfficial, officialFor, officialLabels, buildTopo, landmasses, modelReady, dropBuilt,
-  make3mfBytes, makeStlZip, download, fileSafe, orderJson as packOrder, applyOrder,
+  make3mfBytes, makeStlZip, download, fileSafe, orderJson as packOrder, applyOrder, fitTest,
 } from './engine.js';
 import { PRESETS, AUTO, SLOT_ROWS, KINDS } from './vorlagen.js';
 import { readOrderFile, bindOrderButton, pickupHandover, showCustomerBox, openInTool, bindOrderDrop } from '../../../gemeinsam/auftragsdatei.js';
@@ -30,6 +30,7 @@ const S = {
   search: null,
   worker: null,
   built: null,
+  live: null, // Raster des gezeigten Modells für die Sofortvorschau von Fels und Schnee (vorschau.js)
   builtWorker: null, // Rechenprozess, der das letzte Modell hält (nur dann lässt es sich exportieren)
   busy: false,
   abort: null,
@@ -114,17 +115,19 @@ function updateVisibility() {
   for (const el of $$('.frame-on')) el.classList.toggle('hidden', !p.frame.enabled);
   for (const el of $$('.only-rect')) el.classList.toggle('hidden', p.shape !== 'rect');
   for (const el of $$('.not-circle')) el.classList.toggle('hidden', p.shape === 'circle');
-  for (const el of $$('.zones-on')) el.classList.toggle('hidden', !(p.zones.rock || p.zones.snow));
+  const old = oldLook();
+  for (const el of $$('.zones-on')) el.classList.toggle('hidden', !(p.zones.rock || p.zones.snow) || (old ? el.classList.contains('zonen-neu') : el.classList.contains('zonen-alt')));
+  for (const el of $$('.snow-on')) el.classList.toggle('hidden', !p.zones.snow);
+  for (const el of $$('.rock-on')) el.classList.toggle('hidden', !p.zones.rock);
+  for (const el of $$('.only-insert')) el.classList.toggle('hidden', p.gpx.style !== 'insert');
+  for (const el of $$('.not-insert')) el.classList.toggle('hidden', p.gpx.style === 'insert');
   for (const el of $$('.gpx-on')) el.classList.toggle('hidden', !gpxOn);
   for (const el of $$('.osm-only')) el.classList.toggle('hidden', p.groundWidth > OSM_MAX_M);
   for (const el of $$('.manual-on')) el.classList.toggle('hidden', p.palette !== 'manual');
   $('#adjust-out').textContent = p.relief.factor > 0 ? `fest ${fmtFactor(p.relief.factor)}` : pct(p.relief.adjust);
   $('[data-p="relief.adjust"]').disabled = p.relief.factor > 0;
   $('#shift-out').textContent = pct(p.zones.shift);
-  const nat = Math.round((2 * ZONES.BAND + ZONES.SKIN) / 0.2);
-  $('[data-hint="zones.natural"]').textContent = p.zones.natural
-    ? `Die Farbgrenze folgt dem Gelände: Schattenhänge und Mulden bekommen Schnee tiefer, Steilhänge werden früher zu Fels. Kostet je Grenze etwa ${nat} Farbwechsel.`
-    : 'Die Farbgrenze ist eine Höhenlinie: ein Farbwechsel je Grenze, dafür ein harter Rand.';
+  zoneControls();
   $('[data-hint="water.rivers"]').textContent = {
     color: 'In Wasserfarbe, soweit sie nicht höher liegen als der Rahmen; weiter oben eingetieft in Landfarbe (spart Farbwechsel).',
     colorAll: 'Überall in Wasserfarbe – am Hang ein Farbwechsel je Schicht.',
@@ -132,7 +135,8 @@ function updateVisibility() {
     off: 'Flüsse werden nicht gezeichnet.',
   }[p.water.rivers] || '';
   $('[data-hint="gpx.style"]').textContent = {
-    color: 'Rot und erhaben. Rot nimmt den Platz von Grau: Das Felsband entfällt (höchstens vier Farben). Am Hang ein Farbwechsel je Schicht.',
+    insert: 'Im Relief bleibt eine Nut bis auf den Sockel frei. Die Strecke wird als roter Streifen einzeln gedruckt und von oben eingesteckt. Das kostet keinen Farbwechsel, und der Fels bleibt grau.',
+    color: 'Rot und erhaben aufgedruckt. Rot nimmt den Platz von Grau: Das Felsband entfällt (höchstens vier Farben). Am Hang ein Farbwechsel je Schicht.',
     relief: 'Erhaben in Landfarbe – ohne zusätzlichen Farbwechsel.',
     carve: 'Als Rinne im Gelände – ohne zusätzlichen Farbwechsel.',
   }[p.gpx.style] || '';
@@ -159,7 +163,7 @@ function updateSummaries() {
   const zs = [p.zones.rock && 'Fels', p.zones.snow && 'Schnee'].filter(Boolean).join(' und ');
   set('relief', esc(`${p.relief.factor > 0 ? fmtFactor(p.relief.factor) : p.relief.adjust ? 'Relief ' + pct(p.relief.adjust) : 'Automatik'}${zs ? ', ' + zs : ''}`));
   set('water', esc([p.water.sea && 'Meer', p.water.lakes && 'Seen', p.water.rivers !== 'off' && 'Flüsse'].filter(Boolean).join(', ') || 'ohne'));
-  set('gpx', esc(S.track && p.gpx.enabled ? `${p.gpx.name || 'Strecke'}` : 'keine'));
+  set('gpx', esc(S.track && p.gpx.enabled ? `${p.gpx.name || 'Strecke'}${p.gpx.style === 'insert' ? ', zum Einschieben' : ''}` : 'keine'));
   const mk = { heart: 'Herz', star: 'Stern', dot: 'Punkt', pin: 'Pin' }[p.mark.shape] || '';
   set('mark', esc(p.mark.enabled ? `${mk}, ${p.mark.lat == null ? 'Kartenmitte' : 'eigener Punkt'}` : 'aus'));
   set('frame', esc(p.frame.enabled ? [[p.text.top, p.text.bottom].filter(Boolean).join(' / ') || 'ohne Text', p.mount.keyholes && 'Wand', p.mount.feet && p.shape !== 'circle' && 'Füße'].filter(Boolean).join(', ') : 'ohne Rahmen'));
@@ -168,6 +172,69 @@ function updateSummaries() {
   set('order', esc(S.dem ? 'Daten geladen' : 'keine Daten'));
   const mi = $('#mark-info');
   if (mi) mi.textContent = !p.mark.enabled ? '' : p.mark.lat == null ? 'Steht in der Kartenmitte und wandert mit, wenn der Ausschnitt verschoben wird.' : `Steht auf ${p.mark.lat.toFixed(5)}, ${p.mark.lon.toFixed(5)}. „Auf Kartenmitte“ setzt sie zurück.`;
+}
+
+// ---------------------------------------------------------------------------
+// Fels und Schnee: Regler und Sofortvorschau (vorschau.js)
+// ---------------------------------------------------------------------------
+/** Auftrag von früher (Höhendaten ohne dem.look)? Er behält seine Farbgrenzen, bis man ihn umstellt. */
+const oldLook = () => !!(S.dem && !(S.dem.look >= LOOK));
+const zoneKey = (z) => JSON.stringify([z.rock, z.snow, z.shift, z.blend, z.rockAt, z.snowAt]);
+/** Zeigt die Vorschau andere Farbgrenzen, als in der Druckdatei stecken? */
+const zonesStale = () => !!(S.built && S.live && S.builtParams && zoneKey(S.params.zones) !== zoneKey(S.builtParams.zones));
+const m10 = (m) => `${fmtInt(Math.round(m / 10) * 10)} m`;
+const blendText = (v) => (v <= 0 ? 'gerade Linie' : v < 40 ? 'leicht' : v <= 60 ? 'natürlich' : v < 90 ? 'kräftig' : 'stark verzahnt');
+
+/** Regler für Schnee, Fels und Übergang einstellen: Bereich ist das Gelände der gezeigten Karte. */
+function zoneControls() {
+  const z = S.params.zones, L = S.live, now = L && S.zNow ? S.zNow.limits : null;
+  for (const [key, id] of [['snow', '#snow'], ['rock', '#rock']]) {
+    const el = $(`${id}-at`), hand = z[key + 'At'], at = hand != null ? hand : now ? now[key] : null;
+    el.disabled = !L;
+    if (L) { el.min = String(Math.floor(L.lo / 10) * 10); el.max = String(Math.ceil(L.hi / 10) * 10); }
+    if (document.activeElement !== el || hand == null) el.value = String(at != null ? at : el.max);
+    $(`${id}-out`).textContent = at == null ? (L ? 'kommt hier nicht vor' : 'Automatik') : hand != null ? m10(at) : `${m10(at)} (Automatik)`;
+  }
+  $('#blend-out').textContent = blendText(z.blend);
+  $('#zones-auto-row').classList.toggle('hidden', z.rockAt == null && z.snowAt == null && !z.shift && z.blend === DEFAULTS.zones.blend);
+  if (!L) $('#zones-info').textContent = 'Nach „Modell erzeugen“ verschieben die Regler die Farben sofort in der 3D-Vorschau.';
+}
+
+let liveBusy = false, liveShown = '';
+/** Farben der Vorschau an die Regler anpassen, ohne das Modell neu zu rechnen. */
+function liveZones() {
+  if (!S.live || !S.built || liveBusy || zoneKey(S.params.zones) === liveShown) return;
+  liveBusy = true;
+  setTimeout(() => {
+    liveBusy = false;
+    if (!S.live || !S.built) return;
+    const p = S.params, key = zoneKey(p.zones), col = (slot) => (p.filaments[(p.slots[slot] || 1) - 1] || {}).color || '#cccccc';
+    S.zNow = zonesNow(S.live, p.zones);
+    liveShown = key;
+    if (zonesStale()) preview.showZones(S.live, S.zNow, { land: col('land'), rock: col('rock'), snow: col('snow') });
+    else preview.liveOff();
+    zoneControls();
+    zoneResult();
+    if (zoneKey(S.params.zones) !== liveShown) liveZones(); // inzwischen weitergeschoben
+  }, 0);
+}
+
+/** Was die Regler ergeben: Anteile und Farbwechsel. */
+function zoneResult() {
+  const Z = S.zNow;
+  if (!Z || !S.built) return;
+  const share = [Z.snow && `Schnee ${fmtNum(Z.share.snow, 0)} %`, Z.rock && `Fels ${fmtNum(Z.share.rock, 0)} %`].filter(Boolean).join(', ');
+  const was = S.built.report.plates[0].swaps, n = Math.max(0, was - ((S.built.meta.zones || {}).layers || 0) + Z.layers);
+  $('#zones-info').innerHTML = `${share ? `<b>${esc(share)}</b> der Fläche. ` : 'Auf dieser Karte liegt weder Fels noch Schnee. '}${zonesStale() ? `Etwa ${n} Farbwechsel statt ${was}, je rund 2½ Minuten.` : `${was} Farbwechsel, je rund 2½ Minuten.`}`;
+  if (zonesStale()) setStatus('Farben in der Vorschau angepasst. Die Druckdatei wird beim Herunterladen damit neu gerechnet.');
+}
+
+let dock = () => {}; // Handy: Vorschau bleibt neben den Reglern stehen (vorschau.js, bindDock)
+
+/** Vor dem Herunterladen: Stecken die gezeigten Farben auch im Modell? Sonst neu rechnen. */
+async function freshModel() {
+  if (zonesStale()) await generate(false);
+  return modelReady(S) && !zonesStale();
 }
 
 // ---------------------------------------------------------------------------
@@ -181,8 +248,8 @@ function renderColors() {
     + (p.palette === 'manual' && !presetKey(p) ? '<option value="eigene">Eigene Farben</option>' : '');
   sel.value = p.palette !== 'manual' ? AUTO : presetKey(p) || 'eigene';
   $('#palette-info').textContent = p.palette !== 'manual'
-    ? 'Rahmen, Sockel und Schnee weiß, Gewässer, Schrift und Markierung marineblau, Fels grau, Land grün. Mit roter Strecke entfällt Grau, ohne Fels sind es drei Farben. So druckt auch die Kundenversion.'
-    : 'Eigene Zuordnung – jede Farbe aus unserer Palette (Bambu PLA Matte), höchstens vier.';
+    ? 'Rahmen, Sockel und Schnee weiß, Gewässer, Schrift und Markierung marineblau, Fels grau, Land grün. Die Strecke zum Einschieben ist rot (PLA Basic) und liegt auf einer eigenen Platte. So druckt auch die Kundenversion.'
+    : 'Eigene Zuordnung – jede Farbe aus unserer Palette (Bambu PLA Matte), höchstens vier auf der Karte.';
   const box = $('#fil-rows');
   box.innerHTML = '';
   fils.forEach((f, i) => {
@@ -274,6 +341,7 @@ function paramsChanged(rebuildHint = true, commit = false) {
   if (commit) { checkMark(plan); checkLands(); }
   renderSlotDots();
   if (S.built && rebuildHint) setStatus('Einstellungen geändert – „Modell erzeugen“ aktualisiert die Vorschau.');
+  liveZones();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     try { localStorage.setItem('topografie.params', JSON.stringify(S.params)); } catch (e) { /* ohne Speicher weiter */ }
@@ -354,6 +422,7 @@ function pickResult(it) {
   }
   p.center = { lat: +it.lat.toFixed(5), lon: +it.lon.toFixed(5) };
   p.mark.lat = null; p.mark.lon = null;
+  p.zones.rockAt = null; p.zones.snowAt = null; // Höhen von Hand gelten nur für die bisherige Gegend
   p.land = { drop: [], keepOnly: null, keep: [], keepWhole: true };
   closeLands();
   if (it.short) {
@@ -444,6 +513,7 @@ async function loadGpx(file) {
   try {
     S.track = await readGpx(file, S.params);
     fitToTrack(S.params, S.track);
+    S.params.zones.rockAt = null; S.params.zones.snowAt = null;
     applyPalette(S.params);
     writeForm();
     gpxInfo();
@@ -489,10 +559,16 @@ async function generate(forceFetch = false) {
   $('#btn-build').disabled = true;
   try {
     if (forceFetch) { S.dem = null; S.water = null; }
+    S.live = null; S.zNow = null; liveShown = '';
     const res = await buildTopo(S, p, { signal: S.abort.signal, busy, toast, onData: dataInfo, server: $('#server-select').value });
     dataInfo();
     const bp = S.builtParams;
-    preview.setData({ meshes: res.meshes, plates: res.plates, colors: bp.filaments.map((f) => f.color) });
+    // gleicher Ausschnitt, gleiche Form: Blickrichtung behalten
+    const view = JSON.stringify([bp.center, bp.groundWidth, bp.shape, bp.width, bp.height, bp.mount]);
+    preview.setData({ meshes: res.meshes, plates: res.plates, colors: bp.filaments.map((f) => f.color) }, view === S.viewKey);
+    S.viewKey = view;
+    S.live = res.live || null;
+    res.live = null;
     $('#preview-empty').classList.add('hidden');
     renderLegend();
     renderReport(res);
@@ -519,8 +595,13 @@ function resultInfo(res) {
   const m = res.meta, bp = S.builtParams;
   $('#relief-info').innerHTML = `<b>${esc(reliefText(m))}.</b> ${esc(reliefWhy(m))}`;
   const z = m.zones || {};
-  const share = [z.rock && `Fels ${fmtNum(z.rock.share, 1)} %`, z.snow && `Schnee ${fmtNum(z.snow.share, 1)} %`].filter(Boolean).join(', ');
-  $('#zones-info').innerHTML = `<b>${esc(zoneText(m, bp))}.</b>${share ? ` Anteil der Landfläche: ${esc(share)}.` : ''}${z.layers ? ` Zwei Geländefarben in ${z.layers} Schichten.` : ''}`;
+  if (oldLook()) {
+    const share = [z.rock && `Fels ${fmtNum(z.rock.share, 1)} %`, z.snow && `Schnee ${fmtNum(z.snow.share, 1)} %`].filter(Boolean).join(', ');
+    $('#zones-info-alt').innerHTML = `<b>${esc(zoneText(m, bp))}.</b>${share ? ` Anteil der Landfläche: ${esc(share)}.` : ''}`;
+  } else if (S.live) liveZones();
+  else $('#zones-info').textContent = `${zoneText(m, bp)}.`;
+  updateVisibility();
+  dock();
 }
 
 /** Downloads nur anbieten, wenn das Modell noch im Speicher des Rechenprozesses ist. */
@@ -537,6 +618,8 @@ function abortText() {
 function dropModel() {
   if (S.worker) { S.worker.terminate(); S.worker = null; }
   dropBuilt(S);
+  S.live = null; S.zNow = null; S.viewKey = null; liveShown = '';
+  dock();
   preview.setData(null);
   $('#preview-empty').classList.remove('hidden');
   $('#legend').innerHTML = '';
@@ -606,7 +689,8 @@ function renderReport(res) {
     <ol>
       <li>„Bambu-Projekt (.3mf)“ herunterladen und in Bambu Studio mit <b>Datei → Projekt öffnen</b> laden (nicht importieren). Die Druckeinstellungen sind hinterlegt: Prozess „${esc(PRINT_PROCESS_LABEL)}“, für alle Teile 0,20 mm und Wandgenerator Arachne – nichts anpassen.</li>
       <li>Unter <b>Projekt-Filamente</b> die Farben prüfen bzw. mit dem AMS abgleichen.</li>
-      <li>Platte slicen, in der Vorschau Farbwechsel und Zeit kontrollieren, drucken.</li>
+      <li>Platte slicen, in der Vorschau Farbwechsel und Zeit kontrollieren, drucken.</li>${insertLines(m, r).map((t) => `
+      <li>${esc(t)}</li>`).join('')}
     </ol>
     <p class="hint">Material und Zeit sind Richtwerte (Formel der Stadtkarte, für Reliefkarten noch nicht geeicht). Verbindlich sind die Werte von Bambu Studio nach dem Slicen. ${esc((m.credits || []).join(' · '))}${m.credits && m.credits.length ? '. ' : ''}Die Quellenangaben gehören ins Angebot und auf den Beileger.</p>`;
 }
@@ -615,12 +699,14 @@ function extraInfo(m, p) {
   const out = [];
   out.push(`${reliefText(m)}. ${reliefWhy(m)}`);
   const z = m.zones || {};
-  out.push(`Höhenfarben: ${zoneText(m, p)}${z.rock || z.snow ? ` – ${z.band ? `natürliche Übergänge (Grenze ±${fmtNum(z.band, 1)} mm), zwei Geländefarben in ${z.layers} Schichten` : 'gerade Grenzen'}` : ''}.`);
+  out.push(`Höhenfarben: ${zoneText(m, p)}${z.rock || z.snow ? ` – ${z.band ? `natürliche Übergänge (Grenze ±${fmtNum(z.band, 1)} mm), mehrere Geländefarben in ${z.layers} Schichten` : 'gerade Grenzen'}` : ''}.`);
   out.push(`Aufbau: Sockel bis ${fmtNum(m.heights.sole, 1)} mm, Meeresspiegel bei ${fmtNum(m.heights.base, 1)} mm${m.heights.frame ? `, Rahmen ${fmtNum(m.heights.frame, 1)} mm dick und ${fmtNum(m.frameW, 1)} mm breit` : ''}, höchster Punkt ${fmtNum(m.heights.top, 1)} mm.`);
   if (m.demLabel) out.push(`Höhen: ${m.demLabel}.`);
   if (m.riverColor) out.push(`Flüsse: ${m.riverColor.colored} % ihrer Fläche in Wasserfarbe (bis zur Rahmenhöhe), der Rest eingetieft in Landfarbe.`);
   if (m.land && m.land.dropped) out.push(`${m.land.dropped} von ${m.land.total} Landmassen ausgeblendet (Meer).`);
   if (m.gpx) out.push(`Strecke: ${fmtNum(m.gpx.distKm, 1)} km${m.gpx.up != null ? `, ${fmtInt(m.gpx.up)} m bergauf, ${fmtInt(m.gpx.down)} m bergab` : ''}${m.gpx.eleFrom === 'gelaende' ? ' (Höhen aus dem Geländemodell)' : ''}.`);
+  if (m.insert) out.push(`Strecke zum Einschieben: ${fmtNum(m.insert.size[0])} × ${fmtNum(m.insert.size[1])} mm, bis ${fmtNum(m.insert.height, 1)} mm hoch, ${fmtNum(m.insert.width, 1)} mm breit${m.insert.pieces > 1 ? `, ${m.insert.pieces} Stücke` : ''}; Nut je Seite ${fmtNum(m.insert.play, 2)} mm breiter${m.insert.noses ? `, ${m.insert.noses} Klemmnasen` : ', ohne Klemmnasen (kleben)'}.`);
+  if (m.plainLakes) out.push(`${fmtNum(m.plainLakes)} kleine${m.plainLakes === 1 ? 'r' : ''} Bergsee${m.plainLakes === 1 ? '' : 'n'} eingetieft in Landfarbe (spart Farbwechsel).`);
   if (m.keyholes) out.push('Zwei Schlüssellöcher auf der Rückseite zum Aufhängen.');
   if (m.stand === 'feet') out.push(`Standfüße: Nut ${fmtNum(m.feet.slotW, 1)} mm breit für den ${fmtNum(m.heights.frame, 1)} mm dicken Rahmen. Die Füße links und rechts neben den unteren Text stellen.`);
   return `<p class="hint">${out.map(esc).join('<br>')}</p>`;
@@ -639,10 +725,12 @@ async function get3mf() {
 }
 
 async function dl3mf() {
+  if (!(await freshModel())) return;
   try { download(await get3mf(), baseName() + '.3mf', 'model/3mf'); } catch (e) { toast(e.message, 6000); } finally { busy(null); }
 }
 
 async function dlStl() {
+  if (!(await freshModel())) return;
   try {
     busy('STL-Dateien schreiben …', 0.5);
     download(await makeStlZip(S), baseName() + '_STL_Einzelteile.zip', 'application/zip');
@@ -655,6 +743,7 @@ function orderJson(p, withData = true) {
 }
 
 async function dlAll() {
+  if (!(await freshModel())) return;
   try {
     const mf = await get3mf();
     busy('STL-Dateien schreiben …', 0.7);
@@ -694,6 +783,7 @@ function readme() {
     '',
     'Drucken:',
     ...printLines(S.built.report, p).map((l) => '  ' + l),
+    ...insertLines(m, S.built.report).map((l) => '  ' + l),
     '',
     'Quellen (auch ins Angebot und auf den Beileger):',
     ...(m.credits || []).map((c) => '  ' + c),
@@ -735,6 +825,7 @@ function openOrder(j) {
     mapView.invalidate();
     setTimeout(() => mapView.fitTo(plan, true), 80);
     dataInfo();
+    updateVisibility();
     $('#relief-info').textContent = 'Die Höhe des Reliefs richtet sich automatisch nach dem Gelände. Mit dem Regler wird es bis zu 50 % flacher oder höher.';
     toast((r.auftrag ? `Kundenauftrag ${r.auftrag.nummer || ''} geladen` : 'Auftrag geladen') + (r.withData ? ' (mit Höhendaten und Gewässern – kein neuer Abruf nötig).' : '.'), r.auftrag ? 6000 : 3500);
   } catch (e) {
@@ -782,6 +873,10 @@ function init() {
     if (saved) {
       S.params = withDefaults(saved);
       S.params.gpx.enabled = false; // die Strecke selbst wird nicht gespeichert
+      if (!(saved.gpx && saved.gpx.insert)) { // gespeichert vor dem 24.12.2026: mit den neuen Vorgaben weitermachen
+        S.params.gpx.style = DEFAULTS.gpx.style;
+        S.params.zones = { ...S.params.zones, shift: 0, natural: true };
+      }
       applyPalette(S.params);
     }
   } catch (e) { /* Standardwerte */ }
@@ -819,7 +914,7 @@ function init() {
       paramsChanged(true, false);
     },
   });
-  preview = new Preview($('#view3d'));
+  preview = new TopoPreview($('#view3d'));
   if (location.protocol === 'file:') $('#file-banner').classList.remove('hidden');
 
   writeForm();
@@ -835,6 +930,15 @@ function init() {
     // von Hand eingegeben: bleibt bei neuen Suchtreffern stehen; geleert: wieder automatisch
     if (t.dataset.p === 'text.top') S.params.text.topManual = t.value.trim() !== '';
     if (t.dataset.p === 'name') S.params.nameManual = t.value.trim() !== '';
+    if (t.id === 'snow-at' || t.id === 'rock-at' || t.dataset.p === 'zones.blend') {
+      if (t.id === 'snow-at') S.params.zones.snowAt = +t.value;
+      else if (t.id === 'rock-at') S.params.zones.rockAt = +t.value;
+      else S.params.zones.blend = +t.value;
+      zoneControls();
+      if (S.live && !$('#tab-preview').classList.contains('on')) showTab('preview');
+      liveZones();
+      return; // der Rest folgt beim Loslassen (change)
+    }
     paramsChanged();
   });
   $('#form').addEventListener('change', (e) => {
@@ -911,8 +1015,28 @@ function init() {
   $('#file-gpx').addEventListener('change', (e) => { if (e.target.files[0]) loadGpx(e.target.files[0]); e.target.value = ''; });
   $('#btn-gpx-fit').addEventListener('click', () => { if (!S.track) return; fitToTrack(S.params, S.track); writeForm(); mapView.fitTo(refreshSelection()); paramsChanged(true, true); });
   $('#btn-gpx-del').addEventListener('click', removeGpx);
+  $('#btn-zones-auto').addEventListener('click', () => {
+    Object.assign(S.params.zones, { rockAt: null, snowAt: null, shift: 0, blend: DEFAULTS.zones.blend });
+    writeForm();
+    paramsChanged(true, true);
+  });
+  $('#btn-zones-neu').addEventListener('click', () => {
+    if (S.busy || !S.dem) return;
+    S.dem.look = LOOK;
+    Object.assign(S.params.zones, { rockAt: null, snowAt: null, shift: 0, blend: DEFAULTS.zones.blend });
+    writeForm();
+    generate(false);
+  });
+  $('#btn-passprobe').addEventListener('click', async () => {
+    if (S.busy) return;
+    try {
+      busy('Passprobe rechnen …', 0.4);
+      download(await fitTest(readForm()), 'Passprobe_Strecke.3mf', 'model/3mf');
+    } catch (e) { toast(e.message, 6000); } finally { busy(null); }
+  });
   $('#btn-fil-add').addEventListener('click', () => {
-    if (S.params.filaments.length >= 4) { toast('Höchstens 4 Filamente (AMS).'); return; }
+    const max = S.params.gpx.enabled && S.params.gpx.style === 'insert' ? 5 : 4; // die Strecke zum Einschieben liegt auf einer eigenen Platte
+    if (S.params.filaments.length >= max) { toast(`Höchstens ${max} Filamente (AMS).`); return; }
     S.params.filaments.push({ color: '#9B9EA0', label: 'Grau', kind: 'PLA-Matte' });
     writeForm(); paramsChanged();
   });
@@ -945,6 +1069,7 @@ function init() {
   bindOrderButton('topografie', (json) => { showTab('map'); openOrder(json); }, (t) => toast(t, 7000));
   bindOrderDrop('topografie', (json) => { showTab('map'); openOrder(json); }, (t) => toast(t, 7000), $('#drop'), (f) => { if (/\.gpx$/i.test(f.name || '')) loadGpx(f); else toast(`»${f.name}« ist keine Auftragsdatei (.zip oder .json) und keine GPX-Datei.`, 6000); });
   pickupHandover('topografie').then((h) => { if (h) openOrder(h.json); }).catch((e) => toast('Übergabe des Auftrags fehlgeschlagen: ' + e.message, 7000));
+  dock = bindDock($('#stage'), $('.zonen-neu'), $('.zonen-neu'), () => !!S.live, () => { if (!$('#tab-preview').classList.contains('on')) showTab('preview'); });
   for (const b of $$('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
   for (const b of $$('#view-seg button')) b.addEventListener('click', () => {
     for (const x of $$('#view-seg button')) x.classList.toggle('on', x === b);
@@ -954,7 +1079,7 @@ function init() {
   $('#btn-persp').addEventListener('click', () => preview.persp());
   $('#chk-colors').addEventListener('change', (e) => preview.recolor((S.builtParams || S.params).filaments.map((f) => f.color), e.target.checked));
   setStatus('Bereit. Gebiet suchen, Ausschnitt einstellen, „Modell erzeugen“.');
-  window.__app = { S, generate, planGeometry, preview, mapView, showTab, writeForm, paramsChanged, openOrder, loadGpx, showLands };
+  window.__app = { S, generate, planGeometry, preview, mapView, showTab, writeForm, paramsChanged, openOrder, loadGpx, showLands, zonesStale, freshModel };
 }
 
 document.addEventListener('DOMContentLoaded', init);

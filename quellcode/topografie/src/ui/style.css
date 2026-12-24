@@ -22,3 +22,9 @@
 
 /* Farben: bei „Automatisch“ sind die Zeilen nur Anzeige */
 .auto .filrow input, .auto .filrow select, .auto .slotgrid select { pointer-events: none; background: var(--paper); color: var(--ink-2); }
+
+/* Handy: Die Vorschau bleibt oben stehen, solange die Regler für Fels und Schnee zu sehen sind (vorschau.js, bindDock) */
+.buehne.angedockt { position: fixed; z-index: 35; top: 0; left: 0; right: 0; height: 34vh; height: 34svh; min-height: 0; box-shadow: 0 6px 20px rgba(22, 32, 42, .18); }
+.buehne.angedockt .tabs, .buehne.angedockt .viewbar, .buehne.angedockt .legend { display: none; }
+.zonen-neu .field, .zonen-alt .field { margin-top: 12px; }
+.regler input[type=range]:disabled { opacity: .45; }

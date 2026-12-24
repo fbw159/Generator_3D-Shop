@@ -1,16 +1,17 @@
 // topografie.js – Kundenversion der 3D-Reliefkarte: nur das Nötigste (Gebiet, Form und Größe, Beschriftung,
 // Markierung, eigene Strecke, Wunsch). Alles, was das Relief gut aussehen lässt, regelt die Automatik des
-// Rechenkerns (topografie/src/core/relief.js): wie hoch das Relief wird und ab welcher Höhe Fels grau und Schnee
-// weiß ist. In der 3D-Ansicht gibt es genau einen Regler – Relief flacher oder höher, bis 50 %.
+// Rechenkerns (topografie/src/core/relief.js, zonen.js): wie hoch das Relief wird und ab welcher Höhe Fels grau und Schnee
+// weiß ist. In der 3D-Ansicht gibt es zwei Regler – Relief flacher oder höher, bis 50 %, und (seit 24.12.2026, nur im
+// Gebirge) weniger oder mehr Fels und Schnee, sofort in der Ansicht zu sehen.
 // Eine Farbauswahl gibt es nicht: Rahmen, Sockel und Schnee sind weiß, Gewässer, Schrift und Markierung
-// marineblau, Land grün, Fels grau; eine eigene Strecke (GPX) wird rot und nimmt den Platz von Grau (höchstens
-// vier Farben). Alles andere bleibt auf den Standardwerten und lässt sich im internen Generator nach dem Öffnen
+// marineblau, Land grün, Fels grau; eine eigene Strecke (GPX) wird als roter Streifen einzeln gedruckt und in eine Nut im
+// Relief eingesetzt (einlage.js). Alles andere bleibt auf den Standardwerten und lässt sich im internen Generator nach dem Öffnen
 // des Auftrags ändern. Rechenweg, Datenabruf und Auftragsdatei kommen aus topografie/src/ui/engine.js.
 import { withDefaults, planGeometry, fmtCoord, fmtInt, fmtKm, fmtFactor, DEFAULTS, applyPalette, KEYHOLE_FRAME, GROUND_MIN, GROUND_MAX } from '../topografie/src/core/proj.js';
-import { reliefText } from '../topografie/src/core/texte.js';
+import { reliefText, insertLines } from '../topografie/src/core/texte.js';
 import { trackStats } from '../topografie/src/core/gpx.js';
 import { printLines } from '../stadtkarte/src/core/druck.js';
-import { Preview } from '../stadtkarte/src/ui/preview.js';
+import { TopoPreview, zonesNow, bindDock } from '../topografie/src/ui/vorschau.js';
 import { produkt } from '../gemeinsam/produkte.js';
 import { parseCoords, searchPlaces, needsNarrow, narrowHit, widthForBbox, readGpx, fitToTrack, buildTopo, make3mfBytes, orderJson, modelReady, dropBuilt, dropFailed } from '../topografie/src/ui/engine.js';
 import { TopoSucher } from './topo_sucher.js';
@@ -42,11 +43,13 @@ const S = {
   dem: null, demKey: null, demCellM: 0, water: null, waterNote: null,
   track: null, trackKm: 0,   // eigene Strecke (gpx.js) – bleibt nur, solange die Seite offen ist
   worker: null, built: null, builtParams: null, builtWorker: null, builtKey: null,
+  live: null, // Raster des gezeigten Modells für die Sofortvorschau von Fels und Schnee (vorschau.js)
   busy: false, abort: null, search: null,
   phase: 'gestalten', // 'gestalten' (Karte, Schritte 1–5) oder 'ansehen' (3D-Modell, Relief-Regler, Wunsch, Auftrag abschicken)
 };
 
 let sucher, preview;
+let dock = () => {}; // Handy: Die 3D-Ansicht bleibt neben den Reglern stehen (vorschau.js, bindDock)
 const keyOf = (p) => JSON.stringify(p);
 // Veraltet: kein Modell, andere Einstellungen oder der Rechenprozess mit dem Modell läuft nicht mehr
 const stale = () => !modelReady(S) || S.builtKey !== keyOf(S.params);
@@ -93,6 +96,8 @@ const clampGw = (m) => Math.max(GROUND_MIN, Math.min(GROUND_MAX, round3(m)));
 const gwToSlider = (gw) => Math.round((1000 * Math.log(gw / GROUND_MIN)) / Math.log(GROUND_MAX / GROUND_MIN));
 const sliderToGw = (v) => clampGw(GROUND_MIN * (GROUND_MAX / GROUND_MIN) ** (v / 1000));
 const adjustText = (v) => (v > 0 ? `+${v} %` : v < 0 ? `−${Math.abs(v)} %` : 'Automatik');
+const shiftText = (v) => (v > 0 ? 'mehr' : v < 0 ? 'weniger' : 'Automatik');
+const r10 = (v) => fmtInt(Math.round(v / 10) * 10);
 
 /** Text unter dem Regler: Maßstab, anschaulich. */
 function scaleText(plan) {
@@ -106,12 +111,10 @@ function render() {
   const p = S.params;
   const plan = planGeometry(p);
   const track = hasTrack();
-  // Farben (fest): mit eigener Strecke Rot statt Grau
-  const spulen = track ? ['#ffffff', '#0078bf', '#61c680', '#de4343'] : ['#ffffff', '#0078bf', '#61c680', '#9b9ea0'];
+  // Farben (fest): Mit eigener Strecke kommt Rot dazu, sie liegt auf einer eigenen Druckplatte
+  const spulen = ['#ffffff', '#0078bf', '#61c680', '#9b9ea0', ...(track ? ['#c12e1f'] : [])];
   $('#farb-spulen').innerHTML = spulen.map((c) => `<i style="--c:${c}"></i>`).join('');
-  $('#farb-text').innerHTML = track
-    ? 'Gedruckt in <b>Weiß</b> mit <b>blauem</b> Wasser, <b>grünem</b> Land und Ihrer Strecke in <b>Rot</b>.'
-    : 'Gedruckt in <b>Weiß</b> mit <b>blauem</b> Wasser, <b>grünem</b> Land und <b>grauem</b> Fels im Hochgebirge – Schnee bleibt weiß.';
+  $('#farb-text').innerHTML = `Gedruckt in <b>Weiß</b> mit <b>blauem</b> Wasser, <b>grünem</b> Land und <b>grauem</b> Fels im Hochgebirge – Schnee bleibt weiß.${track ? ' Ihre Strecke kommt in <b>Rot</b> dazu.' : ''}`;
   for (const b of $$('#formen .opt')) b.setAttribute('aria-pressed', String(b.dataset.v === p.shape));
   $('#groessen').innerHTML = SIZES.map(([k, name]) => `<button type="button" class="opt" data-v="${k}" aria-pressed="${k === S.size}">${name}<small>${sizeLabel(p.shape, widthOf(k, p.shape))}</small></button>`).join('');
   const stand = p.mount.feet ? 'stehen' : 'wand';
@@ -139,7 +142,7 @@ function render() {
     $('#strecke-laenge').textContent = `${de(S.trackKm, S.trackKm < 100 ? 1 : 0)} km`;
   }
   $('#strecke-hinweis').textContent = track
-    ? 'Die Strecke wird rot und leicht erhaben gedruckt, Start und Ziel sind markiert. Die vierte Farbe ist dann Rot statt Grau. Ihre Datei verwenden wir nur für diesen Auftrag.'
+    ? 'Die Strecke wird als roter Streifen einzeln gedruckt und in eine Nut im Relief eingesetzt, leicht erhaben. Start und Ziel sind markiert. Ihre Datei verwenden wir nur für diesen Auftrag.'
     : 'Ihre Wanderung, Radtour oder Skitour als rote Linie auf der Karte – aufgezeichnet mit Uhr, Handy oder Tourenplaner (Komoot, Strava, Outdooractive …).';
   // Ausschnitt
   $('#gw').value = gwToSlider(p.groundWidth);
@@ -148,6 +151,8 @@ function render() {
   // Relief-Regler (3D-Ansicht)
   $('#relief').value = p.relief.adjust;
   $('#relief-wert').textContent = adjustText(p.relief.adjust);
+  $('#fels').value = p.zones.shift;
+  $('#fels-wert').textContent = shiftText(p.zones.shift);
   // Fußzeile
   $('#fuss-was').textContent = `${SHAPES[p.shape]}, ${sizeLabel(p.shape, p.width)}`;
   $('#fuss-wo').textContent = `${p.name || 'Ihr Gebiet'}, Ausschnitt ${fmtKm(p.groundWidth)}`;
@@ -341,6 +346,34 @@ function reliefInfo() {
   $('#relief-info').innerHTML = `<b>${esc(de(m.reliefMM))} mm hoch</b>, ${esc(hoehen)}. Die Höhe passt sich automatisch dem Gelände an – mit dem Regler wird das Relief bis zu 50 % flacher oder höher.`;
 }
 
+/** Gibt es auf dieser Karte (m: meta) Fels oder Schnee? Im flachen Land braucht es dafür weder Regler noch Angabe. */
+const hasPeaks = (m) => { const a = ((m && m.zones) || {}).auto || {}; return a.rock != null || a.snow != null; };
+
+/** Was unter dem Regler für Fels und Schnee steht. Z: Sofortvorschau (zonesNow) oder null (das Modell). */
+function felsInfo(Z = null) {
+  const m = S.built && S.built.meta, z = (m && m.zones) || {};
+  $('#s-fels').hidden = !S.live || !hasPeaks(m);
+  const rock = Z ? Z.rock && Z.limits.rock : z.rock && z.rock.m, snow = Z ? Z.snow && Z.limits.snow : z.snow && z.snow.m;
+  const parts = [snow && `Schnee ab etwa ${r10(snow)} m`, rock && `Fels ab etwa ${r10(rock)} m`].filter(Boolean);
+  $('#fels-info').innerHTML = `${parts.length ? `<b>${esc(parts.join(', '))}</b>` : '<b>Alles grün</b>'} – die Grenzen richten sich nach dem Klima der Gegend. Mit dem Regler werden die Berge weißer oder grüner.`;
+}
+
+/** Fels und Schnee beim Schieben sofort zeigen; das Modell folgt beim Loslassen (viewChanged). */
+let felsWait = false;
+function felsLive(v) {
+  $('#fels-wert').textContent = shiftText(v);
+  if (!S.live || felsWait) return;
+  felsWait = true;
+  setTimeout(() => {
+    felsWait = false;
+    if (!S.live || S.busy) return;
+    const now = +$('#fels').value, Z = zonesNow(S.live, { ...S.params.zones, shift: now });
+    preview.showZones(S.live, Z, { land: colorOf('land'), rock: colorOf('rock'), snow: colorOf('snow') });
+    felsInfo(Z);
+    if (now !== +$('#fels').value) felsLive(+$('#fels').value);
+  }, 0);
+}
+
 /** Was beim Laden fehlte (engine.js, buildTopo), einfach gesagt, und die Quellen der Karte. */
 function renderData() {
   const { notes, meta } = S.built;
@@ -361,9 +394,11 @@ function showPhase() {
   $('#pane-3d').hidden = !ansehen;
   $('#btn-zurueck').hidden = !ansehen;
   $('#btn-weiter').textContent = ansehen ? 'Auftrag abschicken' : 'Weiter zur 3D-Ansicht';
+  dock();
   if (ansehen) {
     renderSummary($('#zusammenfassung'), summary(S.builtParams));
     reliefInfo();
+    felsInfo();
     renderData();
     preview.resize();
     fitView();
@@ -390,29 +425,33 @@ function toDesign() {
 }
 
 /**
- * Relief-Regler in der 3D-Ansicht: neu rechnen (die Daten sind geladen, es dauert nur Sekunden) und die
- * Ansicht so lassen, wie sie gerade gedreht ist.
+ * Regler in der 3D-Ansicht (Relief, Fels und Schnee): neu rechnen (die Daten sind geladen, es dauert nur Sekunden) und
+ * die Ansicht so lassen, wie sie gerade gedreht ist. o, key: Einstellung, v: neuer Wert (−50 … +50).
  */
-async function reliefChanged(v) {
-  const p = S.params;
-  const before = p.relief.adjust;
-  p.relief.adjust = Math.max(-50, Math.min(50, Math.round(v / 10) * 10));
+async function viewChanged(o, key, v, title) {
+  const before = o[key];
+  o[key] = Math.max(-50, Math.min(50, Math.round(v / 10) * 10));
   changed();
-  if (S.phase !== 'ansehen' || p.relief.adjust === before || S.busy) return;
+  if (S.phase !== 'ansehen' || o[key] === before || S.busy) { if (S.phase === 'ansehen' && !S.busy && S.live) { preview.liveOff(); felsInfo(); } return; }
   const cam = preview.camera.position.clone(), tgt = preview.controls.target.clone();
-  if (await build('Ihr Relief wird neu berechnet')) {
+  if (await build(title)) {
     preview.camera.position.copy(cam);
     preview.controls.target.copy(tgt);
     preview.controls.update();
     preview._dirty = true;
     renderSummary($('#zusammenfassung'), summary(S.builtParams));
     reliefInfo();
+    felsInfo();
   } else if (modelReady(S)) {
     // nicht gerechnet (abgebrochen, bevor es losging): Regler zurück auf das gezeigte Modell
-    p.relief.adjust = before;
+    o[key] = before;
+    preview.liveOff();
     changed();
+    felsInfo();
   } else toDesign();   // kein Modell mehr: zurück zur Gestaltung, „Weiter“ rechnet neu
 }
+const reliefChanged = (v) => viewChanged(S.params.relief, 'adjust', v, 'Ihr Relief wird neu berechnet');
+const felsChanged = (v) => viewChanged(S.params.zones, 'shift', v, 'Fels und Schnee werden angepasst');
 
 /** Daten laden (falls nötig) und das Modell rechnen. Ergebnis: true, wenn es geklappt hat. */
 async function build(title = 'Ihr 3D-Modell wird berechnet') {
@@ -432,6 +471,8 @@ async function build(title = 'Ihr 3D-Modell wird berechnet') {
     });
     const bp = S.builtParams;
     preview.setData({ meshes: res.meshes, plates: res.plates, colors: bp.filaments.map((f) => f.color) });
+    S.live = res.live || null;
+    res.live = null;
     S.builtKey = keyOf(p);
     return true;
   } catch (e) {
@@ -472,15 +513,15 @@ function cancel() {
 function freeWorker() {
   if (S.worker) { S.worker.terminate(); S.worker = null; }
   dropBuilt(S);
+  S.live = null;
 }
 
 /** Farben, wie sie dieses Modell wirklich hat (Fels und Schnee gibt es nur, wo das Gelände hoch genug ist). */
 function colorsText(p, m) {
   const z = (m && m.zones) || {};
-  const r10 = (v) => fmtInt(Math.round(v / 10) * 10);
   const out = [`Weiß (Rahmen, Sockel${z.snow ? `, Schnee ab ${r10(z.snow.m)} m` : ''})`, 'Marineblau (Gewässer, Schrift, Markierung)', 'Grün (Land)'];
-  if (m && m.gpx && p.gpx.style === 'color') out.push('Rot (Strecke)');
-  else if (z.rock) out.push(`Grau (Fels ab ${r10(z.rock.m)} m)`);
+  if (z.rock) out.push(`Grau (Fels ab ${r10(z.rock.m)} m)`);
+  if (m && m.insert) out.push('Rot (Strecke, einzeln gedruckt und eingesetzt)');
   return out.join(', ');
 }
 
@@ -498,6 +539,7 @@ function summary(p) {
     ['Halterung', p.mount.feet ? 'mit Standfüßen zum Hinstellen' : 'zum Aufhängen (Schlüssellöcher)'],
     ['Beschriftung', text ? `${text} (${font})` : 'ohne'],
     ['Relief', `${m ? reliefText(m).replace(/^Relief /, '') : 'Automatik'}${p.relief.adjust ? `, Regler ${adjustText(p.relief.adjust)}` : ''}`],
+    ...(p.zones.shift && hasPeaks(m) ? [['Fels und Schnee', `${shiftText(p.zones.shift)} als vorgeschlagen (Regler ${adjustText(p.zones.shift)})`]] : []),
     ['Farben', colorsText(p, m)],
     ['Markierung', mk.enabled ? `${MARKS[mk.shape] || mk.shape}${mk.lat != null ? ` bei ${mk.lat.toFixed(5)}, ${mk.lon.toFixed(5)}` : ' in der Kartenmitte'}` : 'keine'],
   ];
@@ -526,6 +568,7 @@ async function submit() {
     const json = orderJson(S, p, true, info);
     const drucken = printLines(S.built.report, p);
     if (m.stand === 'feet') drucken.push('Standfüße links und rechts neben den unteren Text stecken.');
+    drucken.push(...insertLines(m, S.built.report));
     const pkg = packOrder(info, {
       mf, mfName: `${nummer}_Topografie_${fileSafe(p.name) || 'Karte'}.3mf`, json, png, credits: m.credits || [], hinweise: S.built.notes.intern,
       mfWhat: 'druckfertiges Projekt für Bambu Studio (P1S, Filamente, Platten und Druckeinstellungen vorbelegt)',
@@ -579,9 +622,9 @@ function restore() {
   const D = JSON.parse(JSON.stringify(DEFAULTS));
   if (!SHAPES[p.shape]) p.shape = 'square';
   p.groundWidth = clampGw(+p.groundWidth || D.groundWidth);
-  // Relief: Automatik, nur der Regler bleibt; Höhenfarben, Gewässer, Rückseite und Landmassen wie im Generator
+  // Relief, Fels und Schnee: Automatik, nur die beiden Regler bleiben; Gewässer, Rückseite und Landmassen wie im Generator
   p.relief = { ...D.relief, adjust: Math.max(-50, Math.min(50, Math.round((+p.relief.adjust || 0) / 10) * 10)) };
-  p.zones = D.zones;
+  p.zones = { ...D.zones, shift: Math.max(-50, Math.min(50, Math.round((+(p.zones && p.zones.shift) || 0) / 10) * 10)) };
   p.water = D.water;
   p.back = D.back;
   p.land = D.land;
@@ -600,7 +643,7 @@ function restore() {
 function init() {
   restore();
   sucher = new TopoSucher($('#pane-karte'), { onChange: onSection, onMarker });
-  preview = new Preview($('#view3d'));
+  preview = new TopoPreview($('#view3d'));
   loadFonts();
   bindBusy();
   sucher.setParams(S.params, looks());
@@ -660,6 +703,9 @@ function init() {
   $('#btn-gpx-weg').addEventListener('click', removeGpx);
   $('#relief').addEventListener('input', (e) => { $('#relief-wert').textContent = adjustText(+e.target.value); });
   $('#relief').addEventListener('change', (e) => reliefChanged(+e.target.value));
+  dock = bindDock($('#buehne'), $('#s-relief'), $('#s-fels'), () => S.phase === 'ansehen' && !!S.live);
+  $('#fels').addEventListener('input', (e) => felsLive(+e.target.value));
+  $('#fels').addEventListener('change', (e) => felsChanged(+e.target.value));
   $('#btn-weiter').addEventListener('click', () => (S.phase === 'ansehen' ? submit() : toView()));
   $('#btn-zurueck').addEventListener('click', toDesign);
   $('#zurueck-oben').addEventListener('click', toDesign);
@@ -676,7 +722,7 @@ function init() {
   if (crash) {
     toast(`Die letzte Berechnung${crash.gw ? ` (Ausschnitt ${fmtKm(crash.gw)})` : ''} ist nicht fertig geworden – vermutlich hat der Arbeitsspeicher dieses Geräts nicht gereicht. ${MEM_TIPP}`, 20000, true);
   }
-  window.__kunde = { S, build, submit, toView, toDesign, stale, sucher: () => sucher, preview: () => preview, pick, loadGpx, reliefChanged };
+  window.__kunde = { S, build, submit, toView, toDesign, stale, sucher: () => sucher, preview: () => preview, pick, loadGpx, reliefChanged, felsChanged };
 }
 
 document.addEventListener('DOMContentLoaded', init);

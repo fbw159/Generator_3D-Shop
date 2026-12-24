@@ -119,19 +119,38 @@
         <label class="chip"><input type="checkbox" data-p="zones.rock"><span>Fels grau</span></label>
         <label class="chip"><input type="checkbox" data-p="zones.snow"><span>Schnee weiß</span></label>
       </div>
-      <div class="field regler zones-on">
-        <span class="lbl">Fels und Schnee <output id="shift-out"></output></span>
-        <div class="slider beschriftet"><span>weniger</span><input type="range" data-p="zones.shift" data-num min="-50" max="50" step="5" aria-label="Fels und Schnee anpassen in Prozent"><span>mehr</span></div>
-        <p class="hint" id="zones-info">Ab welcher Höhe Fels und Schnee beginnen, ergibt sich aus dem Klima der Gegend und dem Maßstab. Der Regler schiebt beide Grenzen tiefer (mehr) oder höher (weniger).</p>
-      </div>
-      <div class="field zones-on">
-        <span class="lbl">Übergänge</span>
-        <div class="seg" data-seg="zones.natural" role="group" aria-label="Übergänge zwischen den Höhenfarben">
-          <button type="button" data-v="true">Natürlich</button>
-          <button type="button" data-v="false">Gerade</button>
+      <div class="zones-on zonen-neu">
+        <div class="field regler snow-on">
+          <span class="lbl">Schnee ab <output id="snow-out"></output></span>
+          <div class="slider beschriftet"><span>tiefer</span><input type="range" id="snow-at" min="0" max="4000" step="10" aria-label="Schnee ab dieser Höhe in Metern"><span>höher</span></div>
         </div>
-        <input type="hidden" data-p="zones.natural" data-bool>
-        <p class="hint" data-hint="zones.natural"></p>
+        <div class="field regler rock-on">
+          <span class="lbl">Fels ab <output id="rock-out"></output></span>
+          <div class="slider beschriftet"><span>tiefer</span><input type="range" id="rock-at" min="0" max="4000" step="10" aria-label="Fels ab dieser Höhe in Metern"><span>höher</span></div>
+        </div>
+        <div class="field regler">
+          <span class="lbl">Übergang <output id="blend-out"></output></span>
+          <div class="slider beschriftet"><span>gerade</span><input type="range" data-p="zones.blend" data-num min="0" max="100" step="10" aria-label="Übergang zwischen den Höhenfarben: gerade bis stark verzahnt"><span>verzahnt</span></div>
+        </div>
+        <p class="hint" id="zones-info"></p>
+        <div class="knoepfe-zeile" id="zones-auto-row"><button type="button" class="btn small quiet" id="btn-zones-auto">Zurück zur Automatik</button></div>
+      </div>
+      <div class="zones-on zonen-alt hidden">
+        <p class="hint">Dieser Auftrag ist von früher und behält seine Farbgrenzen.</p>
+        <div class="field regler">
+          <span class="lbl">Fels und Schnee <output id="shift-out"></output></span>
+          <div class="slider beschriftet"><span>weniger</span><input type="range" data-p="zones.shift" data-num min="-50" max="50" step="5" aria-label="Fels und Schnee anpassen in Prozent"><span>mehr</span></div>
+          <p class="hint" id="zones-info-alt"></p>
+        </div>
+        <div class="field">
+          <span class="lbl">Übergänge</span>
+          <div class="seg" data-seg="zones.natural" role="group" aria-label="Übergänge zwischen den Höhenfarben">
+            <button type="button" data-v="true">Natürlich</button>
+            <button type="button" data-v="false">Gerade</button>
+          </div>
+          <input type="hidden" data-p="zones.natural" data-bool>
+        </div>
+        <div class="knoepfe-zeile"><button type="button" class="btn small quiet" id="btn-zones-neu">Auf die neuen Übergänge umstellen</button></div>
       </div>
       <details class="fine">
         <summary>Feineinstellungen</summary>
@@ -177,8 +196,9 @@
         <div class="field two">
           <label>Flussbreite<span class="unit"><input type="number" data-p="water.riverWidth" min="0.6" max="3" step="0.1"><span>mm</span></span></label>
         </div>
+        <label class="switch"><input type="checkbox" data-p="water.smallLakes"><span>Kleine Bergseen blau</span></label>
         <label class="switch"><input type="checkbox" id="rivers-all"><span>Flüsse auch oberhalb des Rahmens farbig</span></label>
-        <p class="hint">Jede Schicht, in der Wasserfarbe liegt, kostet einen Farbwechsel. Ein Fluss, der bis ins Gebirge farbig ist, bringt schnell 20 und mehr Wechsel.</p>
+        <p class="hint">Jede Schicht, in der Wasserfarbe liegt, kostet einen Farbwechsel. Ein Fluss, der bis ins Gebirge farbig ist, bringt schnell 20 und mehr Wechsel. Kleine Seen oberhalb des Rahmens sind deshalb eingetieft in Landfarbe.</p>
       </details>
       <p class="hint" id="water-src"></p>
     </div>
@@ -196,6 +216,7 @@
       <p class="hint" id="gpx-info">Wanderung, Radtour oder Skitour als GPX-Datei – die Datei bleibt im Browser.</p>
       <div class="gpx-on">
         <div class="seg" data-seg="gpx.style" role="group" aria-label="Darstellung der Strecke">
+          <button type="button" data-v="insert">Einschieben</button>
           <button type="button" data-v="color">Rot</button>
           <button type="button" data-v="relief">Erhaben</button>
           <button type="button" data-v="carve">Eingetieft</button>
@@ -207,8 +228,18 @@
         </div>
         <details class="fine">
           <summary>Feineinstellungen</summary>
-          <div class="field two">
+          <div class="field two not-insert">
             <label>Breite<span class="unit"><input type="number" data-p="gpx.width" min="0.8" max="3" step="0.1"><span>mm</span></span></label>
+          </div>
+          <div class="only-insert">
+            <div class="field three">
+              <label>Breite<span class="unit"><input type="number" data-p="gpx.insert.width" min="1.6" max="4" step="0.1"><span>mm</span></span></label>
+              <label title="So weit steht die Strecke über dem Gelände.">Erhaben<span class="unit"><input type="number" data-p="gpx.insert.rise" min="0" max="5" step="0.2"><span>mm</span></span></label>
+              <label title="So viel ist die Nut auf jeder Seite breiter als die Strecke.">Spiel je Seite<span class="unit"><input type="number" data-p="gpx.insert.play" min="0.05" max="0.6" step="0.05"><span>mm</span></span></label>
+            </div>
+            <label class="switch"><input type="checkbox" data-p="gpx.insert.noses"><span>Klemmnasen (hält ohne Kleber)</span></label>
+            <p class="hint">Klemmt die Strecke zu fest oder zu locker, zuerst die Passprobe drucken: ein Block mit vier Nuten und vier Streifen, rund eine Stunde. Die Zahl neben der besten Nut hier als Spiel eintragen.</p>
+            <div class="knoepfe-zeile"><button type="button" class="btn small quiet" id="btn-passprobe">Passprobe (.3mf)</button></div>
           </div>
           <label class="full">Name der Tour (Rückseite)<input type="text" data-p="gpx.name" maxlength="60"></label>
           <label class="full">Datum (Rückseite)<input type="text" data-p="gpx.date" maxlength="20"></label>

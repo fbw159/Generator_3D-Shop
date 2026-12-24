@@ -1,5 +1,5 @@
 // worker.js – rechnet die Topografie im Hintergrund (Web Worker), damit die Oberfläche flüssig bleibt.
-// Nachrichten wie bei der Stadtkarte (init, build, export3mf, exportStl), dazu landmasses. Für jede neue
+// Nachrichten wie bei der Stadtkarte (init, build, export3mf, exportStl), dazu landmasses und passprobe. Für jede neue
 // Berechnung startet die Seite einen neuen Worker; so wird der WASM-Speicher vollständig freigegeben.
 import Module from 'manifold-3d';
 import { initGeo } from '../../../stadtkarte/src/core/geo.js';
@@ -7,6 +7,7 @@ import { registerFont } from '../../../stadtkarte/src/core/text.js';
 import { standPose } from '../../../stadtkarte/src/core/shapes.js';
 import { buildModel } from '../core/model.js';
 import { reportOf, projectFile, makeStlFiles, zipFiles } from '../core/export.js';
+import { fitTestFile } from '../core/passprobe.js';
 
 let result = null;
 let report = null;
@@ -47,7 +48,11 @@ function build(msg) {
     name: pl.name, primeTower: pl.primeTower, tower: pl.tower, towerPos: pl.towerPos, towerFoot: pl.towerFoot, towerGap: pl.towerGap, towerBlocked: !!pl.towerBlocked,
     objects: pl.objects.map((o) => ({ name: o.name, x: o.x, y: o.y, bbox: o.bbox, parts: o.parts.map((q) => ({ name: q.name, slot: q.slot, key: q.key })) })),
   }));
-  post({ type: 'built', meshes, plates, meta: result.meta, report, warnings: result.warnings, params: result.params }, transfer);
+  // Raster für die Sofortvorschau von Fels und Schnee (ui/vorschau.js)
+  const live = result.live;
+  if (live) transfer.push(live.Z.buffer, live.land.buffer, live.show.buffer, ...['slope', 'fine', 'coarse', 'shade', 'noise'].map((k) => live.F[k].buffer));
+  result.live = null;
+  post({ type: 'built', meshes, plates, meta: result.meta, report, warnings: result.warnings, params: result.params, live }, transfer);
 }
 
 /** Lage von Karte und Füßen für die Produktansicht, wenn die Karte Standfüße hat (sonst null). */
@@ -71,6 +76,9 @@ self.onmessage = async (ev) => {
     } else if (msg.type === 'landmasses') {
       const r = buildModel(msg.params, null, msg.water || null, () => {}, null, { analyse: true });
       post({ type: 'landmasses', id: msg.id, ...r });
+    } else if (msg.type === 'passprobe') {
+      const r = fitTestFile(msg.params);
+      post({ type: 'file', id: msg.id, bytes: r.bytes }, [r.bytes.buffer]);
     } else if (msg.type === 'export3mf') {
       const r = projectFile(result, msg.thumbs || null);
       post({ type: 'file', id: msg.id, bytes: r.bytes, stats: r.stats }, [r.bytes.buffer]);

@@ -35,6 +35,16 @@ export function zoneText(meta, params) {
   return c ? `alles grün – Fels gäbe es hier ab etwa ${fmtInt(Math.round(c.rock / 100) * 100)} m, Schnee ab etwa ${fmtInt(Math.round(c.snow / 100) * 100)} m (höchster Punkt ${fmtInt(meta.hi)} m)` : 'alles grün';
 }
 
+/** Zeilen „Drucken“ für LIESMICH.txt, wenn die Strecke zum Einschieben dabei ist (einlage.js). */
+export function insertLines(meta, report) {
+  if (!meta.insert) return [];
+  const pl = (report.plates || []).find((q) => q.name === 'Strecke');
+  return [
+    `Rot wird nur für Platte ${pl ? pl.index : 2} (Strecke) gebraucht: erst dafür einlegen. Einen Rand (Brim) nach dem Druck sauber abziehen.`,
+    `Strecke von oben in die Nut drücken, am besten vom runden Start aus${meta.insert.pieces > 1 ? ` (${meta.insert.pieces} Stücke)` : ''}. ${meta.insert.noses ? 'Sie klemmt ohne Kleber; sitzt sie locker, mit zwei bis drei Punkten Sekundenkleber sichern.' : 'Mit ein paar Punkten Sekundenkleber sichern.'}`,
+  ];
+}
+
 /** Zeilen für LIESMICH.txt: was es ist. */
 export function modelLines(meta, params) {
   const out = [
@@ -42,7 +52,7 @@ export function modelLines(meta, params) {
     `${reliefText(meta)} (Gelände ${fmtSpan(meta.lo, meta.hi)}).`,
     `Höhenfarben: ${zoneText(meta, params)}.`,
   ];
-  if (meta.gpx) out.push(`Strecke: ${de(meta.gpx.distKm)} km${meta.gpx.up != null ? `, ${fmtInt(meta.gpx.up)} m bergauf` : ''}.`);
+  if (meta.gpx) out.push(`Strecke: ${de(meta.gpx.distKm)} km${meta.gpx.up != null ? `, ${fmtInt(meta.gpx.up)} m bergauf` : ''}${meta.insert ? ', als eigenes Teil zum Einschieben' : ''}.`);
   if (meta.stand === 'feet') out.push(`Standfüße: Nut ${de(meta.feet.slotW)} mm breit für den ${de(meta.heights.frame)} mm dicken Rahmen – links und rechts neben den unteren Text stellen.`);
   if (meta.keyholes) out.push('Zum Aufhängen: zwei Schlüssellöcher auf der Rückseite (Schraubenkopf bis 8 mm).');
   return out;

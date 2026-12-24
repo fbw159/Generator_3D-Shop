@@ -330,12 +330,17 @@ export function localSpread(elev, land, nx, ny, r) {
   return out;
 }
 
+/** Grenze m (Meter) mit dem Regler verschieben (−50 … +50 %: mehr Fels und Schnee = tiefer); lo: tiefster Punkt der Karte. */
+export const moveLine = (m, lo, shift) => (m == null ? null : lo + (m - lo) * (1 - (ZONES.SHIFT * Math.max(-50, Math.min(50, +shift || 0))) / 50));
+
 /**
  * Grenzen in Metern für die Karte: eine Höhe je Grenze, passend zum Klima aller Stellen der Karte.
  * elev: Höhen (m), land: Landmaske, g = { nx, ny }, latOf: Breitengrad (Zahl: überall gleich, sonst Funktion des Knotens),
  * cellM: Rasterweite des Modells in der Natur (m), dataM: Rasterweite der Höhendaten (m),
  * opt: { rock, snow (ein/aus), shift (−50 … +50 %), lo (tiefster Punkt, m), lava (Funktion des Knotens: Felsgrenze durch
- * Lava in m oder Infinity) }.
+ * Lava in m oder Infinity) }; seit 24.12.2026 (zonen.js): early { share, max } – Schnee beginnt um diesen Anteil des Wegs
+ * zur Baumgrenze tiefer als der ewige Schnee, höchstens um max Meter; cap { snow, both } – so viel der Landfläche liegt höchstens über den automatischen Grenzen;
+ * rockAt, snowAt – von Hand gesetzte Grenzen in m.
  * Rückgabe: { rock: m | null, snow: m | null, auto: { rock, snow } (ohne Regler), clim: { tree, rock, snow } (Mitte der
  * Karte), gen (mittlerer Ausgleich in m dort, wo er zählt) }
  */
@@ -352,6 +357,7 @@ export function zoneLines(elev, land, g, latOf, cellM, dataM, opt = {}) {
   idx.sort((a, b) => elev[a] - elev[b]);
   const n = idx.length;
   let genSum = 0, genN = 0;
+  const lineOf = (cl, key) => (key === 'snow' && opt.early ? cl.snow - Math.min(opt.early.max, opt.early.share * (cl.snow - cl.tree)) : cl[key]);
   // Wahrheit je Knoten: liegt er (mit Ausgleich, nach dem Klima seines Breitengrads) über der Grenze?
   const fit = (key) => {
     if (!n) return null;
@@ -360,7 +366,7 @@ export function zoneLines(elev, land, g, latOf, cellM, dataM, opt = {}) {
     for (let t = 0; t < n; t++) {
       const q = idx[t];
       const gen = spread ? Math.min(Zc.GEN_MAX, kGen * spread[q]) : 0;
-      let lim = (fixed ? cFix : climateLines(latOf(q)))[key];
+      let lim = lineOf(fixed ? cFix : climateLines(latOf(q)), key);
       if (opt.lava && key === 'rock') lim = Math.min(lim, opt.lava(q));
       if (elev[q] + gen >= lim) { truth[t] = 1; above++; genSum += gen; genN++; }
     }
@@ -376,14 +382,19 @@ export function zoneLines(elev, land, g, latOf, cellM, dataM, opt = {}) {
     return bt >= n ? null : elev[idx[bt]];
   };
   const lo = Number.isFinite(opt.lo) ? opt.lo : (n ? elev[idx[0]] : 0);
-  const sh = 1 - (Zc.SHIFT * Math.max(-50, Math.min(50, +opt.shift || 0))) / 50;
-  const move = (m) => (m == null ? null : lo + (m - lo) * sh);
+  const move = (m) => moveLine(m, lo, opt.shift);
   const auto = { rock: fit('rock'), snow: fit('snow') };
-  let rock = opt.rock === false ? null : move(auto.rock);
-  let snow = opt.snow === false ? null : move(auto.snow);
-  if (rock != null && snow != null && snow < rock) snow = rock;
+  if (opt.cap && n) {
+    const above = (share) => elev[idx[Math.min(n - 1, Math.floor((1 - share) * n))]];
+    if (auto.snow != null) auto.snow = Math.max(auto.snow, above(opt.cap.snow));
+    if (auto.rock != null) auto.rock = Math.max(auto.rock, above(opt.cap.both));
+  }
+  const byHand = (v) => typeof v === 'number' && Number.isFinite(v);
+  let rock = opt.rock === false ? null : byHand(opt.rockAt) ? opt.rockAt : move(auto.rock);
+  let snow = opt.snow === false ? null : byHand(opt.snowAt) ? opt.snowAt : move(auto.snow);
+  if (rock != null && snow != null && snow < rock && !byHand(opt.rockAt) && !byHand(opt.snowAt)) snow = rock;
   const mid = fixed ? cFix : climateLines(latOf(n ? idx[n >> 1] : 0));
-  return { rock, snow, auto, gen: genN ? genSum / genN : 0, clim: { rock: mid.rock, snow: mid.snow, tree: mid.tree } };
+  return { rock, snow, auto, gen: genN ? genSum / genN : 0, clim: { rock: mid.rock, snow: lineOf(mid, 'snow'), tree: mid.tree } };
 }
 
 // ---------------------------------------------------------------------------

@@ -38,11 +38,14 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
 /* Regler „Relief“ in der 3D-Ansicht: Beschriftung an beiden Enden, Wert in der Überschrift */
 .slider.enden { gap: 10px; }
 .slider.enden span { flex: none; font-size: 13px; color: var(--ink-3); }
-#s-relief > h2 small { color: var(--marine); font-weight: 600; font-size: 14px; }
-#relief-info b { color: var(--ink); font-weight: 600; }
+#s-relief > h2 small, #s-fels > h2 small { color: var(--marine); font-weight: 600; font-size: 14px; }
+#relief-info b, #fels-info b { color: var(--ink); font-weight: 600; }
+/* Handy: Die 3D-Ansicht bleibt oben stehen, solange die Regler zu sehen sind (vorschau.js, bindDock) */
+.buehne.angedockt { position: fixed; z-index: 35; top: 0; left: 0; right: 0; height: 34vh; height: 34svh; min-height: 0; box-shadow: 0 6px 20px rgba(22, 32, 42, .18); }
+.buehne.angedockt .buehne-werkzeug, .buehne.angedockt .buehne-hinweis { display: none; }
 /* Eigene Strecke */
 .strecke { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: var(--paper); font-size: 14px; }
-.strecke i { flex: none; width: 26px; height: 4px; border-radius: 2px; background: #de4343; }
+.strecke i { flex: none; width: 26px; height: 4px; border-radius: 2px; background: #c12e1f; }
 .strecke b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strecke span { color: var(--ink-2); white-space: nowrap; }
 .row.umbruch { flex-wrap: wrap; }
@@ -142,6 +145,11 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
         <h2>Relief<small id="relief-wert"></small></h2>
         <div class="slider enden"><span>flacher</span><input type="range" id="relief" min="-50" max="50" step="10" value="0" aria-label="Relief flacher oder höher, in Prozent"><span>höher</span></div>
         <p class="hint" id="relief-info"></p>
+      </section>
+      <section class="step" id="s-fels" hidden>
+        <h2>Fels und Schnee<small id="fels-wert"></small></h2>
+        <div class="slider enden"><span>weniger</span><input type="range" id="fels" min="-50" max="50" step="10" value="0" aria-label="Weniger oder mehr Fels und Schnee"><span>mehr</span></div>
+        <p class="hint" id="fels-info"></p>
       </section>
       <dl class="zusammenfassung" id="zusammenfassung"></dl>
       <p class="hint" id="daten-hinweis" hidden></p>

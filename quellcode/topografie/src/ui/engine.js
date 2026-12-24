@@ -9,6 +9,7 @@ import { planGeometry, withDefaults, makeProjection, nearLon, VERSION, OFFICIAL_
 import { fetchDem, chooseZoom, buildQuery, buildLakeQuery, fetchOverpass, parseWater, splitDateline, joinWater, lakeArea, mergeLakes, fetchNaturalEarth, minPerimeter } from '../core/data.js';
 import { makeSampler } from '../core/sampler.js';
 import { RELIEF } from '../core/relief.js';
+import { LOOK } from '../core/zonen.js';
 import { clipRingLL, ringBoxLL, boxesHit, simplifyRing } from '../core/raster.js';
 import { parseGpx, trackBbox, fmtDate } from '../core/gpx.js';
 import { candidates, loadTerrain } from '../../../stadtkarte/src/core/laserdata.js';
@@ -208,7 +209,7 @@ const plainCredit = (cr) => (typeof cr === 'string' ? cr.replace(/^Höhen: /, ''
  * Regeln der Automatik (relief.js), die zu den Daten gehören: dem.flat (seit 3.5) – mm je Meter, die flaches Land höchstens
  * bekommt, wo die Höhen den nackten Boden zeigen; dem.low und dem.fine (seit 3.6) – Zuschlag für niedriges Gelände und feines
  * Runden; dem.below und dem.lava (seit 3.9) – Land unter dem Meeresspiegel zählt mit, und an bekannten Vulkanen beginnt der
- * Fels tiefer. Ältere Aufträge haben sie nicht und behalten so ihre Reliefhöhe, bis man die Daten neu lädt.
+ * Fels tiefer; dem.look (seit 24.12.2026) – Fels und Schnee nach zonen.js, kleine Bergseen in Landfarbe. Ältere Aufträge haben sie nicht und behalten so ihre Reliefhöhe, bis man die Daten neu lädt.
  */
 export async function ensureDem(S, p, plan, signal, busy = noop) {
   const cellM = plan.cellM;
@@ -232,7 +233,7 @@ export async function ensureDem(S, p, plan, signal, busy = noop) {
   }
   if (!dem) dem = await tiles();
   dem.bbox = bbox;
-  Object.assign(dem, { flat: RELIEF.K_BARE, low: RELIEF.G_LOW, fine: true, below: true, lava: true });
+  Object.assign(dem, { flat: RELIEF.K_BARE, low: RELIEF.G_LOW, fine: true, below: true, lava: true, look: LOOK });
   dem.credits = dem.credits.map(plainCredit);
   if (outage.length) { dem.outage = outage; console.warn('Höhendaten:', outage.join('; ')); }
   S.dem = dem; S.demKey = key; S.demCellM = cellM;
@@ -392,6 +393,12 @@ export async function landmasses(S, pIn, { signal, busy = noop, server = null } 
     if (w) w.terminate();
     S.worker = keep.worker;
   }
+}
+
+/** Projektdatei der Passprobe (core/passprobe.js) – in einem eigenen Rechenprozess, das Modell bleibt. */
+export async function fitTest(params) {
+  const own = { worker: null }, w = await newWorker(own, noop);
+  try { return (await w.call({ type: 'passprobe', params })).bytes; } finally { w.terminate(); }
 }
 
 // ---------------------------------------------------------------------------

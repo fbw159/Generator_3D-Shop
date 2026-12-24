@@ -1,5 +1,6 @@
 // Baut Testvarianten der Topografie aus den Testdaten (echte Höhen aus Tirol, künstliche Insel) und prüft
-// Netze, Farbschichten, Farbwechsel, Platten und die Regeln der Automatik. Schreibt je Variante 3MF,
+// Netze, Farbschichten, Farbwechsel, Platten und die Regeln der Automatik – ohne dem.look, also wie Aufträge von vor dem
+// 24.12.2026 (das neue Aussehen prüft test_aussehen.mjs, die Strecke zum Einschieben test_einlage.mjs). Schreibt je Variante 3MF,
 // STL-Einzelteile und Prüfbericht nach tests/tmp/varianten (für pruefe_dateien.py).
 // Aufruf: node topografie/tests/test_modell.mjs [Filter]
 import fs from 'node:fs';
@@ -26,7 +27,7 @@ export const VARIANTEN = {
   tirol_quadrat: { p: { ...T }, dem: tirol, water: tirolSee },
   tirol_kreis_wand: { p: { ...T, shape: 'circle', width: 190, mount: { keyholes: true } }, dem: tirol },
   tirol_sechseck_fuesse: { p: { ...T, shape: 'hex', width: 200, mount: { feet: true }, mark: { enabled: true, shape: 'heart' } }, dem: tirol },
-  tirol_rechteck_strecke: { p: { ...T, shape: 'rect', width: 220, height: 160, gpx: { enabled: true, name: 'Testtour' } }, dem: tirol, track },
+  tirol_rechteck_strecke: { p: { ...T, shape: 'rect', width: 220, height: 160, gpx: { enabled: true, style: 'color', name: 'Testtour' } }, dem: tirol, track },
   tirol_strecke_rinne: { p: { ...T, width: 160, gpx: { enabled: true, style: 'carve' } }, dem: tirol, track },
   tirol_gerade: { p: { ...T, zones: { natural: false } }, dem: tirol, water: tirolSee },
   tirol_mehr: { p: { ...T, relief: { adjust: 50 }, zones: { shift: 50 } }, dem: tirol },

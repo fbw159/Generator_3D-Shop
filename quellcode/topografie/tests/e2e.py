@@ -3,7 +3,7 @@
 # OpenStreetMap und Natural Earth.
 #   1. Kundenversion am Rechner: Startseite, Suche (Breite aus dem Umriss des Treffers), Ausschnitt per Regler
 #      (1 km bis 6.000 km, Rahmen auf der Webkarte verzerrt gezeichnet), Karte ziehen und zoomen, Form, Größe,
-#      Halterung (Kreis nur zum Aufhängen), Beschriftung, Markierung, eigene Strecke (GPX, rot statt grau),
+#      Halterung (Kreis nur zum Aufhängen), Beschriftung, Markierung, eigene Strecke (GPX, roter Streifen auf eigener Platte),
 #      3D-Ansicht, Relief-Regler (rechnet neu, Ansicht bleibt), Auftrag abschicken, Auftragspaket und Projektdatei
 #   2. Interne Fassung: Auftrag über die Startseite öffnen, Kundenwunsch, Modell ohne neuen Abruf, beide Regler,
 #      gerade Farbgrenzen, Prüfbericht, alle Downloads, Auftrag speichern, Landmassen (Insel), Farbvorlage
@@ -15,7 +15,7 @@
 #   node build.mjs /tmp/intern && node build.mjs --kunde /tmp/kunde
 #   python3 topografie/tests/e2e.py /tmp/kunde /tmp/intern [kunde/repo/bilder] [--schnell]
 #   (--schnell: ohne Teil 3 und 4; mit Bilder-Ordner entstehen die Bildschirmfotos für das README der Kundenversion)
-import io, json, os, shutil, sys, tempfile, zipfile
+import io, json, os, re, shutil, sys, tempfile, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 Q = os.path.abspath(os.path.join(HERE, '..', '..'))
@@ -35,7 +35,7 @@ VERSION = '.'.join(json.load(open(os.path.join(Q, 'package.json'), encoding='utf
 OUT = os.path.join(HERE, 'tmp', 'e2e')
 os.makedirs(OUT, exist_ok=True)
 check, fails = K.check, K.fails
-GRAU, ROT = '#9B9EA0', '#DE4343'
+GRAU, ROT = '#9B9EA0', '#C12E1F'  # Rot (PLA Basic): die Strecke zum Einschieben
 abrufe = lambda z: {k: v for k, v in z.items() if k != 'mapterhorn_verzeichnis'}   # ohne die Anfrage für die Anzeige in Schritt 3
 FERTIG = "document.querySelector('#status').textContent.includes('Modell fertig') || document.querySelector('#status').textContent.includes('Fehler')"
 
@@ -69,7 +69,7 @@ def kunde_rechner(br, base, z, errors):
     p = page.evaluate('window.__kunde.S.params')
     check(p['name'] == 'Zugspitze' and p['groundWidth'] == 40000 and p['palette'] == 'auto' and [f['color'] for f in p['filaments']] == ['#FFFFFF', '#0078BF', GRAU, '#61C680'],
           'Kunde: Start mit Zugspitze 40 km, Farben Weiß, Marineblau, Grau, Grün')
-    check(p['mount']['keyholes'] and not p['mount']['feet'] and p['frame']['width'] == 12 and p['relief']['adjust'] == 0 and p['relief']['factor'] == 0 and p['zones'] == {'rock': True, 'snow': True, 'shift': 0, 'natural': True},
+    check(p['mount']['keyholes'] and not p['mount']['feet'] and p['frame']['width'] == 12 and p['relief']['adjust'] == 0 and p['relief']['factor'] == 0 and p['zones'] == {'rock': True, 'snow': True, 'shift': 0, 'natural': True, 'blend': 50, 'rockAt': None, 'snowAt': None} and p['gpx']['style'] == 'insert',
           'Kunde: Automatik für Relief und Höhenfarben, zum Aufhängen')
     check('grauem' in page.inner_text('#farb-text') and page.locator('#farb-spulen i').count() == 4, 'Kunde: Farbhinweis nennt Weiß, Blau, Grün, Grau')
     page.screenshot(path=f'{OUT}/t02_kunde_seite.png')
@@ -169,8 +169,9 @@ def kunde_rechner(br, base, z, errors):
     st = page.evaluate("() => { const k = window.__kunde, p = k.S.params; return { p, km: k.S.trackKm, linie: k.sucher().line.getLatLngs().flat().length, text: document.querySelector('#farb-text').textContent, name: document.querySelector('#strecke-name').textContent, laenge: document.querySelector('#strecke-laenge').textContent }; }")
     p = st['p']
     check(p['gpx']['enabled'] and p['gpx']['name'] == 'Testtour Nordkette' and st['linie'] == 60 and 9 < st['km'] < 14, f"Kunde: Strecke geladen ({st['name']}, {st['laenge']}, {st['linie']} Punkte)")
-    check([f['color'] for f in p['filaments']] == ['#FFFFFF', '#0078BF', ROT, '#61C680'] and p['slots']['track'] == 3 and p['slots']['rock'] == p['slots']['land'] and 'Rot' in st['text'],
-          'Kunde: mit Strecke Rot statt Grau (höchstens vier Farben), Hinweis nennt Rot')
+    check([f['color'] for f in p['filaments']] == ['#FFFFFF', '#0078BF', GRAU, '#61C680', ROT] and p['slots']['track'] == 5 and p['slots']['rock'] == 3 and 'Rot' in st['text'] and page.locator('#farb-spulen i').count() == 5,
+          'Kunde: mit Strecke kommt Rot dazu, der Fels bleibt grau, Hinweis nennt Rot')
+    check('einzeln gedruckt' in page.inner_text('#strecke-hinweis') and 'Nut' in page.inner_text('#strecke-hinweis'), 'Kunde: Hinweis erklärt den Streifen zum Einsetzen')
     check(p['text']['top'] == 'TESTTOUR NORDKETTE' and 7000 <= p['groundWidth'] <= 16000 and abs(p['center']['lat'] - 47.30) < 0.03, f"Kunde: Ausschnitt an die Strecke angepasst ({p['groundWidth']} m), Tourname als Überschrift")
     page.screenshot(path=f'{OUT}/t04_kunde_strecke.png')
     page.click('#btn-gpx-weg')
@@ -204,14 +205,16 @@ def kunde_rechner(br, base, z, errors):
     page.click('#btn-weiter')
     page.wait_for_function("window.__kunde.S.phase === 'ansehen' && window.__kunde.S.built && !window.__kunde.S.busy", timeout=300000)
     page.wait_for_timeout(1500)
-    r = page.evaluate("() => { const b = window.__kunde.S.built, bp = window.__kunde.S.builtParams; return { m: b.meta, issues: b.report.issues, warn: b.warnings, swaps: b.report.plates.map(x => x.swaps), tower: b.report.plates[0].primeTower, slots: bp.slots, fil: bp.filaments.map(f => f.color), detail: bp.detail, parts: b.plates[0].objects[0].parts.map(q => [q.name, q.slot]) }; }")
+    r = page.evaluate("() => { const b = window.__kunde.S.built, bp = window.__kunde.S.builtParams; return { m: b.meta, issues: b.report.issues, warn: b.warnings, swaps: b.report.plates.map(x => x.swaps), tower: b.report.plates[0].primeTower, slots: bp.slots, fil: bp.filaments.map(f => f.color), detail: bp.detail, parts: b.plates[0].objects[0].parts.map(q => [q.name, q.slot]), platten: b.plates.map(q => [q.name, q.objects.flatMap(o => o.parts.map(t => t.slot))]) }; }")
     m = r['m']
     check(not r['issues'] and r['tower'] and all('Farbwechsel' in w for w in r['warn']), f"Kunde: Modell ohne Fehler, Reinigungsturm an ({r['swaps']} Farbwechsel, {m['ms'] / 1000:.1f} s; Hinweise: {r['warn']})")
-    check(m['gpx'] and 9 < m['gpx']['distKm'] < 14 and r['fil'][2] == ROT and any('Strecke' in n and s == 3 for n, s in r['parts']), f"Kunde: Strecke rot im Modell ({m['gpx']['distKm']:.1f} km, Teile {r['parts']})")
+    check(m['gpx'] and 9 < m['gpx']['distKm'] < 14 and r['fil'][4] == ROT and not any('Strecke' in n or s == 5 for n, s in r['parts']) and r['platten'][-1] == ['Strecke', [5]] and r['swaps'][-1] == 0 and m['insert']['pieces'] >= 1 and m['insert']['play'] == 0.2,
+          f"Kunde: Strecke als roter Streifen auf eigener Platte, auf der Karte nur die Nut ({m['gpx']['distKm']:.1f} km, {m['insert']}, Teile {r['parts']})")
+    check(m['zones']['look'] == 2 and m['zones']['rock'] and page.is_visible('#s-fels') and 'Fels ab' in page.inner_text('#fels-info') and page.inner_text('#fels-wert') == 'Automatik', f"Kunde: Regler für Fels und Schnee ({page.inner_text('#fels-info')[:60]})")
     check(m['keyholes'] == 2 and m['heights']['frame'] == 7 and m['mark'] and m['relief']['adjust'] == 0 and not m['relief']['fixed'], f"Kunde: Schlüssellöcher, Rahmen 7 mm, Herz, Relief-Automatik ({m['reliefMM']:.1f} mm, {m['exaggeration']}-fach, Regel {m['relief']['rule']})")
     check(4 <= m['reliefMM'] <= 0.16 * 156, f"Kunde: Relief in vernünftiger Höhe ({m['reliefMM']:.1f} mm bei 156 mm Geländebreite)")
     zus = page.inner_text('#zusammenfassung')
-    check(all(t in zus for t in ['3D-Reliefkarte', 'Rechteck, 18 × 14,4 cm', 'Schlüssellöcher', 'Unsere Nordkette', 'mm hoch', 'Rot (Strecke)', 'Herz bei', 'Testtour Nordkette']), 'Kunde: Zusammenfassung vollständig')
+    check(all(t in zus for t in ['3D-Reliefkarte', 'Rechteck, 18 × 14,4 cm', 'Schlüssellöcher', 'Unsere Nordkette', 'mm hoch', 'Grau (Fels', 'Rot (Strecke, einzeln gedruckt und eingesetzt)', 'Herz bei', 'Testtour Nordkette']), 'Kunde: Zusammenfassung vollständig')
     check('mm hoch' in page.inner_text('#relief-info') and page.inner_text('#relief-wert') == 'Automatik', f"Kunde: Relief-Hinweis ({page.inner_text('#relief-info')[:70]})")
     page.screenshot(path=f'{OUT}/t06_kunde_3d.png')
 
@@ -236,6 +239,19 @@ def kunde_rechner(br, base, z, errors):
     check('+40 %' in page.inner_text('#relief-wert') and 'Regler +40 %' in page.inner_text('#zusammenfassung'), 'Kunde: Regler steht in Überschrift und Zusammenfassung')
     page.screenshot(path=f'{OUT}/t07_kunde_relief_hoeher.png')
 
+    # ---------------------------------------------------------------- Regler für Fels und Schnee: sofort zu sehen, beim Loslassen gerechnet
+    page.evaluate("() => { const e = document.querySelector('#fels'); e.value = 20; e.dispatchEvent(new Event('input', { bubbles: true })); }")
+    page.wait_for_function('window.__kunde.preview().live === true', timeout=10000)
+    check(page.inner_text('#fels-wert') == 'mehr' and page.evaluate('window.__kunde.S.built.meta.zones.shift') == 0, f"Kunde: Fels und Schnee sofort in der Ansicht ({page.inner_text('#fels-info')[:60]})")
+    sofort = page.inner_text('#fels-info')
+    page.evaluate("document.querySelector('#fels').dispatchEvent(new Event('change', { bubbles: true }))")
+    page.wait_for_function('!window.__kunde.S.busy && window.__kunde.S.built && window.__kunde.S.built.meta.zones.shift === 20', timeout=300000)
+    page.wait_for_timeout(800)
+    r3 = page.evaluate("() => ({ m: window.__kunde.S.built.meta, stale: window.__kunde.stale(), live: window.__kunde.preview().live, issues: window.__kunde.S.built.report.issues })")
+    check(r3['m']['zones']['lines']['rock'] < r2['m']['zones']['lines']['rock'] - 50 and not r3['stale'] and not r3['live'] and not r3['issues'] and page.inner_text('#fels-info') == sofort, f"Kunde: Regler „mehr“ – Fels ab {r3['m']['zones']['lines']['rock']} statt {r2['m']['zones']['lines']['rock']} m, Angaben wie in der Sofortansicht")
+    check('mehr als vorgeschlagen' in page.inner_text('#zusammenfassung'), 'Kunde: Fels und Schnee in der Zusammenfassung')
+    r2 = r3
+
     # ---------------------------------------------------------------- Auftrag abschicken
     page.fill('#wunsch', 'Bitte als Geschenk verpacken – das Herz genau auf die Hütte.')
     with page.expect_download(timeout=300000) as d:
@@ -252,9 +268,9 @@ def kunde_rechner(br, base, z, errors):
     mf = [n for n in namen if n.endswith('.3mf')]
     check(len(mf) == 1 and mf[0].startswith(a['nummer'] + '_Topografie_Testtour_Nordkette') and {'auftrag.json', 'vorschau.png', 'LIESMICH.txt'} <= set(namen), f'Kunde: Auftragspaket vollständig ({namen})')
     check(a['nummer'].startswith('TO-') and a['produkt'] == '3D-Reliefkarte' and 'Geschenk' in a['kommentar'] and a['quelle'].startswith('Kundenversion'), f"Kunde: Auftragsnummer {a['nummer']}, Wunsch im Auftrag")
-    check(j['app'] == 'Topografie-Generator' and j['params']['relief']['adjust'] == 40 and j['params']['gpx']['enabled'] and j.get('track') and j.get('dem') and j.get('water'), 'Kunde: Auftragsdatei mit Einstellungen, Höhendaten, Gewässern und Strecke')
+    check(j['app'] == 'Topografie-Generator' and j['params']['relief']['adjust'] == 40 and j['params']['zones']['shift'] == 20 and j['dem']['dem']['look'] == 2 and j['params']['gpx']['enabled'] and j.get('track') and j.get('dem') and j.get('water'), 'Kunde: Auftragsdatei mit Einstellungen, Höhendaten, Gewässern und Strecke')
     lies = zf.read('LIESMICH.txt').decode('utf-8')
-    check(all(t in lies for t in ['3D-Reliefkarte', 'Relief:', 'Regler +40 %', 'Rot (Strecke)', 'Reinigungsturm an', 'Geschenk', 'Geländemodelle über Mapterhorn', '3 Rot']), 'Kunde: LIESMICH mit Zusammenfassung, Wunsch, Druckhinweisen und Quellen')
+    check(all(t in lies for t in ['3D-Reliefkarte', 'Relief:', 'Regler +40 %', 'Fels und Schnee: mehr als vorgeschlagen', 'Rot (Strecke, einzeln', 'Reinigungsturm an', 'Geschenk', 'Geländemodelle über Mapterhorn', '5 Rot (PLA Basic)', 'Strecke von oben in die Nut drücken']), 'Kunde: LIESMICH mit Zusammenfassung, Wunsch, Druckhinweisen und Quellen')
     pfad = os.path.join(OUT, 'kunde.3mf')
     open(pfad, 'wb').write(zf.read(mf[0]))
     pruefe_3mf(pfad, 'Kunde')
@@ -306,40 +322,65 @@ def intern(br, base, z, errors, zk, a, mk):
     r = page.evaluate("() => ({ m: window.__app.S.built.meta, issues: window.__app.S.built.report.issues, swaps: window.__app.S.built.report.plates[0].swaps })")
     check('Modell fertig' in page.inner_text('#status') and abrufe(z) == ab0, f"Intern: Modell ohne neuen Abruf ({page.inner_text('#status')})")
     check(abs(r['m']['reliefMM'] - mk['reliefMM']) < 0.6 and not r['issues'], f"Intern: dasselbe Relief wie in der Kundenversion ({r['m']['reliefMM']:.1f} / {mk['reliefMM']:.1f} mm)")
+    check(r['m']['zones']['lines'] == mk['zones']['lines'] and r['m']['zones']['shift'] == 20 and r['m']['insert'] == mk['insert'], f"Intern: dieselben Farbgrenzen und derselbe Streifen ({r['m']['zones']['lines']})")
     page.screenshot(path=f'{OUT}/t11_intern_auftrag.png')
 
-    # ---------------------------------------------------------------- Strecke weg: Fels grau; beide Regler und gerade Grenzen
+    # ---------------------------------------------------------------- Passprobe für die Nut
     page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+    with page.expect_download(timeout=120000) as d:
+        page.click('#btn-passprobe')
+    pfad = os.path.join(OUT, 'passprobe.3mf')
+    d.value.save_as(pfad)
+    check(d.value.suggested_filename == 'Passprobe_Strecke.3mf' and page.evaluate('window.__app.S.built !== null'), 'Intern: Passprobe geladen, das Modell bleibt')
+    pruefe_3mf(pfad, 'Passprobe')
+
+    # ---------------------------------------------------------------- Strecke weg: Fels grau; Regler für Schnee, Fels und Übergang
     page.click('#btn-gpx-del')
+    page.click('#btn-zones-auto')
     page.evaluate("""() => { const set = (s, v) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
-      set('#gw-km', '45'); set('[data-p="width"]', 200); set('[data-p="relief.adjust"]', 0); set('[data-p="zones.shift"]', 0); }""")
+      set('#gw-km', '45'); set('[data-p="width"]', 200); set('[data-p="relief.adjust"]', 0); }""")
     page.locator('#shape-seg button[data-shape="square"]').dispatch_event('click')
     page.evaluate("window.__app.S.params.center = { lat: 47.27, lon: 11.45 }; window.__app.writeForm(); window.__app.paramsChanged(true, true);")
     page.click('#btn-build')
     page.wait_for_function("!window.__app.S.busy && window.__app.S.built && !window.__app.S.built.meta.gpx", timeout=300000)
     page.wait_for_timeout(800)
-    b0 = page.evaluate("() => ({ m: window.__app.S.built.meta, swaps: window.__app.S.built.report.plates[0].swaps, fil: window.__app.S.builtParams.filaments.map(f => f.color), issues: window.__app.S.built.report.issues })")
+    BAU = "() => ({ m: window.__app.S.built.meta, swaps: window.__app.S.built.report.plates[0].swaps, fil: window.__app.S.builtParams.filaments.map(f => f.color), issues: window.__app.S.built.report.issues })"
+    b0 = page.evaluate(BAU)
     m0 = b0['m']
-    check(b0['fil'][2] == GRAU and m0['zones']['rock'] and 1900 < m0['zones']['rock']['m'] < 2400 and not b0['issues'], f"Intern: ohne Strecke wieder Fels in Grau ab {m0['zones']['rock']['m']} m ({m0['zones']['rock']['share']} % der Fläche)")
+    check(b0['fil'][2] == GRAU and len(b0['fil']) == 4 and m0['zones']['rock'] and 1900 < m0['zones']['rock']['m'] < 2400 and not b0['issues'], f"Intern: ohne Strecke vier Farben, Fels in Grau ab {m0['zones']['rock']['m']} m ({m0['zones']['rock']['share']} % der Fläche)")
     check(m0['relief']['auto'] >= 1 and 0.04 * 176 <= m0['reliefMM'] <= 0.15 * 176, f"Intern: Automatik – Relief {m0['reliefMM']:.1f} mm ({m0['exaggeration']}-fach, Regel {m0['relief']['rule']})")
-    check('Fels ab' in page.inner_text('#zones-info') and 'mm hoch' in page.inner_text('#relief-info'), f"Intern: Ergebnis der Automatik unter den Reglern ({page.inner_text('#zones-info')[:60]})")
+    check('Fels' in page.inner_text('#zones-info') and '(Automatik)' in page.inner_text('#snow-out') and 'mm hoch' in page.inner_text('#relief-info'), f"Intern: Ergebnis der Automatik unter den Reglern ({page.inner_text('#snow-out')}, {page.inner_text('#zones-info')[:60]})")
     page.screenshot(path=f'{OUT}/t12_intern_automatik.png')
+    # Schneeregler ziehen: Die Vorschau färbt sofort um, das Modell bleibt vorerst
+    page.evaluate("""() => { const e = document.querySelector('#snow-at'); e.value = 2100; e.dispatchEvent(new Event('input', { bubbles: true })); }""")
+    page.wait_for_function('window.__app.preview.live === true', timeout=10000)
+    st = page.evaluate("() => ({ stale: window.__app.zonesStale(), m: window.__app.S.built.meta.zones.lines.snow, on: window.__app.preview.uni.zOn.value })")
+    check(st['stale'] and st['on'] == 1 and st['m'] > 2300 and page.inner_text('#snow-out') == '2.100 m' and 'statt' in page.inner_text('#zones-info'), f"Intern: Schneeregler färbt die Vorschau sofort um ({page.inner_text('#zones-info')})")
+    schaetzung = int(re.search(r'Etwa (\d+) Farbwechsel', page.inner_text('#zones-info')).group(1))
+    page.screenshot(path=f'{OUT}/t12b_intern_sofort.png')
+    page.evaluate("document.querySelector('#snow-at').dispatchEvent(new Event('change', { bubbles: true }))")
+    with page.expect_download(timeout=300000) as d:
+        page.click('#dl-3mf')
+    b1 = page.evaluate(BAU)
+    check(abs(b1['m']['zones']['lines']['snow'] - 2100) <= 1 and not page.evaluate('window.__app.zonesStale()') and abs(b1['swaps'] - schaetzung) <= 4, f"Intern: Herunterladen rechnet das Modell mit den neuen Farben (Schnee ab {b1['m']['zones']['lines']['snow']} m, {b1['swaps']} Farbwechsel, geschätzt {schaetzung})")
+    page.click('#btn-zones-auto')
+    page.wait_for_timeout(600)
+    check('(Automatik)' in page.inner_text('#snow-out') and page.is_hidden('#zones-auto-row'), 'Intern: „Zurück zur Automatik“')
     page.evaluate("""() => { const set = (s, v) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
-      set('[data-p="relief.adjust"]', -50); set('[data-p="zones.shift"]', 50); }""")
+      set('[data-p="relief.adjust"]', -50); set('#rock-at', 1600); }""")
     page.click('#btn-build')
     page.wait_for_function("!window.__app.S.busy && window.__app.S.built && window.__app.S.built.meta.relief.adjust === -50", timeout=300000)
-    b1 = page.evaluate("() => ({ m: window.__app.S.built.meta, swaps: window.__app.S.built.report.plates[0].swaps })")
+    b1 = page.evaluate(BAU)
     m1 = b1['m']
     check(abs(m1['reliefMM'] / m0['reliefMM'] - 0.5) < 0.05, f"Intern: Relief-Regler −50 % halbiert das Relief ({m0['reliefMM']:.1f} -> {m1['reliefMM']:.1f} mm)")
-    check(m1['zones']['rock']['m'] < m0['zones']['rock']['m'] - 150 and m1['zones']['rock']['share'] > m0['zones']['rock']['share'] * 1.3, f"Intern: Regler „Fels und Schnee“ +50 % – Fels ab {m1['zones']['rock']['m']} statt {m0['zones']['rock']['m']} m ({m1['zones']['rock']['share']} % statt {m0['zones']['rock']['share']} %)")
+    check(m1['zones']['lines']['rock'] == 1600 and m1['zones']['rock']['share'] > m0['zones']['rock']['share'] * 1.3, f"Intern: Felsregler – Fels ab {m1['zones']['rock']['m']} statt {m0['zones']['rock']['m']} m ({m1['zones']['rock']['share']} % statt {m0['zones']['rock']['share']} %)")
+    page.click('#btn-zones-auto')
     page.evaluate("""() => { const set = (s, v) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
-      set('[data-p="relief.adjust"]', 0); set('[data-p="zones.shift"]', 0); }""")
-    page.locator('[data-seg="zones.natural"] button[data-v="false"]').dispatch_event('click')
+      set('[data-p="relief.adjust"]', 0); set('[data-p="zones.blend"]', 0); }""")
     page.click('#btn-build')
-    page.wait_for_function("!window.__app.S.busy && window.__app.S.built && window.__app.S.built.meta.zones.natural === false", timeout=300000)
-    b2 = page.evaluate("() => ({ m: window.__app.S.built.meta, swaps: window.__app.S.built.report.plates[0].swaps })")
-    check(b2['swaps'] < b0['swaps'] and b2['m']['zones']['layers'] <= 2, f"Intern: gerade Farbgrenzen sparen Farbwechsel ({b0['swaps']} natürlich, {b2['swaps']} gerade)")
-    page.locator('[data-seg="zones.natural"] button[data-v="true"]').dispatch_event('click')
+    page.wait_for_function("!window.__app.S.busy && window.__app.S.built && window.__app.S.built.meta.zones.blend === 0", timeout=300000)
+    b2 = page.evaluate(BAU)
+    check(b2['swaps'] < b0['swaps'] - 15 and b2['m']['zones']['layers'] <= 2, f"Intern: gerade Farbgrenzen sparen Farbwechsel ({b0['swaps']} natürlich, {b2['swaps']} gerade)")
 
     # ---------------------------------------------------------------- Prüfbericht und Downloads
     page.click('[data-tab="report"]')
@@ -365,11 +406,30 @@ def intern(br, base, z, errors, zk, a, mk):
     lies = alles.read('LIESMICH.txt').decode('utf-8')
     check(all(t in lies for t in [f'Topografie-Generator {VERSION}', 'Relief', 'Höhenfarben', 'Drucken:', 'Quellen']), 'Intern: LIESMICH mit Relief, Höhenfarben, Drucken und Quellen')
     ja = json.loads(alles.read('auftrag.json'))
-    check(ja['auftrag']['nummer'] == a['nummer'] and ja['params']['zones']['natural'] is False, 'Intern: Auftragsdatei im Paket gehört zum erzeugten Modell und behält die Kundenangaben')
+    check(ja['auftrag']['nummer'] == a['nummer'] and ja['params']['zones']['blend'] == 0, 'Intern: Auftragsdatei im Paket gehört zum erzeugten Modell und behält die Kundenangaben')
+    page.click('#btn-zones-auto')
     with page.expect_download(timeout=60000) as d:
         page.click('#btn-save')
     js = json.load(open(d.value.path(), encoding='utf-8'))
-    check(js.get('auftrag', {}).get('nummer') == a['nummer'] and js['params']['zones']['natural'] is True, 'Intern: „Auftrag speichern“ behält die Kundenangaben und nimmt die aktuellen Einstellungen')
+    check(js.get('auftrag', {}).get('nummer') == a['nummer'] and js['params']['zones']['blend'] == 50, 'Intern: „Auftrag speichern“ behält die Kundenangaben und nimmt die aktuellen Einstellungen')
+
+    # ---------------------------------------------------------------- Auftrag von früher (ohne dem.look): behält seine Farbgrenzen
+    alt = json.loads(zipfile.ZipFile(zk).read('auftrag.json'))
+    alt['dem']['dem'].pop('look', None)
+    alt['params']['zones'] = {'rock': True, 'snow': True, 'shift': 10, 'natural': True}
+    alt['params']['gpx'].pop('insert', None)
+    alt['params']['gpx']['style'] = 'color'
+    alt.pop('auftrag', None)
+    page.evaluate('(j) => { window.__app.openOrder(j); return window.__app.generate(false); }', alt)
+    page.wait_for_function("!window.__app.S.busy && window.__app.S.built", timeout=300000)
+    al = page.evaluate("() => ({ z: window.__app.S.built.meta.zones, platten: window.__app.S.built.plates.map(q => q.name), fil: window.__app.S.builtParams.filaments.map(f => f.color), live: !!window.__app.S.live })")
+    check(al['z']['look'] == 1 and al['z']['shift'] == 10 and al['platten'] == ['Topografie'] and al['fil'] == ['#FFFFFF', '#0078BF', '#DE4343', '#61C680'] and not al['live'], f"Intern: alter Auftrag – Strecke aufgedruckt, Farbgrenzen wie damals ({al['platten']})")
+    check(page.is_visible('.zonen-alt') and page.is_hidden('.zonen-neu'), 'Intern: alter Auftrag zeigt die alten Regler')
+    page.click('#btn-zones-neu')
+    page.wait_for_function("!window.__app.S.busy && window.__app.S.built && window.__app.S.built.meta.zones.look === 2", timeout=300000)
+    page.wait_for_timeout(400)
+    check(page.is_hidden('.zonen-alt') and page.is_visible('.zonen-neu') and page.evaluate('window.__app.S.params.zones.shift') == 0, 'Intern: „Auf die neuen Übergänge umstellen“')
+    page.click('#btn-gpx-del')
 
     # ---------------------------------------------------------------- Insel: Landmassen, nur die Mitte
     page.evaluate("window.__app.S.params.center = { lat: 49.4, lon: 1.1 }; window.__app.S.params.name = 'Insel'; window.__app.S.params.text.top = 'INSEL'; window.__app.writeForm();")

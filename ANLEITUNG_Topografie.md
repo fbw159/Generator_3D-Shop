@@ -6,7 +6,7 @@ Gebiet suchen, Breite wählen (1 km bis 6.000 km – vom Tal bis Europa), Form u
 
 **Generator 3D-Shop 3.13 · Stand 24.12.2026** · Teil des Generator 3D-Shop (Startseite → *Topografie erstellen*), Kundenversion: *3D-Reliefkarte*. Grundlage ist der Topografie-Generator 4.0 von Lennart ([github.com/lennartbrokate-hue/Topographie-Generator-](https://github.com/lennartbrokate-hue/Topographie-Generator-), dort unverändert); seit dem Treffen vom 21.12.2026 wird er hier weitergebaut. Rechenkern für Flächen und Körper, Projektdatei, Prüfungen, Plattenbelegung, Schlüssellöcher und Standfüße teilt sie sich mit der Stadtkarte. Mit nachgebildeten Diensten und online mit echten Daten getestet (siehe „Stand der Prüfung“), mit dem Rechenkern von Bambu Studio geslict – noch ohne Probedruck.
 
-**Standardfarben** (Bambu PLA Matte, Standardpalette): **Weiß** für Rahmen, Sockel und Schnee, **Marineblau** für Gewässer, Schrift und Markierung, **Grün** fürs Land, **Grau** für Fels. Eine farbige Strecke (GPX) ist **Rot** und nimmt den Platz von Grau – mehr als vier Farben fasst ein AMS nicht.
+**Standardfarben** (Bambu PLA Matte, Standardpalette): **Weiß** für Rahmen, Sockel und Schnee, **Marineblau** für Gewässer, Schrift und Markierung, **Grün** fürs Land, **Grau** für Fels. Die eigene Strecke (GPX) ist ein **roter** Streifen (PLA Basic) auf einer eigenen Druckplatte und wird eingeschoben. Auf der Karte selbst bleiben es vier Farben – mehr fasst ein AMS nicht.
 
 ---
 
@@ -15,8 +15,9 @@ Gebiet suchen, Breite wählen (1 km bis 6.000 km – vom Tal bis Europa), Form u
 | Was | Vorher | Jetzt |
 |---|---|---|
 | Reliefhöhe | Überhöhung nach Kartenbreite, Schnellwahl oder Millimeter | **Automatik nach dem Gelände**, ein Regler −50 % … +50 % |
-| Fels und Schnee | zwei Höhen in Metern (automatisch nach Breitengrad oder Regler) | **Automatik nach Klima, Gelände und Maßstab**, ein Regler −50 % … +50 % |
-| Farbgrenzen | waagerechte Linie | **natürliche Übergänge** (folgen Schatten, Mulden, Steilhängen); „gerade“ bleibt wählbar |
+| Fels und Schnee | zwei Höhen in Metern (automatisch nach Breitengrad oder Regler) | **Automatik nach Klima, Gelände und Maßstab**, dazu je ein Regler für Schnee und Fels, sofort in der Vorschau zu sehen (Wunsch Lennart 24.12.2026) |
+| Farbgrenzen | waagerechte Linie | **natürliche Übergänge**: Schnee läuft in Zungen die Rinnen hinunter, steile Wände bleiben grau; Regler von „gerade“ bis „verzahnt“ |
+| Eigene Strecke (GPX) | aufgedruckt, am Hang ein Farbwechsel je Schicht | **eigener Streifen zum Einschieben** in eine Nut im Relief (Wunsch Lennart 21. und 24.12.2026); aufgedruckt bleibt wählbar |
 | Rahmen | grün wie das Land | **weiß**, Schrift marineblau (Entscheidung 21.12.2026) |
 | Flüsse | überall farbig (ein Farbwechsel je Schicht) | farbig, soweit sie nicht höher liegen als der Rahmen; darüber eingetieft |
 | Markierung | 1 mm dick dem Gelände folgend | **ebene Plattform** mit farbiger Deckschicht (drei Schichten) |
@@ -88,25 +89,40 @@ Mit echten Daten gemessen am 23.12.2026, Quadrat 200 mm (vorher = bis 3.4.1):
 - **Wo es bei 0,04 mm je Höhenmeter bleibt:** auf Karten über 25 km Breite, mit ausgeschalteten amtlichen Höhen und überall dort, wo grobe Höhen auf mehr als 2 % des Landes über 5 m aus dem Boden ringsum ragen – etwa an der Grenze zu Ungarn oder Belarus, wo es kein freies Geländemodell gibt. Strände, Watt und Bodden stören nicht.
 - **Land unter dem Meeresspiegel (seit 3.9):** Bis 3.8 lag alles unter null auf 0 m. Jetzt zählt die echte Höhe, wenn mindestens 2 % des Landes mehr als 1,5 m unter null liegen: am Toten Meer −408 bis 1.291 m statt 0 bis 1.291 m (120 km, Relief 12,5 statt 9,5 mm), in Flevoland die Polder unter dem IJsselmeer. Das Meer steht dann entsprechend höher als das tiefste Land. Meeres- und Flusstiefen in den Höhendaten bleiben außen vor, normale Küstenkarten sind unverändert. Regel: `belowSea` in `relief.js`.
 - **Steile kleine Karten (seit 3.6 genauer):** Gestaucht wird in Schritten von 0,01 statt 0,05. Ein Gipfel auf 4 bis 12 km Breite liegt damit höchstens etwa 0,5 mm neben seiner Zielhöhe, vorher waren es bis zu 3 mm. An 13 Gipfeln gemessen macht das 0,8 mm weniger bis 0,5 mm mehr Höhe, zwei Farbwechsel weniger bis vier mehr und drei Minuten weniger bis sechs mehr – zu sehen ist es kaum. Triglav, 8 km: 27,4 statt 26,9 mm (0,61- statt 0,6-fach), Matterhorn, 5 km: 26,6 statt 27,4 mm. Zwischen 0,9- und 1,1-fach wird eine Karte weiterhin genau maßstabsgetreu.
-- **Gespeicherte Aufträge** behalten ihre Reliefhöhe und ihre Farbgrenzen, auch die aus 3.8. „Daten neu laden“ (*Auftrag und Daten*) stellt sie auf die neue um.
+- **Gespeicherte Aufträge** behalten ihre Reliefhöhe und ihre Farbgrenzen. „Daten neu laden“ (*Auftrag und Daten*) stellt sie auf die neue Automatik um. Nur Fels, Schnee und Bergseen: Schritt 3, „Auf die neuen Übergänge umstellen“ (seit 24.12.2026).
 
 ### Fels und Schnee
 
-<p><img src="bilder/topografie/fels_regler.png" width="100%" alt="Dasselbe Gebiet mit Regler „Fels und Schnee“ −50 %, Automatik und +50 %"></p>
+<p><img src="bilder/topografie/fels_regler.png" width="100%" alt="Dasselbe Gebiet mit weniger Fels und Schnee, Automatik und mehr Fels und Schnee"></p>
 
-- **Klima:** Schneegrenze und Baumgrenze hängen vom Breitengrad ab (Alpen bei 47°: Schnee ab etwa 2.800 m, Bäume bis etwa 1.900 m; Südnorwegen 1.700 und 1.050 m; Tropen 4.800 und 3.800 m; Südhalbkugel eigene Werte). **Fels** beginnt ein Viertel des Wegs von der Baum- zur Schneegrenze – in den Alpen bei etwa 2.150 m.
+Neu gemacht am 24.12.2026 (Wunsch Lennart: natürlicher, und wirklich einstellbar). Regeln: `zonen.js`, Klima und Maßstab: `relief.js`.
+
+- **Klima:** Schneegrenze und Baumgrenze hängen vom Breitengrad ab (Alpen bei 47°: ewiger Schnee ab etwa 2.800 m, Bäume bis etwa 1.900 m; Südnorwegen 1.700 und 1.050 m; Tropen 4.800 und 3.800 m; Südhalbkugel eigene Werte). **Fels** beginnt ein Viertel des Wegs von der Baum- zur Schneegrenze, in den Alpen bei etwa 2.150 m. **Schnee** beginnt wie im Frühsommer etwas unter der Grenze des ewigen Schnees, in den Alpen bei etwa 2.550 m (`EARLY`: 29 % des Wegs zur Baumgrenze, höchstens 250 m).
 - **Maßstab:** Auf einer Karte von Deutschland ist ein Rasterpunkt mehrere Kilometer breit, Gipfel und Grate sind darin eingeebnet. Die Grenzen rücken deshalb so weit nach unten, dass der Anteil an Fels und Schnee derselbe bleibt wie in der Natur.
-- **Kleine Flecken** unter 1,5 mm² und Zonen unter 12 mm² entfallen. Reicht nichts hoch genug, bleibt alles grün; die Seite nennt dann, ab welcher Höhe es Fels und Schnee gäbe.
-- Der **Regler** schiebt beide Grenzen tiefer („mehr“) oder höher („weniger“) – ganz rechts um 35 % der Höhe über dem tiefsten Punkt. **Fels grau** und **Schnee weiß** lassen sich einzeln abschalten.
+- **Skandinavien:** Die Tabelle kennt nur den Breitengrad, im Binnenland liegt die echte Schneegrenze aber höher als an der Küste. Deshalb wird dort höchstens ein Fünftel der Landfläche weiß und mit Fels zusammen höchstens die Hälfte (`NORD`; 57° bis 71,5° Nord, 4° bis 32° Ost).
+- **Kleine Flecken** unter 1,2 mm², kleine Löcher unter 2 mm² und Zonen unter 12 mm² entfallen. Reicht nichts hoch genug, bleibt alles grün.
+- **Regler (intern, Schritt 3):** *Schnee ab*, *Fels ab* (in Metern, im Bereich der Karte) und *Übergang*. Sobald ein Modell da ist, färbt sich die 3D-Vorschau beim Schieben sofort um, darunter stehen Flächenanteile und Farbwechsel. In die Druckdatei kommen die neuen Farben beim nächsten „Modell erzeugen“; wer gleich herunterlädt, bekommt sie auch, dann rechnet der Generator vorher neu. „Zurück zur Automatik“ setzt alle drei zurück, ein neues Suchergebnis ebenso die Meterwerte.
+- **Winter:** Schnee darf auch unter der Felsgrenze beginnen. Steile Wände bleiben dann trotzdem grau.
+- **Kundenversion:** ein Regler „Fels und Schnee“ (weniger … mehr), ganz rechts um 35 % der Höhe über dem tiefsten Punkt. Er erscheint nur, wo es Fels oder Schnee gibt.
 - Bei Karten über 150 km Breite gilt der Breitengrad jedes Punktes (in Europa liegt die Schneegrenze in Norwegen tiefer als in den Alpen).
-- **Vulkane (seit 3.9):** Auf Lava und Asche wächst kaum etwas, der Fels beginnt dort viel tiefer als nach dem Klima. Elf Vulkane haben deshalb eine eigene Grenze: Ätna 2.200 m (bis 3.8 ab 3.250 m), Fuji 2.500 m (3.510 m) und Teide 2.300 m (vorher gar kein Fels), dazu Vesuv, Stromboli, Pico, Fogo, Mauna Kea, Mauna Loa, Haleakalā und Piton de la Fournaise. Das kostet meist sieben bis neun Farbwechsel mehr. Liste: `LAVA` in `relief.js`.
-- **Grenze der Automatik:** Die Tabelle kennt nur den Breitengrad. Im Binnenland Skandinaviens liegt die echte Schneegrenze höher als an der Küste – Jotunheimen (60 km) wird mit Schnee ab 1.570 m zu 30 % weiß und mit Fels ab 1.100 m zur Hälfte grau. Wirkt das zu winterlich: Regler auf „weniger“.
+- **Vulkane (seit 3.9):** Auf Lava und Asche wächst kaum etwas, der Fels beginnt dort viel tiefer als nach dem Klima. Elf Vulkane haben deshalb eine eigene Grenze: Ätna 2.200 m (bis 3.8 ab 3.250 m), Fuji 2.500 m (3.510 m) und Teide 2.300 m (vorher gar kein Fels), dazu Vesuv, Stromboli, Pico, Fogo, Mauna Kea, Mauna Loa, Haleakalā und Piton de la Fournaise. Liste: `LAVA` in `relief.js`.
 
-### Natürliche Übergänge
+### Übergang
 
-<p><img src="bilder/topografie/uebergaenge.png" width="80%" alt="Farbgrenze zwischen Grün und Grau: links natürlich, rechts gerade"></p>
+<p><img src="bilder/topografie/uebergaenge.png" width="100%" alt="Grüne Hänge, grauer Fels und weißer Schnee: links gerade Grenzen, in der Mitte der Standard, rechts stark verzahnt"></p>
 
-Eine Höhenlinie als Farbgrenze wirkt hart. Mit **Übergänge: Natürlich** (Standard) weicht die Grenze bis zu 0,5 mm nach oben oder unten aus: Schattenhänge und Mulden bekommen Schnee und Fels tiefer, Sonnenhänge später, dazu eine leichte Unruhe. Das kostet wenig, weil die zwei Farben nur in sieben Schichten nebeneinander liegen (bei einer geraden Grenze in einer). Beim Testmodell (Tirol 45 km, 200 mm): 33 Farbwechsel mit natürlichen Übergängen, 21 mit geraden.
+Eine Höhenlinie als Farbgrenze wirkt aufgemalt. Deshalb läuft der Schnee in Zungen die Rinnen hinunter, steile Wände und Rippen bleiben grau, das Grün zieht sich zwischen den Felsrippen hinauf, und Schattenseiten bekommen etwas mehr. Dafür zählen Steilheit, Rinnen, Rippen und Himmelsrichtung, gemittelt entlang der Falllinie – so entstehen Streifen den Hang hinunter statt runder Flecken.
+
+Das kostet Farbwechsel, denn jede Schicht mit zwei Geländefarben braucht einen. Wie weit eine Farbe von ihrer Grenzhöhe abweichen darf, stellt der Regler *Übergang* ein: 0 ist eine gerade Linie, der Standard (50) sind 1,6 mm, ganz rechts 3 mm (bei flachem Relief anteilig weniger).
+
+| Karte (Quadrat 200 mm, echte Höhen, ohne Gewässer) | Fels und Schnee, Anteil am Land | Farbwechsel | Farbwechsel bis 23.12.2026 |
+|---|---|---|---|
+| Olperer (Zillertal), 17 km | 36 und 17 % | 65 | 33 |
+| Stubaier Alpen, 25 km | 29 und 21 % | 65 | 33 |
+| Karwendel, 30 km | 9 und 1 % | 49 | 26 |
+| Tirol um Innsbruck, 45 km | 15 und 4 % | 59 | 33 |
+
+Die 25 bis 30 Wechsel mehr sind laut Slicer etwa 1¼ Stunden. Lennart hat diesen Standard am 24.12.2026 an Bildern ausgesucht. Weniger verzahnt geht immer: Beim Testmodell Stubai (32 km) sind es 23 Wechsel mit geraden Grenzen, 60 im Standard und 85 ganz rechts.
 
 ---
 
@@ -114,12 +130,12 @@ Eine Höhenlinie als Farbgrenze wirkt hart. Mit **Übergänge: Natürlich** (Sta
 
 1. **Gebiet** – Suche (Gebirge, Insel, Ort, Land oder Koordinaten); hat der Treffer einen Umriss, stellt er die Breite ein. Bei Ländern mit Gebieten in Übersee zählt seit 3.9 nur das Hauptland (Frankreich mit Korsika, Norwegen ohne Spitzbergen, Spanien mit Balearen, ohne Kanaren). Kartenbreite per Regler, Feld oder Schnellwahl (Tal 15 km, Gebirge 60 km, Region 250 km, Land 900 km, Europa 4.000 km). Auf der Karte am ⊕ verschieben. **Inseln und Küsten ausblenden:** „Landmassen zeigen“ färbt jede Landmasse ein – antippen macht sie zu Meer. „Nur die Landmasse in der Mitte“ behält die Mitte und alle Inseln, die ganz auf der Karte liegen; was der Kartenrand anschneidet (gegenüberliegendes Festland), wird Meer.
 2. **Form und Größe** – Quadrat, Rechteck, Kreis, Sechseck; Breite (Standard 200 mm), beim Rechteck auch die Höhe.
-3. **Relief und Höhenfarben** – die zwei Regler der Automatik, Fels und Schnee an/aus, Übergänge natürlich oder gerade. *Feineinstellungen:* feste Überhöhung, Sockel (bis zum Meeresspiegel, Standard 2 mm), Glättung, amtliche Höhen (Geländemodell der Vermessung, bis 25 km Breite, im hohen Norden und an der Datumsgrenze weiter). Darunter steht, was es für den gewählten Ausschnitt gibt, zum Beispiel „Geländemodell 1 m aus dem Laserscan (ARSO, über Mapterhorn)“ – siehe „Höhendaten“.
-4. **Gewässer** – Meer, Seen (eben), Flüsse farbig, eingetieft oder aus; Bäche (nur bis 60 km). *Feineinstellungen:* Flussbreite, „Flüsse auch oberhalb des Rahmens farbig“.
-5. **Strecke** – GPX-Datei laden (auch per Ziehen ins Fenster), Ausschnitt anpassen. Darstellung **Rot** (erhaben, eigene Farbe), **Erhaben** in Landfarbe oder **Eingetieft**. Start ● und Ziel ■. Rückseite: Name, Datum, Strecke, Höhenmeter, Dauer und Tempo.
+3. **Relief und Höhenfarben** – Regler für die Reliefhöhe, Fels und Schnee an/aus, *Schnee ab*, *Fels ab* und *Übergang* (siehe „Fels und Schnee“). Am Handy bleibt die Vorschau dabei oben stehen. *Feineinstellungen:* feste Überhöhung, Sockel (bis zum Meeresspiegel, Standard 2 mm), Glättung, amtliche Höhen (Geländemodell der Vermessung, bis 25 km Breite, im hohen Norden und an der Datumsgrenze weiter). Darunter steht, was es für den gewählten Ausschnitt gibt, zum Beispiel „Geländemodell 1 m aus dem Laserscan (ARSO, über Mapterhorn)“ – siehe „Höhendaten“.
+4. **Gewässer** – Meer, Seen (eben), Flüsse farbig, eingetieft oder aus; Bäche (nur bis 60 km). Seen unter 20 mm² auf der Karte, die höher liegen als der Rahmen, sind seit 24.12.2026 eingetieft in Landfarbe: Jeder kostete sonst mehrere Farbwechsel. *Feineinstellungen:* Flussbreite, „Kleine Bergseen blau“, „Flüsse auch oberhalb des Rahmens farbig“.
+5. **Strecke** – GPX-Datei laden (auch per Ziehen ins Fenster), Ausschnitt anpassen. Darstellung **Einschieben** (Standard, siehe „Strecke zum Einschieben“), **Rot** aufgedruckt, **Erhaben** in Landfarbe oder **Eingetieft**. Start ● und Ziel ■. Rückseite: Name, Datum, Strecke, Höhenmeter, Dauer und Tempo.
 6. **Markierung** – Herz, Stern, Punkt oder Pin, in der Kartenmitte, auf dem Suchergebnis oder frei gezogen. Gedruckt als ebene Plattform mit farbiger Deckschicht (siehe „Farbwechsel“).
 7. **Rahmen und Schrift** – Text oben und unten (auch Koordinaten), Schrift, **Schlüssellöcher** (Rahmen dann 7 mm dick; Kreis 13 mm, Sechseck 14 mm breit) und **zwei Standfüße** (eigene Platte, nur eckige Formen). *Feineinstellungen:* Rahmenbreite und -höhe, Versalhöhe.
-8. **Farben** – Vorlage *Standard* (folgt den Einstellungen: mit roter Strecke entfällt Grau, ohne Fels drei Farben) oder eigene Zuordnung aus der Palette: Alpin mit roter Strecke, Wüste, Schwarzer Rahmen, Zweifarbig, Einfarbig.
+8. **Farben** – Vorlage *Standard* (folgt den Einstellungen: Strecke zum Einschieben als weiteres Filament, aufgedruckte rote Strecke statt Grau, ohne Fels drei Farben) oder eigene Zuordnung aus der Palette: Alpin mit roter Strecke, Wüste, Schwarzer Rahmen, Zweifarbig, Einfarbig.
 
 Darunter: **Rückseite** (Name, Koordinaten, Maßstab, Überhöhung, Quellen spiegelverkehrt eingeprägt, eigene Zeile) und **Auftrag und Daten** (Auftrag speichern und laden – mit Höhendaten, Gewässern und Strecke, also ohne neuen Abruf; Overpass-Server; Daten neu laden).
 
@@ -127,9 +143,28 @@ Oben auf der Bühne: **Karte**, **3D-Vorschau** (Produkt, Druckplatten, Draufsic
 
 ### Kundenversion: „3D-Reliefkarte“
 
-Bewusst einfach: 1 Gebiet und Ausschnitt (Suche, Karte unter dem Rahmen verschieben und zoomen, Regler für die Breite), 2 Form und Größe (15, 18, 21 bzw. 23 cm; aufhängen oder Standfüße), 3 Beschriftung, 4 Markierung (Herz, Stern, Pin), 5 eigene Strecke (GPX). Keine Farbauswahl, keine Einstellungen zu Relief, Gewässern oder Höhenfarben – alles Automatik. In der 3D-Ansicht gibt es genau **einen Regler: Relief flacher oder höher** (±50 %). Sonderwünsche stehen im Wunschfeld und werden hier nach „Auftrag öffnen“ eingestellt (Fels und Schnee, Landmassen, Strecke in Landfarbe, Farben).
+Bewusst einfach: 1 Gebiet und Ausschnitt (Suche, Karte unter dem Rahmen verschieben und zoomen, Regler für die Breite), 2 Form und Größe (15, 18, 21 bzw. 23 cm; aufhängen oder Standfüße), 3 Beschriftung, 4 Markierung (Herz, Stern, Pin), 5 eigene Strecke (GPX). Keine Farbauswahl, alles andere regelt die Automatik. In der 3D-Ansicht gibt es **zwei Regler: Relief flacher oder höher** (±50 %) und seit 24.12.2026 im Gebirge **weniger oder mehr Fels und Schnee**, sofort zu sehen. Die eigene Strecke kommt immer als roter Streifen zum Einschieben (Entscheidung Lennart). Sonderwünsche stehen im Wunschfeld und werden hier nach „Auftrag öffnen“ eingestellt (einzelne Höhengrenzen, Landmassen, Strecke in Landfarbe, Farben).
 
-Laut Treffen vom 21.12.2026 kommt die Reliefkarte erst in **Phase 2** in den Shop. Im Testbetrieb der Kundenversion ist sie sichtbar; ausblenden lässt sie sich mit `kunde.aktiv: false` in `quellcode/gemeinsam/produkte.js` (siehe README).
+Laut Treffen vom 21.12.2026 kommt die Reliefkarte erst in **Phase 2** in den Shop. Im Testbetrieb der Kundenversion ist sie sichtbar und bleibt es vorerst (Lennart, 24.12.2026); ausblenden lässt sie sich mit `kunde.aktiv: false` in `quellcode/gemeinsam/produkte.js` (siehe README).
+
+---
+
+## Strecke zum Einschieben
+
+<p><img src="bilder/topografie/strecke_einschieben.png" width="100%" alt="Links die Karte mit der Nut, darüber der rote Streifen; rechts der Streifen eingeschoben"></p>
+
+Seit 24.12.2026 (Wunsch Lennart). Entlang der GPX-Strecke bleibt im Relief eine Nut bis auf den Sockel frei. Die Strecke kommt als roter Streifen auf eine eigene Druckplatte und wird von oben eingeschoben. Rot kostet damit keinen Farbwechsel mehr auf der Karte, und der Fels bleibt grau. Code: `einlage.js`.
+
+- **Streifen:** 2 mm breit, unten eben (steht ohne Stützen auf dem Druckbett), oben folgt er dem Gelände und steht 0,8 mm darüber. Start und Ziel gehören dazu. Die untersten zwei Schichten sind rundum 0,2 mm schmaler, damit die breit gedrückte erste Schicht nicht klemmt.
+- **Nut:** je Seite 0,2 mm breiter, senkrechte Wände. Der Sockel darunter bleibt geschlossen, deshalb gehen auch Rundwege und Schleifen.
+- **Halt:** kleine Klemmnasen, etwa alle 12 mm abwechselnd links und rechts, stehen 0,3 mm über den Streifen. Er biegt sich dazwischen ganz leicht und hält ohne Kleber.
+- **Material:** PLA Basic Rot (#C12E1F), nicht Matte – unsere Regel für Teile, die klemmen oder federn.
+- **GPS-Zacken** werden auf 0,8 mm geglättet, enge Serpentinen verschmelzen zu einer Fläche (keine Geländewand unter 1 mm). An der Markierung ist der Streifen unterbrochen.
+- **Feineinstellungen (Schritt 5):** Breite 1,6 bis 4 mm, Höhe über dem Gelände, Spiel je Seite, Klemmnasen aus.
+
+**Zuerst die Passprobe drucken** (Schritt 5, Feineinstellungen, „Passprobe (.3mf)“): ein Block mit vier Nuten (Spiel 0,1 / 0,15 / 0,2 / 0,25 mm) und vier gleiche Streifen, rund eine Stunde und 24 g. Die Zahl neben der Nut, in der der Streifen fest sitzt und sich noch eindrücken lässt, als *Spiel je Seite* eintragen. Passt eine andere Zahl als 0,2 am besten, wird sie zum Standard: `gpx.insert.play` in `proj.js`.
+
+Beispiel: erfundene Runde im Karwendel (36 km, Karte 13 km breit, 18 cm). Der Streifen ist 123 × 77 mm groß, 19,5 mm hoch und wiegt 9 g, Druckzeit etwa 36 Minuten. Die Karte hat 67 Farbwechsel, genauso viele wie ohne Strecke. Rot aufgedruckt wären es 132, laut Slicer rund drei Stunden mehr.
 
 ---
 
@@ -192,26 +227,27 @@ Alt gegen neu, mit echten Daten gemessen am 23.12.2026 (Quadrat 200 mm; alt = �
 
 ## Farbwechsel – was sie kostet
 
-Jede Schicht, in der zwei Farben liegen, kostet einen Farbwechsel (etwa 80 s und etwas Spülmaterial). Der Prüfbericht nennt die Zahl; über 60 warnt der Generator und nennt Ursache und Abhilfe.
+Jede Schicht, in der zwei Farben liegen, kostet einen Farbwechsel (etwa 80 s und etwas Spülmaterial). So rechnet der Prüfbericht; laut Slicer sind es rund 160 s (siehe „Größen“ unter „Drucken“), die Seite sagt deshalb „je rund 2½ Minuten“. Über 75 Wechsel warnt der Generator und nennt Ursache und Abhilfe.
 
 | Was | Farbwechsel | Bemerkung |
 |---|---|---|
 | Weißer Rahmen um grünes Land | 14 | so viele Schichten liegt das Land im Rahmen (unabhängig von den Schlüssellöchern) |
 | Schrift auf dem Rahmen | 3 | |
-| Fels, Schnee | je 7 | mit natürlichen Übergängen; gerade je 1 |
+| Fels, Schnee | zusammen etwa 20–45 | im Standard, im Hochgebirge mehr; mit geraden Grenzen je 1 |
 | Meer, Seen, Flüsse im Tal | 0–12 | liegen meist in Schichten, die schon zwei Farben haben |
 | Markierung | 0–4 | ebene Plattform: Farbe nur in drei Schichten, auch am Hang (dem Gelände folgend wären es am Berg 30–40) |
-| **Seen in vielen Höhen** | +1 je Schicht mit Wasserfarbe über dem Rahmen | Seenreiches Gebirge: Jotunheimen 60 km mit 128 Seen 85 statt 49 Farbwechsel (etwa 55 min mehr). Der Hinweis nennt die Zahl der Schichten; Abhilfe: Relief flacher oder Seen aus |
+| **Große Seen in vielen Höhen** | +1 je Schicht mit Wasserfarbe über dem Rahmen | Kleine Seen oberhalb des Rahmens sind seit 24.12.2026 in Landfarbe und kosten nichts mehr (vorher Jotunheimen 60 km mit 128 Seen: 85 statt 49 Farbwechsel). Der Hinweis nennt die Zahl der Schichten; Abhilfe: Relief flacher oder Seen aus |
 | Flüsse überall farbig | +1 je Schicht bis zur Quelle | deshalb Standard: nur bis zur Rahmenhöhe |
-| **Rote Strecke am Berg** | **+1 je Schicht, über die sie steigt** | Testtour an der Nordkette (1.300 Höhenmeter, Karte 11 km breit, 18 cm): 107 statt 32 Farbwechsel, nach Richtwert etwa 1¾ Stunden und 40 g Spülmaterial mehr. Online mit echten Höhen (Testlinie Garmisch–Reintal–Zugspitze, von 730 auf 2.940 m, Karte 13 km breit, 20 cm): 162 Farbwechsel mit roter Strecke, 52 mit der Strecke in Landfarbe – laut Prüfbericht 6 h 46 min statt 4 h 3 min und 279 statt 213 g. Abhilfe: Strecke „Erhaben“ oder „Eingetieft“ (kein zusätzlicher Wechsel), Relief flacher (mit −50 % noch 65) |
+| **Strecke rot aufgedruckt** | **+1 je Schicht, über die sie steigt** | Nicht mehr Standard, zum Einschieben kostet sie keinen. Testtour an der Nordkette (1.300 Höhenmeter, Karte 11 km breit, 18 cm): 107 statt 32 Farbwechsel, nach Richtwert etwa 1¾ Stunden und 40 g Spülmaterial mehr. Online mit echten Höhen (Testlinie Garmisch–Reintal–Zugspitze, von 730 auf 2.940 m, Karte 13 km breit, 20 cm): 162 Farbwechsel mit roter Strecke, 52 mit der Strecke in Landfarbe – laut Prüfbericht 6 h 46 min statt 4 h 3 min und 279 statt 213 g. Abhilfe: „Einschieben“, „Erhaben“ oder „Eingetieft“ (kein zusätzlicher Wechsel), Relief flacher (mit −50 % noch 65) |
 
-Typisch ohne Strecke: 25–50 Farbwechsel. Die Markierung sitzt am Steilhang etwas im Hang (höchstens 4 mm über dem tiefsten Punkt darunter); ihr Unterbau hat die Farbe des Geländes.
+Typisch: 25–40 Farbwechsel im Flachland und Mittelgebirge, 50–80 im Hochgebirge. Die Markierung sitzt am Steilhang etwas im Hang (höchstens 4 mm über dem tiefsten Punkt darunter); ihr Unterbau hat die Farbe des Geländes.
 
 ## Drucken
 
 1. **Bambu-Projekt (.3mf)** in Bambu Studio mit *Datei → Projekt öffnen* laden (nicht importieren). Hinterlegt sind Prozess „0.20mm Standard“, 0,20 mm Schichthöhe und Wandgenerator Arachne für alle Teile, Textured PEI Plate, die Filamente und der Reinigungsturm – nichts anpassen.
 2. Projekt-Filamente mit dem AMS abgleichen, slicen, Farbwechsel und Zeit in der Vorschau prüfen.
 3. Standfüße liegen auf Platte 2; sie kommen links und rechts neben den unteren Text.
+4. **Strecke:** liegt auf der letzten Platte, einfarbig rot. Rot erst dafür einlegen, die Karte braucht alle vier Plätze im AMS. Einen Rand (Brim) nach dem Druck sauber abziehen, dann den Streifen vom runden Start aus in die Nut drücken. Sitzt er locker, zwei bis drei Punkte Sekundenkleber.
 
 **Größen:** Mit Reinigungsturm passen Quadrat und Kreis bis 210 mm, Rechteck und Sechseck bis 230 mm auf die Platte (geprüft für alle Formen, hängend und stehend). Material und Zeit im Prüfbericht sind Richtwerte nach der Formel der Stadtkarte und für Reliefkarten noch nicht geeicht – verbindlich ist Bambu Studio. **Im Gebirge ist die Zeit zu niedrig angesetzt:** Laut Slicer (Bambu Studio 2.9.2) braucht eine Tirol-Karte mit 20 cm 6 h 10 min statt 4 h 1 min, als Kreis mit 19 cm 4 h 35 min statt 2 h 45 min; bei einer Insel passt es (4 h 3 min statt 4 h 11 min). Das Material stimmt auf rund 10 % ([Liste](Liste_naechste_Version.md), Punkt 9). Richtwerte der Tests: 150 mm etwa 65–120 g, 180 mm 95–170 g, 210/230 mm 160–235 g.
 
@@ -224,6 +260,7 @@ Typisch ohne Strecke: 25–50 Farbwechsel. Die Markierung sitzt am Steilhang etw
 
 ## Stand der Prüfung (24.12.2026)
 
+- **Strecke zum Einschieben, Fels und Schnee (24.12.2026), vor dem Hochladen gerechnet:** vier Karten mit echten Höhen aus Tirol (freies 30-m-Modell, ohne Gewässer; Tabelle unter „Übergang“), dazu Übersichtskarten von Deutschland, den Alpen, Skandinavien, Neuseeland und dem Himalaya, alle Prüfberichte ohne Fehler. Die Strecke ist in 68 zufälligen Fällen geprüft (Rundwege, Serpentinen, Kartenrand, Markierung): Der Streifen passt überall in die Nut, nur die Klemmnasen greifen in die Wand. Aufträge von früher bestehen aus denselben Dreiecken wie vorher (19 Varianten). Stadtkarte, Lithophanie und Startseite sind in beiden Fassungen Byte für Byte unverändert.
 - **Besondere Gebiete (3.9), mit echten Daten vor dem Hochladen gerechnet:** 25 Karten, alle Prüfberichte ohne Fehler. *Hoher Norden:* Reykjavík, Tórshavn, Longyearbyen, Tromsø, Kiruna, St. Petersburg und Nuuk ohne Stufe an der Küste. *Unter dem Meeresspiegel:* Totes Meer 120 km (−408 bis 1.291 m) und 50 km, Flevoland 20 km (−6 bis 12 m). *Datumsgrenze:* Fidschi 350 km, Taveuni 50 km (1.194 m, in Wirklichkeit 1.241 m), Wrangelinsel 180 km. *Vulkane:* Ätna, Fuji, Teide und Hawaii mit Fels ab der richtigen Höhe, das kostet 7 bis 9 Farbwechsel mehr. *Seen:* Bodensee 75 km mit genauem Ufer und der Reichenau. *Ländersuche:* Frankreich 1.320 km breit, Spanien 1.360 km, Norwegen 1.700 km, Neuseeland 1.790 km.
 - **Unverändert seit 3.8, Dreieck für Dreieck:** Matterhorn 8 km, Zugspitze 40 km, Rügen 75 km, Alpen 600 km, Deutschland 900 km.
 - **Slicer** (Rechenkern von Bambu Studio 2.9.2): drei Testkarten mit 26 bis 44 Farbwechseln, 130 bis 171 g und 4 bis 6 Stunden, keine Warnung, der Reinigungsturm steht neben der Karte.
@@ -237,11 +274,11 @@ Typisch ohne Strecke: 25–50 Farbwechsel. Die Markierung sitzt am Steilhang etw
 - **Online nach dem Hochladen von 3.4** (23.12.2026, beide Seiten auf GitHub Pages, Byte für Byte gleich mit dem geprüften Bau): intern Triglav 8 km (816–2.856 m, 26,9 mm, 44 Wechsel) und Brocken 8 km (nur DGM5, Mapterhorn wird nicht gefragt); Kundenversion Langkofel 10 km (1.214–3.159 m, 22,8 mm, 65 Wechsel). Diesen Auftrag abgeschickt und über die Startseite intern geöffnet: dasselbe Modell bis auf das letzte Dreieck, kein neuer Abruf. Prüfberichte ohne Fehler.
 - **Aufträge früherer Versionen:** mit 3.1, 3.2, 3.3 und 3.3.1 erzeugt und in 3.4 geöffnet – dieselben Netze, kein Abruf.
 - **Höhendaten in den automatischen Tests:** `test_hoehen.mjs` (welche Quelle wo, hoher Norden, alte Aufträge, Vermerke, leere Kacheln und Gräben, Übergang an der Grenze, Ausfall) und `e2e_hoehen.py` (dasselbe in beiden Fassungen im Browser, Netz nachgebildet).
-- **Rechenkern (Node, in `npm test`):** Automatik (`test_relief.mjs`), 19 Modellvarianten aus echten Höhen (Tirol) und künstlichen Inseln – alle Formen, Schlüssellöcher, Standfüße, Strecke rot und eingetieft, beide Regler an den Anschlägen, gerade Grenzen, Landmassen (auch vom Kartenrand angeschnitten), ein- und zweifarbig, flache Küste: Netze geschlossen, keine Überschneidung der Farbteile (die Gegenprobe der Dateien erlaubt bis 0,1 mm³, weil Land und Wasser getrennt auf 0,004 mm vereinfacht werden), Projektdateien mit `verify3mf` und lib3mf ohne Fehler (`test_modell.mjs`, `pruefe_dateien.py`). Dazu alle Größen der Kundenversion mit Reinigungsturm und die Markierung am Hang (`test_groessen.mjs`).
+- **Rechenkern (Node, in `npm test`):** Automatik (`test_relief.mjs`), 19 Modellvarianten aus echten Höhen (Tirol) und künstlichen Inseln – alle Formen, Schlüssellöcher, Standfüße, Strecke rot und eingetieft, beide Regler an den Anschlägen, gerade Grenzen, Landmassen (auch vom Kartenrand angeschnitten), ein- und zweifarbig, flache Küste: Netze geschlossen, keine Überschneidung der Farbteile (die Gegenprobe der Dateien erlaubt bis 0,1 mm³, weil Land und Wasser getrennt auf 0,004 mm vereinfacht werden), Projektdateien mit `verify3mf` und lib3mf ohne Fehler (`test_modell.mjs`, `pruefe_dateien.py`). Dazu elf Karten mit den neuen Höhenfarben samt Vergleich mit der Sofortvorschau (`test_aussehen.mjs`), sechs mit der Strecke zum Einschieben (`test_einlage.mjs`) sowie alle Größen der Kundenversion mit Reinigungsturm, Strecke und Markierung am Hang (`test_groessen.mjs`).
 - **Große Karten mit echten Küsten und Flüssen** (Natural Earth, Höhen aus ETOPO): Deutschland, Europa mit „Nur die Landmasse in der Mitte“, Rügen, Island, Skandinavien, Italien, Alpen, Neuseeland (mit Lizenz-Hinweis), Mittelmeer 6.000 km – ohne Fehler, 26–60 Farbwechsel.
-- **Browser (Chrome, Netz nachgebildet):** Kundenversion am Rechner und am Handy (Touch), Auftrag in der internen Fassung öffnen (auch der vom Handy: dasselbe Modell ohne neuen Abruf), beide Regler, Downloads, Landmassen, Ausfall der Gewässer-Dienste – 116 Prüfungen ohne Fehler. Die Tests von Stadtkarte, Lithophanie und Kundenversion laufen unverändert durch.
+- **Browser (Chrome, Netz nachgebildet):** Kundenversion am Rechner und am Handy (Touch), Auftrag in der internen Fassung öffnen (auch der vom Handy: dasselbe Modell ohne neuen Abruf), alle Regler mit Sofortvorschau, Passprobe, ein Auftrag von früher, Downloads, Landmassen, Ausfall der Gewässer-Dienste – 130 Prüfungen ohne Fehler. Die Tests von Stadtkarte, Lithophanie und Kundenversion laufen unverändert durch.
 - **Online mit echten Daten** (21.12.2026 abends und in der Nacht zum 22.12., Chrome am Rechner, beide Seiten auf GitHub Pages): interne Fassung – Zugspitze 40 km (13,2 mm, Fels ab 2.125 m auf 6 % der Fläche, 13 Seen, 42 Farbwechsel), Garmisch 12 km mit amtlichem DGM5 (25 mm, 50 Wechsel), Rügen 75 km mit „Nur die Landmasse in der Mitte“ (Festland wird Meer, Hiddensee bleibt, 25 Wechsel), Mecklenburg 60 km (97 Seen, 31 Wechsel), Deutschland 900 km (41 Wechsel), Europa 4.000 km (Afrika wird Meer, 42 Wechsel), Jotunheimen 60 km (85 Wechsel, siehe oben; der Hinweis nennt „Seen in vielen Höhen (Wasserfarbe in 38 Schichten über dem Rahmen)“), Strecke als GPX-Datei ohne Höhen (Testlinie Garmisch–Reintal–Zugspitze, 361 Punkte, 22 km: Der Ausschnitt stellt sich auf die Strecke ein – 13 km –, die Höhen kommen aus dem amtlichen Geländemodell, Relief 24,4 mm, 0,8-fach gestaucht; rot 162 Wechsel, in Landfarbe 52). Kundenversion – Suche „Watzmann“, Herz, 3D-Ansicht (11,6 mm, 49 Wechsel), Regler +30 % (15 mm). Alle Prüfberichte ohne Fehler; Rechnen 10–23 s, mit Laden der Daten 40–100 s. Die online abgerufenen Seiten sind Byte für Byte gleich mit dem geprüften Bau.
 - **Weitere Länder mit echten Daten** (23.12.2026, 8–12 km breit, im Modell / in Wirklichkeit): Kebnekaise 2.087 / 2.097 m, Saana (Finnland) 1.026 / 1.029 m, Suur Munamägi (Estland) 316 / 318 m, Torre (Portugal) 1.993 / 1.993 m, Olympos (Zypern) 1.950 / 1.952 m, Half Dome 2.693 / 2.694 m, Scafell Pike 975 / 978 m, Snowdon 1.078 / 1.085 m, Yushan (Taiwan) 3.932 / 3.952 m, Gaiziņkalns (Lettland) 311 / 312 m, Fuji 3.764 / 3.776 m. Am Kirkjufell auf Island (427 statt 463 m) ist das Raster von 10 m für den schmalen Grat zu grob. Am Moldoveanu (Rumänien) und am Mount Kosciuszko (Australien) hat auch Mapterhorn nichts Genaueres; dort sind es die Terrain Tiles. Alle Prüfberichte ohne Fehler.
-- **Offen:** wie die feineren Grate im Druck wirken; echte Handys, Probedruck (Stand auf den Füßen, Schlüssellöcher, Lesbarkeit der Rückseite, Plattform der Markierung); eine echte aufgezeichnete Tour (mit Höhen und Zeiten); die Höhen für Fels und Schnee im Binnenland Skandinaviens.
+- **Offen:** Passprobe und Probedruck (Sitz der Strecke, Übergänge, feine Grate, Stand auf den Füßen, Schlüssellöcher, Lesbarkeit der Rückseite, Plattform der Markierung); echte Handys; eine echte aufgezeichnete Tour (mit Höhen und Zeiten); Norwegen mit der neuen Obergrenze und den neuen Bergseen mit echten Daten.
 
-Wünsche für die nächste Version stehen in [Liste_naechste_Version.md](Liste_naechste_Version.md) – darunter der Rahmen als eigenes Teil und die Strecke als Einlage (beides von Lennart).
+Wünsche für die nächste Version stehen in [Liste_naechste_Version.md](Liste_naechste_Version.md) – darunter der Rahmen als eigenes Teil und Karten aus mehreren Feldern (beides von Lennart).

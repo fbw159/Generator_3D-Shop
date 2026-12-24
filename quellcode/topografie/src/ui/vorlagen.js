@@ -1,7 +1,8 @@
 // vorlagen.js – Farbvorlagen und Bauteile mit eigener Farbe der Topografie (interne Fassung).
 // Alle Farben aus der Standardpalette des 3D-Druckservice (Bambu PLA Matte, Wissensspeicher Dokument 08).
 // „Automatisch“ ist der Standard und gilt auch in der Kundenversion (proj.js, applyPalette): Rahmen, Sockel und
-// Schnee weiß, Gewässer, Schrift und Markierung marineblau, Fels grau, Land grün; mit farbiger Strecke Rot statt Grau.
+// Schnee weiß, Gewässer, Schrift und Markierung marineblau, Fels grau, Land grün; die Strecke zum Einschieben rot auf einer
+// eigenen Platte, eine aufgedruckte Strecke rot statt Grau.
 import { FIL } from '../core/proj.js';
 
 const f = (...ids) => ids.map((id) => ({ ...FIL[id] }));
@@ -39,6 +40,6 @@ export const SLOT_ROWS = [
   ['base', 'Sockel'], ['frame', 'Rahmen', (p) => p.frame.enabled], ['land', 'Land'], ['water', 'Gewässer'],
   ['rock', 'Fels', (p) => p.zones.rock], ['snow', 'Schnee', (p) => p.zones.snow],
   ['text', 'Schrift', (p) => p.frame.enabled], ['mark', 'Markierung', (p) => p.mark.enabled],
-  ['track', 'Strecke', (p) => p.gpx.enabled && p.gpx.style === 'color'], ['feet', 'Standfüße', (p) => p.frame.enabled && p.mount.feet],
+  ['track', 'Strecke', (p) => p.gpx.enabled && (p.gpx.style === 'color' || p.gpx.style === 'insert')], ['feet', 'Standfüße', (p) => p.frame.enabled && p.mount.feet],
 ];
 export const KINDS = [['PLA-Matte', 'PLA Matte'], ['PLA', 'PLA Basic'], ['PETG-HF', 'PETG HF']];
