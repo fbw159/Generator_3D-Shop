@@ -15,7 +15,7 @@ wenn diese Hinweise mitgegeben werden.
   earcut 3.2.4              Triangulierung von Polygonen            ISC             Lithophanie
   Draco-Dekoder (glTF)      komprimierte 3D-Kacheln (Schweiz)       Apache-2.0      Stadtkarte
   meshoptimizer-Dekoder     komprimierte 3D-Kacheln (Niederlande)   MIT             Stadtkarte
-  Fira Sans                 Schrift der Oberfläche                  SIL OFL 1.1     alle
+  Fira Sans                 Schrift der Oberfläche, „NUR LED“       SIL OFL 1.1     alle
   Archivo Black             Überschriften, Schrift der Karte        SIL OFL 1.1     alle
   Pacifico                  Schrift auf Stadtkarte und Reliefkarte  SIL OFL 1.1     Stadtkarte, Topografie
 

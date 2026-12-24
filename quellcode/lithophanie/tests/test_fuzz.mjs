@@ -30,7 +30,7 @@ function randomParams(k) {
     repeats: pick([1, 2, 3, 4]), seamBar: rnd() < 0.3, cornerRadius: range(0, 60),
     frameW: pick([0, 0.5, 3, 8, 12]), frameT: range(1.6, 6, 0.1), tMin: range(0.4, 1.6, 0.1), tMax: range(1.6, 5, 0.1),
     holderColor: pick(['#0078BF', '#DE4343', '#0A2989', 'kaputt']), eyelet: rnd() < 0.5, topRing: rnd() < 0.7, lid: rnd() < 0.6, repeatAuto: rnd() < 0.5,
-    podest: pick([0, 0, 10, 60, 100]), clearance: range(0.2, 0.8, 0.05), slotDepth: pick([0, 0, 3, 8, 12]),
+    nurLed: rnd() < 0.7, podest: pick([0, 0, 10, 60, 100]), clearance: range(0.2, 0.8, 0.05), slotDepth: pick([0, 0, 3, 8, 12]),
     lightD: pick([30, 41, 41, 55, 70]), overhang: pick([0, 45, 60]), lights: pick([0, 0, 1, 2, 3, 4, wild ? 9 : 2]),
     stand: pick(['saeule', 'saeule', 'mulde', wild ? 'kaputt' : 'saeule']), lightComp: pick([0, 0.5, 0.5, 1]), tilt: wild ? range(-20, 90) : pick([45, 45, 45, 0, 20, 33]),
     rahmen: pick(['S', 'M', 'L', wild ? 'X' : 'S']), quer: rnd() < 0.5, rahmenFuss: rnd() < 0.7, ledGap: wild ? range(-5, 60) : pick([12.5, 8, 20]), ledT: wild ? range(-2, 9, 0.1) : pick([1.6, 0.8, 3]), ledPlug: wild ? range(-3, 40) : pick([7, 4, 12]),

@@ -6,8 +6,11 @@
 // steht bei −y. Alle Halterungen werden in genau dieser Lage gedruckt (Öffnungen oben,
 // keine Überhänge, keine Stützen) – nur Deckel und Kopfring der Lampe werden umgedreht gedruckt.
 // Jede Funktion liefert ein Dreiecksnetz {pos, idx} und gibt den WASM-Speicher wieder frei.
+// Mit o.mark steht „NUR LED“ vertieft in jeder Schale und Mulde, bei Füßen ohne Licht hinter dem Bild (nurled.js); die
+// Halterung nennt dann unter mark, wo und wie hoch.
 
 import { TEALIGHT } from './light.js';
+import { markCup, markWell, markFoot } from './nurled.js';
 
 export const FLOOR = 2.0;   // Boden unter Schlitz und Mulde
 export const PUSH_D = 14;   // Drückloch unter jeder Teelicht-Mulde (zum Herausschieben)
@@ -333,7 +336,7 @@ function columnSolid(MF, T, l, lightD, h) {
 }
 
 /** Sockel mit Säulen: vorn ein Balken um den Schlitz (Umriss front, Höhe h), dahinter eine dünne Platte bis unter die Säulen. */
-function columnBase(MF, T, front, lights, lightD, h, slotCut) {
+function columnBase(MF, T, front, lights, lightD, h, slotCut, withMark) {
   const low = Math.min(CUP.plate, h), hull = T(MF.CrossSection.hull([front]));
   const feet = lights.map((l) => T(new MF.CrossSection([ccw(columnOutline(l, lightD, CUP.foot, columnShape(l, lightD, low).scale))])));
   let bar = chamferPrism(MF, T, hull, h, 1.2, 0.4);
@@ -343,11 +346,17 @@ function columnBase(MF, T, front, lights, lightD, h, slotCut) {
     bar = T(bar.subtract(T(T(inside.extrude(h)).translate([0, 0, low]))));
   }
   const add = [bar, chamferPrism(MF, T, T(MF.CrossSection.hull([front, ...feet])), low, 0.8, 0.4)], cut = [slotCut];
-  for (const l of lights) { const c = columnSolid(MF, T, l, lightD, low); add.push(...c.add); cut.push(c.cut); }
+  let mark = null;
+  for (const l of lights) {
+    const c = columnSolid(MF, T, l, lightD, low); add.push(...c.add); cut.push(c.cut);
+    if (withMark && (mark = markCup(MF, T, l, lightD / 2, CUP.floor))) cut.push(mark.cut);
+  }
   const res = T(T(T(MF.Manifold.union(add)).subtract(T(MF.Manifold.union(cut)))).trimByPlane([0, 0, 1], 0));
   const bb = res.boundingBox();
-  return { mesh: toMesh(res), size: [0, 1, 2].map((i) => bb.max[i] - bb.min[i]) };
+  return { mesh: toMesh(res), size: [0, 1, 2].map((i) => bb.max[i] - bb.min[i]), mark: told(mark) };
 }
+/** Was über die Prägung gemeldet wird: {where, cap} oder null. */
+const told = (m) => (m ? { where: m.where, cap: m.cap } : null);
 /** Punktliste gegen den Uhrzeigersinn. */
 function ccw(pts) {
   let a = 0;
@@ -364,8 +373,8 @@ export function flatColumnStand(MF, o) {
     const y0 = yS0 - Math.min(15, Math.max(5, 0.06 * o.panelH)), y1 = yS1 + 6;                         // Rand vorn wächst mit der Höhe
     const front = roundedRect(MF, T, L, y1 - y0, 5, 0, (y0 + y1) / 2);
     const slot = box(MF, T, -sl / 2, yS0, h - o.slotDepth, sl / 2, yS1, h + 1);
-    const { mesh, size } = columnBase(MF, T, front, o.lights, o.lightD, h, slot);
-    return { mesh, name: 'Leuchtsockel', slotFloorZ: h - o.slotDepth, height: h, size, column: true, lean: true, fill: 0.36, slot: { len: sl, width: o.frameT + c, depth: o.slotDepth } };
+    const { mesh, size, mark } = columnBase(MF, T, front, o.lights, o.lightD, h, slot, o.mark);
+    return { mesh, name: 'Leuchtsockel', slotFloorZ: h - o.slotDepth, height: h, size, mark, column: true, lean: true, fill: 0.36, slot: { len: sl, width: o.frameT + c, depth: o.slotDepth } };
   } finally { T.free(); }
 }
 
@@ -376,8 +385,8 @@ export function arcColumnStand(MF, o) {
     const c = o.clearance, h = round02(o.slotDepth + FLOOR), d = 0.3 / o.R;
     const slotCS = T(new MF.CrossSection([arcBand(o.R - c / 2, o.R + o.frameT + c / 2, -o.alpha / 2 - d, o.alpha / 2 + d)]));
     const slot = T(T(slotCS.extrude(o.slotDepth + 1)).translate([0, 0, h - o.slotDepth]));
-    const { mesh, size } = columnBase(MF, T, T(slotCS.offset(6, 'Round', 2, 96)), o.lights, o.lightD, h, slot);
-    return { mesh, name: 'Bogenfuss_mit_Teelicht', slotFloorZ: h - o.slotDepth, height: h, size, column: true, lean: true, fill: 0.36 };
+    const { mesh, size, mark } = columnBase(MF, T, T(slotCS.offset(6, 'Round', 2, 96)), o.lights, o.lightD, h, slot, o.mark);
+    return { mesh, name: 'Bogenfuss_mit_Teelicht', slotFloorZ: h - o.slotDepth, height: h, size, mark, column: true, lean: true, fill: 0.36 };
   } finally { T.free(); }
 }
 
@@ -453,15 +462,21 @@ export function flatStand(MF, o) {
     const body = chamferPrism(MF, T, outline, h, 1.2, 0.4);
     const cut = [box(MF, T, -sl / 2, yS0, h - o.slotDepth, sl / 2, yS1, h + 1)];
     const lightPos = [];
+    let mark = null;
     for (const [x, y] of lights) {
       cut.push(cyl(MF, T, x, y, FLOOR, h, o.lightD / 2, segs(o.lightD / 2)));
       cut.push(cyl(MF, T, x, y, -1, h + 2, PUSH_D / 2, 64));
       lightPos.push([x, y, FLOOR]);
+      if (o.mark && (mark = markWell(MF, T, x, y, FLOOR, o.lightD / 2, FLOOR, PUSH_D / 2))) cut.push(mark.cut);
+    }
+    if (o.mark && !lights.length) {
+      const slot = T(T(MF.CrossSection.square([sl, yS1 - yS0], true)).translate([0, (yS0 + yS1) / 2]));
+      if ((mark = markFoot(MF, T, outline, slot, yS1, h, 1.2))) cut.push(mark.cut);
     }
     const res = T(body.subtract(T(MF.Manifold.union(cut))));
     return {
       mesh: toMesh(res), name: o.light ? 'Leuchtsockel' : 'Standfuss',
-      slotFloorZ: h - o.slotDepth, height: h, size: [L, D, h], lights: lightPos,
+      slotFloorZ: h - o.slotDepth, height: h, size: [L, D, h], lights: lightPos, mark: told(mark),
       slot: { len: sl, width: o.frameT + c, depth: o.slotDepth },
     };
   } finally { T.free(); }
@@ -505,17 +520,20 @@ export function arcStand(MF, o) {
     const body = chamferPrism(MF, T, outline, h, 1.2, 0.4);
     const cut = [T(T(slotCS.extrude(o.slotDepth + 1)).translate([0, 0, h - o.slotDepth]))];
     const lightPos = [];
+    let mark = null;
     for (const [x, y] of plan.pts) {
       cut.push(cyl(MF, T, x, y, FLOOR, h, Rp, segs(Rp)));
       cut.push(cyl(MF, T, x, y, -1, h + 2, PUSH_D / 2, 64));
       lightPos.push([x, y, FLOOR]);
+      if (o.mark && (mark = markWell(MF, T, x, y, FLOOR, Rp, FLOOR, PUSH_D / 2))) cut.push(mark.cut);
     }
+    if (o.mark && !plan.pts.length && (mark = markFoot(MF, T, outline, slotCS, -o.R + c / 2, h, 1.2))) cut.push(mark.cut);
     const res = T(body.subtract(T(MF.Manifold.union(cut))));
     const bb = res.boundingBox();
     return {
       mesh: toMesh(res), name: plan.pts.length ? 'Bogenfuss_mit_Teelicht' : 'Bogenfuss',
       slotFloorZ: h - o.slotDepth, height: h,
-      size: [bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], h], lights: lightPos,
+      size: [bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], h], lights: lightPos, mark: told(mark),
       noLight: o.light && !plan.pts.length ? plan.reason : (plan.note || null),
     };
   } finally { T.free(); }
@@ -541,10 +559,12 @@ export function lampBase(MF, o) {
     if (!plan.pts.length) {
       // Teelicht passt nicht hinein: Sockel mit geschlossenem Boden, Hinweis an den Aufrufer
       const prof = [[0, 0], [Rb - 0.4, 0], [Rb, 0.4], [Rb, h - ct], [Rb - ct, h], [rgo, h], [rgo, zg], [rgi, zg], [rgi, h], [0, h]];
-      const res = T(T(new MF.CrossSection([prof])).revolve(segs(Rb)));
+      let res = T(T(new MF.CrossSection([prof])).revolve(segs(Rb)));
+      const mark = o.mark ? markWell(MF, T, 0, 0, h, rgi, h) : null;
+      if (mark) res = T(res.subtract(mark.cut));
       return {
         mesh: toMesh(res), name: 'Lampensockel', slotFloorZ: zg, height: h, baseHeight: h,
-        size: [2 * Rb, 2 * Rb, h], lights: [], radius: Rb, noLight: plan.reason,
+        size: [2 * Rb, 2 * Rb, h], lights: [], radius: Rb, noLight: plan.reason, mark: told(mark),
       };
     }
     const hi = round02(h + podest);                                 // Oberkante der Insel (Auflage Teelicht)
@@ -563,14 +583,16 @@ export function lampBase(MF, o) {
     prof.push([0, hi]);
     const body = T(T(new MF.CrossSection([prof])).revolve(segs(Rb)));
     const cut = [];
+    let mark = null;
     for (const [x, y] of plan.pts) {
       cut.push(cyl(MF, T, x, y, zp, hi - zp + 1, rp, segs(rp)));
       cut.push(cyl(MF, T, x, y, -1, zp + 1.5, PUSH_D / 2, 64));
+      if (o.mark && (mark = markWell(MF, T, x, y, zp, rp, zp, PUSH_D / 2))) cut.push(mark.cut);
     }
     const res = T(body.subtract(T(MF.Manifold.union(cut))));
     return {
       mesh: toMesh(res), name: 'Lampensockel', slotFloorZ: zg, height: hi, baseHeight: h,
-      size: [2 * Rb, 2 * Rb, hi], lights: plan.pts.map(([x, y]) => [x, y, zp]), radius: Rb,
+      size: [2 * Rb, 2 * Rb, hi], lights: plan.pts.map(([x, y]) => [x, y, zp]), radius: Rb, mark: told(mark),
       noLight: plan.note || null,
     };
   } finally { T.free(); }

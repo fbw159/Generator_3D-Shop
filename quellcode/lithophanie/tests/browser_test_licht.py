@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Teelicht auf der Säule und Vorschau im echten Chrome, beide Fassungen: neue Fotos bekommen die Säule, alte Aufträge
-behalten den Sockel mit Mulde, Regler unter „Licht einstellen“, Hinweis bei hohen Bildern, Helligkeit der Vorschau oben und
-unten, Auftrag der Kundenversion öffnet sich intern mit demselben Modell.
+"""Teelicht auf der Säule und Vorschau im echten Chrome, beide Fassungen: neue Fotos bekommen die Säule und „NUR LED“ in der
+Schale, alte Aufträge behalten den Sockel mit Mulde ohne Prägung, Regler unter „Licht einstellen“, Hinweis bei hohen Bildern,
+Helligkeit der Vorschau oben und unten, Auftrag der Kundenversion öffnet sich intern mit demselben Modell.
 
 Aufruf:  python3 lithophanie/tests/browser_test_licht.py INTERN/lithophanie.html KUNDE/lithophanie.html
 """
@@ -84,6 +84,18 @@ with sync_playwright() as p:
     hint = i.pg.inner_text('#flameHint')
     check(i.get("S.p.stand === 'saeule' && S.p.lightComp === 0.5") and i.pg.input_value('#standSelect') == 'saeule' and i.pg.is_visible('#standSelect') and li['tilt'] == 45, f'neues Foto: Teelicht auf der Säule, {hint!r}')
     check(f"{li['d']:.0f} mm hinter dem Bild" in hint and f"{li['z']:.0f} mm über dem Tisch" in hint, 'Hinweis nennt Abstand und Höhe der Flamme')
+    # „NUR LED“ (seit 3.12): beim neuen Foto an, abwählbar, ohne Halterung nicht zu sehen
+    LED, vl = 'input[data-p=nurLed]', i.get('S.model.info.holders[0].volume')
+    check(i.pg.is_visible(LED) and i.pg.is_checked(LED) and i.get('S.model.info.ledMark') == {'where': 'schale', 'cap': 9}, f"neues Foto: „NUR LED“ in der Schale {i.get('S.model.info.ledMark')}")
+    i.act(lambda: i.pg.uncheck(LED))
+    check(i.get('S.model.info.ledMark') is None and i.get('S.model.info.holders[0].volume') > vl + 150, 'abgewählt: glatter Boden')
+    i.act(lambda: i.pg.check(LED))
+    check(abs(i.get('S.model.info.holders[0].volume') - vl) < 1, 'wieder angewählt: derselbe Sockel')
+    i.act(lambda: i.pg.click('#holderList input[value=standfuss]'))
+    check(i.get('S.model.info.ledMark.where') == 'fuss', 'Standfuß: „NUR LED“ hinter dem Bild')
+    i.act(lambda: i.pg.click('#holderList input[value=keine]'))
+    check(i.pg.is_hidden(LED) and i.get('S.model.info.ledMark') is None, 'ohne Halterung: kein Häkchen, keine Prägung')
+    i.act(lambda: i.pg.click('#holderList input[value=leuchtsockel]'))
     neu = i.get(STREIFEN)
     i.act(lambda: i.pg.select_option('#standSelect', 'mulde'))
     alt = i.get(STREIFEN)
@@ -130,6 +142,7 @@ with sync_playwright() as p:
     json.dump(old, open(g, 'w'))
     i.act(lambda: i.pg.set_input_files('#settingsInput', g))
     check(i.get("S.p.stand === 'mulde' && S.p.lightComp === 0 && S.model.lights[0][2] < 30") and i.pg.input_value('#standSelect') == 'mulde', 'alter Auftrag: Teelicht im Sockel, kein Ausgleich')
+    check(not i.pg.is_checked(LED) and i.get('S.model.info.ledMark') is None, 'alter Auftrag: ohne „NUR LED“, das Häkchen ist frei')
     i.act(lambda: i.pg.click('#shapeSeg button[data-v=bogen]'))
     i.act(lambda: i.pg.select_option('#standSelect', 'saeule'))
     bo = i.get('S.model.info.light')
@@ -149,7 +162,7 @@ with sync_playwright() as p:
     check(k.pg.evaluate('() => document.documentElement.scrollWidth <= innerWidth'), 'Kundenversion am Handy: kein seitliches Scrollen')
     k.pg.tap('#btn-weiter')
     k.pg.wait_for_selector('#pruefen:not([hidden])')
-    check('Platz für ein LED-Teelicht' in k.pg.inner_text('#zusammenfassung'), 'Kundenversion: Zusammenfassung nennt das Teelicht')
+    check('Platz für ein LED-Teelicht, „NUR LED“ eingeprägt' in k.pg.inner_text('#zusammenfassung'), 'Kundenversion: Zusammenfassung nennt Teelicht und Prägung')
     haken = k.pg.query_selector('#rechte')
     if haken:
         haken.tap()
@@ -157,13 +170,13 @@ with sync_playwright() as p:
         k.pg.tap('#btn-weiter')
     z = zipfile.ZipFile(io.BytesIO(open(d.value.path(), 'rb').read()))
     auf = json.loads(z.read('auftrag.json'))
-    check(auf['params']['stand'] == 'saeule' and auf['params']['lightComp'] == 0.5, 'Auftrag enthält Säule und Ausgleich')
+    check(auf['params']['stand'] == 'saeule' and auf['params']['lightComp'] == 0.5 and auf['params']['nurLed'] is True, 'Auftrag enthält Säule, Ausgleich und „NUR LED“')
     a = os.path.join(TMP, 'auftrag.json')
     json.dump(auf, open(a, 'w'))
     kv = k.get('[S.model.info.light.top, S.model.info.light.z, S.model.info.holders[0].volume]')
     i.act(lambda: i.pg.set_input_files('#settingsInput', a))
     iv = i.get('[S.model.info.light.top, S.model.info.light.z, S.model.info.holders[0].volume]')
-    check(all(abs(q - w) < 1e-6 * abs(q) for q, w in zip(kv, iv)), 'Auftrag intern geöffnet: gleicher Sockel, gleiches Licht')
+    check(all(abs(q - w) < 1e-6 * abs(q) for q, w in zip(kv, iv)) and i.get('S.model.info.ledMark.cap') == 9, 'Auftrag intern geöffnet: gleicher Sockel mit „NUR LED“, gleiches Licht')
     b.close()
 
 errs = [q for q in logs if 'WebGL' not in q]

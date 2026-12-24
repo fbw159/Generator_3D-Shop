@@ -71,7 +71,8 @@ export function orderReadme(model, files, date = new Date()) {
   lines.push('## Hinweise', '');
   for (const w of model.warnings) lines.push(`- ${w}`);
   if (info.frame) lines.push('- **Wärme:** Leuchtplatten dieser Art können bis etwa 70 °C warm werden, PLA wird ab 55–60 °C weich. Schlitze und Aussparungen hinten frei lassen, nicht in ein enges Regalfach stellen. Beim ersten Gerät nach einer Stunde prüfen, ob die Auflagen im Lichtkasten warm und weich werden.', '- Verkauft wird der Rahmen ohne Leuchtplatten, Kabel und Netzteil.');
-  else lines.push('- **Nur LED-Teelichter – keine echten Kerzen.** PLA wird ab etwa 55–60 °C weich und ist brennbar. Ohne Leuchtmittel und Batterien verkaufen.');
+  else lines.push('- **Nur LED-Teelichter – keine echten Kerzen.** PLA wird ab etwa 55–60 °C weich und ist brennbar. Ohne Leuchtmittel und Batterien verkaufen.'
+    + (info.ledMark ? ' In der Halterung steht vertieft „NUR LED“.' : p.holder !== 'keine' ? ' In dieser Halterung steht kein Hinweis: „NUR LED“ als festen Aufkleber anbringen.' : ''));
   lines.push('- Das Foto stammt vom Kunden: Rechte am Bild bestätigen lassen, Foto und Dateien nach Abschluss des Auftrags löschen (Löschfrist).');
   lines.push('- Personalisierte Ware nach Kundenfoto ist in der Regel vom Widerrufsrecht ausgenommen (Wissensspeicher 03).');
   lines.push('');

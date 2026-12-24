@@ -7,7 +7,7 @@
 <meta name="description" content="Fotos in Lithophanien umwandeln – flach, gebogen oder als Lampe, mit passender Halterung. Läuft offline im Browser.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2032%2032%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%230a2989%22%2F%3E%3Cpath%20d%3D%22M19.6%208.4%2028%205.6v6.4z%22%20fill%3D%22%23ffb44a%22%20opacity%3D%22.5%22%2F%3E%3Cpath%20d%3D%22M13.1%2012h5.8l1.7%2014H11.4z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M12.4%2017.6h7.2M11.9%2022h8.2%22%20stroke%3D%22%230a2989%22%20stroke-width%3D%221.7%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%228%22%20width%3D%226%22%20height%3D%223.6%22%20rx%3D%22.6%22%20fill%3D%22%23ffb44a%22%2F%3E%3Cpath%20d%3D%22M12.2%208%2016%205l3.8%203z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M7%2027.2h18%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
 <!--
-  Lithophanie – Generator 3D-Shop 3.11 (interne Fassung) · 3D-Druckservice Rostock
+  Lithophanie – Generator 3D-Shop 3.12 (interne Fassung) · 3D-Druckservice Rostock
   Eine Datei, läuft offline. Quellcode: Ordner quellcode/ (Aufbau: node build.mjs)
   Enthaltene Fremdsoftware:
    - three.js – MIT-Lizenz, Copyright © 2010–2026 three.js authors
@@ -688,6 +688,7 @@ label.full { margin: 12px 0; }
         </div>
         <label class="regler" data-show="lampensockel"><span>Teelicht erhöht</span><input type="range" data-p="podest" min="0" max="100" step="1" data-unit=" mm"><output></output></label>
         <label class="check" data-show="eyelet"><input type="checkbox" data-p="eyelet"> Öse zum Aufhängen (Fensterbild)</label>
+        <label class="check" data-show="schlitz"><input type="checkbox" data-p="nurLed"> „NUR LED“ einprägen, damit niemand eine Kerze nimmt</label>
         <div class="farbe" data-show="halter">
           <div class="sublabel">Farbe der Halterung: <b class="color-name" id="holderColorName"></b></div>
           <div class="swatches" id="holderColors"></div>
@@ -6470,6 +6471,94 @@ three/build/three.module.js:
     return (u, v) => amount * Math.log(field.at(u, v) / field.ref) / LIGHT.absorb;
   }
 
+  // lithophanie/src/core/nurled.js
+  var WORDS = {
+    NUR: [
+      [[-1.4438, 0.5], [-1.4438, -0.5], [-1.208, -0.5], [-1.2081, -0.1345], [-1.2111, -0.0326], [-1.2179, 0.0579], [-1.2424, 0.2525], [-0.9893, -0.5], [-0.6541, -0.5], [-0.6541, 0.5], [-0.8899, 0.5], [-0.8897, 0.1097], [-0.8863, 72e-4], [-0.8807, -0.0612], [-0.8539, -0.2554], [-1.1158, 0.5]],
+      [[-0.423, 0.5], [-0.4229, -0.1752], [-0.4205, -0.2152], [-0.4149, -0.2531], [-0.4062, -0.2888], [-0.3942, -0.3224], [-0.379, -0.3537], [-0.3607, -0.3829], [-0.3272, -0.4226], [-0.3009, -0.4461], [-0.2559, -0.4757], [-0.222, -0.4916], [-0.1852, -0.5045], [-0.1453, -0.5144], [-0.1024, -0.5212], [-0.012, -0.5258], [0.0503, -0.5222], [0.1075, -0.5127], [0.1598, -0.4973], [0.2069, -0.4761], [0.2487, -0.45], [0.2848, -0.4195], [0.3153, -0.3846], [0.3345, -0.3556], [0.355, -0.3136], [0.3699, -0.2688], [0.3792, -0.2214], [0.3826, -0.1777], [0.3828, 0.5], [0.115, 0.5], [0.1149, -0.167], [0.1119, -0.2073], [0.105, -0.2419], [0.0956, -0.2674], [0.0813, -0.2911], [0.0725, -0.3009], [0.0449, -0.3194], [0.0171, -0.3282], [-0.0113, -0.3314], [-0.0416, -0.3306], [-0.072, -0.3246], [-0.0975, -0.3134], [-0.1134, -0.3015], [-0.1302, -0.281], [-0.1429, -0.2544], [-0.1506, -0.2262], [-0.1567, -0.1672], [-0.1568, 0.5]],
+      [[0.6122, 0.5], [0.6122, -0.5], [0.8784, -0.5], [0.8784, -0.1317], [0.9517, -0.1317], [1.1473, -0.5], [1.4438, -0.5], [1.195, -0.0827], [1.2292, -0.0634], [1.2691, -0.0362], [1.3133, 38e-4], [1.3429, 0.043], [1.3601, 0.0781], [1.3718, 0.1173], [1.378, 0.1604], [1.379, 0.1991], [1.3766, 0.2368], [1.3708, 0.2718], [1.3619, 0.3044], [1.3497, 0.3343], [1.3252, 0.3744], [1.3048, 0.398], [1.2812, 0.4189], [1.2543, 0.4374], [1.224, 0.4535], [1.1904, 0.4672], [1.1534, 0.4785], [1.0694, 0.494], [0.972, 0.4999]],
+      [[0.8728, 0.0667], [0.8728, 0.2972], [0.8784, 0.3081], [0.8784, 0.3143], [0.8847, 0.3143], [0.8955, 0.3199], [0.964, 0.3208], [0.9958, 0.3182], [1.0261, 0.3119], [1.0455, 0.3048], [1.0656, 0.2938], [1.0889, 0.2717], [1.1018, 0.2492], [1.1078, 0.2306], [1.1123, 0.1956], [1.1113, 0.1661], [1.1046, 0.1302], [1.0912, 0.0996], [1.075, 0.0791], [1.0563, 0.0644], [1.0395, 0.0557], [1.0057, 0.0461], [0.9779, 0.0433], [0.8955, 0.0441], [0.8847, 0.0497], [0.8784, 0.0497], [0.8784, 0.0559]]
+    ],
+    LED: [
+      [[-1.2503, 0.5], [-1.2503, -0.5], [-0.6289, -0.5], [-0.6002, -0.2927], [-0.9842, -0.2927], [-0.9842, 0.5]],
+      [[-0.4165, 0.5], [-0.4165, -0.5], [0.2136, -0.5], [0.2136, -0.3116], [-0.1503, -0.3116], [-0.1503, -0.0841], [0.1473, -0.0841], [0.1473, 0.0985], [-0.1503, 0.0985], [-0.1503, 0.3116], [0.1905, 0.3116], [0.2179, 0.5]],
+      [[0.4259, 0.5], [0.4259, -0.5], [0.7608, -0.4999], [0.821, -0.4969], [0.8773, -0.49], [0.9295, -0.4792], [0.9779, -0.4645], [1.0223, -0.4458], [1.0627, -0.4232], [1.0993, -0.3966], [1.1318, -0.3661], [1.1733, -0.313], [1.1959, -0.2727], [1.2147, -0.2284], [1.2295, -0.1802], [1.2403, -0.1281], [1.2473, -0.072], [1.2502, -0.012], [1.2491, 0.0549], [1.2435, 0.1186], [1.2284, 0.1972], [1.2121, 0.2479], [1.1913, 0.2931], [1.166, 0.3329], [1.1362, 0.3672], [1.1196, 0.3823], [1.0787, 0.4119], [1.039, 0.4345], [0.9965, 0.4538], [0.951, 0.4697], [0.9026, 0.4823], [0.8513, 0.4915], [0.7971, 0.4974], [0.7399, 0.4999]],
+      [[0.6921, -0.31], [0.6921, 0.31], [0.7685, 0.3099], [0.8021, 0.3075], [0.8325, 0.3018], [0.8598, 0.293], [0.8868, 0.279], [0.9054, 0.264], [0.924, 0.2421], [0.94, 0.215], [0.9533, 0.1828], [0.9635, 0.1443], [0.9706, 0.0991], [0.9745, 0.047], [0.9753, -73e-4], [0.9712, -0.0867], [0.9605, -0.1529], [0.9433, -0.2057], [0.9194, -0.2453], [0.8971, -0.2679], [0.8612, -0.2905], [0.8181, -0.3046], [0.7679, -0.31]]
+    ]
+  };
+  var HALF = { NUR: 1.4438, LED: 1.2503 };
+  var LED_MARK = {
+    cap: 9,
+    // Versalhöhe in Schalen und im geschlossenen Lampensockel (mm)
+    small: 7.5,
+    // … neben dem Drückloch einer Mulde und auf Füßen ohne Licht
+    min: 4,
+    // noch kleiner wird nicht geprägt
+    depth: 0.8,
+    // Tiefe in mm, …
+    shallow: 0.6,
+    //   … in Böden unter 2,4 mm Dicke
+    row: 1.36,
+    // Zeilenabstand, wenn NUR über LED steht (in Versalhöhen)
+    gap: 0.5,
+    // Abstand der Wörter in einer Zeile (in Versalhöhen)
+    hole: 1.4,
+    // Steg zum Drückloch (mm)
+    edge: 1.2
+    // Abstand zum Rand der Mulde (mm)
+  };
+  function words(MF, T, kind, cap, hole = 0) {
+    const at = kind === "zeile" ? [[-(HALF.LED + LED_MARK.gap / 2) * cap, 0], [(HALF.NUR + LED_MARK.gap / 2) * cap, 0]] : [1, -1].map((s) => [0, s * (kind === "loch" ? hole + LED_MARK.hole + cap / 2 : LED_MARK.row * cap / 2)]);
+    const [a, b] = ["NUR", "LED"].map((w, i2) => T(T(T(new MF.CrossSection(WORDS[w])).scale([cap, cap])).translate(at[i2])));
+    return T(a.add(b));
+  }
+  var size = (kind, cap) => kind === "zeile" ? [(2 * (HALF.NUR + HALF.LED) + LED_MARK.gap) * cap, cap] : [2 * HALF.NUR * cap, (LED_MARK.row + 1) * cap];
+  function capIn(kind, r, max2, hole = 0) {
+    for (let cap = max2; cap >= LED_MARK.min - 1e-9; cap -= 0.25) {
+      if (Math.hypot(HALF.NUR * cap, kind === "loch" ? hole + LED_MARK.hole + cap : (LED_MARK.row + 1) * cap / 2) <= r - LED_MARK.edge) return cap;
+    }
+    return 0;
+  }
+  var depthIn = (floor) => floor >= 2.4 - 1e-9 ? LED_MARK.depth : LED_MARK.shallow;
+  var sink = (T, cs, z, depth) => T(T(cs.extrude(depth + 1)).translate([0, 0, z - depth]));
+  function markCup(MF, T, l, r, floor) {
+    const cap = capIn("block", r, LED_MARK.cap);
+    if (!cap) return null;
+    const a = l.axis, s = Math.hypot(a[0], a[1]), e1 = s > 1e-9 ? [-a[1] / s, a[0] / s, 0] : [1, 0, 0];
+    const e2 = [a[1] * e1[2] - a[2] * e1[1], a[2] * e1[0] - a[0] * e1[2], a[0] * e1[1] - a[1] * e1[0]];
+    const cut = T(sink(T, words(MF, T, "block", cap), 0, depthIn(floor)).transform([...e1, 0, ...e2, 0, ...a, 0, ...l.foot, 1]));
+    return { cut, cap, where: "schale" };
+  }
+  function markWell(MF, T, x2, y, z, r, floor, hole = 0) {
+    const kind = hole > 0 ? "loch" : "block", cap = capIn(kind, r, hole > 0 ? LED_MARK.small : LED_MARK.cap, hole);
+    if (!cap) return null;
+    return { cut: sink(T, T(words(MF, T, kind, cap, hole).translate([x2, y])), z, depthIn(floor)), cap, where: hole > 0 ? "mulde" : "sockel" };
+  }
+  function markFoot(MF, T, outline, slot, y0, z, bevel) {
+    const area2 = T(T(outline.offset(-(bevel + 0.6), "Round", 2, 48)).subtract(T(slot.offset(1.2, "Round", 2, 48))));
+    if (area2.isEmpty()) return null;
+    const y1 = area2.bounds().max[1];
+    const place = (kind, cap) => {
+      const [w, h] = size(kind, cap), rect2 = T(MF.CrossSection.square([w, h], true));
+      let from = null, to = null;
+      for (let y = y0 + h / 2; y <= y1 - h / 2 + 1e-9; y += 0.5) {
+        const ok = T(T(rect2.translate([0, y])).subtract(area2)).area() < 0.01;
+        if (ok) {
+          if (from === null) from = y;
+          to = y;
+        } else if (from !== null) break;
+      }
+      return from === null ? null : { cut: sink(T, T(T(words(MF, T, kind, cap).rotate(180)).translate([0, (from + to) / 2])), z, LED_MARK.depth), cap, where: "fuss" };
+    };
+    for (const [hi, lo] of [[LED_MARK.small, 5.5], [5, LED_MARK.min]]) for (const kind of ["zeile", "block"]) {
+      for (let cap = hi; cap >= lo - 1e-9; cap -= 0.5) {
+        const m = place(kind, cap);
+        if (m) return m;
+      }
+    }
+    return null;
+  }
+
   // lithophanie/src/core/holders.js
   var FLOOR = 2;
   var PUSH_D = 14;
@@ -6738,7 +6827,7 @@ three/build/three.module.js:
     }
     return { add, cut: hull([...tiltedCircle(l.foot, l.axis, Rp, segs(Rp)), ...tiltedCircle(along(l, CUP.depth + 25), l.axis, Rp, segs(Rp))]) };
   }
-  function columnBase(MF, T, front, lights, lightD, h, slotCut) {
+  function columnBase(MF, T, front, lights, lightD, h, slotCut, withMark) {
     const low = Math.min(CUP.plate, h), hull = T(MF.CrossSection.hull([front]));
     const feet = lights.map((l) => T(new MF.CrossSection([ccw(columnOutline(l, lightD, CUP.foot, columnShape(l, lightD, low).scale))])));
     let bar = chamferPrism(MF, T, hull, h, 1.2, 0.4);
@@ -6747,15 +6836,18 @@ three/build/three.module.js:
       bar = T(bar.subtract(T(T(inside.extrude(h)).translate([0, 0, low]))));
     }
     const add = [bar, chamferPrism(MF, T, T(MF.CrossSection.hull([front, ...feet])), low, 0.8, 0.4)], cut = [slotCut];
+    let mark = null;
     for (const l of lights) {
       const c = columnSolid(MF, T, l, lightD, low);
       add.push(...c.add);
       cut.push(c.cut);
+      if (withMark && (mark = markCup(MF, T, l, lightD / 2, CUP.floor))) cut.push(mark.cut);
     }
     const res = T(T(T(MF.Manifold.union(add)).subtract(T(MF.Manifold.union(cut)))).trimByPlane([0, 0, 1], 0));
     const bb = res.boundingBox();
-    return { mesh: toMesh(res), size: [0, 1, 2].map((i2) => bb.max[i2] - bb.min[i2]) };
+    return { mesh: toMesh(res), size: [0, 1, 2].map((i2) => bb.max[i2] - bb.min[i2]), mark: told(mark) };
   }
+  var told = (m) => m ? { where: m.where, cap: m.cap } : null;
   function ccw(pts2) {
     let a = 0;
     for (let i2 = 0; i2 < pts2.length; i2++) {
@@ -6772,8 +6864,8 @@ three/build/three.module.js:
       const y0 = yS0 - Math.min(15, Math.max(5, 0.06 * o.panelH)), y1 = yS1 + 6;
       const front = roundedRect(MF, T, L, y1 - y0, 5, 0, (y0 + y1) / 2);
       const slot = box(MF, T, -sl / 2, yS0, h - o.slotDepth, sl / 2, yS1, h + 1);
-      const { mesh, size } = columnBase(MF, T, front, o.lights, o.lightD, h, slot);
-      return { mesh, name: "Leuchtsockel", slotFloorZ: h - o.slotDepth, height: h, size, column: true, lean: true, fill: 0.36, slot: { len: sl, width: o.frameT + c, depth: o.slotDepth } };
+      const { mesh, size: size2, mark } = columnBase(MF, T, front, o.lights, o.lightD, h, slot, o.mark);
+      return { mesh, name: "Leuchtsockel", slotFloorZ: h - o.slotDepth, height: h, size: size2, mark, column: true, lean: true, fill: 0.36, slot: { len: sl, width: o.frameT + c, depth: o.slotDepth } };
     } finally {
       T.free();
     }
@@ -6784,8 +6876,8 @@ three/build/three.module.js:
       const c = o.clearance, h = round02(o.slotDepth + FLOOR), d = 0.3 / o.R;
       const slotCS = T(new MF.CrossSection([arcBand(o.R - c / 2, o.R + o.frameT + c / 2, -o.alpha / 2 - d, o.alpha / 2 + d)]));
       const slot = T(T(slotCS.extrude(o.slotDepth + 1)).translate([0, 0, h - o.slotDepth]));
-      const { mesh, size } = columnBase(MF, T, T(slotCS.offset(6, "Round", 2, 96)), o.lights, o.lightD, h, slot);
-      return { mesh, name: "Bogenfuss_mit_Teelicht", slotFloorZ: h - o.slotDepth, height: h, size, column: true, lean: true, fill: 0.36 };
+      const { mesh, size: size2, mark } = columnBase(MF, T, T(slotCS.offset(6, "Round", 2, 96)), o.lights, o.lightD, h, slot, o.mark);
+      return { mesh, name: "Bogenfuss_mit_Teelicht", slotFloorZ: h - o.slotDepth, height: h, size: size2, mark, column: true, lean: true, fill: 0.36 };
     } finally {
       T.free();
     }
@@ -6843,10 +6935,16 @@ three/build/three.module.js:
       const body = chamferPrism(MF, T, outline, h, 1.2, 0.4);
       const cut = [box(MF, T, -sl / 2, yS0, h - o.slotDepth, sl / 2, yS1, h + 1)];
       const lightPos = [];
+      let mark = null;
       for (const [x2, y] of lights) {
         cut.push(cyl(MF, T, x2, y, FLOOR, h, o.lightD / 2, segs(o.lightD / 2)));
         cut.push(cyl(MF, T, x2, y, -1, h + 2, PUSH_D / 2, 64));
         lightPos.push([x2, y, FLOOR]);
+        if (o.mark && (mark = markWell(MF, T, x2, y, FLOOR, o.lightD / 2, FLOOR, PUSH_D / 2))) cut.push(mark.cut);
+      }
+      if (o.mark && !lights.length) {
+        const slot = T(T(MF.CrossSection.square([sl, yS1 - yS0], true)).translate([0, (yS0 + yS1) / 2]));
+        if (mark = markFoot(MF, T, outline, slot, yS1, h, 1.2)) cut.push(mark.cut);
       }
       const res = T(body.subtract(T(MF.Manifold.union(cut))));
       return {
@@ -6856,6 +6954,7 @@ three/build/three.module.js:
         height: h,
         size: [L, D, h],
         lights: lightPos,
+        mark: told(mark),
         slot: { len: sl, width: o.frameT + c, depth: o.slotDepth }
       };
     } finally {
@@ -6894,11 +6993,14 @@ three/build/three.module.js:
       const body = chamferPrism(MF, T, outline, h, 1.2, 0.4);
       const cut = [T(T(slotCS.extrude(o.slotDepth + 1)).translate([0, 0, h - o.slotDepth]))];
       const lightPos = [];
+      let mark = null;
       for (const [x2, y] of plan.pts) {
         cut.push(cyl(MF, T, x2, y, FLOOR, h, Rp, segs(Rp)));
         cut.push(cyl(MF, T, x2, y, -1, h + 2, PUSH_D / 2, 64));
         lightPos.push([x2, y, FLOOR]);
+        if (o.mark && (mark = markWell(MF, T, x2, y, FLOOR, Rp, FLOOR, PUSH_D / 2))) cut.push(mark.cut);
       }
+      if (o.mark && !plan.pts.length && (mark = markFoot(MF, T, outline, slotCS, -o.R + c / 2, h, 1.2))) cut.push(mark.cut);
       const res = T(body.subtract(T(MF.Manifold.union(cut))));
       const bb = res.boundingBox();
       return {
@@ -6908,6 +7010,7 @@ three/build/three.module.js:
         height: h,
         size: [bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], h],
         lights: lightPos,
+        mark: told(mark),
         noLight: o.light && !plan.pts.length ? plan.reason : plan.note || null
       };
     } finally {
@@ -6929,7 +7032,9 @@ three/build/three.module.js:
       const plan = lampLights(o);
       if (!plan.pts.length) {
         const prof2 = [[0, 0], [Rb - 0.4, 0], [Rb, 0.4], [Rb, h - ct], [Rb - ct, h], [rgo, h], [rgo, zg], [rgi, zg], [rgi, h], [0, h]];
-        const res2 = T(T(new MF.CrossSection([prof2])).revolve(segs(Rb)));
+        let res2 = T(T(new MF.CrossSection([prof2])).revolve(segs(Rb)));
+        const mark2 = o.mark ? markWell(MF, T, 0, 0, h, rgi, h) : null;
+        if (mark2) res2 = T(res2.subtract(mark2.cut));
         return {
           mesh: toMesh(res2),
           name: "Lampensockel",
@@ -6939,7 +7044,8 @@ three/build/three.module.js:
           size: [2 * Rb, 2 * Rb, h],
           lights: [],
           radius: Rb,
-          noLight: plan.reason
+          noLight: plan.reason,
+          mark: told(mark2)
         };
       }
       const hi = round02(h + podest);
@@ -6958,9 +7064,11 @@ three/build/three.module.js:
       prof.push([0, hi]);
       const body = T(T(new MF.CrossSection([prof])).revolve(segs(Rb)));
       const cut = [];
+      let mark = null;
       for (const [x2, y] of plan.pts) {
         cut.push(cyl(MF, T, x2, y, zp, hi - zp + 1, rp, segs(rp)));
         cut.push(cyl(MF, T, x2, y, -1, zp + 1.5, PUSH_D / 2, 64));
+        if (o.mark && (mark = markWell(MF, T, x2, y, zp, rp, zp, PUSH_D / 2))) cut.push(mark.cut);
       }
       const res = T(body.subtract(T(MF.Manifold.union(cut))));
       return {
@@ -6972,6 +7080,7 @@ three/build/three.module.js:
         size: [2 * Rb, 2 * Rb, hi],
         lights: plan.pts.map(([x2, y]) => [x2, y, zp]),
         radius: Rb,
+        mark: told(mark),
         noLight: plan.note || null
       };
     } finally {
@@ -7287,7 +7396,7 @@ three/build/three.module.js:
         fit([m + 2, r[1], r[2], r[3]], left - 1);
       }
     };
-    const count = (len, size) => Math.max(1, Math.round((len + RIB) / (size + RIB)));
+    const count = (len, size2) => Math.max(1, Math.round((len + RIB) / (size2 + RIB)));
     const nx = count(X1 - CROSS, 16), nz = count(Z1 - CROSS, 27), sx = (X1 - CROSS - RIB * (nx - 1)) / nx, sz = (Z1 - CROSS - RIB * (nz - 1)) / nz;
     for (let i2 = 0; i2 < nx; i2++) for (let j = 0; j < nz; j++) {
       const x2 = CROSS + i2 * (sx + RIB), z = CROSS + j * (sz + RIB);
@@ -7850,6 +7959,8 @@ three/build/three.module.js:
     // Spiel im Schlitz (gesamt)
     slotDepth: 0,
     // 0 = automatisch
+    nurLed: false,
+    // „NUR LED“ vertieft in Schalen, Mulden und Füßen ohne Licht (nurled.js, seit 3.12)
     lightD: 41,
     // Mulde für LED-Teelichter bis Ø 40 mm
     lights: 0,
@@ -7913,6 +8024,7 @@ three/build/three.module.js:
     image: { lift: 1, visible: true },
     stand: "saeule",
     lightComp: 0.5,
+    nurLed: true,
     lid: true,
     repeatAuto: true,
     seamBar: true
@@ -7932,14 +8044,14 @@ three/build/three.module.js:
   var BRIM_WIDE = 8;
   var TALL = 150;
   var both = (v) => `${v},${v}`;
-  function lithoPrint(p, size) {
+  function lithoPrint(p, size2) {
     const flat = p.shape === "flach";
-    const tall = flat && size[2] > TALL;
+    const tall = flat && size2[2] > TALL;
     const narrow = flat && p.contour === "herz" && p.holder === "keine";
-    const foot2 = Math.max(size[0], size[1]);
+    const foot2 = Math.max(size2[0], size2[1]);
     const brim = Math.max(BRIM, Math.min(tall || narrow ? BRIM_WIDE : BRIM, Math.floor((BED - 4 - foot2) / 2)));
     const walls = p.fill === "fuellung" ? 2 : Math.min(12, Math.max(3, Math.ceil(p.frameT / (2 * WALL_W) - 1e-9)));
-    const slowdown = p.shape !== "zylinder" && size[2] > SLOWDOWN.startH;
+    const slowdown = p.shape !== "zylinder" && size2[2] > SLOWDOWN.startH;
     const settings = {
       layer_height: "0.12",
       wall_loops: String(walls),
@@ -8047,6 +8159,7 @@ three/build/three.module.js:
       p.holderColor = alt[0];
       p.holderColorName = alt[1];
     }
+    p.nurLed = !!p.nurLed;
     p.eyelet = !!p.eyelet;
     p.topRing = !!p.topRing;
     p.lid = !!p.lid;
@@ -8407,10 +8520,11 @@ three/build/three.module.js:
     if (p.holder === "bilderrahmen") return buildFrame(MF, p);
     const parts = [], notes = [];
     const column = p.stand === "saeule" && plan.lights.length > 0;
-    const common = { frameT: p.frameT, clearance: p.clearance, slotDepth: L.slotDepth, lightD: p.lightD, count: p.lights };
+    const common = { frameT: p.frameT, clearance: p.clearance, slotDepth: L.slotDepth, lightD: p.lightD, count: p.lights, mark: p.nurLed };
     const add = (st, key = "halter", assembly = M.identity()) => {
       parts.push({ key, name: st.name, mesh: st.mesh, assembly, info: st });
       if (st.noLight) notes.push(st.noLight);
+      if (key === "halter" && p.nurLed && !st.mark) notes.push("„NUR LED“ hat auf dieser kleinen Halterung keinen Platz. Bitte einen festen Aufkleber anbringen.");
     };
     let lift;
     if (L.kind === "flach") {
@@ -8489,7 +8603,8 @@ three/build/three.module.js:
       p.rahmenFuss,
       p.ledGap,
       p.ledT,
-      p.ledPlug
+      p.ledPlug,
+      p.nurLed
     ]);
     if (p.holder !== "keine" && MF && opts.holders !== false) {
       let h = cache && cache.get(hkey);
@@ -8520,21 +8635,21 @@ three/build/three.module.js:
     });
     for (const h of holderParts) parts.push({ ...h, filament: h.filament || 2 });
     const vol = volume(litho);
-    const size = [lb[3] - lb[0], lb[4] - lb[1], lb[5] - lb[2]];
-    const print = lithoPrint(p, size);
-    if (size[0] > BED - 2 * print.brim || size[1] > BED - 2 * print.brim) warnings.push(`Die Lithophanie ist mit ${fmt(Math.max(size[0], size[1]))} mm zu breit für die Druckplatte (256 mm, davon ${print.brim} mm Rand je Seite).`);
-    if (size[2] > MAX_H) warnings.push(`Die Lithophanie ist ${fmt(size[2])} mm hoch – der P1S druckt höchstens 250 mm.`);
+    const size2 = [lb[3] - lb[0], lb[4] - lb[1], lb[5] - lb[2]];
+    const print = lithoPrint(p, size2);
+    if (size2[0] > BED - 2 * print.brim || size2[1] > BED - 2 * print.brim) warnings.push(`Die Lithophanie ist mit ${fmt(Math.max(size2[0], size2[1]))} mm zu breit für die Druckplatte (256 mm, davon ${print.brim} mm Rand je Seite).`);
+    if (size2[2] > MAX_H) warnings.push(`Die Lithophanie ist ${fmt(size2[2])} mm hoch – der P1S druckt höchstens 250 mm.`);
     for (const h of holderParts) {
       const s = h.info.size;
       if (s[0] > BED - 4 || s[1] > BED - 4) warnings.push(`${partLabel(h.name)} ist mit ${fmt(Math.max(s[0], s[1]))} mm zu groß für die Druckplatte (256 mm).`);
     }
-    const ratio = size[2] / Math.max(1e-6, Math.min(size[0], size[1]));
+    const ratio = size2[2] / Math.max(1e-6, Math.min(size2[0], size2[1]));
     if (print.tall) warnings.push(`Hohe flache Lithophanie: Damit sie beim stehenden Druck nicht schwingt, hat die Projektdatei ${print.brim} mm Rand (Brim) und druckt ab ${SLOWDOWN.startH / 10} cm Höhe langsamer (ab ${SLOWDOWN.endH / 10} cm höchstens ${SLOWDOWN.endV} mm/s) – der Druck dauert dadurch länger.`);
     if (L.kind === "flach" && p.contour === "herz" && p.holder === "keine") warnings.push(`Das Herz steht beim Druck auf einer schmalen Kante – in der Projektdatei sind ${print.brim} mm Rand (Brim) eingestellt.`);
     const info = {
       kind: L.kind,
       res,
-      size,
+      size: size2,
       volume: vol,
       grams: vol / 1e3 * DENSITY_PLA,
       tris: litho.idx.length / 3,
@@ -8552,6 +8667,8 @@ three/build/three.module.js:
         return { name: h.name, size: h.info.size, volume: v, grams: v / 1e3 * (h.filament === 1 ? DENSITY_PLA : DENSITY_MATTE) * (h.info.fill || (h.key === "ring" ? 0.9 : 0.47)) };
       }),
       hasTealight: lights.length > 0,
+      ledMark: (holderParts.find((h) => h.key === "halter") || { info: {} }).info.mark || null,
+      // {where, cap}: „NUR LED“ eingeprägt
       frame: led ? frameFacts(p) : null,
       light: led ? { top: field.top, low: field.low, mean: field.mean, max: field.max, led: true } : field && lights.length ? {
         top: field.top,
@@ -8643,16 +8760,16 @@ three/build/three.module.js:
     return out;
   }
   async function packEntry(source, compress) {
-    let crc = 0, size = 0;
+    let crc = 0, size2 = 0;
     if (!compress || !hasDeflate()) {
       const parts = [];
       for (const ch of source) {
         const b = typeof ch === "string" ? enc.encode(ch) : ch;
         crc = crc32Update(crc, b);
-        size += b.length;
+        size2 += b.length;
         parts.push(b);
       }
-      return { data: concat(parts, size), crc, size, method: 0 };
+      return { data: concat(parts, size2), crc, size: size2, method: 0 };
     }
     const cs = new CompressionStream("deflate-raw");
     const writer = cs.writable.getWriter();
@@ -8670,12 +8787,12 @@ three/build/three.module.js:
     for (const ch of source) {
       const b = typeof ch === "string" ? enc.encode(ch) : ch;
       crc = crc32Update(crc, b);
-      size += b.length;
+      size2 += b.length;
       await writer.write(b);
     }
     await writer.close();
     await pump;
-    return { data: concat(out, outLen), crc, size, method: 8 };
+    return { data: concat(out, outLen), crc, size: size2, method: 8 };
   }
   var ZipWriter = class {
     constructor() {
@@ -8906,7 +9023,7 @@ three/build/three.module.js:
     const rels = [], compXml = [], buildXml = [], cfgObjXml = [], assembleXml = [];
     const plateInst = plates.map(() => []);
     for (let k = 1; k <= objects.length; k++) {
-      const { pi, o, oid, pids, c, size, zmin } = objects[k - 1];
+      const { pi, o, oid, pids, c, size: size2, zmin } = objects[k - 1];
       const sub = `3D/Objects/object_${k}.model`;
       rels.push(sub);
       const comps = [], partsCfg = [];
@@ -8968,7 +9085,7 @@ three/build/three.module.js:
 ` + partsCfg.join("") + "  </object>\n"
       );
       plateInst[pi].push(oid);
-      stats.objects.push({ plate: pi + 1, name: o.name, id: oid, parts: pids, size: size.map((s) => Math.round(s * 100) / 100), pos: [tx, ty] });
+      stats.objects.push({ plate: pi + 1, name: o.name, id: oid, parts: pids, size: size2.map((s) => Math.round(s * 100) / 100), pos: [tx, ty] });
     }
     const meta = {
       "Application": `BambuStudio-${APP_VERSION}`,
@@ -9899,7 +10016,7 @@ three/build/three.module.js:
     lines.push("## Hinweise", "");
     for (const w of model.warnings) lines.push(`- ${w}`);
     if (info.frame) lines.push("- **Wärme:** Leuchtplatten dieser Art können bis etwa 70 °C warm werden, PLA wird ab 55–60 °C weich. Schlitze und Aussparungen hinten frei lassen, nicht in ein enges Regalfach stellen. Beim ersten Gerät nach einer Stunde prüfen, ob die Auflagen im Lichtkasten warm und weich werden.", "- Verkauft wird der Rahmen ohne Leuchtplatten, Kabel und Netzteil.");
-    else lines.push("- **Nur LED-Teelichter – keine echten Kerzen.** PLA wird ab etwa 55–60 °C weich und ist brennbar. Ohne Leuchtmittel und Batterien verkaufen.");
+    else lines.push("- **Nur LED-Teelichter – keine echten Kerzen.** PLA wird ab etwa 55–60 °C weich und ist brennbar. Ohne Leuchtmittel und Batterien verkaufen." + (info.ledMark ? " In der Halterung steht vertieft „NUR LED“." : p.holder !== "keine" ? " In dieser Halterung steht kein Hinweis: „NUR LED“ als festen Aufkleber anbringen." : ""));
     lines.push("- Das Foto stammt vom Kunden: Rechte am Bild bestätigen lassen, Foto und Dateien nach Abschluss des Auftrags löschen (Löschfrist).");
     lines.push("- Personalisierte Ware nach Kundenfoto ist in der Regel vom Widerrufsrecht ausgenommen (Wissensspeicher 03).");
     lines.push("");

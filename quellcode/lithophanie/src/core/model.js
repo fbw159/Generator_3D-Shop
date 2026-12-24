@@ -78,6 +78,7 @@ export const DEFAULTS = {
   podest: 0,           // Zylinder: Teelicht erhöht (mm)
   clearance: 0.45,     // Spiel im Schlitz (gesamt)
   slotDepth: 0,        // 0 = automatisch
+  nurLed: false,       // „NUR LED“ vertieft in Schalen, Mulden und Füßen ohne Licht (nurled.js, seit 3.12)
   lightD: 41,          // Mulde für LED-Teelichter bis Ø 40 mm
   lights: 0,           // Anzahl Teelichter (0 = automatisch)
   stand: 'mulde',      // flach und gebogen: Teelicht in der Mulde im Sockel (bis 3.7) oder auf einer 'saeule'
@@ -108,7 +109,7 @@ export const DEFAULTS = {
  */
 export const NEW_PHOTO = {
   image: { lift: 1, visible: true },
-  stand: 'saeule', lightComp: 0.5,
+  stand: 'saeule', lightComp: 0.5, nurLed: true,
   lid: true, repeatAuto: true, seamBar: true,      // nur Lampe: Der Steg trennt die Bilder und verdeckt die Drucknaht
 };
 
@@ -254,7 +255,7 @@ export function normalize(p0) {
   // Halterungsfarben bis 2.9.3 (PLA Basic, die Rollen gibt es nicht mehr) -> Farbe der Standardpalette
   const alt = OLD_HOLDER[p.holderColor.toUpperCase()];
   if (alt) { p.holderColor = alt[0]; p.holderColorName = alt[1]; }
-  p.eyelet = !!p.eyelet; p.topRing = !!p.topRing; p.lid = !!p.lid; p.seamBar = !!p.seamBar; p.repeatAuto = !!p.repeatAuto;
+  p.nurLed = !!p.nurLed; p.eyelet = !!p.eyelet; p.topRing = !!p.topRing; p.lid = !!p.lid; p.seamBar = !!p.seamBar; p.repeatAuto = !!p.repeatAuto;
   p.fill = FILL_MODES[p.fill] ? p.fill : DEFAULTS.fill;
   const im = p.image;
   const inum = (k, lo, hi) => { let v = toNum(im[k]); if (!isFinite(v)) v = DEFAULTS.image[k]; im[k] = Math.min(hi, Math.max(lo, v)); };
@@ -593,10 +594,11 @@ export function buildHolders(p, L, MF, plan = lightPlan(p, L)) {
   if (p.holder === 'bilderrahmen') return buildFrame(MF, p);
   const parts = [], notes = [];
   const column = p.stand === 'saeule' && plan.lights.length > 0;
-  const common = { frameT: p.frameT, clearance: p.clearance, slotDepth: L.slotDepth, lightD: p.lightD, count: p.lights };
+  const common = { frameT: p.frameT, clearance: p.clearance, slotDepth: L.slotDepth, lightD: p.lightD, count: p.lights, mark: p.nurLed };
   const add = (st, key = 'halter', assembly = M.identity()) => {
     parts.push({ key, name: st.name, mesh: st.mesh, assembly, info: st });
     if (st.noLight) notes.push(st.noLight);
+    if (key === 'halter' && p.nurLed && !st.mark) notes.push('„NUR LED“ hat auf dieser kleinen Halterung keinen Platz. Bitte einen festen Aufkleber anbringen.');
   };
   let lift;
   if (L.kind === 'flach') {
@@ -661,7 +663,7 @@ export function buildModel(p0, gray, MF, opts = {}) {
   const hkey = JSON.stringify([p.shape, p.holder, p.contour, p.width, p.height, p.diameter, p.angle, p.frameT,
     p.frameW, p.clearance, L.slotDepth, p.lightD, p.podest, p.topRing, p.lid, p.cornerRadius, p.lights,
     p.stand, p.flameUp, p.flameDist, p.flameBack, p.flameNear, p.flameFar, p.tilt,
-    p.rahmen, p.quer, p.rahmenFuss, p.ledGap, p.ledT, p.ledPlug]);
+    p.rahmen, p.quer, p.rahmenFuss, p.ledGap, p.ledT, p.ledPlug, p.nurLed]);
   if (p.holder !== 'keine' && MF && opts.holders !== false) {
     let h = cache && cache.get(hkey);
     if (!h) {
@@ -713,6 +715,7 @@ export function buildModel(p0, gray, MF, opts = {}) {
       return { name: h.name, size: h.info.size, volume: v, grams: v / 1000 * (h.filament === 1 ? DENSITY_PLA : DENSITY_MATTE) * (h.info.fill || (h.key === 'ring' ? 0.9 : 0.47)) };
     }),
     hasTealight: lights.length > 0,
+    ledMark: (holderParts.find((h) => h.key === 'halter') || { info: {} }).info.mark || null,      // {where, cap}: „NUR LED“ eingeprägt
     frame: led ? frameFacts(p) : null,
     light: led ? { top: field.top, low: field.low, mean: field.mean, max: field.max, led: true } : field && lights.length ? { top: field.top, low: field.low, mean: field.mean, max: field.max, n: lights.length, z: plan.lights[0].flame[2],
       d: L.kind === 'flach' ? plan.lights[0].flame[1] : L.geo.R + (L.kind === 'bogen' ? plan.lights[0].flame[1] : 0), tilt: plan.lights[0].tilt } : null,

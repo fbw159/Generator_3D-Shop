@@ -97,6 +97,10 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 
 ## Erledigt
 
+- **24.12.2026:** Version 3.12 (interne Fassung und Kundenversion) – **„NUR LED“ in den Halterungen der Lithophanie** (Go von Finn, aus der Prüfung der Produktsicherheit):
+  - Vertieft im Boden jeder Schale und Mulde, bei Füßen ohne Licht hinter dem Bild und von hinten zu lesen (`lithophanie/src/core/nurled.js`). Der Bilderrahmen braucht es nicht, dort passt keine Kerze hinein.
+  - Intern ein Häkchen unter „Halterung und Licht“, bei neuen Fotos an. In der Kundenversion immer an, die Zusammenfassung nennt es.
+  - Aufträge bis 3.11 bleiben ohne (Feld `nurLed` fehlt); die Anleitung im Auftragsordner erinnert dann an einen Aufkleber. Neu: `test_nurled`, vier weitere Fälle in `alte_auftraege.json`.
 - **24.12.2026:** Version 3.11 (interne Fassung und Kundenversion) – **Lampe und Bilderrahmen auch in der Kundenversion** (Finn: „Immer in beiden, zum Start ändern wir das sonst zur Not“). Neues wird nicht mehr bis zum Testdruck ausgeblendet. Sonst unverändert.
 - **24.12.2026:** Version 3.10 (interne Fassung und Kundenversion) – **Lampe umgebaut** (Frage von Finn am 23.12.2026, ob die runde Lampe überhaupt etwas taugt, danach sein Go; noch nicht gedruckt):
   - **Das Problem:** Das Foto lief einmal um den Zylinder. Von vorn sieht man davon nur etwa ein Drittel gut, bei Hochformat war meist mehr als die Hälfte abgeschnitten. Oben kamen 12 bis 19 % des hellsten Lichts an.

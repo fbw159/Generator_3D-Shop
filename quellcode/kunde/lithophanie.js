@@ -296,6 +296,7 @@ function summary(p, model) {
   let halter = p.holder === 'keine' ? 'ohne Halterung' : p.holder === 'lampensockel' ? `Lampensockel in ${col.label}, Deckel in Weiß` : `${HALTER[p.holder][0]} in ${col.label}`;
   if (imRahmen(p)) halter += `, ${p.width === p.height ? 'quadratisch' : p.quer ? 'quer' : 'hoch'}, mit Fuß und Aufhänger, ohne Leuchtplatten`;
   if (n) halter += `, ${n === 1 ? 'Platz für ein LED-Teelicht' : `Platz für ${n} LED-Teelichter`}`;
+  if (model.info.ledMark) halter += ', „NUR LED“ eingeprägt';
   return [
     ['Produkt', 'Lithophanie'],
     ['Foto', `${S.srcName} (${S.srcW} × ${S.srcH} Pixel)${strongLift() ? ', aufgehellt' : ''}`],
