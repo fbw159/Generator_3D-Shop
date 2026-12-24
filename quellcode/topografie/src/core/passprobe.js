@@ -1,11 +1,13 @@
 // passprobe.js – kleiner Testdruck für die Strecke zum Einschieben (einlage.js): ein Block mit vier Nuten, die sich nur im Spiel
 // unterscheiden, und vier gleiche Streifen. Wo der Streifen fest sitzt und sich noch eindrücken lässt, stimmt das Spiel –
 // diese Zahl kommt in die Feineinstellungen der Strecke. Platte 1: Block (Land), Platte 2: Streifen (Rot), beide einfarbig.
+// Unten dasselbe für die Klammern und Aufhänger der Karten ohne Rahmen (klammer.js).
 import * as G from '../../../stadtkarte/src/core/geo.js';
 import { textStraight } from '../../../stadtkarte/src/core/text.js';
 import { layoutPlate } from '../../../stadtkarte/src/core/platte.js';
 import { make3mf } from '../../../stadtkarte/src/core/export.js';
 import { insertShapes, EINLAGE } from './einlage.js';
+import { KLAMMER, POCKET_BASE, clipSolid, hangerSolid, clipPocket, hangerPocket, pocketLevels, pocketsAt } from './klammer.js';
 import { withDefaults, VERSION } from './proj.js';
 
 export const PASSPROBE = { play: [0.1, 0.15, 0.2, 0.25], w: 70, h: 56, sole: 1.2, top: 9, pitch: 12.5 };
@@ -43,7 +45,46 @@ export function buildFitTest(pIn) {
   return { plates, assembled: [], warnings, params: { ...p, name: 'Passprobe Strecke' }, meta: { version: VERSION, ratio: 0 } };
 }
 
-export function fitTestFile(pIn) {
+// ---------------------------------------------------------------------------
+// Klammern und Aufhänger (klammer.js)
+// ---------------------------------------------------------------------------
+export const KLICKPROBE = { clip: [0.1, 0.15, 0.2, 0.25, 0.3], hanger: [0.1, 0.2, 0.3] };
+
+/**
+ * Zwei Blöcke wie Stücke einer Karte: Der große hat die Tasche für den Aufhänger und eine halbe für die Klammer, der kleine die
+ * andere Hälfte – mit einer Klammer werden sie verbunden. Dazu Klammern und Aufhänger, die sich nur im Spiel unterscheiden (die
+ * Zahl steht darauf). Platte 1: Blöcke in Sockelfarbe, Platte 2: die kleinen Teile in PLA Basic.
+ */
+export function buildClickTest(pIn) {
+  const p = withDefaults({ mount: { hanger: true }, frame: { enabled: false } }), K = KLAMMER, T = POCKET_BASE, warnings = [];
+  const block = (h, y, pockets) => {
+    const cs = G.rect2(40, h, 0, y), lv = [...new Set([0, 0.2, 0.4, T, ...pocketLevels(pockets)])].sort((a, b) => a - b), stack = [];
+    for (let i = 0; i + 1 < lv.length; i++) {
+      const z = (lv[i] + lv[i + 1]) / 2, base = z < 0.4 ? G.offset2(cs, z < 0.2 ? -0.4 : -0.2, 'Miter') : cs, hole = pocketsAt(pockets, z);
+      stack.push([lv[i], lv[i + 1], hole ? G.diff2(base, hole) : base]);
+    }
+    return G.stack3(stack);
+  };
+  // Fuge bei y = 0: die Blöcke sind dort wie die Karten je GAP schmaler
+  const clip = clipPocket(0, 0), big = block(56, 28 + K.GAP, [clip, hangerPocket(0, 40)]), small = block(26, -13 - K.GAP, [clip]);
+  const txt = (v) => v.toFixed(2).replace('.', ','), row = (list, w) => G.union3(list.map((m, i) => G.translate3(m, i * w, 0, 0)));
+  const plates = [
+    { name: 'Blöcke', objects: [{ name: 'Block groß', parts: [{ key: 'base', name: 'Block mit beiden Taschen', slot: p.slots.base, mesh: big }] }, { name: 'Block klein', parts: [{ key: 'base', name: 'Block mit einer halben Tasche', slot: p.slots.base, mesh: small }] }] },
+    { name: 'Klammern und Aufhänger', objects: [
+      { name: 'Klammern', parts: [{ key: 'clip', name: `Klammern ${KLICKPROBE.clip.map(txt).join(' / ')}`, slot: p.slots.clip, mesh: row(KLICKPROBE.clip.map((v) => clipSolid(v, txt(v))), 25) }] },
+      { name: 'Aufhänger', parts: [{ key: 'hanger', name: `Aufhänger ${KLICKPROBE.hanger.map(txt).join(' / ')}`, slot: p.slots.clip, mesh: row(KLICKPROBE.hanger.map((v) => hangerSolid(v, txt(v))), 37) }] },
+    ] },
+  ];
+  for (const pl of plates) {
+    for (const o of pl.objects) o.bbox = G.bbox3(o.parts[0].mesh);
+    Object.assign(pl, { swaps: { swaps: 0, purgeMM3: 0, maxColorsInLayer: 1, perLayer: [], lastSwapLayer: -1 }, primeTower: false, tower: null, towerRib: null, towerNarrow: null });
+    layoutPlate(pl, warnings);
+  }
+  return { plates, assembled: [], warnings, params: { ...p, name: 'Passprobe Klammern' }, meta: { version: VERSION, ratio: 0 } };
+}
+
+export function fitTestFile(pIn, kind = 'strecke') {
+  if (kind === 'klick') return make3mf(buildClickTest(pIn), null, { title: 'Passprobe Klammern', description: `Passprobe für Klammern und Aufhänger der Karten ohne Rahmen. Auf jedem Teil steht sein Spiel je Seite (mm). Die Zahl, bei der es hörbar einklickt und fest sitzt, im Generator eintragen: Rahmen und Aufhängen, Feineinstellungen, Spiel.` });
   const r = buildFitTest(pIn);
   return make3mf(r, null, { title: 'Passprobe Strecke', description: `Passprobe für die Strecke zum Einschieben: Block mit vier Nuten (Spiel je Seite ${PASSPROBE.play.map((v) => String(v).replace('.', ',')).join(' / ')} mm) und vier gleiche Streifen. Die Zahl, bei der der Streifen fest sitzt und sich noch eindrücken lässt, im Generator eintragen: Strecke, Feineinstellungen, Spiel.` });
 }

@@ -130,10 +130,10 @@ function touching(cs, body, minArea) {
 /**
  * Grundrisse von Streifen und Nut. lines: [{ pts }] in mm (geglättet), marks: Konturen von Start und Ziel, w: Breite,
  * play: Spiel je Seite, noses: Klemmnasen, inner: Kartenfläche, framed: liegt ringsum ein Rahmen?, taken: Fläche der
- * Markierung (dort läuft keine Nut).
+ * Markierung (dort läuft keine Nut), cut: so viel hört der Streifen am Kartenrand früher auf (mehrere Karten: Fuge).
  * Rückgabe: { strip, sole (unterste Schichten), noses, groove, spots } oder null, wenn nichts übrig bleibt.
  */
-export function insertShapes({ lines, marks = [], w, play, noses = true, inner, framed = true, taken = null }) {
+export function insertShapes({ lines, marks = [], w, play, noses = true, inner, framed = true, cut = 0, taken = null }) {
   const E = EINLAGE;
   const body = G.poly2([...strokeContours(lines.map((l) => ({ pts: l.pts, w }))), ...marks], 'NonZero');
   if (G.inter2(body, inner).isEmpty()) return null;
@@ -145,7 +145,8 @@ export function insertShapes({ lines, marks = [], w, play, noses = true, inner, 
   // Außerhalb der Karte läuft die Strecke weiter – sonst bekäme der Streifen am Rand eine Rundung
   wide = G.union2([wide, grow(body, play, 'Round', 32)]);
   let strip = grow(wide, -play, 'Round', 32);
-  strip = G.inter2(strip, framed ? grow(inner, -play, 'Miter') : inner);
+  const rand = framed ? grow(inner, -play, 'Miter') : cut > 0 ? grow(inner, -cut, 'Miter') : inner;
+  strip = G.inter2(strip, rand);
   if (taken && !taken.isEmpty()) strip = G.diff2(strip, grow(taken, play, 'Round', 32));
   strip = G.clean2(open(strip, E.THIN, 24), E.PIECE);
   if (strip.isEmpty()) return null;
@@ -165,7 +166,7 @@ export function insertShapes({ lines, marks = [], w, play, noses = true, inner, 
       list.push(nose); n++;
     }
     // in engen Bögen und an Kreuzungen nie weiter als NOSE über den Rand des Streifens
-    if (list.length) grip = G.inter2(G.inter2(G.union2(list), grow(strip, E.NOSE, 'Round', 24)), inner);
+    if (list.length) grip = G.inter2(G.inter2(G.union2(list), grow(strip, E.NOSE, 'Round', 24)), cut > 0 ? rand : inner);
     if (taken && !taken.isEmpty()) grip = G.diff2(grip, grow(taken, play, 'Round', 32));
   }
   return { strip, sole, noses: grip, groove, spots: n };

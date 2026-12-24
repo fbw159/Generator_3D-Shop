@@ -7,8 +7,18 @@ import { fmtInt, fmtFactor, fmtHeights } from './proj.js';
 export const GENERATOR = 'Topografie-Generator';
 export { makeStlFiles, zipFiles, meshesOf };
 
+/**
+ * Ein Sockel mit Taschen (klammer.js) ist dicker als alle Karten, an denen die Zeitformel geeicht ist – sie macht den Druck dann
+ * kürzer statt länger. Mit PrusaSlicer gemessen (drei Karten, 24.12.2026): 13 bis 15 Minuten mehr, nicht 10 bis 14 weniger.
+ */
+const THICK_S = 0.019; // s je mm³ Sockel über dem eingestellten
 export function reportOf(result) {
-  return makeReport(result, { generator: GENERATOR });
+  const rep = makeReport(result, { generator: GENERATOR }), m = result.meta, p = result.params;
+  if (m.clips || (m.hangers || []).length) for (const [i, pl] of rep.plates.entries()) if (/^Topografie/.test(pl.name)) {
+    const b = result.plates[i].objects[0].bbox, box = (b[3] - b[0]) * (b[4] - b[1]), area = box * ({ hex: 0.75, circle: Math.PI / 4 }[p.shape] || 1);
+    pl.time_s += Math.round(THICK_S * Math.max(0, m.base - p.relief.base) * area);
+  }
+  return rep;
 }
 
 /** Titel und Beschreibung für die Projektdatei. */

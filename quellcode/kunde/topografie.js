@@ -5,15 +5,17 @@
 // Gebirge) weniger oder mehr Fels und Schnee, sofort in der Ansicht zu sehen.
 // Eine Farbauswahl gibt es nicht: Rahmen, Sockel und Schnee sind weiß, Gewässer, Schrift und Markierung
 // marineblau, Land grün, Fels grau; eine eigene Strecke (GPX) wird als roter Streifen einzeln gedruckt und in eine Nut im
-// Relief eingesetzt (einlage.js). Alles andere bleibt auf den Standardwerten und lässt sich im internen Generator nach dem Öffnen
+// Relief eingesetzt (einlage.js). Ohne Rahmen (seit 24.12.2026) hängt die Karte an einem Aufhänger, der hinten einklickt, und
+// mehrere Karten lassen sich nebeneinanderlegen (core/felder.js, klammer.js). Alles andere bleibt auf den Standardwerten und lässt sich im internen Generator nach dem Öffnen
 // des Auftrags ändern. Rechenweg, Datenabruf und Auftragsdatei kommen aus topografie/src/ui/engine.js.
-import { withDefaults, planGeometry, fmtCoord, fmtInt, fmtKm, fmtFactor, DEFAULTS, applyPalette, KEYHOLE_FRAME, GROUND_MIN, GROUND_MAX } from '../topografie/src/core/proj.js';
-import { reliefText, insertLines } from '../topografie/src/core/texte.js';
+import { withDefaults, planGeometry, fmtCoord, fmtInt, fmtKm, fmtFactor, DEFAULTS, applyPalette, isMulti, onMap, maxGround, KEYHOLE_FRAME, GROUND_MIN, GROUND_MAX } from '../topografie/src/core/proj.js';
+import { reliefText, insertLines, smallLines } from '../topografie/src/core/texte.js';
+import { tileable, cleanFields, MAX_FIELDS } from '../topografie/src/core/felder.js';
 import { trackStats } from '../topografie/src/core/gpx.js';
 import { printLines } from '../stadtkarte/src/core/druck.js';
 import { TopoPreview, zonesNow, bindDock } from '../topografie/src/ui/vorschau.js';
 import { produkt } from '../gemeinsam/produkte.js';
-import { parseCoords, searchPlaces, needsNarrow, narrowHit, widthForBbox, readGpx, fitToTrack, buildTopo, make3mfBytes, orderJson, modelReady, dropBuilt, dropFailed } from '../topografie/src/ui/engine.js';
+import { parseCoords, searchPlaces, needsNarrow, narrowHit, widthForBbox, readGpx, fitToTrack, centerOn, addField, removeField, looseText, buildTopo, make3mfBytes, orderJson, modelReady, dropBuilt, dropFailed } from '../topografie/src/ui/engine.js';
 import { TopoSucher } from './topo_sucher.js';
 import { FONT_FAMILY } from './sucher.js';
 import {
@@ -45,6 +47,7 @@ const S = {
   worker: null, built: null, builtParams: null, builtWorker: null, builtKey: null,
   live: null, // Raster des gezeigten Modells für die Sofortvorschau von Fels und Schnee (vorschau.js)
   busy: false, abort: null, search: null,
+  adding: false, // Karten anfügen: auf der Karte liegt ein + auf jedem freien Platz
   phase: 'gestalten', // 'gestalten' (Karte, Schritte 1–5) oder 'ansehen' (3D-Modell, Relief-Regler, Wunsch, Auftrag abschicken)
 };
 
@@ -64,15 +67,27 @@ function applySize() {
 }
 
 /**
- * Halterung: zum Aufhängen (Schlüssellöcher – der Rahmen ist dafür 7 mm dick und je nach Form bis 14 mm breit)
- * oder mit Standfüßen. Den Kreis gibt es nur zum Aufhängen (Standfüße brauchen eine gerade Unterkante).
+ * Rahmen und Halterung: 'wand' – Rahmen mit Schlüssellöchern (dafür 7 mm dick und je nach Form bis 14 mm breit), 'stehen' –
+ * Rahmen mit Standfüßen (nicht für den Kreis, sie brauchen eine gerade Unterkante), 'frei' – ohne Rahmen, hinten klickt ein
+ * Aufhänger ein. Nur ohne Rahmen gehen mehrere Karten nebeneinander.
  */
-function applyMount(feet) {
+function applyMount(art) {
   const p = S.params;
-  const stehen = !!feet && p.shape !== 'circle';
-  p.mount = { ...DEFAULTS.mount, keyholes: !stehen, feet: stehen };
-  p.frame = { ...DEFAULTS.frame, width: stehen ? FRAME_W : Math.max(FRAME_W, KEYHOLE_FRAME[p.shape] || FRAME_W) };
+  if (art === 'frei') {
+    p.mount = { ...DEFAULTS.mount, hanger: true };
+    p.frame = { ...DEFAULTS.frame, enabled: false };
+    p.fields = { ...DEFAULTS.fields, clips: !p.fields || p.fields.clips !== false, list: cleanFields(p.shape, p.fields && p.fields.list) };
+  } else {
+    const stehen = art === 'stehen' && p.shape !== 'circle';
+    p.mount = { ...DEFAULTS.mount, keyholes: !stehen, feet: stehen };
+    p.frame = { ...DEFAULTS.frame, width: stehen ? FRAME_W : Math.max(FRAME_W, KEYHOLE_FRAME[p.shape] || FRAME_W) };
+    p.fields = { ...DEFAULTS.fields, list: [] };
+    S.adding = false;
+  }
+  if (!tileable(p.shape)) S.adding = false;
+  applyPalette(p);
 }
+const mountOf = (p) => (!p.frame.enabled ? 'frei' : p.mount.feet ? 'stehen' : 'wand');
 
 function colorOf(slot) {
   const p = S.params;
@@ -92,7 +107,7 @@ function sizeLabel(shape, w) {
 
 // Ausschnitt: Regler logarithmisch von 1 km bis 6.000 km, Werte auf drei Stellen gerundet
 const round3 = (m) => { const k = 10 ** Math.max(1, Math.floor(Math.log10(m)) - 2); return Math.round(m / k) * k; };
-const clampGw = (m) => Math.max(GROUND_MIN, Math.min(GROUND_MAX, round3(m)));
+const clampGw = (m) => Math.max(GROUND_MIN, Math.min(S.params ? maxGround(S.params) : GROUND_MAX, round3(m)));
 const gwToSlider = (gw) => Math.round((1000 * Math.log(gw / GROUND_MIN)) / Math.log(GROUND_MAX / GROUND_MIN));
 const sliderToGw = (v) => clampGw(GROUND_MIN * (GROUND_MAX / GROUND_MIN) ** (v / 1000));
 const adjustText = (v) => (v > 0 ? `+${v} %` : v < 0 ? `−${Math.abs(v)} %` : 'Automatik');
@@ -117,12 +132,24 @@ function render() {
   $('#farb-text').innerHTML = `Gedruckt in <b>Weiß</b> mit <b>blauem</b> Wasser, <b>grünem</b> Land und <b>grauem</b> Fels im Hochgebirge – Schnee bleibt weiß.${track ? ' Ihre Strecke kommt in <b>Rot</b> dazu.' : ''}`;
   for (const b of $$('#formen .opt')) b.setAttribute('aria-pressed', String(b.dataset.v === p.shape));
   $('#groessen').innerHTML = SIZES.map(([k, name]) => `<button type="button" class="opt" data-v="${k}" aria-pressed="${k === S.size}">${name}<small>${sizeLabel(p.shape, widthOf(k, p.shape))}</small></button>`).join('');
-  const stand = p.mount.feet ? 'stehen' : 'wand';
+  const stand = mountOf(p), n = p.fields.list.length;
   for (const b of $$('#halt .opt')) {
     b.setAttribute('aria-pressed', String(b.dataset.v === stand));
     if (b.dataset.v === 'stehen') b.disabled = p.shape === 'circle';
   }
   $('#stehen-klein').textContent = p.shape === 'circle' ? 'nicht für den Kreis' : 'zum Hinstellen';
+  // Ohne Rahmen: mehrere Karten nebeneinander, Name nur auf der Rückseite
+  $('#mehrere').hidden = stand !== 'frei' || !tileable(p.shape);
+  $('#btn-mehr').textContent = S.adding ? 'Fertig' : n ? 'Karten ändern' : 'Karten anfügen';
+  $('#btn-mehr').classList.toggle('primary', S.adding);
+  $('#btn-eine').hidden = !n;
+  $('#verbunden').hidden = !n;
+  for (const b of $$('#verbunden .opt')) b.setAttribute('aria-pressed', String((b.dataset.v === 'ja') === (p.fields.clips !== false)));
+  $('#mehr-info').innerHTML = [n ? `<b>${n} Karten</b>, zusammen ${totalLabel(plan)}. Das Relief läuft über die Fugen weiter.` : S.adding ? '' : 'Sechsecke liegen wie Bienenwaben, Quadrate und Rechtecke wie Fliesen. Das Relief läuft über die Fugen weiter.',
+    S.adding ? (n >= MAX_FIELDS ? `Mehr als ${MAX_FIELDS} Karten gehen nicht. Mit × nehmen Sie eine weg.` : `Tippen Sie auf der Karte auf ein +${n ? ', mit × nehmen Sie eine Karte weg' : ''}.`) : ''].filter(Boolean).join(' ');
+  $('#text-frei').hidden = stand !== 'frei';
+  $('#text-rahmen').hidden = stand === 'frei';
+  if (document.activeElement !== $('#t-name')) $('#t-name').value = p.name || '';
   if (document.activeElement !== $('#t-oben')) $('#t-oben').value = p.text.top;
   if (document.activeElement !== $('#t-unten')) $('#t-unten').value = p.text.bottom;
   const sample = (p.text.top || p.name || 'Zugspitze').trim() || 'Zugspitze';
@@ -154,9 +181,25 @@ function render() {
   $('#fels').value = p.zones.shift;
   $('#fels-wert').textContent = shiftText(p.zones.shift);
   // Fußzeile
-  $('#fuss-was').textContent = `${SHAPES[p.shape]}, ${sizeLabel(p.shape, p.width)}`;
+  $('#fuss-was').textContent = `${n ? `${n} × ` : ''}${SHAPES[p.shape]}, ${sizeLabel(p.shape, p.width)}`;
   $('#fuss-wo').textContent = `${p.name || 'Ihr Gebiet'}, Ausschnitt ${fmtKm(p.groundWidth)}`;
   sucher.setParams(p, looks());
+  sucher.setAdding(S.adding);
+}
+
+/** Maße aller Karten zusammen: „35 × 34,6 cm“ */
+const totalLabel = (plan) => `${fmtNum(plan.total.w / 10, 1)} × ${fmtNum(plan.total.h / 10, 1)} cm`;
+
+/** Eine Karte kam dazu oder fiel weg. */
+function fieldsChanged() {
+  const p = S.params;
+  if (!isMulti(p)) p.fields.list = [];
+  applyPalette(p);
+  p.groundWidth = clampGw(p.groundWidth);
+  sucher.setParams(p, looks());
+  sucher.setSection(p.center, p.groundWidth);
+  checkMarker();
+  changed();
 }
 
 let saveTimer = null;
@@ -205,7 +248,6 @@ function pick(it) {
     narrowHit(it).then((m) => { if (S.search !== it) return; $('#treffer').innerHTML = ''; pick({ ...m, osm: null }); });
     return;
   }
-  p.center = { lat: +it.lat.toFixed(5), lon: +it.lon.toFixed(5) };
   p.mark.lat = null;
   p.mark.lon = null;
   if (it.short) {
@@ -214,6 +256,7 @@ function pick(it) {
   }
   const w = widthForBbox(p, it.bbox);
   if (w) p.groundWidth = clampGw(w);
+  centerOn(p, it);
   sucher.setSection(p.center, p.groundWidth);
   changed();
 }
@@ -240,7 +283,7 @@ function onSection(center, gw, done) {
   if (!done) return;
   // Die Webkarte ist am Äquator kleiner als im Norden: Beim Verschieben kann der Ausschnitt über die Grenzen
   // geraten (1 km bis 6.000 km) – dann zurück auf die Grenze zoomen, damit der Rahmen zeigt, was gedruckt wird
-  if (gw > GROUND_MAX * 1.002 || gw < GROUND_MIN * 0.998) sucher.setSection(p.center, p.groundWidth);
+  if (gw > maxGround(p) * 1.002 || gw < GROUND_MIN * 0.998) sucher.setSection(p.center, p.groundWidth);
   checkMarker();
   changed();
 }
@@ -264,6 +307,7 @@ function markerInside(p, m) {
   const r = pin ? 0.8 : half + 0.8;
   const pts = pin ? [[x - half, y], [x + half, y], [x - half, y + 2.9 * half], [x + half, y + 2.9 * half]] : [[x, y]];
   const inside = ([u, v]) => {
+    if (isMulti(p)) return onMap(plan, u, v, r);
     if (p.shape === 'circle') return Math.hypot(u, v) <= d.innerW / 2 - r;
     if (p.shape === 'hex') {
       const ap = d.innerH / 2 - r;
@@ -407,13 +451,14 @@ function showPhase() {
     if (window.matchMedia('(max-width: 980px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' });
   } else {
     sucher.invalidate();
-    hint('Karte verschieben und zoomen – was im Rahmen liegt, wird gedruckt.', 'Karte verschieben und zoomen', S.moved);
+    hint(`Karte verschieben und zoomen – was im ${S.params.frame.enabled ? 'Rahmen' : 'Ausschnitt'} liegt, wird gedruckt.`, 'Karte verschieben und zoomen', S.moved);
   }
 }
 
 /** „Weiter zur 3D-Ansicht“: Modell rechnen (falls nötig) und zeigen. */
 async function toView() {
   if (S.busy) return;
+  if (S.adding) { S.adding = false; render(); }
   if (stale() && !(await build())) return;
   S.phase = 'ansehen';
   showPhase();
@@ -519,7 +564,8 @@ function freeWorker() {
 /** Farben, wie sie dieses Modell wirklich hat (Fels und Schnee gibt es nur, wo das Gelände hoch genug ist). */
 function colorsText(p, m) {
   const z = (m && m.zones) || {};
-  const out = [`Weiß (Rahmen, Sockel${z.snow ? `, Schnee ab ${r10(z.snow.m)} m` : ''})`, 'Marineblau (Gewässer, Schrift, Markierung)', 'Grün (Land)'];
+  const framed = p.frame.enabled;
+  const out = [`Weiß (${framed ? 'Rahmen, ' : ''}Sockel${z.snow ? `, Schnee ab ${r10(z.snow.m)} m` : ''})`, `Marineblau (Gewässer, ${framed ? 'Schrift, ' : ''}Markierung)`, 'Grün (Land)'];
   if (z.rock) out.push(`Grau (Fels ab ${r10(z.rock.m)} m)`);
   if (m && m.insert) out.push('Rot (Strecke, einzeln gedruckt und eingesetzt)');
   return out.join(', ');
@@ -535,13 +581,14 @@ function summary(p) {
     ['Produkt', '3D-Reliefkarte'],
     ['Gebiet', `${p.name || 'ohne Namen'} (${p.center.lat.toFixed(5)}, ${p.center.lon.toFixed(5)})`],
     ['Ausschnitt', `${fmtKm(p.groundWidth)} breit, Maßstab 1:${fmtInt(plan.ratio)}`],
-    ['Form und Größe', `${SHAPES[p.shape]}, ${sizeLabel(p.shape, p.width)}`],
-    ['Halterung', p.mount.feet ? 'mit Standfüßen zum Hinstellen' : 'zum Aufhängen (Schlüssellöcher)'],
-    ['Beschriftung', text ? `${text} (${font})` : 'ohne'],
+    ['Form und Größe', isMulti(p) ? `${p.fields.list.length} Karten nebeneinander, je ${SHAPES[p.shape]}, ${sizeLabel(p.shape, p.width)}, zusammen ${totalLabel(plan)}` : `${SHAPES[p.shape]}, ${sizeLabel(p.shape, p.width)}`],
+    ...(isMulti(p) ? [['Verbindung', p.fields.clips !== false ? 'mit Klammern auf der Rückseite' : 'keine, einzelne Karten']] : []),
+    ['Halterung', !p.frame.enabled ? 'ohne Rahmen, zum Aufhängen (Aufhänger auf der Rückseite)' : p.mount.feet ? 'mit Rahmen und Standfüßen zum Hinstellen' : 'mit Rahmen zum Aufhängen (Schlüssellöcher)'],
+    ['Beschriftung', !p.frame.enabled ? 'nur auf der Rückseite' : text ? `${text} (${font})` : 'ohne'],
     ['Relief', `${m ? reliefText(m).replace(/^Relief /, '') : 'Automatik'}${p.relief.adjust ? `, Regler ${adjustText(p.relief.adjust)}` : ''}`],
     ...(p.zones.shift && hasPeaks(m) ? [['Fels und Schnee', `${shiftText(p.zones.shift)} als vorgeschlagen (Regler ${adjustText(p.zones.shift)})`]] : []),
     ['Farben', colorsText(p, m)],
-    ['Markierung', mk.enabled ? `${MARKS[mk.shape] || mk.shape}${mk.lat != null ? ` bei ${mk.lat.toFixed(5)}, ${mk.lon.toFixed(5)}` : ' in der Kartenmitte'}` : 'keine'],
+    ['Markierung', mk.enabled ? `${MARKS[mk.shape] || mk.shape}${mk.lat != null ? ` bei ${mk.lat.toFixed(5)}, ${mk.lon.toFixed(5)}` : isMulti(p) ? ` in der Mitte von Karte ${plan.tiles.find((t) => !t.at[0] && !t.at[1]).id}` : ' in der Kartenmitte'}` : 'keine'],
   ];
   if (m && m.gpx) rows.push(['Strecke', `${p.gpx.name || 'eigene Strecke'}, ${de(m.gpx.distKm, m.gpx.distKm < 100 ? 1 : 0)} km${m.gpx.up != null ? `, ${fmtInt(m.gpx.up)} m bergauf` : ''}`]);
   return rows;
@@ -568,7 +615,7 @@ async function submit() {
     const json = orderJson(S, p, true, info);
     const drucken = printLines(S.built.report, p);
     if (m.stand === 'feet') drucken.push('Standfüße links und rechts neben den unteren Text stecken.');
-    drucken.push(...insertLines(m, S.built.report));
+    drucken.push(...insertLines(m, S.built.report), ...smallLines(m, S.built.report));
     const pkg = packOrder(info, {
       mf, mfName: `${nummer}_Topografie_${fileSafe(p.name) || 'Karte'}.3mf`, json, png, credits: m.credits || [], hinweise: S.built.notes.intern,
       mfWhat: 'druckfertiges Projekt für Bambu Studio (P1S, Filamente, Platten und Druckeinstellungen vorbelegt)',
@@ -636,13 +683,17 @@ function restore() {
   if (p.mark.lat == null || p.mark.lon == null) { p.mark.lat = null; p.mark.lon = null; }
   p.text = { ...D.text, top: String(p.text.top || ''), bottom: String(p.text.bottom || ''), topManual: !!p.text.topManual, font: FONTS.some((f) => f[0] === p.text.font) ? p.text.font : 'fira-xb' };
   applySize();
-  applyMount(p.mount && p.mount.feet);
-  applyPalette(p);
+  applyMount(mountOf(p));
 }
 
 function init() {
   restore();
-  sucher = new TopoSucher($('#pane-karte'), { onChange: onSection, onMarker });
+  sucher = new TopoSucher($('#pane-karte'), {
+    onChange: onSection, onMarker,
+    onAdd: (at) => { addField(S.params, at); if (S.params.fields.list.length >= MAX_FIELDS) S.adding = false; fieldsChanged(); },
+    onRemove: (at) => { const t = looseText(removeField(S.params, at)); fieldsChanged(); if (t) toast(t, 5000); },
+    onDone: () => { S.adding = false; render(); },
+  });
   preview = new TopoPreview($('#view3d'));
   loadFonts();
   bindBusy();
@@ -659,9 +710,11 @@ function init() {
   $('#gw').addEventListener('change', () => { checkMarker(); changed(); });
   $('#formen').addEventListener('click', (e) => {
     const b = e.target.closest('.opt'); if (!b) return;
-    const feet = S.params.mount.feet;
-    S.params.shape = b.dataset.v; applySize(); applyMount(feet);
-    if (feet && !S.params.mount.feet) toast('Den Kreis gibt es zum Aufhängen – Standfüße brauchen eine gerade Unterkante.', 6000);
+    const art = mountOf(S.params), n = S.params.fields.list.length;
+    S.params.shape = b.dataset.v; applySize(); applyMount(art);
+    if (art === 'stehen' && !S.params.mount.feet) toast('Den Kreis gibt es zum Aufhängen – Standfüße brauchen eine gerade Unterkante.', 6000);
+    if (n && S.params.fields.list.length < n) toast('Mit dieser Form liegen die Karten anders – bitte fügen Sie sie neu an.', 6000);
+    if (n) { fieldsChanged(); return; }
     checkMarker(); changed();
   });
   $('#groessen').addEventListener('click', (e) => {
@@ -670,8 +723,21 @@ function init() {
   });
   $('#halt').addEventListener('click', (e) => {
     const b = e.target.closest('.opt'); if (!b || b.disabled) return;
-    applyMount(b.dataset.v === 'stehen'); checkMarker(); changed();
+    applyMount(b.dataset.v); checkMarker(); changed();
   });
+  $('#btn-mehr').addEventListener('click', () => {
+    S.adding = !S.adding;
+    render();
+    if (S.adding) $('#hinweis').classList.add('weg');
+    // am Handy liegt die Karte über der Leiste: zu ihr zurück, sonst sieht man die + nicht
+    if (S.adding && window.matchMedia('(max-width: 980px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  $('#btn-eine').addEventListener('click', () => { S.params.fields.list = []; S.adding = false; fieldsChanged(); });
+  $('#verbunden').addEventListener('click', (e) => {
+    const b = e.target.closest('.opt'); if (!b) return;
+    S.params.fields.clips = b.dataset.v === 'ja'; applyPalette(S.params); changed();
+  });
+  $('#t-name').addEventListener('input', (e) => { S.params.name = e.target.value; changed(); });
   $('#t-oben').addEventListener('input', (e) => {
     S.params.text.top = e.target.value;
     S.params.text.topManual = e.target.value.trim() !== '';   // von Hand: bleibt; geleert: wieder automatisch
@@ -722,7 +788,7 @@ function init() {
   if (crash) {
     toast(`Die letzte Berechnung${crash.gw ? ` (Ausschnitt ${fmtKm(crash.gw)})` : ''} ist nicht fertig geworden – vermutlich hat der Arbeitsspeicher dieses Geräts nicht gereicht. ${MEM_TIPP}`, 20000, true);
   }
-  window.__kunde = { S, build, submit, toView, toDesign, stale, sucher: () => sucher, preview: () => preview, pick, loadGpx, reliefChanged, felsChanged };
+  window.__kunde = { S, fieldsChanged, build, submit, toView, toDesign, stale, sucher: () => sucher, preview: () => preview, pick, loadGpx, reliefChanged, felsChanged };
 }
 
 document.addEventListener('DOMContentLoaded', init);

@@ -77,7 +77,7 @@ self.onmessage = async (ev) => {
       const r = buildModel(msg.params, null, msg.water || null, () => {}, null, { analyse: true });
       post({ type: 'landmasses', id: msg.id, ...r });
     } else if (msg.type === 'passprobe') {
-      const r = fitTestFile(msg.params);
+      const r = fitTestFile(msg.params, msg.kind);
       post({ type: 'file', id: msg.id, bytes: r.bytes }, [r.bytes.buffer]);
     } else if (msg.type === 'export3mf') {
       const r = projectFile(result, msg.thumbs || null);

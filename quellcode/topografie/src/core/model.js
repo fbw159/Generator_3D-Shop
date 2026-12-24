@@ -3,7 +3,11 @@
 // automatisch (relief.js), natürliche Farbgrenzen, Sockel und Rahmen weiß, Ergebnis im selben Format wie die
 // Stadtkarte (Platten, Objekte, Teile) – so gelten Vorschau, Prüfbericht, Projektdatei und Plattenbelegung für beide.
 //
-// Seit 24.12.2026: Fels und Schnee mit natürlichen Zungen (zonen.js), GPX-Strecke zum Einschieben in eine Nut (einlage.js).
+// Seit 24.12.2026: Fels und Schnee mit natürlichen Zungen (zonen.js), GPX-Strecke zum Einschieben in eine Nut (einlage.js),
+// Wellen auf großen Wasserflächen (wellen.js), mehrere Karten nebeneinander (felder.js), Klammern und Aufhänger (klammer.js).
+//
+// Mehrere Karten sind bis zum Schluss EINE: Höhen, Gewässer, Farbgrenzen und Wellen entstehen auf einem gemeinsamen Raster.
+// Erst dann wird je Karte ein Fenster daraus zum Körper („Karten bauen“) – an der Fuge passt deshalb alles zusammen.
 //
 // Aufbau (Z nach oben, Rückseite liegt auf dem Druckbett):
 //   0 … zW                 Sockel in Rahmenfarbe (Rückseite mit eingeprägtem Quellenhinweis); zW = base − 0,8 mm
@@ -25,12 +29,14 @@ import { layoutPlate } from '../../../stadtkarte/src/core/platte.js';
 import { outline, KEYHOLE, keyholeProfile, footProfile, FOOT, markerShape } from '../../../stadtkarte/src/core/shapes.js';
 import { inRing } from '../../../stadtkarte/src/core/umrisse.js';
 import { tilesCredit, licenseLine } from '../../../stadtkarte/src/core/quellen.js';
-import { planGeometry, nearLon, fmtCoord, fmtInt, fmtFactor, fmtHeights, VERSION } from './proj.js';
+import { planGeometry, nearLon, hasHanger, fmtCoord, fmtInt, fmtFactor, fmtHeights, VERSION } from './proj.js';
 import { makeSampler } from './sampler.js';
 import { fillGaps, gaussBlur, signedArea, simplifyLine, simplifyRing, clipRingLL, ringBoxLL, boxesHit, strokeContours, rasterize, contours, components } from './raster.js';
 import { terrainStats, autoRelief, bumpShare, belowSea, BELOW, lavaNear, lavaLine, zoneLines, naturalOffsets, zoneMask, ZONES, RELIEF } from './relief.js';
 import { ZONEN, LOOK, northCap, bands, zoneFeatures, pickZones, mixedLayers } from './zonen.js';
 import { EINLAGE, smoothPath, insertShapes, insertSolid } from './einlage.js';
+import { waveField, LOOK_WAVES } from './wellen.js';
+import { KLAMMER, POCKET_BASE, SCREW_Y, cleanPlay, clipSpots, hangerSpots, pocketsOf, pocketLevels, pocketsAt, clipSolid, hangerSolid, rowOf } from './klammer.js';
 import { trackStats, statLines } from './gpx.js';
 
 export { VERSION };
@@ -50,6 +56,7 @@ const MARK_PED = 0.4; // Plattform so weit über dem höchsten Geländepunkt dar
 const MARK_RISE = 4.0; // höchstens so weit über dem tiefsten Geländepunkt darunter (mm); am Steilhang sitzt sie dafür etwas im Hang
 const KEY_MIN_FRAME = 7.0; // Rahmenhöhe für Schlüssellöcher (Kanal 4,8 mm + 1,6 mm Decke + Rand)
 const BASE_MIN = 1.6; // dünnster Sockel bis zum Meeresspiegel (mm)
+const BEVEL = [0.4, 0.2]; // mehrere Karten: Die untersten zwei Schichten sind schmaler, sonst stoßen sich die Kanten an der Wulst (mm)
 // Kleine Seen über dem Rahmen bleiben seit 24.12.2026 in Landfarbe (Lennart): Jeder kostet sonst drei bis fünf Farbwechsel
 export const LAKE_BLUE = 20; // mm²: ab dieser Fläche auf der Karte ist ein See auch oben am Berg blau
 
@@ -228,6 +235,37 @@ function backText(lines, region, warnings) {
   return null;
 }
 
+/**
+ * Lageplan für die Rückseite: alle Karten verkleinert, diese ausgefüllt. Die Lage stimmt so, wie man die Karten von hinten
+ * sieht (man legt sie zum Verbinden auf das Gesicht); die Buchstaben sind deshalb einzeln gespiegelt. h: Höhe (mm).
+ */
+function planCS(shape, dims, list, me, h) {
+  const xs = list.map((t) => t.x), ys = list.map((t) => t.y), mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const s = Math.min(h / (Math.max(...ys) - Math.min(...ys) + dims.outerH), (2 * h) / (Math.max(...xs) - Math.min(...xs) + dims.outerW));
+  return G.union2(list.map((t, i) => {
+    const x = (t.x - mx) * s, y = (t.y - my) * s, cell = G.translate2(outline(shape, dims.outerW * s - 0.9, dims.outerH * s - 0.9, 0), x, y);
+    const cs = textStraight(t.id, 'fira-b', Math.max(2.2, 0.46 * dims.outerH * s), 0, 0, 0).cs, b = G.bounds2(cs);
+    const letter = G.translate2(G.mirrorX2(cs), x + (b[0] + b[2]) / 2, y - (b[1] + b[3]) / 2);
+    return i === me ? G.diff2(cell, letter) : G.union2([G.diff2(cell, G.offset2(cell, -0.7, 'Miter')), letter]);
+  }));
+}
+
+/** Rückseite einer Karte aus mehreren: Lageplan (plan: Höhe → Fläche), darunter die Zeilen. */
+function backPlan(lines, region, plan, warnings) {
+  const L = lines.filter((s) => s && s.trim());
+  if (!hasFont('fira-b')) return null;
+  const b = G.bounds2(region), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+  for (let cap = 3.0; cap >= 1.3; cap *= 0.93) {
+    const lh = cap * 1.75, hText = L.length * lh, hPlan = Math.max(16, 8 * cap), gap = 1.6 * cap, all = hText + gap + hPlan;
+    const text = G.mirrorX2(G.union2(L.map((s, i) => textStraight(s, 'fira-b', cap, 0, -(i + 0.5) * lh, 0.15).cs)));
+    const cs = G.union2([G.translate2(text, cx, cy - all / 2 + hText), G.translate2(plan(hPlan), cx, cy + all / 2 - hPlan / 2)]);
+    if (containedIn(cs, region, 0.001)) return cs;
+  }
+  warnings.push('Rückseitentext passt nicht und entfällt');
+  const cs = G.translate2(plan(16), cx, cy);
+  return containedIn(cs, region, 0.001) ? cs : null;
+}
+
 /** Fläche einer Knotenmaske (1 = innen) als CrossSection; die Grenze liegt mittig zwischen den Knoten bzw. bei F = 0. */
 function maskRegion(F, g, tol) {
   const { nx, ny } = g;
@@ -256,17 +294,25 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   const warnings = [];
   const fw = plan.frameW;
   const mount = p.mount || {};
+  const tiles = plan.tiles, multi = tiles.length > 1; // mehrere Karten nebeneinander (felder.js)
   water = water || {};
 
   // Umrisse und Rahmenhöhe zuerst: Schlüssellöcher brauchen einen mindestens 7 mm dicken Rahmen. Dann wächst
   // der Sockel mit – das Gelände sitzt immer gleich tief im Rahmen, und Rahmen (weiß) und Land (grün)
   // liegen nicht in zusätzlichen Schichten nebeneinander (jede solche Schicht ist ein Farbwechsel).
-  const innerCS = p.frame.enabled ? G.offset2(outline(p.shape, dims.outerW, dims.outerH, 2), -fw, 'Miter') : outline(p.shape, dims.outerW, dims.outerH, 1);
+  const cell2 = (t) => G.translate2(outline(p.shape, dims.outerW, dims.outerH, 0), t.x, t.y);
+  const innerCS = multi ? G.offset2(G.offset2(G.union2(tiles.map(cell2)), 0.02, 'Miter'), -0.02, 'Miter') // alle Karten zusammen, ohne Fugen
+    : p.frame.enabled ? G.offset2(outline(p.shape, dims.outerW, dims.outerH, 2), -fw, 'Miter') : outline(p.shape, dims.outerW, dims.outerH, 1);
   const outerCS = outline(p.shape, dims.outerW, dims.outerH, p.frame.enabled ? 2 : 1);
   let base = Math.max(BASE_MIN, q2(p.relief.base));
   let Zf = Math.max(q2(base + 0.6), q2(p.frame.height));
   let keyholes = [];
-  if ((mount.keyholes || mount.feet) && !p.frame.enabled) warnings.push('Schlüssellöcher und Standfüße brauchen den Rahmen – ohne Rahmen entfallen sie');
+  // Klammern zwischen den Karten und Aufhänger sitzen in Taschen auf der Rückseite: Dafür wird der Sockel dicker
+  const clips = multi && p.fields.clips !== false ? clipSpots(p.shape, dims.outerW, dims.outerH, tiles) : [];
+  const hangers = hasHanger(p) ? hangerSpots(p.shape, dims.outerH, tiles, clips.length > 0) : [];
+  if (clips.length || hangers.length) base = Math.max(base, POCKET_BASE);
+  if (multi && p.fields.clips !== false && !clips.length) warnings.push('Für Klammern sind die Karten zu klein – sie liegen nur nebeneinander');
+  if ((mount.keyholes || mount.feet) && !p.frame.enabled && !hangers.length) warnings.push('Schlüssellöcher und Standfüße brauchen den Rahmen – ohne Rahmen entfallen sie');
   if (p.frame.enabled && mount.keyholes) {
     keyholes = findKeyholes(outerCS, innerCS, p.shape, dims, fw);
     if (!keyholes.length) warnings.push('Rahmen zu schmal für Schlüssellöcher – Schlüssellöcher entfallen');
@@ -278,9 +324,10 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   // Raster
   progress('Höhenraster', 0.05);
   const c = plan.cell;
-  const marg = 3;
-  const nx = Math.ceil(dims.innerW / c) + 1 + 2 * marg, ny = Math.ceil(dims.innerH / c) + 1 + 2 * marg;
-  const g = { c, nx, ny, x0: -((nx - 1) * c) / 2, y0: -((ny - 1) * c) / 2 };
+  const marg = multi ? Math.ceil(5 / c) : 3; // breiter Rand: Glättung und Merkmale stimmen dann auch an den Fugen
+  const mx0 = multi ? (plan.box[0] + plan.box[2]) / 2 : 0, my0 = multi ? (plan.box[1] + plan.box[3]) / 2 : 0;
+  const nx = Math.ceil((multi ? plan.total.w : dims.innerW) / c) + 1 + 2 * marg, ny = Math.ceil((multi ? plan.total.h : dims.innerH) / c) + 1 + 2 * marg;
+  const g = { c, nx, ny, x0: mx0 - ((nx - 1) * c) / 2, y0: my0 - ((ny - 1) * c) / 2 };
   const N = nx * ny;
   const raw = new Float64Array(N);
   const latOf = new Float32Array(N);
@@ -310,7 +357,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   // Gewässer in mm
   progress('Gewässer', 0.12);
   const box = [g.x0, g.y0, g.x0 + (nx - 1) * c, g.y0 + (ny - 1) * c];
-  const boxCS = G.rect2(box[2] - box[0], box[3] - box[1]);
+  const boxCS = G.rect2(box[2] - box[0], box[3] - box[1], mx0, my0);
   const bbLL = plan.bbox; // [s, w, n, e]
   const padLon = (bbLL[3] - bbLL[1]) * 0.15 + 0.01, padLat = (bbLL[2] - bbLL[0]) * 0.15 + 0.01;
   const clipLL = [bbLL[1] - padLon, bbLL[0] - padLat, bbLL[3] + padLon, Math.min(89.9, bbLL[2] + padLat)]; // [w, s, e, n]
@@ -542,7 +589,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   // Höhen (mm) je Knoten
   const Z = new Float64Array(N);
   for (let q = 0; q < N; q++) Z[q] = base + LIFT + (elev[q] - lo) * k;
-  const zSea = base + (level - Math.min(level, lo)) * k; // Meeresspiegel: so weit über dem tiefsten Land, wie er wirklich liegt
+  let zSea = base + (level - Math.min(level, lo)) * k; // Meeresspiegel: so weit über dem tiefsten Land, wie er wirklich liegt
   const lakeInfo = [];
   lakes.forEach((lk) => {
     if (!lk.nodes.length) { lakeInfo.push(null); return; }
@@ -561,6 +608,23 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   for (let q = 0; q < N; q++) {
     if (label[q] === 1) Z[q] = zSea;
     else if (riverMask[q] && label[q] === 0) Z[q] = Math.max(base, Z[q] - DW);
+  }
+
+  // Wellen auf großen, ebenen Wasserflächen (wellen.js; dem.look, ältere Aufträge: nein). Z bleibt der ruhige Wasserspiegel –
+  // danach richten sich Ufer, Farbgrenzen, Markierung und Strecke –, Zw ist die Oberfläche, die gedruckt wird.
+  let Zw = Z, waves = 0;
+  if (p.water.waves === true || (p.water.waves !== false && dem && dem.look >= LOOK_WAVES)) {
+    const id = Int32Array.from(label, (v) => (v === 1 ? 1 : 0));
+    lakes.forEach((lk, i) => { if (lk.flat && !lk.plain) for (const q of lk.nodes) id[q] = 3 + i; });
+    const wf = waveField(g, id, inside);
+    if (wf) {
+      // Wasserspiegel auf eine ganze Schicht legen: Tal, Spiegel und Kamm sind dann je eine Schicht
+      const snap = (z) => Math.max(base, q2(z));
+      if (wf.on.has(1)) { zSea = snap(zSea); for (let q = 0; q < N; q++) if (label[q] === 1) Z[q] = zSea; }
+      lakes.forEach((lk, i) => { if (wf.on.has(3 + i)) for (const q of lk.nodes) Z[q] = snap(Z[q]); });
+      Zw = Float64Array.from(Z, (v, q) => v + wf.h[q]);
+      waves = wf.on.size;
+    }
   }
   let zTop = 0;
   for (let q = 0; q < N; q++) if (inside[q] && Z[q] > zTop) zTop = Z[q];
@@ -594,31 +658,30 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     if (outside > 0.05) warnings.push(`${Math.round(outside * 100)} % der Strecke liegen außerhalb der Karte – „Ausschnitt an Strecke anpassen“ hilft`);
     gpxStats = trackStats(track, sample);
     if (asInsert) insert = { lines, marks: cont.slice(strokes), w, play: Math.max(0, Math.min(0.6, Number.isFinite(+ins.play) ? +ins.play : 0.2)), rise: q2(Math.min(5, Number.isFinite(+ins.rise) ? +ins.rise : 0.8)), noses: ins.noses !== false };
+    if (asInsert) trackCS = G.empty2(); // nichts auf- oder eindrucken: Nut und Streifen entstehen je Karte (einlage.js)
   }
 
   // Markierung (Herz, Stern, Punkt, Pin) – ebene Plattform auf dem Gelände (siehe MARK_CAP)
-  let markCS = G.empty2(), markInfo = null;
+  let markCS = G.empty2(), markInfo = null, markZ = null;
   if (p.mark && p.mark.enabled) {
     const at = Number.isFinite(p.mark.lat) ? p.mark : p.center;
     const [mx, my] = proj.toMM(at.lat, at.lon);
     const shape = markerShape(p.mark.shape || 'heart', Math.max(4, p.mark.size || 10));
     markCS = G.inter2(G.translate2(shape, mx, my), G.offset2(innerCS, -0.6, 'Round', 32));
     if (markCS.isEmpty()) warnings.push('Die Markierung liegt außerhalb der Karte');
-    else markInfo = { shape: p.mark.shape, lat: at.lat, lon: at.lon };
+    else {
+      markInfo = { shape: p.mark.shape, lat: at.lat, lon: at.lon };
+      // Höhen des Geländes unter der Markierung (mit einer Rasterzelle Rand: Dreiecke reichen von außen herein)
+      const mk = new Uint8Array(N);
+      rasterize(G.offset2(markCS, 1.5 * c, 'Round', 16).toPolygons(), g, mk, 1);
+      let zLo = Infinity, zHi = -Infinity;
+      for (let q = 0; q < N; q++) if (mk[q]) { if (Z[q] < zLo) zLo = Z[q]; if (Z[q] > zHi) zHi = Z[q]; }
+      if (!Number.isFinite(zHi)) { zLo = base; zHi = zTop; }
+      const up = (v) => Math.ceil(v * 5 - 1e-6) / 5;
+      markZ = { lo: zLo, hi: zHi, z0: Math.min(up(zHi + MARK_PED), up(zLo + MARK_RISE - MARK_CAP)) }; // z0: Unterkante der Deckschicht
+    }
   }
 
-  // Strecke zum Einschieben: Grundrisse von Streifen und Nut (einlage.js)
-  if (insert) {
-    insert.cs = insertShapes({ lines: insert.lines, marks: insert.marks, w: insert.w, play: insert.play, noses: insert.noses, inner: innerCS, framed: p.frame.enabled, taken: markCS });
-    if (!insert.cs) { insert = null; warnings.push('Die Strecke liegt außerhalb der Karte – ohne Nut und Streifen'); }
-    trackCS = G.empty2(); // nichts auf- oder eindrucken
-  }
-
-  // Körper: Gelände ab der Sockeloberkante zW
-  progress('Gelände-Körper', 0.3);
-  const T = heightSolid(Z, g, 1, 1, nx - 2, ny - 2, 0, zW);
-  const prism = (cs) => G.slab(cs, -1, Math.ceil(zTop + 3));
-  const TI = G.track(T.intersect(prism(innerCS)));
   let waterCS = G.empty2();
   let riverNote = null;
   if (colorWater) {
@@ -662,6 +725,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   // Farbige Deckschicht (oberste TW mm) der Gewässer. Schneidkörper S = Säulen oberhalb der um TW
   // abgesenkten Oberfläche; Land und Deckschicht teilen sich S – keine deckungsgleichen Flächen,
   // die Splitterkörper erzeugen könnten. (Die Unterseite der Deckschicht liegt SOLE über zW.)
+  // Unter Wellen bleibt die Unterseite eben: Die Farbe ist dann 0,4 bis 0,8 mm dick.
   const coats = [];
   if (!waterCS.isEmpty()) coats.push({ key: 'water', name: 'Gewässer', slot: p.slots.water, cs: waterCS });
   const carve = gpxOn && p.gpx.style === 'carve' && !trackCS.isEmpty();
@@ -673,92 +737,19 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   let taken = G.empty2();
   for (const O of overlays) { O.cs = G.diff2(O.cs, taken); taken = G.union2([taken, O.cs]); }
   if (!taken.isEmpty()) for (const L of coats) L.cs = G.diff2(L.cs, taken);
-  if (insert) for (const L of coats) L.cs = G.diff2(L.cs, insert.cs.groove);
   if (carve && !taken.isEmpty()) trackCS = G.diff2(trackCS, taken); // unter der Markierung keine Rinne
-  let landM = TI;
-  let Tdown = null;
-  if (coats.length || carve) Tdown = heightSolid(Z, g, 0, 0, nx - 1, ny - 1, -TW, -2);
-  coats.forEach((L, i) => {
-    progress(L.name, 0.4 + 0.1 * i);
-    const S = G.track(prism(L.cs).subtract(Tdown));
-    L.mesh = G.track(TI.intersect(S));
-    landM = G.track(landM.subtract(S));
-  });
-  // GPX-Strecke eingetieft (Rinne, Boden in Landfarbe)
-  if (carve) {
-    progress('Strecke eintiefen', 0.56);
-    const Sg = G.track(prism(trackCS).subtract(Tdown));
-    landM = G.track(landM.subtract(Sg));
-    for (const L of coats) L.mesh = G.track(L.mesh.subtract(Sg));
-  }
-  // Strecke zum Einschieben: Nut mit senkrechten Wänden bis auf den Sockel; der Streifen folgt oben dem Gelände
-  if (insert) {
-    progress('Nut für die Strecke', 0.57);
-    landM = G.track(landM.subtract(prism(insert.cs.groove)));
-    const m = insertSolid(insert.cs, (dz) => heightSolid(Z, g, 0, 0, nx - 1, ny - 1, dz, zW), insert.rise, zW, Math.ceil(zTop + insert.rise + 3));
-    insert.mesh = G.clean3(G.track(m.simplify(0.004)), 1);
-    if (insert.mesh.isEmpty()) insert = null;
-    else {
-      const b = G.bbox3(insert.mesh);
-      insert.mesh = G.translate3(insert.mesh, 0, 0, -zW); // Unterkante auf dem Druckbett
-      insert.info = { width: insert.w, play: insert.play, rise: insert.rise, noses: insert.cs.spots, height: r1(b[5] - b[2]), size: [r1(b[3] - b[0]), r1(b[4] - b[1])], pieces: insert.cs.strip.decompose().length, z: zW };
-    }
-  }
-  // Erhabene Auflagen als Band auf dem Gelände; in Landfarbe überlappend vereinigen
-  // (nur aufliegende Flächen vereinigen sich unsauber)
-  const Tups = new Map();
-  let markTop = 0;
-  for (const O of overlays) {
-    if (O.cs.isEmpty()) continue;
-    progress(O.name, 0.58);
-    if (O.key === 'mark') {
-      // Höhen des Geländes unter der Markierung (mit einer Rasterzelle Rand: Dreiecke reichen von außen herein)
-      const mk = new Uint8Array(N);
-      rasterize(G.offset2(O.cs, 1.5 * c, 'Round', 16).toPolygons(), g, mk, 1);
-      let zLo = Infinity, zHi = -Infinity;
-      for (let q = 0; q < N; q++) if (mk[q]) { if (Z[q] < zLo) zLo = Z[q]; if (Z[q] > zHi) zHi = Z[q]; }
-      if (!Number.isFinite(zHi)) { zLo = base; zHi = zTop; }
-      const up = (v) => Math.ceil(v * 5 - 1e-6) / 5;
-      const z0 = Math.min(up(zHi + MARK_PED), up(zLo + MARK_RISE - MARK_CAP)); // Unterkante der Deckschicht
-      // Gelände, das über die Plattform ragt, weicht (Nische im Hang); darunter der Unterbau in Geländefarbe
-      const above = G.slab(O.cs, z0, Math.ceil(zTop + 3));
-      landM = G.union3([G.track(landM.subtract(above)), G.slab(O.cs, zW + 0.2, z0)]);
-      const cap = G.slab(O.cs, z0, z0 + MARK_CAP);
-      if (O.slot === p.slots.land) landM = G.union3([landM, G.slab(O.cs, zW + 0.2, z0 + MARK_CAP)]);
-      else O.mesh = cap;
-      markTop = z0 + MARK_CAP;
-      if (markInfo) { markInfo.top = r1(markTop); markInfo.rise = r1(markTop - zLo); markInfo.cut = r1(Math.max(0, zHi - z0)); }
-      continue;
-    }
-    let Tu = Tups.get(O.h);
-    if (!Tu) { Tu = heightSolid(Z, g, 1, 1, nx - 2, ny - 2, O.h, zW + 0.2); Tups.set(O.h, Tu); }
-    const A = G.track(Tu.intersect(prism(O.cs)));
-    if (O.slot === p.slots.land) landM = G.union3([landM, A]);
-    else O.mesh = G.track(A.subtract(TI));
-  }
-
-  // Netz des Geländes vereinfachen – vor dem Abtrennen von Fels und Schnee: simplify() fasst ebene Flächen (Meer,
-  // Seen) zusammen und darf dabei Ecken um ein paar Tausendstel verschieben. Getrennt vereinfacht, schöben sich
-  // Gelände und Fels an einer geraden Grenze (flache Keile, wo das Gelände die Schnittebene trifft) hauchdünn
-  // ineinander. So teilen sich beide Teile exakt dieselbe Schnittfläche.
-  // Splitter ohne Volumen fallen weg (0,025 mm³: knapp über der Grenze, ab der die Netzprüfung einen Körper als
-  // Splitter meldet).
-  progress('Netze vereinfachen', 0.6);
-  const dropSlivers = (m) => G.clean3(m, 0.025);
-  const simp = (m) => (m ? dropSlivers(G.track(m.simplify(0.004))) : m);
-  landM = simp(landM);
 
   // Fels und Schnee: eine Höhe je Grenze (Klima und Maßstab, relief.js). Mit natürlichen Übergängen folgt der Rand
   // dem Gelände und weicht höchstens „band“ von dieser Höhe ab: Zwei Geländefarben liegen dann nur in
   // (2 × band + SKIN) / 0,2 Schichten nebeneinander. Winzige Flecken und Löcher entfallen (zoneMask).
   // Seit 24.12.2026 (look) rechnet zonen.js: breiteres Band, Zungen entlang der Falllinie, Grenzen einzeln einstellbar.
-  const zoneParts = [];
+  const zoneCuts = []; // von oben nach unten: { key, name, slot, cs (Fläche), z0 (Unterkante der Farbe), info }
   const zoneInfo = { rock: null, snow: null, band: 0, natural: !!p.zones.natural, shift: p.zones.shift, clim: null, layers: 0, look: look ? LOOK : 1 };
   let live = null; // Raster für die Sofortvorschau der Oberflächen (ui/vorschau.js)
   const wantRock = !!p.zones.rock && p.slots.rock !== p.slots.land;
   const wantSnow = !!p.zones.snow && p.slots.snow !== p.slots.land;
   if ((wantRock || wantSnow) && st.n && hi > lo + 1) {
-    progress('Fels und Schnee', 0.62);
+    progress('Fels und Schnee', 0.29);
     const wide = plan.groundW > 150000;
     // Vulkane im Ausschnitt (dem.lava, engine.js; ältere Aufträge: nein)
     const vulkane = dem && dem.lava ? lavaNear(plan.bbox) : [];
@@ -818,28 +809,21 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
       layersOf = () => Math.round((2 * band + skin) / 0.2) || 1;
     }
     // von oben nach unten abtrennen: erst Schnee, dann Fels (der Schnee liegt im Fels)
-    const cutZone = (key, name, M, z, m, slot) => {
+    const addZone = (key, name, M, z, m, slot) => {
       // nicht am Kartenrand abschneiden: Die Fläche reicht unter den Rahmen (das Gelände endet ohnehin am Rand) –
       // deckungsgleiche Wände am Rand ließen hauchdünne Reste der unteren Farbe stehen
       const cs = maskRegion(fieldOf(key, z, M), g, Math.min(0.06, c * 0.2));
-      if (cs.isEmpty()) return null;
-      const cut = G.slab(cs, lowOf(key, z), Math.ceil(zTop + 3));
-      const part = dropSlivers(G.track(landM.intersect(cut)));
-      landM = dropSlivers(G.track(landM.subtract(cut)));
-      if (part.isEmpty()) return null;
-      zoneParts.push({ key, name: `${name} ab ${fmtInt(Math.round(m / 10) * 10)} m`, slot, mesh: part });
-      return { m: Math.round(m), z, share: M.share, specks: M.specks, holes: M.holes, layers: layersOf(key) };
+      if (!cs.isEmpty()) zoneCuts.push({ key, name: `${name} ab ${fmtInt(Math.round(m / 10) * 10)} m`, slot, cs, z0: lowOf(key, z), info: { m: Math.round(m), z, share: M.share, specks: M.specks, holes: M.holes, layers: layersOf(key) } });
     };
-    if (snowM) zoneInfo.snow = cutZone('snow', 'Schnee', snowM, zs, zl.snow, p.slots.snow);
-    if (rockM) zoneInfo.rock = cutZone('rock', 'Fels', rockM, zr, zl.rock, p.slots.rock);
-    zoneInfo.layers = (zoneInfo.rock ? zoneInfo.rock.layers : 0) + (zoneInfo.snow ? zoneInfo.snow.layers : 0);
+    if (snowM) addZone('snow', 'Schnee', snowM, zs, zl.snow, p.slots.snow);
+    if (rockM) addZone('rock', 'Fels', rockM, zr, zl.rock, p.slots.rock);
     // Hinweise, wenn eine gewünschte Zone nicht vorkommt, stehen in meta (die Oberfläche zeigt sie ruhig an)
     zoneInfo.lines = { rock: zl.rock != null ? Math.round(zl.rock) : null, snow: zl.snow != null ? Math.round(zl.snow) : null };
   }
 
-  // Rahmen, Sockel, Schrift, Schlüssellöcher, Standfüße
-  progress('Rahmen und Schrift', 0.7);
-  let textM = null, textCS = G.empty2(), foot = null;
+  // Schrift, Schlüssellöcher, Standfüße (nur mit Rahmen, also bei einer einzelnen Karte)
+  progress('Rahmen und Schrift', 0.3);
+  let textCS = G.empty2(), foot = null;
   const flatBottom = p.shape === 'hex' ? dims.outerW / 2 - 4 : dims.outerW - 4;
   const feetOn = !!mount.feet && p.frame.enabled && p.shape !== 'circle';
   const footW = q2(mount.footWidth || 16);
@@ -854,10 +838,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
       const r = frameText(p.text[where], top, p, outerCS, innerCS, dims, fw, warnings, top ? {} : bottomOpt);
       if (r) { tt.push(r.cs); textInfo[where] = r1(r.cap); }
     }
-    if (tt.length) {
-      textCS = G.union2(tt);
-      textM = G.slab(textCS, Zf, Zf + TEXT_T);
-    }
+    if (tt.length) textCS = G.union2(tt);
     if (feetOn) {
       // wie Stadtkarte seit 2.9.3: Nut = Rahmendicke + 0,6 mm, vordere Wand 1 mm unter der Rahmeninnenkante
       // (das Gelände kann höher sein als der Rahmen)
@@ -866,8 +847,6 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
       const fp = footProfile({ slotW, tilt: mount.tilt || 12, front });
       foot = { mesh: G.tidy3(G.slab(fp.prof, 0, footW)), front, slotW, width: footW };
     }
-  } else if ((p.text.top || '').trim() || (p.text.bottom || '').trim()) {
-    warnings.push('Text steht auf dem Rahmen – ohne Rahmen entfällt er');
   }
 
   // Rückseite: Quellen und Angaben, eingeprägt in den Sockel
@@ -878,7 +857,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   const demCredits = (dem ? (dem.credits || [null]) : []).filter((cr, k) => !viaMapterhorn || usedLayer[k]);
   const demLabel = !dem ? '' : viaMapterhorn ? demLayers.filter((l, k) => usedLayer[k]).map((l) => l.label || 'Terrain Tiles').join(' · ') : dem.label || '';
   const mixed = water.source !== 'osm' && lakes.some((l) => l.osm);
-  let backCS = null, backLines = [];
+  let backLines = [];
   if (p.back.enabled) {
     const gpxLines = gpxStats && p.gpx.backStats ? statLines(gpxStats, p.gpx.backStats, { name: p.gpx.name, date: p.gpx.date }) : [];
     backLines = [
@@ -890,63 +869,207 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
       ...(water.source && (seaNote || lakes.length || !riverCS.isEmpty()) ? (mixed ? wrapCredit(MIXED_BACK, 64) : wrapCredit(SOURCE_BACK[water.source])) : []),
       p.back.custom || '',
     ].filter((s) => s && s.trim());
-    backCS = backText(backLines, G.offset2(innerCS, -4, 'Round', 32), warnings);
   }
-
-  // Sockel (innen, 0 … zW) und Rahmen (Ring, 0 … Zf) als Scheibenstapel: ganze Schichteinheiten, deshalb
-  // teilen sich die Scheiben ihre Flächen und verschmelzen sauber – bei gleicher Farbe zu einem Teil.
-  const sameBase = p.slots.base === p.slots.frame;
-  const stackOf = (wantInner, wantRing) => {
-    const zs = new Set([0]);
-    if (wantInner) { zs.add(zW); if (backCS) zs.add(BACK_T); }
-    if (wantRing && !ringCS.isEmpty()) { zs.add(Zf); if (keyholes.length) { zs.add(KEYHOLE.entry); zs.add(KEYHOLE.channel); } }
-    const levels = [...zs].map(q2).sort((a, b) => a - b);
-    const entry = keyholes.length ? G.union2(keyholes.map((kh) => keyholeProfile('entry', kh.x, kh.y))) : null;
-    const chan = keyholes.length ? G.union2(keyholes.map((kh) => keyholeProfile('channel', kh.x, kh.y))) : null;
-    const stack = [];
-    for (let i = 0; i + 1 < levels.length; i++) {
-      const z0 = levels[i], z1 = levels[i + 1], zm = (z0 + z1) / 2;
-      const list = [];
-      if (wantInner && zm < zW) list.push(backCS && zm < BACK_T ? G.diff2(innerCS, backCS) : innerCS);
-      if (wantRing && !ringCS.isEmpty() && zm < Zf) list.push(!keyholes.length || zm > KEYHOLE.channel ? ringCS : G.diff2(ringCS, zm < KEYHOLE.entry ? entry : chan));
-      if (list.length) stack.push([z0, z1, G.union2(list)]);
-    }
-    return stack.length ? G.stack3(stack) : G.empty3();
+  /** Was auf der Rückseite der Karte F steht – neben den Taschen für Klammern und Aufhänger. */
+  const backOf = (F) => {
+    if (!p.back.enabled && !multi) return null;
+    let region = G.offset2(F.cs, -4, 'Round', 32);
+    const L = 2 * (dims.outerW + dims.outerH), side = (a, d) => G.translate2(G.rotate2(G.rect2(2 * L, 2 * L, 0, d - L), a - 90), F.x, F.y);
+    for (const { a, k: o } of F.near) if (clips.some((q) => (q.i === F.k && q.k === o) || (q.i === o && q.k === F.k))) region = G.inter2(region, side(a, (p.shape === 'hex' || a % 180 ? dims.outerH : dims.outerW) / 2 - KLAMMER.V1 - 2.5));
+    const h = hangers.find((q) => q.i === F.k);
+    if (h) region = G.inter2(region, side(90, h.y - F.y - KLAMMER.HH / 2 - 3));
+    return multi ? backPlan(backLines, region, (hh) => planCS(p.shape, dims, tiles, F.k, hh), warnings) : backText(backLines, region, warnings);
   };
 
-  // Netze der Gewässer aufräumen (Gelände, Fels und Schnee: oben, vor dem Abtrennen)
-  progress('Netze vereinfachen', 0.8);
-  for (const L of coats) L.mesh = L.mesh && !L.mesh.isEmpty() ? simp(L.mesh) : null;
+  // -------------------------------------------------------------------------------------------------------------------
+  // Karten bauen: Aus dem gemeinsamen Raster wird je Karte ein Fenster zum Körper (eine Karte: das ganze Raster)
+  // -------------------------------------------------------------------------------------------------------------------
+  const cells = tiles.map((t, i) => {
+    if (!multi) return { ...t, k: i, cs: innerCS, win: [1, 1, nx - 2, ny - 2], near2: (cs) => cs };
+    const w2 = dims.outerW / 2, h2 = dims.outerH / 2, box = G.rect2(dims.outerW + 2, dims.outerH + 2, t.x, t.y);
+    const win = [Math.floor((t.x - w2 - g.x0) / c) - 1, Math.floor((t.y - h2 - g.y0) / c) - 1, Math.ceil((t.x + w2 - g.x0) / c) + 1, Math.ceil((t.y + h2 - g.y0) / c) + 1];
+    return { ...t, k: i, cs: G.offset2(cell2(t), -KLAMMER.GAP, 'Miter'), box, win, near2: (cs) => G.inter2(cs, box) };
+  });
+  const sameBase = p.slots.base === p.slots.frame;
+  const dropSlivers = (m) => G.clean3(m, 0.025);
+  const simp = (m) => (m ? dropSlivers(G.track(m.simplify(0.004))) : m);
+  const topZ = Math.ceil(zTop + 3), prism = (cs) => G.slab(cs, -1, topZ);
+  // Was alle Karten brauchen: Bei mehreren gibt jede am Ende den übrigen Speicher des Rechenkerns frei
+  const shared = [innerCS, outerCS, seaCS, riverCS, trackCS, markCS, waterCS, textCS, ringCS, foot && foot.mesh, ...lakes.map((l) => l.cs), ...coats.map((L) => L.cs), ...overlays.map((O) => O.cs), ...zoneCuts.map((q) => q.cs), ...cells.flatMap((F) => [F.cs, F.box])];
 
-  const parts = [];
-  if (sameBase) {
-    const m = stackOf(true, true);
-    if (!m.isEmpty()) parts.push({ key: p.frame.enabled ? 'frame' : 'base', name: p.frame.enabled ? 'Sockel und Rahmen' : 'Sockel', slot: p.slots.base, mesh: m });
-  } else {
-    parts.push({ key: 'base', name: 'Sockel', slot: p.slots.base, mesh: stackOf(true, false) });
-    const fm = stackOf(false, true);
-    if (!fm.isEmpty()) parts.push({ key: 'frame', name: 'Rahmen', slot: p.slots.frame, mesh: fm });
-  }
-  parts.push({ key: 'land', name: 'Gelände', slot: p.slots.land, mesh: landM });
-  for (const Zp of zoneParts) if (Zp.mesh && !Zp.mesh.isEmpty()) parts.push(Zp);
-  for (const L of coats) if (L.mesh) parts.push({ key: L.key, name: L.name, slot: L.slot, mesh: L.mesh });
-  for (const O of overlays) if (O.mesh && !O.mesh.isEmpty()) parts.push({ key: O.key, name: O.name, slot: O.slot, mesh: O.mesh });
-  if (textM && !textM.isEmpty()) parts.push({ key: 'text', name: 'Schrift', slot: p.slots.text, mesh: textM });
-  for (const q of parts) if (!(q.slot >= 1 && q.slot <= p.filaments.length)) q.slot = 1;
-  // gleiche Farbe: Teile zusammenfassen (weniger Teile in Bambu Studio). Die Teile einer Farbe berühren sich
-  // höchstens an Kanten (Schnee liegt nicht am Rahmen, Schrift nicht am Wasser) – zusammensetzen genügt;
-  // nur Land mit Land (erhabene Strecke in Landfarbe) ist oben schon vereinigt.
-  const bySlot = new Map();
-  for (const q of parts) {
-    const s = bySlot.get(q.slot);
-    if (s) { s.list.push(q.mesh); s.name += ' + ' + q.name; s.key += '+' + q.key; }
-    else bySlot.set(q.slot, { key: q.key, name: q.name, slot: q.slot, list: [q.mesh] });
-  }
-  const finalParts = [];
-  for (const s of bySlot.values()) {
-    const mesh = s.list.length === 1 ? s.list[0] : dropSlivers(G.union3(s.list));
-    finalParts.push({ key: s.key, name: s.name, slot: s.slot, mesh });
-  }
+  /** Eine Karte: { parts (nach Farben zusammengefasst), strip (Strecke zum Einschieben) | null, back } */
+  const buildCard = (F, step) => {
+    const [i0, j0, i1, j1] = F.win, solid = (H, m, dz, zBot) => heightSolid(H, g, i0 - m, j0 - m, i1 + m, j1 + m, dz, zBot);
+    // Strecke zum Einschieben: Grundrisse von Streifen und Nut (einlage.js)
+    let ins = insert && { ...insert, cs: insertShapes({ lines: insert.lines, marks: insert.marks, w: insert.w, play: insert.play, noses: insert.noses, inner: F.cs, framed: p.frame.enabled, cut: multi ? KLAMMER.GAP : 0, taken: markCS }) };
+    if (ins && !ins.cs) ins = null;
+
+    // Körper: Gelände ab der Sockeloberkante zW
+    step('Gelände-Körper', 0.3);
+    const T = solid(Zw, 0, 0, zW);
+    const TI = G.track(T.intersect(prism(F.cs)));
+    let landM = TI;
+    let Tdown = null;
+    if (coats.length || carve) Tdown = solid(Z, 1, -TW, -2);
+    const coatM = coats.map((L, i) => {
+      step(L.name, 0.4 + 0.1 * i);
+      const cs = ins ? G.diff2(F.near2(L.cs), ins.cs.groove) : F.near2(L.cs);
+      if (cs.isEmpty()) return null;
+      const S = G.track(prism(cs).subtract(Tdown));
+      const m = G.track(TI.intersect(S));
+      landM = G.track(landM.subtract(S));
+      return m;
+    });
+    // GPX-Strecke eingetieft (Rinne, Boden in Landfarbe)
+    if (carve) {
+      step('Strecke eintiefen', 0.56);
+      const Sg = G.track(prism(F.near2(trackCS)).subtract(Tdown));
+      landM = G.track(landM.subtract(Sg));
+      coatM.forEach((m, i) => { if (m) coatM[i] = G.track(m.subtract(Sg)); });
+    }
+    // Strecke zum Einschieben: Nut mit senkrechten Wänden bis auf den Sockel; der Streifen folgt oben dem Gelände
+    if (ins) {
+      step('Nut für die Strecke', 0.57);
+      landM = G.track(landM.subtract(prism(ins.cs.groove)));
+      const m = insertSolid(ins.cs, (dz) => solid(Z, 1, dz, zW), ins.rise, zW, Math.ceil(zTop + ins.rise + 3));
+      ins.mesh = G.clean3(G.track(m.simplify(0.004)), 1);
+      if (ins.mesh.isEmpty()) ins = null;
+      else {
+        const b = G.bbox3(ins.mesh);
+        ins.mesh = G.translate3(ins.mesh, 0, 0, -zW); // Unterkante auf dem Druckbett
+        ins.info = { width: ins.w, play: ins.play, rise: ins.rise, noses: ins.cs.spots, height: r1(b[5] - b[2]), size: [r1(b[3] - b[0]), r1(b[4] - b[1])], pieces: ins.cs.strip.decompose().length, z: zW };
+      }
+    }
+    // Erhabene Auflagen als Band auf dem Gelände; in Landfarbe überlappend vereinigen
+    // (nur aufliegende Flächen vereinigen sich unsauber)
+    const Tups = new Map(), overM = [];
+    let niche = null;
+    for (const O of overlays) {
+      const ocs = multi ? G.inter2(O.cs, F.cs) : O.cs; // an der Fuge wird auch die Markierung geteilt
+      if (ocs.isEmpty()) continue;
+      step(O.name, 0.58);
+      if (O.key === 'mark') {
+        // Gelände, das über die Plattform ragt, weicht (Nische im Hang); darunter der Unterbau in Geländefarbe
+        const z0 = markZ.z0, above = G.slab(ocs, z0, topZ);
+        if (multi) niche = above;
+        landM = G.union3([G.track(landM.subtract(above)), G.slab(ocs, zW + 0.2, z0)]);
+        const cap = G.slab(ocs, z0, z0 + MARK_CAP);
+        if (O.slot === p.slots.land) landM = G.union3([landM, G.slab(ocs, zW + 0.2, z0 + MARK_CAP)]);
+        else overM.push({ O, mesh: cap });
+        continue;
+      }
+      let Tu = Tups.get(O.h);
+      if (!Tu) { Tu = solid(Z, 0, O.h, zW + 0.2); Tups.set(O.h, Tu); }
+      const A = G.track(Tu.intersect(prism(ocs)));
+      if (O.slot === p.slots.land) landM = G.union3([landM, A]);
+      else overM.push({ O, mesh: G.track(A.subtract(TI)) });
+    }
+
+    // Netz des Geländes vereinfachen – vor dem Abtrennen von Fels und Schnee: simplify() fasst ebene Flächen (Meer,
+    // Seen) zusammen und darf dabei Ecken um ein paar Tausendstel verschieben. Getrennt vereinfacht, schöben sich
+    // Gelände und Fels an einer geraden Grenze (flache Keile, wo das Gelände die Schnittebene trifft) hauchdünn
+    // ineinander. So teilen sich beide Teile exakt dieselbe Schnittfläche.
+    // Splitter ohne Volumen fallen weg (0,025 mm³: knapp über der Grenze, ab der die Netzprüfung einen Körper als
+    // Splitter meldet).
+    step('Netze vereinfachen', 0.6);
+    landM = simp(landM);
+    // An der Fuge liegt die Kante der Markierung dicht an der der Karte; dort ragte das vereinfachte Gelände bis 0,03 mm hinein
+    if (niche) landM = dropSlivers(G.track(landM.subtract(niche)));
+
+    const zoneParts = [];
+    if (zoneCuts.length) step('Fels und Schnee', 0.62);
+    for (const q of zoneCuts) {
+      const cs = F.near2(q.cs);
+      if (cs.isEmpty()) continue;
+      const cut = G.slab(cs, q.z0, topZ);
+      const part = dropSlivers(G.track(landM.intersect(cut)));
+      landM = dropSlivers(G.track(landM.subtract(cut)));
+      if (part.isEmpty()) continue;
+      zoneParts.push({ key: q.key, name: q.name, slot: q.slot, mesh: part });
+      zoneInfo[q.key] = q.info;
+    }
+
+    // Sockel (innen, 0 … zW) und Rahmen (Ring, 0 … Zf) als Scheibenstapel: ganze Schichteinheiten, deshalb
+    // teilen sich die Scheiben ihre Flächen und verschmelzen sauber – bei gleicher Farbe zu einem Teil.
+    step('Sockel', 0.7);
+    const textM = textCS.isEmpty() ? null : G.slab(textCS, Zf, Zf + TEXT_T);
+    const backCS = backOf(F), pockets = pocketsOf(F.k, clips, hangers);
+    const stackOf = (wantInner, wantRing) => {
+      const zs = new Set([0]);
+      if (wantInner) { zs.add(zW); if (backCS) zs.add(BACK_T); for (const z of pocketLevels(pockets)) zs.add(z); if (multi) { zs.add(0.2); zs.add(0.4); } }
+      if (wantRing && !ringCS.isEmpty()) { zs.add(Zf); if (keyholes.length) { zs.add(KEYHOLE.entry); zs.add(KEYHOLE.channel); } }
+      const levels = [...new Set([...zs].map(q2))].sort((a, b) => a - b);
+      const entry = keyholes.length ? G.union2(keyholes.map((kh) => keyholeProfile('entry', kh.x, kh.y))) : null;
+      const chan = keyholes.length ? G.union2(keyholes.map((kh) => keyholeProfile('channel', kh.x, kh.y))) : null;
+      const stack = [];
+      for (let i = 0; i + 1 < levels.length; i++) {
+        const z0 = levels[i], z1 = levels[i + 1], zm = (z0 + z1) / 2;
+        const list = [];
+        if (wantInner && zm < zW) {
+          let cs = multi && zm < 0.4 ? G.offset2(F.cs, -BEVEL[zm < 0.2 ? 0 : 1], 'Miter') : F.cs;
+          if (backCS && zm < BACK_T) cs = G.diff2(cs, backCS);
+          const hole = pocketsAt(pockets, zm);
+          list.push(hole ? G.diff2(cs, hole) : cs);
+        }
+        if (wantRing && !ringCS.isEmpty() && zm < Zf) list.push(!keyholes.length || zm > KEYHOLE.channel ? ringCS : G.diff2(ringCS, zm < KEYHOLE.entry ? entry : chan));
+        if (list.length) stack.push([z0, z1, G.union2(list)]);
+      }
+      return stack.length ? G.stack3(stack) : G.empty3();
+    };
+
+    // Netze der Gewässer aufräumen (Gelände, Fels und Schnee: oben, vor dem Abtrennen)
+    step('Netze vereinfachen', 0.8);
+    const parts = [];
+    if (sameBase) {
+      const m = stackOf(true, true);
+      if (!m.isEmpty()) parts.push({ key: p.frame.enabled ? 'frame' : 'base', name: p.frame.enabled ? 'Sockel und Rahmen' : 'Sockel', slot: p.slots.base, mesh: m });
+    } else {
+      parts.push({ key: 'base', name: 'Sockel', slot: p.slots.base, mesh: stackOf(true, false) });
+      const fm = stackOf(false, true);
+      if (!fm.isEmpty()) parts.push({ key: 'frame', name: 'Rahmen', slot: p.slots.frame, mesh: fm });
+    }
+    parts.push({ key: 'land', name: 'Gelände', slot: p.slots.land, mesh: landM });
+    for (const Zp of zoneParts) if (Zp.mesh && !Zp.mesh.isEmpty()) parts.push(Zp);
+    coats.forEach((L, i) => { const m = coatM[i] && !coatM[i].isEmpty() ? simp(coatM[i]) : null; if (m) parts.push({ key: L.key, name: L.name, slot: L.slot, mesh: m }); });
+    for (const { O, mesh } of overM) if (mesh && !mesh.isEmpty()) parts.push({ key: O.key, name: O.name, slot: O.slot, mesh });
+    if (textM && !textM.isEmpty()) parts.push({ key: 'text', name: 'Schrift', slot: p.slots.text, mesh: textM });
+    for (const q of parts) if (!(q.slot >= 1 && q.slot <= p.filaments.length)) q.slot = 1;
+    // gleiche Farbe: Teile zusammenfassen (weniger Teile in Bambu Studio). Die Teile einer Farbe berühren sich
+    // höchstens an Kanten (Schnee liegt nicht am Rahmen, Schrift nicht am Wasser) – zusammensetzen genügt;
+    // nur Land mit Land (erhabene Strecke in Landfarbe) ist oben schon vereinigt.
+    const bySlot = new Map();
+    for (const q of parts) {
+      const s = bySlot.get(q.slot);
+      if (s) { s.list.push(q.mesh); s.name += ' + ' + q.name; s.key += '+' + q.key; }
+      else bySlot.set(q.slot, { key: q.key, name: q.name, slot: q.slot, list: [q.mesh] });
+    }
+    const out = [];
+    for (const s of bySlot.values()) {
+      const mesh = s.list.length === 1 ? s.list[0] : dropSlivers(G.union3(s.list));
+      out.push({ key: s.key, name: s.name, slot: s.slot, mesh });
+    }
+    let strip = null;
+    if (ins) {
+      const slot = p.slots.track >= 1 && p.slots.track <= p.filaments.length ? p.slots.track : 1;
+      strip = { key: 'track', name: 'Strecke zum Einschieben', slot, mesh: ins.mesh, info: ins.info };
+    }
+    return { F, parts: out, strip, back: !!backCS };
+  };
+
+  const cards = [], kept = [];
+  cells.forEach((F, i) => {
+    const step = multi ? (text, f) => progress(`Karte ${F.id}: ${text}`, 0.3 + (0.6 * (i + (f - 0.3) / 0.6)) / cells.length) : progress;
+    const card = buildCard(F, step);
+    cards.push(card);
+    if (!multi) return;
+    kept.push(...card.parts.map((q) => q.mesh), ...(card.strip ? [card.strip.mesh] : []));
+    G.freeAll([...shared, ...kept].filter(Boolean));
+  });
+  const strips = cards.filter((q) => q.strip);
+  if (insert && !strips.length) warnings.push('Die Strecke liegt außerhalb der Karte – ohne Nut und Streifen');
+  zoneInfo.layers = (zoneInfo.rock ? zoneInfo.rock.layers : 0) + (zoneInfo.snow ? zoneInfo.snow.layers : 0);
+  const markTop = markZ && markInfo ? markZ.z0 + MARK_CAP : 0;
+  if (markTop) { markInfo.top = r1(markTop); markInfo.rise = r1(markTop - markZ.lo); markInfo.cut = r1(Math.max(0, markZ.hi - markZ.z0)); }
 
   // Netze als Zahlenfelder (für Schichten, Vorschau und Export; export.js der Stadtkarte nimmt sie aus _meshes)
   const meshes = new Map();
@@ -956,22 +1079,26 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     return a;
   };
 
-  // Platten wie in der Stadtkarte: Platte 1 die Karte, Platte 2 die Standfüße
+  // Platten wie in der Stadtkarte: Platte 1 die Karte (mehrere: je Karte eine), dann Standfüße, Strecke, Klammern und Aufhänger
   progress('Platte belegen', 0.9);
   const title = (p.name || 'Topografie').trim() || 'Topografie';
-  const mapObj = { name: `Topografie ${title}`, shape: p.shape === 'circle' || p.shape === 'hex' ? p.shape : 'rect', parts: finalParts };
-  const plates = [{ name: 'Topografie', objects: [mapObj] }];
+  const objShape = p.shape === 'circle' || p.shape === 'hex' ? p.shape : 'rect';
+  const plates = cards.map(({ F, parts }) => ({ name: multi ? `Topografie ${F.id}` : 'Topografie', objects: [{ name: multi ? `Topografie ${title} ${F.id}` : `Topografie ${title}`, shape: objShape, parts }] }));
+  const nMaps = plates.length;
   if (foot) {
     const feetParts = ['Standfuß 1', 'Standfuß 2'].map((nm) => ({ key: 'foot', name: nm, slot: p.slots.feet || p.slots.frame, mesh: foot.mesh, ranges: [[0, footW]] }));
     plates.push({ name: 'Standfüße', objects: feetParts.map((f) => ({ name: f.name, parts: [f] })) });
   }
   // Strecke zum Einschieben: eigene Platte, einfarbig
-  let strip = null;
-  if (insert) {
-    let slot = p.slots.track;
-    if (!(slot >= 1 && slot <= p.filaments.length)) slot = 1;
-    strip = { key: 'track', name: 'Strecke zum Einschieben', slot, mesh: insert.mesh };
-    plates.push({ name: 'Strecke', objects: [{ name: 'Strecke', parts: [strip] }] });
+  for (const { F, strip } of strips) plates.push({ name: multi ? `Strecke ${F.id}` : 'Strecke', objects: [{ name: multi ? `Strecke ${F.id}` : 'Strecke', parts: [strip] }] });
+  // Klammern und Aufhänger: eigene Platte, PLA Basic – auf jeder Karte dieselben Teile
+  const small = { clip: null, hanger: null };
+  if (clips.length || hangers.length) {
+    const play = cleanPlay(p.fields.play), basic = p.filaments.findIndex((f) => f.kind === 'PLA') + 1;
+    const slot = p.slots.clip >= 1 && p.slots.clip <= p.filaments.length ? p.slots.clip : basic || 1, objects = [];
+    if (clips.length) { small.clip = clipSolid(play); objects.push({ name: clips.length === 1 ? 'Klammer' : `${clips.length} Klammern`, parts: [{ key: 'clip', name: 'Klammern', slot, mesh: rowOf(small.clip, clips.length, 5) }] }); }
+    if (hangers.length) { small.hanger = hangerSolid(play); objects.push({ name: hangers.length === 1 ? 'Aufhänger' : `${hangers.length} Aufhänger`, parts: [{ key: 'hanger', name: 'Aufhänger', slot, mesh: rowOf(small.hanger, hangers.length, 2) }] }); }
+    plates.push({ name: [clips.length && 'Klammern', hangers.length && 'Aufhänger'].filter(Boolean).join(' und '), objects });
   }
   const colors = p.filaments.map((f) => f.color);
   const flush = flushMatrix(colors);
@@ -991,42 +1118,50 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
       for (const q of ps) markLayers(arraysOf(q.mesh), q.slot, lf);
     }
     const sw = swapEstimate(lf, flush, colors.length);
-    const multi = sw.maxColorsInLayer > 1;
+    const multiColor = sw.maxColorsInLayer > 1;
     const used = new Set(ps.map((q) => q.slot));
     const tOpts = { prime: primeVolume(p.filaments), nUsed: used.size, height, maxColors: sw.maxColorsInLayer,
       density: plateDensity(p.filaments, Object.fromEntries([...used].map((s) => [s, 1]))) };
     pl.layers = lf.map((s) => [...s]);
     pl.swaps = sw;
-    pl.towerRib = multi ? towerEstimate(sw.perLayer, tOpts) : null;
-    pl.towerNarrow = multi ? towerEstimate(sw.perLayer, { ...tOpts, narrow: TOWER.narrow }) : null;
+    pl.towerRib = multiColor ? towerEstimate(sw.perLayer, tOpts) : null;
+    pl.towerNarrow = multiColor ? towerEstimate(sw.perLayer, { ...tOpts, narrow: TOWER.narrow }) : null;
     pl.tower = pl.towerRib;
-    pl.primeTower = multi;
+    pl.primeTower = multiColor;
     layoutPlate(pl, warnings);
   }
   if (plates.some((pl) => pl.primeTower && pl.tower.narrow)) {
     for (const pl of plates) if (pl.primeTower && !pl.tower.narrow) layoutPlate(pl, warnings, true);
   }
-  const sw0 = plates[0].swaps;
+  // die Karte mit den meisten Farbwechseln
+  const most = plates.slice(0, nMaps).reduce((a, b) => (b.swaps.swaps > a.swaps.swaps ? b : a)), sw0 = most.swaps;
   // Mit den natürlichen Übergängen (look) sind im Gebirge 50 bis 70 Wechsel normal – gewarnt wird erst darüber
   if (sw0.swaps > (look ? 75 : 60)) {
     // Ursachen messen statt raten: In wie vielen Schichten oberhalb von Rahmen und Schrift liegt Wasserfarbe?
     // (Dort lägen sonst nur die Geländefarben – jede Schicht mit Wasserfarbe kostet einen Wechsel mehr.)
-    const lay = plates[0].layers || [];
-    const i0 = Math.round((p.frame.enabled ? Zf + (textM ? TEXT_T : 0) : base + LIFT + 2) / 0.2);
+    const lay = most.layers || [];
+    const i0 = Math.round((p.frame.enabled ? Zf + (textCS.isEmpty() ? 0 : TEXT_T) : base + LIFT + 2) / 0.2);
     const waterOwn = ![p.slots.land, p.slots.rock, p.slots.snow].includes(p.slots.water);
     const nWater = colorWater && waterOwn && !waterCS.isEmpty() ? lay.reduce((n, sl, i) => n + (i >= i0 && sl.includes(p.slots.water) ? 1 : 0), 0) : 0;
     const why = [], tips = [];
-    if (overlays.some((O) => O.key === 'track' && O.mesh && O.slot !== p.slots.land)) { why.push('die farbige Strecke'); tips.push('Strecke eingetieft oder in Landfarbe'); }
+    if (cards.some((q) => q.parts.some((o) => /track/.test(o.key))) && p.gpx.style === 'color' && p.slots.track !== p.slots.land) { why.push('die farbige Strecke'); tips.push('Strecke eingetieft oder in Landfarbe'); }
     if (p.water.rivers === 'colorAll' && !riverCS.isEmpty() && colorWater) { why.push('Flüsse bis zur Quelle farbig'); tips.push('Flüsse nur bis zur Rahmenhöhe farbig'); }
     else if (nWater >= 8) { why.push(`Seen in vielen Höhen (Wasserfarbe in ${nWater} Schichten über dem Rahmen)`); tips.push('Seen aus'); }
     if (zoneInfo.band > 0 && zoneInfo.layers > 2) { why.push('natürliche Übergänge'); tips.push(look ? 'Übergang weniger verzahnt' : 'Übergänge „gerade“'); }
     tips.push('Relief flacher');
-    warnings.push(`${sw0.swaps} Farbwechsel (${look ? 'laut Slicer je rund 2½ Minuten' : `je etwa ${SWAP_SECONDS} s`} und etwas Spülmaterial)${why.length ? ` – vor allem durch ${why.join(', ')}` : ''}. Weniger Wechsel: ${tips.join(', ')}.`);
+    warnings.push(`${multi ? `${most.name}: ` : ''}${sw0.swaps} Farbwechsel (${look ? 'laut Slicer je rund 2½ Minuten' : `je etwa ${SWAP_SECONDS} s`} und etwas Spülmaterial)${why.length ? ` – vor allem durch ${why.join(', ')}` : ''}. Weniger Wechsel: ${tips.join(', ')}.`);
   }
 
-  // Zusammenbau für die Vorschau (Produkt): die Karte, wie sie ist
-  const assembled = finalParts.map((q) => ({ ...q, offset: [0, 0, 0] }));
-  if (strip) assembled.push({ ...strip, offset: [0, 0, insert.info.z] });
+  // Zusammenbau für die Vorschau (Produkt): die Karten, wie sie sind, Klammern und Aufhänger in ihren Taschen
+  const assembled = cards.flatMap((q) => q.parts.map((o) => ({ ...o, offset: [0, 0, 0] })));
+  for (const { strip } of strips) assembled.push({ key: strip.key, name: strip.name, slot: strip.slot, mesh: strip.mesh, offset: [0, 0, strip.info.z] });
+  const smallSlot = clips.length || hangers.length ? plates[plates.length - 1].objects[0].parts[0].slot : 1, turned = new Map();
+  for (const q of clips) {
+    const a = ((q.a % 180) + 180) % 180;
+    if (!turned.has(a)) turned.set(a, a ? G.rotate3(small.clip, 0, 0, a) : small.clip);
+    assembled.push({ key: 'clip', name: 'Klammer', slot: smallSlot, mesh: turned.get(a), offset: [q.x, q.y, KLAMMER.REST] });
+  }
+  for (const q of hangers) assembled.push({ key: 'hanger', name: 'Aufhänger', slot: smallSlot, mesh: small.hanger, offset: [q.x, q.y, KLAMMER.REST] });
 
   const credits = [];
   for (const cr of demCredits.filter(Boolean)) credits.push('Höhendaten: ' + (cr.lang || cr));
@@ -1036,7 +1171,10 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
   const licenses = licenseLine(credits); // Adressen der Lizenztexte
   if (licenses) credits.push(licenses);
 
-  const vol = finalParts.reduce((s, q) => s + G.vol3(q.mesh), 0);
+  // Strecke zum Einschieben: ein Streifen je Karte, die Angaben gelten für alle zusammen
+  const insertInfo = !strips.length ? null : strips.map((q) => q.strip.info).reduce((a, b) => ({ ...a, noses: a.noses + b.noses, height: Math.max(a.height, b.height), size: [Math.max(a.size[0], b.size[0]), Math.max(a.size[1], b.size[1])], pieces: a.pieces + b.pieces }));
+  const hasBack = cards.every((q) => q.back);
+  const vol = cards.reduce((s, q) => s + q.parts.reduce((s2, o) => s2 + G.vol3(o.mesh), 0), 0);
   const meta = {
     version: VERSION, ratio: plan.ratio, scale, groundW: plan.groundW, groundH: plan.groundH,
     dims: { outerW: r1(dims.outerW), outerH: r1(dims.outerH), innerW: r1(dims.innerW), innerH: r1(dims.innerH) },
@@ -1046,11 +1184,14 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     heights: { base, sole: zW, frame: p.frame.enabled ? Zf : 0, top: r1(Math.max(zTop, markTop)) }, frameW: fw,
     cell: c, nodes: N, source: water.source || null, demZoom: dem && dem.z != null ? dem.z : null,
     demSource: dem ? dem.source || 'terrain-tiles' : null, demLabel, demCredits, outage: tilesUsed && dem.outage && dem.outage.length ? dem.outage : null,
-    lakes: lakes.length, flatLakes: lakeInfo.filter((x) => x && x.flat).length, plainLakes: colorWater ? lakes.filter((l) => l.plain).length : 0, sea: !seaCS.isEmpty(), rivers: !riverCS.isEmpty(), riverColor: riverNote,
+    lakes: lakes.length, flatLakes: lakeInfo.filter((x) => x && x.flat).length, plainLakes: colorWater ? lakes.filter((l) => l.plain).length : 0, sea: !seaCS.isEmpty(), rivers: !riverCS.isEmpty(), riverColor: riverNote, waves,
     waterArea: waterCS.isEmpty() ? 0 : G.inter2(waterCS, innerCS).area(),
-    zones: zoneInfo, land: { total: comps.length, dropped: drop.size }, mark: markInfo, gpx: gpxStats, gpxStyle: gpxOn ? p.gpx.style : null, insert: insert ? insert.info : null,
-    keyholes: keyholes.length, text: textInfo, back: backCS ? backLines : [], frameZ: p.frame.enabled ? Zf : 0,
+    zones: zoneInfo, land: { total: comps.length, dropped: drop.size }, mark: markInfo, gpx: gpxStats, gpxStyle: gpxOn ? p.gpx.style : null, insert: insertInfo,
+    keyholes: keyholes.length, text: textInfo, back: hasBack ? backLines : [], frameZ: p.frame.enabled ? Zf : 0,
     stand: foot ? 'feet' : null, feet: foot ? { front: foot.front, slotW: foot.slotW, width: foot.width } : null,
+    // mehrere Karten: Buchstaben und Lage, Maße zusammen; Klammern; Aufhänger mit der Lage der Schrauben (mm)
+    maps: nMaps, fields: multi ? { list: tiles.map((t) => ({ id: t.id, at: t.at, x: r1(t.x), y: r1(t.y) })), w: r1(plan.total.w), h: r1(plan.total.h), groundW: plan.total.groundW, groundH: plan.total.groundH, seams: [...new Set(clips.map((q) => `${tiles[q.i].id}${tiles[q.k].id}`))] } : null,
+    clips: clips.length, hangers: hangers.map((q) => ({ id: tiles[q.i].id, x: r1(q.x), y: r1(q.y + SCREW_Y) })),
     volume: vol, credits, credit: credits.join(' · ') || null, ms: Date.now() - t0,
   };
   const result = { plates, assembled, meta, warnings, params: p, plan: { bbox: plan.bbox, ratio: plan.ratio }, live };

@@ -5,11 +5,12 @@
 // builtParams, builtWorker …), das die Oberfläche anlegt und hierher übergibt.
 // Rechenprozess, Projektdatei und STL laufen über dieselben Bausteine wie die Stadtkarte (deren engine.js).
 import { deflateSync, inflateSync } from 'fflate';
-import { planGeometry, withDefaults, makeProjection, nearLon, VERSION, OFFICIAL_MAX_M, LAKES_MAX_M, GROUND_MIN, GROUND_MAX } from '../core/proj.js';
-import { fetchDem, chooseZoom, buildQuery, buildLakeQuery, fetchOverpass, parseWater, splitDateline, joinWater, lakeArea, mergeLakes, fetchNaturalEarth, minPerimeter } from '../core/data.js';
+import { planGeometry, withDefaults, makeProjection, nearLon, isMulti, VERSION, OFFICIAL_MAX_M, LAKES_MAX_M, GROUND_MIN, GROUND_MAX } from '../core/proj.js';
+import { fetchDem, chooseZoom, buildQuery, buildLakeQuery, buildCoastQuery, gridBoxes, mergeAnswers, fetchOverpass, parseWater, splitDateline, joinWater, lakeArea, mergeLakes, fetchNaturalEarth, minPerimeter } from '../core/data.js';
 import { makeSampler } from '../core/sampler.js';
 import { RELIEF } from '../core/relief.js';
-import { LOOK } from '../core/zonen.js';
+import { LOOK_WAVES } from '../core/wellen.js';
+import { dropField, cleanFields } from '../core/felder.js';
 import { clipRingLL, ringBoxLL, boxesHit, simplifyRing } from '../core/raster.js';
 import { parseGpx, trackBbox, fmtDate } from '../core/gpx.js';
 import { candidates, loadTerrain } from '../../../stadtkarte/src/core/laserdata.js';
@@ -122,8 +123,8 @@ export function widthForBbox(p, bbox) {
   if (!bbox) return null;
   const [s, w, n, e] = bbox;
   const kmW = Math.abs(e - w) * 111.32 * Math.cos((((s + n) / 2) * Math.PI) / 180), kmH = Math.abs(n - s) * 111.32;
-  const d = planGeometry(p).dims;
-  let km = Math.max(kmW, kmH / (d.innerH / d.innerW)) * 1.12;
+  const d = planGeometry(p).dims, G = groupSpan(p);
+  let km = Math.max(kmW / G.w, kmH / G.h / (d.innerH / d.innerW)) * 1.12;
   if (p.shape === 'circle' || p.shape === 'hex') km *= 1.12;
   return km > 3 ? niceWidth(km * 1000) : null;
 }
@@ -150,13 +151,54 @@ export function fitToTrack(p, track) {
     x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
   }
   const [lat, lon] = pr.fromM((x0 + x1) / 2, (y0 + y1) / 2);
-  p.center = { lat: +lat.toFixed(5), lon: +lon.toFixed(5) };
-  const d = planGeometry(p).dims;
-  let m = Math.max(x1 - x0, (y1 - y0) / (d.innerH / d.innerW)) * 1.18;
+  const d = planGeometry(p).dims, G = groupSpan(p);
+  let m = Math.max((x1 - x0) / G.w, (y1 - y0) / G.h / (d.innerH / d.innerW)) * 1.18;
   if (p.shape === 'circle' || p.shape === 'hex') m *= 1.15;
   p.groundWidth = niceWidth(m);
+  return centerOn(p, { lat, lon });
+}
+
+// ---------------------------------------------------------------------------
+// Mehrere Karten nebeneinander (core/felder.js)
+// ---------------------------------------------------------------------------
+/** Ausdehnung aller Karten zusammen, gemessen an einer: { w, h } (eine Karte: 1 und 1) */
+export function groupSpan(p) {
+  if (!isMulti(p)) return { w: 1, h: 1 };
+  const plan = planGeometry(p);
+  return { w: plan.total.w / plan.dims.outerW, h: plan.total.h / plan.dims.outerH };
+}
+
+/** Ausschnitt auf einen Ort legen (verändert p.center). Bei mehreren Karten liegt der Ort in der Mitte aller zusammen. */
+export function centerOn(p, { lat, lon }) {
+  let at = [lat, lon];
+  if (isMulti(p)) {
+    const plan = planGeometry(p), b = plan.box;
+    at = makeProjection(lat, lon, plan.scale).toLatLon(-(b[0] + b[2]) / 2, -(b[1] + b[3]) / 2);
+  }
+  p.center = { lat: +at[0].toFixed(5), lon: +at[1].toFixed(5) };
   return p;
 }
+
+/** Karte anlegen (at: freier Platz [i, j] aus proj.js, spots). Der Rahmen fällt dabei weg, dafür kommt ein Aufhänger. Verändert p. */
+export function addField(p, at) {
+  if (p.frame.enabled) { p.frame.enabled = false; p.mount.hanger = true; }
+  p.fields.list = cleanFields(p.shape, [...(p.fields.list.length ? p.fields.list : [[0, 0]]), at]);
+  return p;
+}
+
+/**
+ * Karte wegnehmen (at: [i, j]). War es die erste, rückt eine andere an ihre Stelle. Verändert p, p.center eingeschlossen.
+ * Rückgabe: So viele weitere Karten fielen weg, weil sie danach nirgends mehr anlagen.
+ */
+export function removeField(p, at) {
+  const was = p.fields.list.length, plan = planGeometry(p), { list, moved } = dropField(p.shape, p.fields.list, at);
+  const t = plan.tiles.find((q) => q.at[0] === moved[0] && q.at[1] === moved[1]);
+  if (t && (moved[0] || moved[1])) { const lon = t.lon > 180 ? t.lon - 360 : t.lon < -180 ? t.lon + 360 : t.lon; p.center = { lat: +t.lat.toFixed(5), lon: +lon.toFixed(5) }; }
+  p.fields.list = list;
+  return was - 1 - Math.max(1, list.length);
+}
+/** Hinweis dazu für die Oberflächen */
+export const looseText = (n) => (n > 0 ? `Die Karten müssen aneinanderliegen – ${n === 1 ? 'eine weitere fiel' : `${n} weitere fielen`} deshalb auch weg.` : '');
 
 // ---------------------------------------------------------------------------
 // Daten laden
@@ -169,7 +211,9 @@ export function effectiveDetail(p) {
   if (p.detail && p.detail !== 'auto') return p.detail;
   const phone = typeof window !== 'undefined' && window.matchMedia && (window.matchMedia('(max-width: 760px)').matches || (window.matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820));
   const lowMem = typeof navigator !== 'undefined' && navigator.deviceMemory && navigator.deviceMemory <= 4;
-  return phone || lowMem ? 'mid' : 'high';
+  // viele Karten nebeneinander: eine Stufe gröber, sonst dauert es am Rechner über eine Minute und am Handy wird der Speicher knapp
+  const n = isMulti(p) ? p.fields.list.length : 1;
+  return phone || lowMem ? (n > 3 ? 'low' : 'mid') : n > 4 ? 'mid' : 'high';
 }
 
 /**
@@ -178,7 +222,9 @@ export function effectiveDetail(p) {
  * ihre Höhen deshalb wie die kleinen aus Mapterhorn.
  */
 const tilesZoom = (bbox) => (isDateline(bbox) ? 7 : isNorth(bbox) ? 10 : 14);
-const needsBetter = (plan) => chooseZoom(plan.bbox, plan.cellM) > tilesZoom(plan.bbox);
+/** Höchstzahl der Kacheln: Mehrere Karten nebeneinander brauchen zusammen mehr, sonst würden ihre Höhen gröber. */
+const maxTiles = (plan) => 64 + 12 * (plan.tiles.length - 1);
+const needsBetter = (plan) => chooseZoom(plan.bbox, plan.cellM, maxTiles(plan)) > tilesZoom(plan.bbox);
 
 /** Sollen die Höhen aus amtlichen Geländemodellen kommen (Schalter „Amtliche Höhen“, bis 25 km Kartenbreite, sonst needsBetter)? */
 export const wantsOfficial = (p, plan) => !!p.relief.official && (p.groundWidth <= OFFICIAL_MAX_M || needsBetter(plan || planGeometry(p)));
@@ -209,18 +255,18 @@ const plainCredit = (cr) => (typeof cr === 'string' ? cr.replace(/^Höhen: /, ''
  * Regeln der Automatik (relief.js), die zu den Daten gehören: dem.flat (seit 3.5) – mm je Meter, die flaches Land höchstens
  * bekommt, wo die Höhen den nackten Boden zeigen; dem.low und dem.fine (seit 3.6) – Zuschlag für niedriges Gelände und feines
  * Runden; dem.below und dem.lava (seit 3.9) – Land unter dem Meeresspiegel zählt mit, und an bekannten Vulkanen beginnt der
- * Fels tiefer; dem.look (seit 24.12.2026) – Fels und Schnee nach zonen.js, kleine Bergseen in Landfarbe. Ältere Aufträge haben sie nicht und behalten so ihre Reliefhöhe, bis man die Daten neu lädt.
+ * Fels tiefer; dem.look (seit 24.12.2026) – ab 2 Fels und Schnee nach zonen.js, kleine Bergseen in Landfarbe, ab 3 Wellen (wellen.js). Ältere Aufträge haben sie nicht und behalten so ihre Reliefhöhe, bis man die Daten neu lädt.
  */
 export async function ensureDem(S, p, plan, signal, busy = noop) {
   const cellM = plan.cellM;
   const official = wantsOfficial(p, plan), far = p.groundWidth > OFFICIAL_MAX_M; // far: im hohen Norden, an der Datumsgrenze
   const key = official ? 'amtlich' : 'tiles';
   const maxZoom = tilesZoom(plan.bbox); // auch als Reserve bei Ausfall: lieber grob als an der ganzen Küste 67 m zu hoch (Island)
-  const fine = (dem) => (dem.source === 'terrain-tiles' ? dem.z >= Math.min(maxZoom, chooseZoom(plan.bbox, cellM)) : S.demCellM <= cellM * 1.01);
+  const fine = (dem) => (dem.source === 'terrain-tiles' ? dem.z >= Math.min(maxZoom, chooseZoom(plan.bbox, cellM, maxTiles(plan))) : S.demCellM <= cellM * 1.01);
   if (S.dem && S.demKey === key && covers(S.dem.bbox, plan.bbox) && fine(S.dem)) return S.dem;
   busy('Höhendaten laden …', 0.04, 'load');
   const bbox = expand(plan.bbox, 0.03);
-  const tiles = () => fetchDem(bbox, cellM, { signal, maxZoom, onProgress: (f) => busy(`Höhendaten laden … ${Math.round(f * 100)} %`, 0.04 + f * 0.16, 'load') });
+  const tiles = () => fetchDem(bbox, cellM, { signal, maxZoom, maxTiles: maxTiles(plan), onProgress: (f) => busy(`Höhendaten laden … ${Math.round(f * 100)} %`, 0.04 + f * 0.16, 'load') });
   let dem = null;
   const outage = [];
   if (official) {
@@ -233,7 +279,7 @@ export async function ensureDem(S, p, plan, signal, busy = noop) {
   }
   if (!dem) dem = await tiles();
   dem.bbox = bbox;
-  Object.assign(dem, { flat: RELIEF.K_BARE, low: RELIEF.G_LOW, fine: true, below: true, lava: true, look: LOOK });
+  Object.assign(dem, { flat: RELIEF.K_BARE, low: RELIEF.G_LOW, fine: true, below: true, lava: true, look: LOOK_WAVES });
   dem.credits = dem.credits.map(plainCredit);
   if (outage.length) { dem.outage = outage; console.warn('Höhendaten:', outage.join('; ')); }
   S.dem = dem; S.demKey = key; S.demCellM = cellM;
@@ -260,6 +306,17 @@ function slim(water, bbox) {
 
 const BIG_LAKE = 60; // mm²: so große Seen lohnen über 60 km Kartenbreite die Nachfrage bei OpenStreetMap
 
+/**
+ * Abfragen für den Bereich box: eine Karte (oder mehrere, zusammen nicht größer als eine) auf einmal, sonst in Stücken von
+ * maxKm. Stücke ohne Karte brauchen nur die Küste. shift: Längen über die Datumsgrenze hinweg (splitDateline).
+ */
+function waterJobs(plan, box, shift, maxKm) {
+  const boxes = plan.tiles.length > 1 ? gridBoxes(box, maxKm) : [box];
+  if (boxes.length === 1) return [{ box, full: true }];
+  const near = plan.tiles.map((t) => { const la = t.ll.map((q) => q[0]), lo = t.ll.map((q) => q[1] - shift); return expand([Math.min(...la), Math.min(...lo), Math.max(...la), Math.max(...lo)], 0.05); });
+  return boxes.map((b) => ({ box: b, full: near.some((m) => m[0] < b[2] && b[0] < m[2] && m[1] < b[3] && b[1] < m[3]) }));
+}
+
 /** Gewässer laden bzw. aus dem Zwischenspeicher nehmen: OpenStreetMap bis 60 km Kartenbreite, darüber Natural Earth. */
 export async function ensureWater(S, p, plan, signal, busy = noop, server = null) {
   if (!p.water.sea && !p.water.lakes && p.water.rivers === 'off') return { source: null, sea: null, lakes: [], rivers: [] };
@@ -274,9 +331,14 @@ export async function ensureWater(S, p, plan, signal, busy = noop, server = null
     const parts = [];
     let res = null, bytes = 0;
     for (const { box, shift } of splitDateline(bbox)) {
-      res = await fetchOverpass(buildQuery(box, minPerim, { streams: p.water.streams }), { signal, server, busy: (t, art) => busy(t, 0.24, art) });
-      bytes += res.bytes;
-      parts.push({ water: parseWater(res.json), shift });
+      const jobs = waterJobs(plan, box, shift, 75), answers = [];
+      for (const [i, q] of jobs.entries()) {
+        const what = jobs.length > 1 ? `Gewässer (Teil ${i + 1} von ${jobs.length})` : 'Gewässer';
+        res = await fetchOverpass(q.full ? buildQuery(q.box, minPerim, { streams: p.water.streams }) : buildCoastQuery(q.box), { signal, server, what, busy: (t, art) => busy(t, 0.24, art) });
+        bytes += res.bytes;
+        answers.push(res.json);
+      }
+      parts.push({ water: parseWater(mergeAnswers(answers)), shift });
     }
     const pw = joinWater(parts);
     w = { source: 'osm', bbox, minPerim, streams: !!p.water.streams, sea: pw.coast.length ? { coast: pw.coast } : null, lakes: pw.lakes, rivers: pw.rivers, server: res.server, bytes, fetched: new Date().toISOString() };
@@ -288,8 +350,9 @@ export async function ensureWater(S, p, plan, signal, busy = noop, server = null
       try {
         const parts = [];
         for (const { box, shift } of splitDateline(bbox)) {
-          const res = await fetchOverpass(buildLakeQuery(box, 30 / plan.scale), { signal, server, brief: true, what: 'Seen', busy: (t, art) => busy(t, 0.24, art) });
-          parts.push({ water: parseWater(res.json), shift });
+          const answers = [];
+          for (const q of waterJobs(plan, box, shift, 150)) if (q.full) answers.push((await fetchOverpass(buildLakeQuery(q.box, 30 / plan.scale), { signal, server, brief: true, what: 'Seen', busy: (t, art) => busy(t, 0.24, art) })).json);
+          if (answers.length) parts.push({ water: parseWater(mergeAnswers(answers)), shift });
         }
         // Umrisse so fein, wie es die Karte zeigt (0,02 mm): sonst wird die Auftragsdatei unnötig groß
         const kx = Math.cos((p.center.lat * Math.PI) / 180), tol = 0.02 / plan.scale / 111320;
@@ -395,10 +458,13 @@ export async function landmasses(S, pIn, { signal, busy = noop, server = null } 
   }
 }
 
-/** Projektdatei der Passprobe (core/passprobe.js) – in einem eigenen Rechenprozess, das Modell bleibt. */
-export async function fitTest(params) {
+/**
+ * Projektdatei der Passprobe (core/passprobe.js) – in einem eigenen Rechenprozess, das Modell bleibt. kind: 'strecke' oder
+ * 'klick' (Klammern und Aufhänger).
+ */
+export async function fitTest(params, kind = 'strecke') {
   const own = { worker: null }, w = await newWorker(own, noop);
-  try { return (await w.call({ type: 'passprobe', params })).bytes; } finally { w.terminate(); }
+  try { return (await w.call({ type: 'passprobe', params, kind })).bytes; } finally { w.terminate(); }
 }
 
 // ---------------------------------------------------------------------------

@@ -7,6 +7,7 @@
 // von Europa weichen Maßstab und Winkel am Rand nur wenige Prozent ab (Web-Mercator: über 50 %).
 // Modellkoordinaten in mm, (0, 0) = Kartenmitte, y zeigt nach Norden.
 import { shapeDims, shapePoints } from '../../../stadtkarte/src/core/shapes.js';
+import { cleanFields, layoutFields, fieldsBox, freeSpots, fieldPos } from './felder.js';
 
 // Der Generator 3D-Shop hat eine Versionsnummer für alle Generatoren und beide Fassungen
 // (auch in package.json, kunde/auftrag.js und stadtkarte/src/core/model.js – build.mjs prüft das).
@@ -80,6 +81,8 @@ export const FIL = {
   rot: { color: '#DE4343', label: 'Rot', kind: 'PLA-Matte' },
   // PLA Basic: für die Strecke zum Einschieben – sie klemmt und biegt sich (Dokument 08: „Basic für Teile, die federn“)
   rotbasic: { color: '#C12E1F', label: 'Rot', kind: 'PLA' },
+  // ebenso für Klammern und Aufhänger auf der Rückseite (klammer.js)
+  jadeweiss: { color: '#FFFFFF', label: 'Jadeweiß', kind: 'PLA' },
   schwarz: { color: '#000000', label: 'Schwarz', kind: 'PLA-Matte' },
   beige: { color: '#E8DBB7', label: 'Beige', kind: 'PLA-Matte' },
   braun: { color: '#AE835B', label: 'Braun', kind: 'PLA-Matte' },
@@ -107,7 +110,8 @@ export const DEFAULTS = {
   // rivers: color (farbig, soweit sie nicht höher liegen als der Rahmen – darüber nur eingetieft: jede Schicht mit
   // Wasserfarbe kostet einen Farbwechsel) | colorAll (überall farbig) | carve (nur eingetieft) | off
   // smallLakes: auch kleine Seen oberhalb des Rahmens blau (seit 24.12.2026 sonst eingetieft in Landfarbe)
-  water: { sea: true, lakes: true, rivers: 'color', riverWidth: 1.0, streams: false, smallLakes: false },
+  // waves: Wellen auf großen Wasserflächen (wellen.js); null: ja, außer bei Aufträgen von früher (dem.look)
+  water: { sea: true, lakes: true, rivers: 'color', riverWidth: 1.0, streams: false, smallLakes: false, waves: null },
   frame: { enabled: true, width: 12, height: 4.0 },
   text: { top: 'ZUGSPITZE', bottom: '', font: 'fira-xb', cap: 0, topManual: false },
   back: { enabled: true, custom: '' },
@@ -120,7 +124,11 @@ export const DEFAULTS = {
   // color (aufgedruckt in eigener Farbe, Standard Rot) | relief (erhaben in Landfarbe) | carve (eingetieft).
   // insert: Breite, Höhe über dem Gelände, Spiel je Seite (mm), Klemmnasen
   gpx: { enabled: false, style: 'insert', width: 1.2, markers: true, name: '', date: '', insert: { width: 2.0, rise: 0.8, play: 0.2, noses: true }, backStats: { dist: true, elev: true, time: true, date: true } },
-  mount: { keyholes: false, feet: false, tilt: 12, footWidth: 16 },
+  // hanger: ohne Rahmen – Aufhänger zum Einklicken auf der Rückseite (klammer.js)
+  mount: { keyholes: false, feet: false, tilt: 12, footWidth: 16, hanger: false },
+  // Mehrere Karten nebeneinander (felder.js), immer ohne Rahmen. list: Felder [i, j], das erste [0, 0]; leer: eine Karte.
+  // clips: hinten mit Klammern verbinden; play: Spiel je Seite von Klammern und Aufhängern (mm)
+  fields: { list: [], clips: true, play: 0.2 },
   // Farben: 'auto' = Standard (unten), mit farbiger Strecke Rot statt Grau, ohne Fels drei Farben.
   // 'manual' = filaments und slots gelten so, wie sie sind (interne Fassung, Schritt Farben).
   palette: 'auto',
@@ -135,7 +143,16 @@ export const DEFAULTS = {
  * bekommt ihr Rot als weiteres Filament.
  */
 export function applyPalette(p) {
-  if (p.palette === 'manual') return p;
+  if (p.palette === 'manual') {
+    // eigene Farben: Klammern und Aufhänger brauchen trotzdem PLA Basic – fehlt es, kommt Jadeweiß dazu
+    const ok = p.filaments[(p.slots.clip || 0) - 1];
+    if (hasSmallParts(p) && !(ok && ok.kind === 'PLA')) {
+      let k = p.filaments.findIndex((f) => f.kind === 'PLA');
+      if (k < 0) k = p.filaments.push(...fil('jadeweiss')) - 1;
+      p.slots.clip = k + 1;
+    }
+    return p;
+  }
   const track = !!(p.gpx && p.gpx.enabled && p.gpx.style === 'color');
   const rock = !!(p.zones && p.zones.rock) && !track;
   if (track) {
@@ -149,8 +166,16 @@ export function applyPalette(p) {
     p.slots = { base: 1, frame: 1, snow: 1, feet: 1, water: 2, text: 2, mark: 2, land: 3, rock: 3, track: 3 };
   }
   if (p.gpx && p.gpx.enabled && p.gpx.style === 'insert') { p.filaments.push(...fil('rotbasic')); p.slots.track = p.filaments.length; }
+  if (hasSmallParts(p)) { p.filaments.push(...fil('jadeweiss')); p.slots.clip = p.filaments.length; }
   return p;
 }
+
+/** Mehrere Karten nebeneinander? */
+export const isMulti = (p) => !!(p.fields && p.fields.list && p.fields.list.length > 1);
+/** Aufhänger auf der Rückseite? Mit Rahmen gibt es dafür die Schlüssellöcher. */
+export const hasHanger = (p) => !!(p.mount && p.mount.hanger && !(p.frame && p.frame.enabled));
+/** Gibt es Klammern oder Aufhänger (eigene Platte, PLA Basic)? */
+export const hasSmallParts = (p) => hasHanger(p) || (isMulti(p) && p.fields.clips !== false);
 
 function deepMerge(base, over) {
   const out = Array.isArray(base) ? base.slice() : { ...base };
@@ -177,6 +202,9 @@ export function withDefaults(p) {
   const bl = +out.zones.blend;
   out.zones.blend = Number.isFinite(bl) ? Math.max(0, Math.min(100, bl)) : 50;
   for (const k of ['rockAt', 'snowAt']) { const v = out.zones[k]; out.zones[k] = v == null || v === '' || !Number.isFinite(+v) ? null : +v; }
+  // Mehrere Karten: nur zusammenhängende Felder, und immer ohne Rahmen (sonst liefe das Relief nicht durch)
+  out.fields.list = cleanFields(out.shape, out.fields.list);
+  if (isMulti(out)) out.frame.enabled = false;
   return applyPalette(out);
 }
 
@@ -237,18 +265,67 @@ export function planGeometry(pIn) {
   const innerPts = shapePoints(p.shape, d.innerW, d.innerH);
   const outerPts = shapePoints(p.shape, d.outerW, d.outerH);
   const m = Math.max(4, 0.04 * d.innerW);
-  const box = densify([[-d.innerW / 2 - m, -d.innerH / 2 - m], [d.innerW / 2 + m, -d.innerH / 2 - m], [d.innerW / 2 + m, d.innerH / 2 + m], [-d.innerW / 2 - m, d.innerH / 2 + m]], 32);
+  // mehrere Karten nebeneinander: tiles (Lage in mm, Buchstaben), box: Kasten um alle
+  const tiles = layoutFields(p.shape, d.outerW, d.outerH, p.fields.list);
+  const [bx0, by0, bx1, by1] = tiles.length > 1 ? fieldsBox(tiles, d.outerW, d.outerH) : [-d.innerW / 2, -d.innerH / 2, d.innerW / 2, d.innerH / 2];
+  const box = densify([[bx0 - m, by0 - m], [bx1 + m, by0 - m], [bx1 + m, by1 + m], [bx0 - m, by1 + m]], 32);
   const ll = toLL(box);
   const lats = ll.map((c) => c[0]), lons = ll.map((c) => c[1]);
   const bbox = [Math.max(-85, Math.min(...lats)), Math.min(...lons), Math.min(85, Math.max(...lats)), Math.max(...lons)];
   const cell = cellSize(d.innerW, DETAIL_POINTS[p.detail] || DETAIL_POINTS.high);
+  const ring = (pts, x, y) => toLL(densify(pts.map(([u, v]) => [u + x, v + y]), 16));
+  if (tiles.length > 1) for (const t of tiles) { t.ll = ring(outerPts, t.x, t.y); [t.lat, t.lon] = toLL([[t.x, t.y]])[0]; }
   return {
     params: p, dims: d, frameW: fw, scale, ratio: Math.round(1000 / scale), proj, cell, cellM: cell / scale,
     groundW: p.groundWidth, groundH: d.innerH / scale, source: waterSource(p.groundWidth),
-    inner: toLL(p.shape === 'circle' ? innerPts : densify(innerPts, 16)),
-    outer: toLL(p.shape === 'circle' ? outerPts : densify(outerPts, 16)),
-    bbox,
+    inner: tiles.length > 1 ? tiles.flatMap((t) => t.ll) : toLL(p.shape === 'circle' ? innerPts : densify(innerPts, 16)),
+    outer: tiles.length > 1 ? tiles.flatMap((t) => t.ll) : toLL(p.shape === 'circle' ? outerPts : densify(outerPts, 16)),
+    bbox, tiles, box: [bx0, by0, bx1, by1], total: { w: tiles.length > 1 ? bx1 - bx0 : d.outerW, h: tiles.length > 1 ? by1 - by0 : d.outerH, groundW: (bx1 - bx0) / scale, groundH: (by1 - by0) / scale },
   };
+}
+
+/**
+ * Liegt der Punkt (mm) auf der Karte, mindestens r vom Rand? Bei mehreren Karten zählt nur der äußere Rand: Eine Markierung
+ * darf auf einer Fuge sitzen, sie wird dort geteilt.
+ */
+export function onMap(plan, x, y, r = 0) {
+  const d = plan.dims, shape = plan.params.shape;
+  const inside = (u, v, m) => {
+    if (shape === 'circle') return Math.hypot(u, v) <= d.innerW / 2 - m;
+    if (shape === 'hex') return [90, 30, -30].every((a) => Math.abs(u * Math.cos((a * Math.PI) / 180) + v * Math.sin((a * Math.PI) / 180)) <= d.innerH / 2 - m);
+    return Math.abs(u) <= d.innerW / 2 - m && Math.abs(v) <= d.innerH / 2 - m;
+  };
+  if (plan.tiles.length < 2) return inside(x, y, r);
+  const any = (u, v) => plan.tiles.some((t) => inside(u - t.x, v - t.y, -0.01));
+  for (let k = 0; k < 16; k++) if (!any(x + r * Math.cos((k * Math.PI) / 8), y + r * Math.sin((k * Math.PI) / 8))) return false;
+  return any(x, y);
+}
+
+/** Größte Ausdehnung aller Karten zusammen (m): Weiter vom ersten Feld entfernt verzerrt die Projektion zu stark. */
+export const GROUP_MAX = 9000000;
+/** Größte Kartenbreite (m) für die Einstellungen p: Je mehr Karten nebeneinander, desto kleiner. */
+export function maxGround(p) {
+  if (!isMulti(p)) return GROUND_MAX;
+  const d = shapeDims(p.shape, p.width, p.height, 0), far = Math.max(...layoutFields(p.shape, d.outerW, d.outerH, p.fields.list).map((t) => Math.hypot(t.x, t.y))) + d.outerW / 2;
+  return Math.min(GROUND_MAX, (GROUP_MAX * d.outerW) / (2 * far));
+}
+
+/**
+ * Freie Plätze für eine weitere Karte: [{ at, x, y (mm), ll (Umriss in Grad), lat, lon (Mitte) }]. plan: planGeometry. Nicht
+ * dabei: was zu weit weg läge und was an einen Pol reicht (dort enden Webkarte und Höhendaten).
+ */
+export function spots(plan) {
+  const p = plan.params, d = plan.dims, pts = shapePoints(p.shape, d.outerW, d.outerH);
+  if (plan.frameW > 0) return [];
+  return freeSpots(p.shape, p.fields.list).map((at) => {
+    const [x, y] = fieldPos(p.shape, d.outerW, d.outerH, at), far = Math.hypot(x, y) + d.outerW / 2;
+    if ((2 * far) / plan.scale > GROUP_MAX) return null;
+    const ll = densify(pts, 8).map(([u, v]) => { const [la, lo] = plan.proj.toLatLon(u + x, v + y); return [la, nearLon(lo, p.center.lon)]; });
+    const lons = ll.map((q) => q[1]);
+    if (ll.some((q) => Math.abs(q[0]) > 80) || Math.max(...lons) - Math.min(...lons) > 170) return null;
+    const [lat, lon] = plan.proj.toLatLon(x, y);
+    return { at, x, y, ll, lat, lon: nearLon(lon, p.center.lon) };
+  }).filter(Boolean);
 }
 
 export function fmtCoord(lat, lon) {

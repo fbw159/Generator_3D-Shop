@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 Q = os.path.abspath(os.path.join(HERE, '..', '..'))
 sys.path.insert(0, os.path.join(HERE, 'pylib'))
 import netz  # noqa: E402
-from PIL import Image, ImageDraw, ImageFont  # noqa: E402
+from PIL import Image, ImageChops, ImageDraw, ImageFont  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 INTERN = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else '/tmp/intern')
@@ -36,6 +36,16 @@ def reihe(bilder, texte, pfad, breite=1500):
         d.text((x + w / 2, h + 23), t, font=f, fill=(22, 32, 42), anchor='mm')
     out.save(pfad)
     print(os.path.basename(pfad), out.size)
+
+
+def mittig(b, seiten=900 / 620, rand=1.06):
+    """Ausschnitt um das Modell herum, Modell in der Mitte."""
+    x0, y0, x1, y1 = ImageChops.difference(b, Image.new('RGB', b.size, b.getpixel((2, 2)))).convert('L').point(lambda v: 255 if v > 6 else 0).getbbox()
+    h = max((y1 - y0) * rand, (x1 - x0) * rand / seiten)
+    cx, cy, w = (x0 + x1) / 2, (y0 + y1) / 2, h * seiten
+    out = Image.new('RGB', (round(w), round(h)), b.getpixel((2, 2)))
+    out.paste(b, (round(w / 2 - cx), round(h / 2 - cy)))
+    return out
 
 
 def main():
@@ -109,6 +119,30 @@ def main():
             texte.append(f"{name}: {page.evaluate('window.__app.S.built.report.plates[0].swaps')} Farbwechsel")
         page.evaluate(SET, ['[data-p="zones.blend"]', 50])
         reihe(bilder, texte, os.path.join(ZIEL, 'uebergaenge.png'), 1500)
+
+        # ---- Karten ohne Rahmen: drei Waben, vorn und hinten
+        def hinten(w, h):
+            # umgedreht, die kleinen Teile zur Verdeutlichung blau (gedruckt werden sie weiß)
+            farbe = page.evaluate("() => { const a = window.__app, k = a.S.builtParams.slots.clip - 1, c = a.preview.data.colors, was = c[k]; c[k] = '#0078BF'; a.preview.root.rotation.y = Math.PI; return [k, was]; }")
+            try: return bild(w, h, 'top')
+            finally: page.evaluate("([k, was]) => { const a = window.__app; a.preview.data.colors[k] = was; a.preview.root.rotation.y = 0; }", farbe)
+        page.evaluate("""() => { const a = window.__app, p = a.S.params; p.shape = 'hex'; p.width = 180; p.groundWidth = 17000; p.center = { lat: 47.27, lon: 11.40 }; p.frame.enabled = false; p.mount.hanger = true; p.fields.list = [[0, 0], [1, 0], [1, -1]]; a.fieldsChanged(); }""")
+        bauen('window.__app.S.built.meta.maps === 3')
+        reihe([mittig(bild(1200, 900)), mittig(hinten(1500, 1125))], ['drei Karten, das Relief läuft über die Fugen', 'von hinten: Klammern, Aufhänger (hier blau), Lageplan'], os.path.join(ZIEL, 'karten_nebeneinander.png'))
+        page.evaluate("document.querySelectorAll('details.step').forEach((d, i) => { d.open = i < 2; }); document.querySelector('#fields-box').scrollIntoView({ block: 'center' })")
+        page.click('#btn-fields')
+        page.wait_for_timeout(900)
+        page.screenshot(path=os.path.join(ZIEL, 'karten_anfuegen.png'))
+        page.click('#btn-fields-done')
+
+        # ---- Wellen: Küste der Testinsel, ohne und mit
+        page.evaluate("""() => { const a = window.__app, p = a.S.params; p.shape = 'square'; p.width = 200; p.groundWidth = 250000; p.center = { lat: 49.4, lon: 1.1 }; p.fields.list = []; a.fieldsChanged(); }""")
+        bilder = []
+        for an in (False, True):
+            page.evaluate('(v) => { window.__app.S.params.water.waves = v; window.__app.writeForm(); }', an)
+            bauen(f'window.__app.S.built.params.water.waves === {str(an).lower()} && window.__app.S.built.meta.maps === 1')
+            bilder.append(bild(2400, 1800).crop((900, 760, 2020, 1600)))
+        reihe(bilder, ['ohne Wellen', 'mit Wellen (Standard)'], os.path.join(ZIEL, 'wellen.png'))
         br.close()
     httpd.shutdown()
 

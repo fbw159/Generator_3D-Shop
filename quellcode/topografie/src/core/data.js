@@ -69,10 +69,10 @@ async function loadTile(url, signal) {
 /**
  * Höhenraster laden: { kind: 'tiles', z, tx0, ty0, w, h, data: Float32Array (m, NaN = keine Daten), … }. Leere und
  * fehlende Kacheln kommen aus der nächstgröberen Zoomstufe (repairTiles; filled: so viele Bildpunkte). maxZoom: feinste
- * erlaubte Zoomstufe.
+ * erlaubte Zoomstufe, maxTiles: höchstens so viele Kacheln (mehrere Karten nebeneinander: mehr).
  */
-export async function fetchDem(bbox, cellM, { signal, onProgress = noop, maxZoom = 14 } = {}) {
-  const z = Math.min(maxZoom, chooseZoom(bbox, cellM));
+export async function fetchDem(bbox, cellM, { signal, onProgress = noop, maxZoom = 14, maxTiles = 64 } = {}) {
+  const z = Math.min(maxZoom, chooseZoom(bbox, cellM, maxTiles));
   const t = tileRange(bbox, z);
   const nxT = t.x1 - t.x0 + 1, nyT = t.y1 - t.y0 + 1;
   const w = nxT * 256, h = nyT * 256;
@@ -165,6 +165,28 @@ export function joinWater(parts) {
   }
   return out;
 }
+
+/**
+ * Bereich [s, w, n, e] in Stücke von höchstens maxKm Kantenlänge teilen. Mehrere Karten nebeneinander können zusammen mehrere
+ * hundert Kilometer breit sein – eine einzige Abfrage darüber lehnen die Kartenserver ab.
+ */
+export function gridBoxes([s, w, n, e], maxKm) {
+  const kmX = (e - w) * 111.32 * Math.cos((((s + n) / 2) * Math.PI) / 180), kmY = (n - s) * 111.32;
+  const nx = Math.max(1, Math.ceil(kmX / maxKm - 0.05)), ny = Math.max(1, Math.ceil(kmY / maxKm - 0.05)), out = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) out.push([s + ((n - s) * j) / ny, w + ((e - w) * i) / nx, s + ((n - s) * (j + 1)) / ny, w + ((e - w) * (i + 1)) / nx]);
+  return out;
+}
+
+/** Antworten mehrerer Abfragen zusammenlegen: Was in zwei Stücken liegt (See, Fluss, Küste), kommt in beiden ganz und zählt einmal. */
+export function mergeAnswers(list) {
+  if (list.length === 1) return list[0];
+  const seen = new Set(), elements = [];
+  for (const j of list) for (const q of j.elements || []) { const k = q.type + q.id; if (!seen.has(k)) { seen.add(k); elements.push(q); } }
+  return { elements };
+}
+
+/** Abfrage nur der Küste – für Stücke, in denen keine Karte liegt: Sie muss trotzdem durchgehen, sonst ist unklar, wo Meer ist. */
+export const buildCoastQuery = (b) => `[out:json][timeout:60][maxsize:100000000];\nway["natural"="coastline"](${b.map((v) => v.toFixed(5)).join(',')});\nout geom qt;`;
 
 /** Abfrage: Seen ab einem Mindestumfang, breite Flüsse als Fläche, Flüsse, Kanäle, Küste. */
 export function buildQuery(bbox, minPerimM, opt = {}) {

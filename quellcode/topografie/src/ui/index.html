@@ -30,6 +30,7 @@
   <div id="tab-map" class="pane on">
     <div id="map"></div>
     <div class="mapinfo" id="mapinfo"></div>
+    <button type="button" class="btn primary karten-fertig hidden" id="btn-fields-done">Fertig</button>
     <div class="banner hidden" id="file-banner">Die Seite ist direkt als Datei geöffnet. Die OpenStreetMap-Hintergrundkarte lädt so nicht (Zugriffsregel der OSM-Server); es wird die Karte von basemap.de genutzt (nur Deutschland). Für die OSM-Karte die Online-Fassung öffnen oder „Generator starten.bat“ verwenden.</div>
   </div>
   <div id="tab-preview" class="pane">
@@ -103,6 +104,12 @@
       <div class="field two">
         <label>Breite<span class="unit"><input type="number" data-p="width" min="60" max="236" step="1"><span>mm</span></span></label>
         <label class="only-rect">Höhe<span class="unit"><input type="number" data-p="height" min="60" max="236" step="1"><span>mm</span></span></label>
+      </div>
+      <div class="field" id="fields-box">
+        <span class="lbl">Mehrere Karten nebeneinander</span>
+        <div class="knoepfe-zeile" style="margin-top:4px"><button type="button" class="btn small quiet" id="btn-fields">Karten anfügen</button><button type="button" class="btn small quiet" id="btn-fields-one" hidden>Nur eine Karte</button></div>
+        <label class="switch fields-on"><input type="checkbox" data-p="fields.clips"><span>Hinten mit Klammern verbinden</span></label>
+        <p class="hint" id="fields-info"></p>
       </div>
     </div>
   </details>
@@ -196,9 +203,10 @@
         <div class="field two">
           <label>Flussbreite<span class="unit"><input type="number" data-p="water.riverWidth" min="0.6" max="3" step="0.1"><span>mm</span></span></label>
         </div>
+        <label class="switch"><input type="checkbox" id="waves-on"><span>Wellen auf großen Wasserflächen</span></label>
         <label class="switch"><input type="checkbox" data-p="water.smallLakes"><span>Kleine Bergseen blau</span></label>
         <label class="switch"><input type="checkbox" id="rivers-all"><span>Flüsse auch oberhalb des Rahmens farbig</span></label>
-        <p class="hint">Jede Schicht, in der Wasserfarbe liegt, kostet einen Farbwechsel. Ein Fluss, der bis ins Gebirge farbig ist, bringt schnell 20 und mehr Wechsel. Kleine Seen oberhalb des Rahmens sind deshalb eingetieft in Landfarbe.</p>
+        <p class="hint">Jede Schicht, in der Wasserfarbe liegt, kostet einen Farbwechsel. Ein Fluss, der bis ins Gebirge farbig ist, bringt schnell 20 und mehr Wechsel. Kleine Seen oberhalb des Rahmens sind deshalb eingetieft in Landfarbe. Wellen sind zwei Schichten hoch und kosten höchstens einen Wechsel je Wasserfläche.</p>
       </details>
       <p class="hint" id="water-src"></p>
     </div>
@@ -278,9 +286,21 @@
   </details>
 
   <details class="step">
-    <summary><i class="stepno" aria-hidden="true"></i><span class="ttl">Rahmen und Schrift</span><span class="sum" data-sum="frame"></span></summary>
+    <summary><i class="stepno" aria-hidden="true"></i><span class="ttl">Rahmen und Aufhängen</span><span class="sum" data-sum="frame"></span></summary>
     <div class="body">
       <label class="switch"><input type="checkbox" data-p="frame.enabled"><span>Rahmen</span></label>
+      <div class="frame-off">
+        <label class="chip"><input type="checkbox" data-p="mount.hanger"><span>Aufhänger für die Wand</span></label>
+        <p class="hint" id="hanger-hint"></p>
+        <details class="fine small-on">
+          <summary>Feineinstellungen</summary>
+          <div class="field two">
+            <label title="So viel sind Klammern und Aufhänger auf jeder Seite schmaler als ihre Tasche.">Spiel je Seite<span class="unit"><input type="number" data-p="fields.play" min="0.05" max="0.4" step="0.05"><span>mm</span></span></label>
+          </div>
+          <p class="hint">Vor der ersten Karte die Passprobe drucken: ein Block mit den Taschen, dazu Klammern und Aufhänger mit verschiedenem Spiel, rund eine Stunde. Die Zahl auf dem Teil, das hörbar einklickt und fest sitzt, hier eintragen. Sie ändert nur die kleinen Teile, die Taschen in der Karte bleiben gleich.</p>
+          <div class="knoepfe-zeile"><button type="button" class="btn small quiet" id="btn-passprobe-klick">Passprobe (.3mf)</button></div>
+        </details>
+      </div>
       <div class="frame-on">
         <label class="full">Text oben<input type="text" data-p="text.top" maxlength="60"></label>
         <label class="full">Text unten

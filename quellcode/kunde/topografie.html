@@ -49,6 +49,18 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
 .strecke b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strecke span { color: var(--ink-2); white-space: nowrap; }
 .row.umbruch { flex-wrap: wrap; }
+/* Mehrere Karten nebeneinander: Knöpfe über der Karte (topo_sucher.js) */
+.plaetze { position: absolute; inset: 0; z-index: 460; overflow: hidden; pointer-events: none; }
+.plaetze > * { position: absolute; left: 0; top: 0; display: grid; place-items: center; grid-auto-flow: column; min-width: 46px; height: 46px; padding: 0; border: 0; border-radius: 23px; font: 700 26px/1 var(--font); }
+.plaetze > button { pointer-events: auto; cursor: pointer; touch-action: manipulation; }
+.platz-plus { background: var(--marine); color: #fff; box-shadow: 0 2px 8px rgba(10, 41, 137, .4); }
+.platz-name { min-width: 0; width: 30px; height: 30px; background: rgba(255, 255, 255, .85); color: var(--marine); font-size: 16px; }
+.platz-name.weg { width: auto; min-width: 46px; height: 46px; padding: 0 14px; font-size: 19px; box-shadow: 0 1px 4px rgba(22, 32, 42, .3); }
+.platz-name b { margin-left: 9px; font-size: 22px; color: var(--ink-2); }
+.plaetze > .platz-fertig { left: 50%; top: auto; bottom: 14px; transform: translateX(-50%); height: 44px; padding: 0 26px; background: #fff; color: var(--marine); font-size: 16px; box-shadow: 0 2px 10px rgba(22, 32, 42, .3); }
+.platz-rand { fill: rgba(10, 41, 137, .05); stroke: var(--marine); stroke-width: 1.2; stroke-dasharray: 4 5; }
+#mehrere { margin-top: 14px; }
+#verbunden { margin-top: 10px; }
 </style>
 </head>
 <body>
@@ -71,7 +83,7 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
   <aside class="leiste" aria-label="Gestaltung">
     <div class="leiste-inhalt" id="gestalten">
       <h1>Ihre 3D-Reliefkarte</h1>
-      <p class="unter">Berge, Täler, Inseln und Küsten zum Anfassen – ein Gebiet Ihrer Wahl als Relief, mit Rahmen und Beschriftung.</p>
+      <p class="unter">Berge, Täler, Inseln und Küsten zum Anfassen – ein Gebiet Ihrer Wahl als Relief, mit oder ohne Rahmen, auch aus mehreren Karten nebeneinander.</p>
       <p class="info" id="farb-info"><span class="spulen" id="farb-spulen" aria-hidden="true"></span><span id="farb-text"></span></p>
 
       <section class="step" id="s-ort">
@@ -94,14 +106,32 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
           <button type="button" class="opt" data-v="hex"><svg class="form-ico" viewBox="0 0 34 30"><path d="M3 15 10 3h14l7 12-7 12H10Z"/></svg>Sechseck</button>
         </div>
         <div class="opts" id="groessen" style="--n:3"></div>
-        <div class="opts" id="halt" style="--n:2">
-          <button type="button" class="opt" data-v="wand">Zum Aufhängen<small>Schlüssellöcher hinten</small></button>
-          <button type="button" class="opt" data-v="stehen">Mit Standfüßen<small id="stehen-klein">zum Hinstellen</small></button>
+        <div class="opts" id="halt" style="--n:3">
+          <button type="button" class="opt" data-v="wand">Mit Rahmen<small>zum Aufhängen</small></button>
+          <button type="button" class="opt" data-v="stehen">Mit Rahmen<small id="stehen-klein">zum Hinstellen</small></button>
+          <button type="button" class="opt" data-v="frei">Ohne Rahmen<small>zum Aufhängen</small></button>
+        </div>
+        <div id="mehrere" hidden>
+          <div class="sublabel">Mehrere Karten nebeneinander</div>
+          <div class="row umbruch">
+            <button class="btn" id="btn-mehr" type="button">Karten anfügen</button>
+            <button class="btn small quiet" id="btn-eine" type="button" hidden>Nur eine Karte</button>
+          </div>
+          <div class="opts" id="verbunden" style="--n:2" hidden>
+            <button type="button" class="opt" data-v="ja">Verbunden<small>mit Klammern hinten</small></button>
+            <button type="button" class="opt" data-v="nein">Einzeln<small>jede mit Aufhänger</small></button>
+          </div>
+          <p class="hint" id="mehr-info"></p>
         </div>
       </section>
 
       <section class="step" id="s-text">
         <h2><span class="no">3</span>Beschriftung</h2>
+        <div id="text-frei" hidden>
+          <label class="field"><span>Name auf der Rückseite</span><input class="input" id="t-name" maxlength="40" autocomplete="off"></label>
+          <p class="hint">Ohne Rahmen zeigt die Karte vorn nur das Relief. Hinten stehen der Name, der Ort und der Maßstab.</p>
+        </div>
+        <div id="text-rahmen">
         <label class="field"><span>Oben</span><input class="input" id="t-oben" maxlength="40" autocomplete="off"></label>
         <div class="field">
           <label for="t-unten"><span class="sublabel">Unten <small>(optional)</small></span></label>
@@ -109,6 +139,7 @@ svg.sucher { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
         </div>
         <div class="sublabel">Schrift</div>
         <div class="opts" id="schriften" style="--n:3"></div>
+        </div>
       </section>
 
       <section class="step" id="s-mark">

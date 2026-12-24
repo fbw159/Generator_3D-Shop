@@ -8,9 +8,12 @@
 //    Bildschirm passt, wird er entsprechend kleiner gezeichnet (Faktor _k) – beim Herauszoomen auf Länder und
 //    Kontinente schrumpft der Rahmen deshalb etwas.
 //  - die eigene Strecke (GPX) als rote Linie.
+//  - mehrere Karten nebeneinander (ohne Rahmen, topografie/src/core/felder.js): Der Sucher zeigt alle; beim Anfügen liegt auf
+//    jedem freien Platz ein + und auf jeder Karte ein × (Knöpfe über der Karte, setAdding).
 import L from 'leaflet';
 import { Sucher, FONT_FAMILY } from './sucher.js';
-import { makeProjection, frameWidthFor, shapePoints, densify, GROUND_MIN, GROUND_MAX, R_EARTH } from '../topografie/src/core/proj.js';
+import { makeProjection, planGeometry, frameWidthFor, shapePoints, densify, maxGround, spots, isMulti, GROUND_MIN, GROUND_MAX, R_EARTH } from '../topografie/src/core/proj.js';
+import { layoutFields, fieldsBox } from '../topografie/src/core/felder.js';
 
 const CAP_RATIO = { 'fira-xb': 0.695, 'fira-b': 0.693, archivo: 0.688, pacifico: 0.84 };
 const NS = 'http://www.w3.org/2000/svg';
@@ -33,8 +36,17 @@ function adapt(p) {
 }
 
 export class TopoSucher extends Sucher {
+  /** opt wie beim Sucher, dazu onAdd([i, j]), onRemove([i, j]) und onDone() für mehrere Karten. */
   constructor(box, opt) {
-    super(box, { ...opt, maxWidth: () => GROUND_MAX });
+    super(box, { ...opt, maxWidth: () => (this.topo ? maxGround(this.topo) : GROUND_MAX) });
+    this.onAdd = opt.onAdd;
+    this.onRemove = opt.onRemove;
+    this.onDone = opt.onDone;
+    this.adding = false;
+    this.free = []; // freie Plätze, die gerade zu sehen sind: [{ at, x, y (mm) }]
+    this.plaetze = document.createElement('div');
+    this.plaetze.className = 'plaetze';
+    box.appendChild(this.plaetze);
     this.gwMin = GROUND_MIN;
     this.gwMax = GROUND_MAX;
     this.topo = null;
@@ -45,6 +57,40 @@ export class TopoSucher extends Sucher {
   setParams(p, look) {
     this.topo = p;
     super.setParams(adapt(p), look);
+    this._regroup();
+  }
+
+  /** Karten anfügen: freie Plätze zeigen (true) oder nicht. */
+  setAdding(on) {
+    this.adding = !!on;
+    if (this.topo) this._regroup();
+  }
+
+  /** Andere Karten oder andere Plätze: Der Sucher zeigt mehr oder weniger, der Ausschnitt (Meter) bleibt. */
+  _regroup() {
+    const p = this.topo;
+    const free = !this.adding || frameWidthFor(p) > 0 ? [] : spots(planGeometry({ ...p, center: this.center || p.center, groundWidth: this.gw })).map(({ at, x, y }) => ({ at, x, y }));
+    const key = JSON.stringify([p.fields.list, this.adding, frameWidthFor(p), free.map((f) => f.at)]);
+    if (key === this._group) return;
+    const first = this._group === undefined;
+    this._group = key;
+    this.free = free;
+    if (!first && this.center) this.setSection(this.center, this.gw);
+  }
+
+  /** Zoomgrenzen setzen, ohne dass Leaflet dabei von selbst in die neuen Grenzen fährt – setSection stellt die Karte gleich richtig. */
+  _limits(lat) {
+    const o = this.map.options, a = this._zoomFor(this.gwMax, lat), b = Math.min(21, this._zoomFor(this.gwMin, lat));
+    if (o.minZoom === a && o.maxZoom === b) return;
+    o.minZoom = a;
+    o.maxZoom = b;
+    this.map.fire('zoomlevelschange');
+  }
+
+  /** Karten: [{ at, x, y (mm), id }] */
+  _tiles() {
+    const p = this.topo, d = this.L.d;
+    return layoutFields(p.shape, d.outerW, d.outerH, p.fields.list);
   }
 
   /** Strecke (gpx.js) zeigen oder entfernen (null). */
@@ -54,8 +100,20 @@ export class TopoSucher extends Sucher {
 
   /** Karte bewegt: Bei großen Ausschnitten ändert sich dabei die Form des Rahmens auf der Webkarte – neu zeichnen. */
   _moved(done) {
+    if (this._silent || this._hidden()) return;
+    if (this.topo && this._wide()) {
+      // Mehrere Karten: Wo die erste auf dem Bildschirm liegt, hängt bei großen Ausschnitten selbst vom Ausschnitt ab
+      this.center = this.sectionCenter();
+      this.gw = this.sectionWidth();
+      this._layout();
+    }
     super._moved(done);
-    if (!this._silent && !this._hidden()) this.draw();
+    if (done && this.adding) this._regroup(); // je nach Ausschnitt gibt es mehr oder weniger freie Plätze
+    this.draw();
+  }
+  /** Zeigt der Sucher mehr als eine Karte (oder freie Plätze)? */
+  _wide() {
+    return !!this.topo && (isMulti(this.topo) || this.adding);
   }
 
   // ---------------------------------------------------------------- Größe des Rahmens auf dem Bildschirm
@@ -68,6 +126,7 @@ export class TopoSucher extends Sucher {
   _k(gw, lat, L0) {
     const p = this.p, d = L0.d;
     if (!p) return 1;
+    if (this._wide()) { const b = this._spread(gw, lat, L0); return Math.max(1, (b[2] - b[0]) / L0.availW, (b[3] - b[1]) / L0.availH); }
     const proj = makeProjection(lat, 0, d.innerW / gw);
     const R = R_EARTH * Math.cos(lat * D2R) * (d.innerW / gw) * L0.s0;   // Bildpunkte je Bogenmaß auf der Webkarte
     const y0 = psi(lat);
@@ -81,11 +140,34 @@ export class TopoSucher extends Sucher {
     return Math.max(1, (2 * maxX) / L0.availW, (2 * maxY) / L0.availH);
   }
 
+  /** Mehrere Karten: Kasten um alle auf der Webkarte (Bildpunkte neben der Mitte der ersten, y nach oben), unverkleinert. */
+  _spread(gw, lat, L0) {
+    const d = L0.d, proj = makeProjection(lat, 0, d.innerW / gw), R = R_EARTH * Math.cos(lat * D2R) * (d.innerW / gw) * L0.s0, y0 = psi(lat);
+    const pts = densify(shapePoints(this.p.shape, d.outerW, d.outerH), 6), b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const t of [...this._tiles(), ...this.free]) for (const [x, y] of pts) {
+      const [la, lo] = proj.toLatLon(x + t.x, y + t.y), X = lo * D2R * R, Y = (psi(la) - y0) * R;
+      b[0] = Math.min(b[0], X); b[1] = Math.min(b[1], Y); b[2] = Math.max(b[2], X); b[3] = Math.max(b[3], Y);
+    }
+    return b;
+  }
+
   /** Lage und Maßstab des Rahmens: wie beim Sucher der Stadtkarte, für große Ausschnitte um _k verkleinert. */
   _layout() {
     const L0 = super._layout();
+    if (this._wide()) {
+      const b = fieldsBox([...this._tiles(), ...this.free], L0.d.outerW, L0.d.outerH);
+      L0.s = Math.min(L0.availW / (b[2] - b[0]), L0.availH / (b[3] - b[1]));
+    }
     L0.s0 = L0.s;
-    if (this.topo) L0.s = L0.s0 / this._k(this.gw, (this.center || this.topo.center).lat, L0);
+    if (!this.topo) return L0;
+    const lat = (this.center || this.topo.center).lat, k = this._k(this.gw, lat, L0);
+    L0.s = L0.s0 / k;
+    if (this._wide()) {
+      // alle Karten zusammen liegen mittig in der Bühne, cx und cy gehören zur ersten
+      const b = this._spread(this.gw, lat, L0);
+      L0.cx -= (b[0] + b[2]) / 2 / k;
+      L0.cy += (b[1] + b[3]) / 2 / k;
+    }
     return L0;
   }
 
@@ -137,17 +219,56 @@ export class TopoSucher extends Sucher {
     this.svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
     this.svg.setAttribute('width', w);
     this.svg.setAttribute('height', h);
-    const path = (wmm, hmm) => {
+    const path = (wmm, hmm, x0 = 0, y0 = 0) => {
       const raw = shapePoints(p.shape, wmm, hmm);
       const pts = p.shape === 'circle' ? raw : densify(raw, 24);
-      return 'M' + pts.map(([x, y]) => { const q = px(x, y); return `${q[0].toFixed(1)} ${q[1].toFixed(1)}`; }).join('L') + 'Z';
+      return 'M' + pts.map(([x, y]) => { const q = px(x + x0, y + y0); return `${q[0].toFixed(1)} ${q[1].toFixed(1)}`; }).join('L') + 'Z';
     };
+    this._buttons(px, path);
+    if (isMulti(this.topo)) {
+      const all = this._tiles().map((t) => path(d.outerW, d.outerH, t.x, t.y)).join(' ');
+      this.veil.setAttribute('d', `M0 0H${w}V${h}H0Z ${all}`);
+      this.band.setAttribute('d', '');
+      this.edge.setAttribute('d', all);
+      for (const where of ['top', 'bottom']) this.texts[where].textContent = '';
+      return;
+    }
     const outer = path(d.outerW, d.outerH), inner = path(d.innerW, d.innerH);
     this.veil.setAttribute('d', `M0 0H${w}V${h}H0Z ${outer}`);
     this.band.setAttribute('d', fw > 0 ? `${outer} ${inner}` : '');
     this.band.setAttribute('fill', this.look ? this.look.frame : '#fff');
     this.edge.setAttribute('d', inner);
     for (const where of ['top', 'bottom']) this._schrift(where, d, fw, px);
+  }
+
+  /** Knöpfe für mehrere Karten: + auf freien Plätzen, Buchstabe (beim Anfügen mit ×) auf jeder Karte. */
+  _buttons(px, path) {
+    const free = this.free, tiles = isMulti(this.topo) ? this._tiles() : [], d = this.L.d;
+    const key = JSON.stringify([free.map((f) => f.at), tiles.map((t) => [t.id, t.at]), this.adding]);
+    if (key !== this._btnKey) {
+      this._btnKey = key;
+      this.plaetze.innerHTML = '';
+      const add = (cls, html, label, fn) => {
+        const b = document.createElement(fn ? 'button' : 'span');
+        b.className = cls;
+        b.innerHTML = html;
+        if (fn) { b.type = 'button'; b.setAttribute('aria-label', label); b.title = label; b.addEventListener('click', fn); }
+        this.plaetze.appendChild(b);
+        return b;
+      };
+      this._btns = [
+        ...free.map((f) => ({ f, el: add('platz-plus', '+', 'Hier eine Karte anfügen', () => this.onAdd(f.at)) })),
+        ...tiles.map((t) => ({ f: t, name: true, el: add(this.adding ? 'platz-name weg' : 'platz-name', this.adding ? `${t.id}<b aria-hidden="true">×</b>` : t.id, `Karte ${t.id} wegnehmen`, this.adding ? () => this.onRemove(t.at) : null) })),
+      ];
+      if (this.adding) add('platz-fertig', 'Fertig', 'Fertig – keine weiteren Karten anfügen', () => this.onDone());
+    }
+    // freie Plätze gestrichelt andeuten
+    if (!this.dash) { this.dash = document.createElementNS(NS, 'path'); this.dash.setAttribute('class', 'platz-rand'); this.svg.insertBefore(this.dash, this.edge); }
+    this.dash.setAttribute('d', free.map((f) => path(d.outerW, d.outerH, f.x, f.y)).join(' '));
+    for (const { f, el, name } of this._btns) {
+      const [x, y] = px(f.x, f.y + (name && !this.adding ? d.outerH * 0.34 : 0));
+      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+    }
   }
 
   /** Beschriftung auf dem Rahmen (Näherung der Druckdatei: gleiche Schrift, Höhe und Breitengrenze wie model.js). */

@@ -2,11 +2,11 @@
 
 <p><img src="bilder/topografie/uebersicht.png" width="80%" alt="Topografie in der internen Fassung: Tirol um Innsbruck als Relief mit weißem Rahmen, grünem Land und grauem Fels"></p>
 
-Gebiet suchen, Breite wählen (1 km bis 6.000 km – vom Tal bis Europa), Form und Größe einstellen, „Modell erzeugen“. Der Generator lädt Höhendaten und Gewässer und baut daraus eine druckfertige Reliefkarte mit Rahmen, Beschriftung und Rückseite. Heraus kommt eine Projektdatei für Bambu Studio (P1S, Filamente, Platten und Druckeinstellungen vorbelegt), dazu STL-Einzelteile, Vorschaubild und Prüfbericht.
+Gebiet suchen, Breite wählen (1 km bis 6.000 km – vom Tal bis Europa), Form und Größe einstellen, „Modell erzeugen“. Der Generator lädt Höhendaten und Gewässer und baut daraus eine druckfertige Reliefkarte mit Rahmen, Beschriftung und Rückseite – auf Wunsch auch ohne Rahmen und aus mehreren Karten nebeneinander. Heraus kommt eine Projektdatei für Bambu Studio (P1S, Filamente, Platten und Druckeinstellungen vorbelegt), dazu STL-Einzelteile, Vorschaubild und Prüfbericht.
 
 **Generator 3D-Shop 3.13 · Stand 24.12.2026** · Teil des Generator 3D-Shop (Startseite → *Topografie erstellen*), Kundenversion: *3D-Reliefkarte*. Grundlage ist der Topografie-Generator 4.0 von Lennart ([github.com/lennartbrokate-hue/Topographie-Generator-](https://github.com/lennartbrokate-hue/Topographie-Generator-), dort unverändert); seit dem Treffen vom 21.12.2026 wird er hier weitergebaut. Rechenkern für Flächen und Körper, Projektdatei, Prüfungen, Plattenbelegung, Schlüssellöcher und Standfüße teilt sie sich mit der Stadtkarte. Mit nachgebildeten Diensten und online mit echten Daten getestet (siehe „Stand der Prüfung“), mit dem Rechenkern von Bambu Studio geslict – noch ohne Probedruck.
 
-**Standardfarben** (Bambu PLA Matte, Standardpalette): **Weiß** für Rahmen, Sockel und Schnee, **Marineblau** für Gewässer, Schrift und Markierung, **Grün** fürs Land, **Grau** für Fels. Die eigene Strecke (GPX) ist ein **roter** Streifen (PLA Basic) auf einer eigenen Druckplatte und wird eingeschoben. Auf der Karte selbst bleiben es vier Farben – mehr fasst ein AMS nicht.
+**Standardfarben** (Bambu PLA Matte, Standardpalette): **Weiß** für Rahmen, Sockel und Schnee, **Marineblau** für Gewässer, Schrift und Markierung, **Grün** fürs Land, **Grau** für Fels. Die eigene Strecke (GPX) ist ein **roter** Streifen (PLA Basic) auf einer eigenen Druckplatte und wird eingeschoben. Klammern und Aufhänger der Karten ohne Rahmen sind **Jadeweiß** (PLA Basic), ebenfalls auf einer eigenen Platte. Auf der Karte selbst bleiben es vier Farben – mehr fasst ein AMS nicht.
 
 ---
 
@@ -19,6 +19,9 @@ Gebiet suchen, Breite wählen (1 km bis 6.000 km – vom Tal bis Europa), Form u
 | Farbgrenzen | waagerechte Linie | **natürliche Übergänge**: Schnee läuft in Zungen die Rinnen hinunter, steile Wände bleiben grau; Regler von „gerade“ bis „verzahnt“ |
 | Eigene Strecke (GPX) | aufgedruckt, am Hang ein Farbwechsel je Schicht | **eigener Streifen zum Einschieben** in eine Nut im Relief (Wunsch Lennart 21. und 24.12.2026); aufgedruckt bleibt wählbar |
 | Rahmen | grün wie das Land | **weiß**, Schrift marineblau (Entscheidung 21.12.2026) |
+| Ohne Rahmen | Schalter, aber nichts zum Aufhängen | hinten klickt ein **Aufhänger** ein (Wunsch Lennart 22.12.2026) |
+| Mehrere Karten | – | bis zu **sieben Karten nebeneinander**, Sechsecke wie Bienenwaben, Vierecke wie Fliesen, hinten mit Klammern verbunden (Wunsch Lennart 22.12.2026) |
+| Größere Wasserflächen | glatt | **feine Wellen**, zwei Druckschichten hoch (Wunsch Lennart 24.12.2026) |
 | Flüsse | überall farbig (ein Farbwechsel je Schicht) | farbig, soweit sie nicht höher liegen als der Rahmen; darüber eingetieft |
 | Markierung | 1 mm dick dem Gelände folgend | **ebene Plattform** mit farbiger Deckschicht (drei Schichten) |
 | Gipfel, Orte, Skilifte | wählbar | **entfallen** – die Karte soll einfach und hochwertig wirken |
@@ -129,12 +132,12 @@ Die 25 bis 30 Wechsel mehr sind laut Slicer etwa 1¼ Stunden. Lennart hat diesen
 ## Die acht Schritte
 
 1. **Gebiet** – Suche (Gebirge, Insel, Ort, Land oder Koordinaten); hat der Treffer einen Umriss, stellt er die Breite ein. Bei Ländern mit Gebieten in Übersee zählt seit 3.9 nur das Hauptland (Frankreich mit Korsika, Norwegen ohne Spitzbergen, Spanien mit Balearen, ohne Kanaren). Kartenbreite per Regler, Feld oder Schnellwahl (Tal 15 km, Gebirge 60 km, Region 250 km, Land 900 km, Europa 4.000 km). Auf der Karte am ⊕ verschieben. **Inseln und Küsten ausblenden:** „Landmassen zeigen“ färbt jede Landmasse ein – antippen macht sie zu Meer. „Nur die Landmasse in der Mitte“ behält die Mitte und alle Inseln, die ganz auf der Karte liegen; was der Kartenrand anschneidet (gegenüberliegendes Festland), wird Meer.
-2. **Form und Größe** – Quadrat, Rechteck, Kreis, Sechseck; Breite (Standard 200 mm), beim Rechteck auch die Höhe.
+2. **Form und Größe** – Quadrat, Rechteck, Kreis, Sechseck; Breite (Standard 200 mm), beim Rechteck auch die Höhe. **Karten anfügen** legt weitere Karten an die erste, „Hinten mit Klammern verbinden“ hält sie zusammen (siehe „Ohne Rahmen und mehrere Karten“).
 3. **Relief und Höhenfarben** – Regler für die Reliefhöhe, Fels und Schnee an/aus, *Schnee ab*, *Fels ab* und *Übergang* (siehe „Fels und Schnee“). Am Handy bleibt die Vorschau dabei oben stehen. *Feineinstellungen:* feste Überhöhung, Sockel (bis zum Meeresspiegel, Standard 2 mm), Glättung, amtliche Höhen (Geländemodell der Vermessung, bis 25 km Breite, im hohen Norden und an der Datumsgrenze weiter). Darunter steht, was es für den gewählten Ausschnitt gibt, zum Beispiel „Geländemodell 1 m aus dem Laserscan (ARSO, über Mapterhorn)“ – siehe „Höhendaten“.
-4. **Gewässer** – Meer, Seen (eben), Flüsse farbig, eingetieft oder aus; Bäche (nur bis 60 km). Seen unter 20 mm² auf der Karte, die höher liegen als der Rahmen, sind seit 24.12.2026 eingetieft in Landfarbe: Jeder kostete sonst mehrere Farbwechsel. *Feineinstellungen:* Flussbreite, „Kleine Bergseen blau“, „Flüsse auch oberhalb des Rahmens farbig“.
+4. **Gewässer** – Meer, Seen (eben), Flüsse farbig, eingetieft oder aus; Bäche (nur bis 60 km). Seen unter 20 mm² auf der Karte, die höher liegen als der Rahmen, sind seit 24.12.2026 eingetieft in Landfarbe: Jeder kostete sonst mehrere Farbwechsel. *Feineinstellungen:* Flussbreite, „Wellen auf großen Wasserflächen“, „Kleine Bergseen blau“, „Flüsse auch oberhalb des Rahmens farbig“.
 5. **Strecke** – GPX-Datei laden (auch per Ziehen ins Fenster), Ausschnitt anpassen. Darstellung **Einschieben** (Standard, siehe „Strecke zum Einschieben“), **Rot** aufgedruckt, **Erhaben** in Landfarbe oder **Eingetieft**. Start ● und Ziel ■. Rückseite: Name, Datum, Strecke, Höhenmeter, Dauer und Tempo.
 6. **Markierung** – Herz, Stern, Punkt oder Pin, in der Kartenmitte, auf dem Suchergebnis oder frei gezogen. Gedruckt als ebene Plattform mit farbiger Deckschicht (siehe „Farbwechsel“).
-7. **Rahmen und Schrift** – Text oben und unten (auch Koordinaten), Schrift, **Schlüssellöcher** (Rahmen dann 7 mm dick; Kreis 13 mm, Sechseck 14 mm breit) und **zwei Standfüße** (eigene Platte, nur eckige Formen). *Feineinstellungen:* Rahmenbreite und -höhe, Versalhöhe.
+7. **Rahmen und Aufhängen** – mit Rahmen: Text oben und unten (auch Koordinaten), Schrift, **Schlüssellöcher** (Rahmen dann 7 mm dick; Kreis 13 mm, Sechseck 14 mm breit) und **zwei Standfüße** (eigene Platte, nur eckige Formen); *Feineinstellungen:* Rahmenbreite und -höhe, Versalhöhe. Ohne Rahmen: **Aufhänger für die Wand** zum Einklicken; *Feineinstellungen:* Spiel je Seite und die Passprobe.
 8. **Farben** – Vorlage *Standard* (folgt den Einstellungen: Strecke zum Einschieben als weiteres Filament, aufgedruckte rote Strecke statt Grau, ohne Fels drei Farben) oder eigene Zuordnung aus der Palette: Alpin mit roter Strecke, Wüste, Schwarzer Rahmen, Zweifarbig, Einfarbig.
 
 Darunter: **Rückseite** (Name, Koordinaten, Maßstab, Überhöhung, Quellen spiegelverkehrt eingeprägt, eigene Zeile) und **Auftrag und Daten** (Auftrag speichern und laden – mit Höhendaten, Gewässern und Strecke, also ohne neuen Abruf; Overpass-Server; Daten neu laden).
@@ -143,7 +146,7 @@ Oben auf der Bühne: **Karte**, **3D-Vorschau** (Produkt, Druckplatten, Draufsic
 
 ### Kundenversion: „3D-Reliefkarte“
 
-Bewusst einfach: 1 Gebiet und Ausschnitt (Suche, Karte unter dem Rahmen verschieben und zoomen, Regler für die Breite), 2 Form und Größe (15, 18, 21 bzw. 23 cm; aufhängen oder Standfüße), 3 Beschriftung, 4 Markierung (Herz, Stern, Pin), 5 eigene Strecke (GPX). Keine Farbauswahl, alles andere regelt die Automatik. In der 3D-Ansicht gibt es **zwei Regler: Relief flacher oder höher** (±50 %) und seit 24.12.2026 im Gebirge **weniger oder mehr Fels und Schnee**, sofort zu sehen. Die eigene Strecke kommt immer als roter Streifen zum Einschieben (Entscheidung Lennart). Sonderwünsche stehen im Wunschfeld und werden hier nach „Auftrag öffnen“ eingestellt (einzelne Höhengrenzen, Landmassen, Strecke in Landfarbe, Farben).
+Bewusst einfach: 1 Gebiet und Ausschnitt (Suche, Karte unter dem Rahmen verschieben und zoomen, Regler für die Breite), 2 Form und Größe (15, 18, 21 bzw. 23 cm; mit Rahmen zum Aufhängen oder zum Hinstellen, ohne Rahmen zum Aufhängen), 3 Beschriftung (ohne Rahmen nur der Name auf der Rückseite), 4 Markierung (Herz, Stern, Pin), 5 eigene Strecke (GPX). Keine Farbauswahl, alles andere regelt die Automatik. In der 3D-Ansicht gibt es **zwei Regler: Relief flacher oder höher** (±50 %) und seit 24.12.2026 im Gebirge **weniger oder mehr Fels und Schnee**, sofort zu sehen. **Ohne Rahmen** lassen sich in Schritt 2 weitere Karten anfügen, wie intern: + auf der Karte antippen, × nimmt eine weg. Zur Wahl stehen „Verbunden“ (Klammern hinten) und „Einzeln“ (jede Karte mit eigenem Aufhänger). Wellen gehören immer dazu. Die eigene Strecke kommt immer als roter Streifen zum Einschieben (Entscheidung Lennart). Sonderwünsche stehen im Wunschfeld und werden hier nach „Auftrag öffnen“ eingestellt (einzelne Höhengrenzen, Landmassen, Strecke in Landfarbe, Farben).
 
 Laut Treffen vom 21.12.2026 kommt die Reliefkarte erst in **Phase 2** in den Shop. Im Testbetrieb der Kundenversion ist sie sichtbar und bleibt es vorerst (Lennart, 24.12.2026); ausblenden lässt sie sich mit `kunde.aktiv: false` in `quellcode/gemeinsam/produkte.js` (siehe README).
 
@@ -165,6 +168,43 @@ Seit 24.12.2026 (Wunsch Lennart). Entlang der GPX-Strecke bleibt im Relief eine 
 **Zuerst die Passprobe drucken** (Schritt 5, Feineinstellungen, „Passprobe (.3mf)“): ein Block mit vier Nuten (Spiel 0,1 / 0,15 / 0,2 / 0,25 mm) und vier gleiche Streifen, rund eine Stunde und 24 g. Die Zahl neben der Nut, in der der Streifen fest sitzt und sich noch eindrücken lässt, als *Spiel je Seite* eintragen. Passt eine andere Zahl als 0,2 am besten, wird sie zum Standard: `gpx.insert.play` in `proj.js`.
 
 Beispiel: erfundene Runde im Karwendel (36 km, Karte 13 km breit, 18 cm). Der Streifen ist 123 × 77 mm groß, 19,5 mm hoch und wiegt 9 g, Druckzeit etwa 36 Minuten. Die Karte hat 67 Farbwechsel, genauso viele wie ohne Strecke. Rot aufgedruckt wären es 132, laut Slicer rund drei Stunden mehr.
+
+---
+
+## Ohne Rahmen und mehrere Karten
+
+<p><img src="bilder/topografie/karten_nebeneinander.png" width="100%" alt="Links drei Sechsecke nebeneinander, das Relief läuft über die Fugen; rechts die Rückseite mit sechs Klammern, zwei Aufhängern und dem Lageplan"></p>
+
+Seit 24.12.2026 (Wunsch Lennart). Das Relief geht bis an den Rand, hinten klickt ein Aufhänger ein. Ohne Rahmen lassen sich mehrere Karten nebeneinanderlegen, zum Beispiel drei Waben für eine Inselgruppe. Code: `felder.js` (Lage), `klammer.js` (Klammern, Aufhänger, Taschen).
+
+**Auswählen (Schritt 2, „Karten anfügen“):** Auf der Karte liegt an jedem freien Platz ein +. Antippen fügt dort eine Karte an, sie rastet an der Kante ein; × nimmt sie wieder weg. Am ⊕ verschiebt man alle zusammen. Sechsecke, Quadrate und Rechtecke gehen, der Kreis nicht. Höchstens sieben Karten, alle gleich groß.
+
+<p><img src="bilder/topografie/karten_anfuegen.png" width="80%" alt="Karten anfügen: drei Waben A, B und C auf der Karte, ringsum gestrichelt die freien Plätze mit einem Plus"></p>
+
+- **Ein Relief für alle:** Alle Karten zusammen sind ein Modell mit einem Maßstab, einer Überhöhung und denselben Grenzen für Fels und Schnee. Erst zum Schluss wird es an den Fugen geteilt. Berge, Flüsse, Wellen und eine Markierung laufen deshalb über die Fugen weiter. Eine Strecke zum Einschieben wird an der Fuge geteilt, jede Karte bekommt ihr Stück.
+- **Klammern** (17,6 × 38,6 mm, 1,8 g): Je Fuge zwei klicken von hinten in Taschen im Sockel und ziehen die Karten zusammen. Sie sind alle gleich und passen an jede Kante. Ohne Klammern hängt jede Karte für sich.
+- **Aufhänger** (29,6 × 23,6 mm, 1,7 g): sitzt oben hinter der Karte und passt nur richtig herum hinein („OBEN“). Verbundene Karten bekommen nur oben in jeder Spalte einen, einzelne jede. Am Schlitz lässt sich die Karte noch 4 mm nach links und rechts schieben. Dazu gehört eine Senkkopfschraube (Kopf bis 8 mm) oder ein flacher Nagel, knapp 4 mm vorstehend.
+- **Material:** beide in PLA Basic (Jadeweiß), auf eigener Platte. Matte ist zu spröde zum Einklicken. Die Taschen sind in jeder Karte gleich groß, das Spiel steckt nur in den kleinen Teilen: Klemmt etwas nicht richtig, druckt man nur sie neu.
+- **Rückseite:** Jede Karte trägt ihren Buchstaben und einen Lageplan, die eigene ist darin ausgefüllt. Er zeigt die Karten von hinten, so wie sie beim Zusammensetzen liegen.
+- **Sockel:** mit Taschen 5,6 statt 2 mm dick, das sind laut Slicer 17 bis 21 g und eine Viertelstunde mehr je Karte (Sechsecke mit 180 und 200 mm).
+- **Farbwechsel:** Ohne Rahmen entfallen die Schichten, in denen er neben dem Land liegt: auf den Testkarten mit 200 mm 12 bis 14 Wechsel weniger (Sechseck Tirol 37 statt 50, Insel 25 statt 39).
+- **Druckplatten:** eine je Karte. Drei Karten rechnen am Rechner etwa eine halbe Minute, sieben knapp eine; viele Karten bekommen ein etwas gröberes Raster, am Handy ab vier. Zusammen dürfen sie höchstens 9.000 km breit sein.
+
+**Zuerst die Passprobe drucken** (Schritt 7, Feineinstellungen, „Passprobe (.3mf)“): zwei Blöcke mit den Taschen, fünf Klammern (Spiel 0,10 bis 0,30 mm) und drei Aufhänger, rund eine Stunde und 26 g. Die Zahl auf dem Teil, das hörbar einklickt und fest sitzt, als *Spiel je Seite* eintragen. Passt eine andere als 0,2 am besten, wird sie zum Standard: `fields.play` in `proj.js`.
+
+**Zusammensetzen:** Karten mit dem Relief nach unten auf eine weiche Decke legen, wie es der Lageplan zeigt, und zusammenschieben. Klammern über den Fugen eindrücken, bis sie einklicken, dann die Aufhänger. Wo die Schrauben sitzen, steht in `LIESMICH.txt` und im Prüfbericht („B 135 mm links und 78 mm tiefer“).
+
+---
+
+## Wellen auf größeren Wasserflächen
+
+<p><img src="bilder/topografie/wellen.png" width="100%" alt="Meer vor einer Küste: links glatt, rechts mit langen, feinen Wellen"></p>
+
+Seit 24.12.2026 (Wunsch Lennart, aus Bildern ausgesucht: lange Wellen, fein). Gebogene Kämme laufen quer zum Wind, etwa 7 mm auseinander und vom Tal bis zum Kamm 0,4 mm hoch. Das sind zwei Druckschichten: im Licht zu sehen und mit dem Finger zu fühlen. Code: `wellen.js`.
+
+- **Wo:** auf Wasserflächen ab 4 cm², die mindestens 8 mm breit sind. Kleine Seen und Flüsse bleiben glatt, ebenso die ersten 0,7 mm am Ufer, damit die Küstenlinie sauber ist.
+- **Kosten:** höchstens ein Farbwechsel je Wasserfläche, auf den Testkarten keiner. Material und Druckzeit bleiben praktisch gleich.
+- **Ausschalten:** Schritt 4, Feineinstellungen. Aufträge von früher behalten ihr glattes Wasser, bis man den Schalter setzt oder „Daten neu laden“ drückt.
 
 ---
 
@@ -214,7 +254,7 @@ Alt gegen neu, mit echten Daten gemessen am 23.12.2026 (Quadrat 200 mm; alt = �
    ┌────────────────────┐│        Gelände (grün), oben Fels (grau) und Schnee (weiß)
    │ Rahmen weiß, 4 mm  ├┘   ╱╲╱╲
    │ (7 mm mit          │ ╱╲╱    ╲╱╲     Wasser: oberste 0,6 mm marineblau
-   │  Schlüssellöchern) │╱          ╲~~~~~  ← Meeresspiegel = Sockelhöhe (2 mm)
+   │  Schlüssellöchern) │╱          ╲~~~~~  ← Meeresspiegel = Sockelhöhe (2 mm, mit Aufhänger oder Klammern 5,6 mm)
    │        Sockel weiß bis 0,8 mm unter dem Meeresspiegel
    └──────────────────────────────────────  Rückseite: Angaben und Quellen eingeprägt
 ```
@@ -233,6 +273,8 @@ Jede Schicht, in der zwei Farben liegen, kostet einen Farbwechsel (etwa 80 s und
 |---|---|---|
 | Weißer Rahmen um grünes Land | 14 | so viele Schichten liegt das Land im Rahmen (unabhängig von den Schlüssellöchern) |
 | Schrift auf dem Rahmen | 3 | |
+| Ohne Rahmen | −12 bis 14 | Rahmen und Schrift entfallen |
+| Wellen | 0–1 | je Wasserfläche |
 | Fels, Schnee | zusammen etwa 20–45 | im Standard, im Hochgebirge mehr; mit geraden Grenzen je 1 |
 | Meer, Seen, Flüsse im Tal | 0–12 | liegen meist in Schichten, die schon zwei Farben haben |
 | Markierung | 0–4 | ebene Plattform: Farbe nur in drei Schichten, auch am Hang (dem Gelände folgend wären es am Berg 30–40) |
@@ -248,8 +290,9 @@ Typisch: 25–40 Farbwechsel im Flachland und Mittelgebirge, 50–80 im Hochgebi
 2. Projekt-Filamente mit dem AMS abgleichen, slicen, Farbwechsel und Zeit in der Vorschau prüfen.
 3. Standfüße liegen auf Platte 2; sie kommen links und rechts neben den unteren Text.
 4. **Strecke:** liegt auf der letzten Platte, einfarbig rot. Rot erst dafür einlegen, die Karte braucht alle vier Plätze im AMS. Einen Rand (Brim) nach dem Druck sauber abziehen, dann den Streifen vom runden Start aus in die Nut drücken. Sitzt er locker, zwei bis drei Punkte Sekundenkleber.
+5. **Karten ohne Rahmen:** Klammern und Aufhänger liegen auf der letzten Platte (Jadeweiß, PLA Basic), erst dafür einlegen. Zusammensetzen und Aufhängen: siehe „Ohne Rahmen und mehrere Karten“.
 
-**Größen:** Mit Reinigungsturm passen Quadrat und Kreis bis 210 mm, Rechteck und Sechseck bis 230 mm auf die Platte (geprüft für alle Formen, hängend und stehend). Material und Zeit im Prüfbericht sind Richtwerte nach der Formel der Stadtkarte und für Reliefkarten noch nicht geeicht – verbindlich ist Bambu Studio. **Im Gebirge ist die Zeit zu niedrig angesetzt:** Laut Slicer (Bambu Studio 2.9.2) braucht eine Tirol-Karte mit 20 cm 6 h 10 min statt 4 h 1 min, als Kreis mit 19 cm 4 h 35 min statt 2 h 45 min; bei einer Insel passt es (4 h 3 min statt 4 h 11 min). Das Material stimmt auf rund 10 % ([Liste](Liste_naechste_Version.md), Punkt 9). Richtwerte der Tests: 150 mm etwa 65–120 g, 180 mm 95–170 g, 210/230 mm 160–235 g.
+**Größen:** Mit Reinigungsturm passen Quadrat und Kreis bis 210 mm, Rechteck und Sechseck bis 230 mm auf die Platte (geprüft für alle Formen, hängend, stehend und ohne Rahmen). Material und Zeit im Prüfbericht sind Richtwerte nach der Formel der Stadtkarte und für Reliefkarten noch nicht geeicht – verbindlich ist Bambu Studio. **Im Gebirge ist die Zeit zu niedrig angesetzt, mit und ohne Rahmen:** Laut Slicer (Bambu Studio 2.9.2) braucht eine Tirol-Karte mit 20 cm 6 h 10 min statt 4 h 1 min, als Kreis mit 19 cm 4 h 35 min statt 2 h 45 min; bei einer Insel passt es (4 h 3 min statt 4 h 11 min). Das Material stimmt auf rund 10 % ([Liste](Liste_naechste_Version.md), Punkt 9). Richtwerte der Tests: 150 mm etwa 65–120 g, 180 mm 95–170 g, 210/230 mm 160–235 g.
 
 ## Recht und Quellen
 
@@ -260,6 +303,7 @@ Typisch: 25–40 Farbwechsel im Flachland und Mittelgebirge, 50–80 im Hochgebi
 
 ## Stand der Prüfung (24.12.2026)
 
+- **Ohne Rahmen, mehrere Karten und Wellen (24.12.2026), vor dem Hochladen gerechnet:** Gruppen aus zwei bis sieben Karten in allen drei Formen, auch mit Strecke, Wellen und einer Markierung genau dort, wo vier Karten zusammenstoßen: Prüfberichte ohne Fehler, an den Fugen passen Höhe und Farbe zusammen. In elf Formen und Größen von 62 bis 236 mm kommen sich die Taschen nirgends zu nahe. Klammer, Aufhänger und Taschen im Slicer (PrusaSlicer, Profil des P1S) Schicht für Schicht angesehen: Die Zungen sind frei, Nasen, Rippen und Rillen werden gedruckt, die Decken der Taschen sauber überbrückt. Alle Größen der Kundenversion passen auch ohne Rahmen samt Reinigungsturm auf die Platte. Aufträge von früher bestehen aus denselben Dreiecken wie vorher (37 Varianten, auch solche vom Vormittag des 24.12.). Stadtkarte, Lithophanie und Startseite sind in beiden Fassungen Byte für Byte unverändert.
 - **Strecke zum Einschieben, Fels und Schnee (24.12.2026), vor dem Hochladen gerechnet:** vier Karten mit echten Höhen aus Tirol (freies 30-m-Modell, ohne Gewässer; Tabelle unter „Übergang“), dazu Übersichtskarten von Deutschland, den Alpen, Skandinavien, Neuseeland und dem Himalaya, alle Prüfberichte ohne Fehler. Die Strecke ist in 68 zufälligen Fällen geprüft (Rundwege, Serpentinen, Kartenrand, Markierung): Der Streifen passt überall in die Nut, nur die Klemmnasen greifen in die Wand. Aufträge von früher bestehen aus denselben Dreiecken wie vorher (19 Varianten). Stadtkarte, Lithophanie und Startseite sind in beiden Fassungen Byte für Byte unverändert.
 - **Besondere Gebiete (3.9), mit echten Daten vor dem Hochladen gerechnet:** 25 Karten, alle Prüfberichte ohne Fehler. *Hoher Norden:* Reykjavík, Tórshavn, Longyearbyen, Tromsø, Kiruna, St. Petersburg und Nuuk ohne Stufe an der Küste. *Unter dem Meeresspiegel:* Totes Meer 120 km (−408 bis 1.291 m) und 50 km, Flevoland 20 km (−6 bis 12 m). *Datumsgrenze:* Fidschi 350 km, Taveuni 50 km (1.194 m, in Wirklichkeit 1.241 m), Wrangelinsel 180 km. *Vulkane:* Ätna, Fuji, Teide und Hawaii mit Fels ab der richtigen Höhe, das kostet 7 bis 9 Farbwechsel mehr. *Seen:* Bodensee 75 km mit genauem Ufer und der Reichenau. *Ländersuche:* Frankreich 1.320 km breit, Spanien 1.360 km, Norwegen 1.700 km, Neuseeland 1.790 km.
 - **Unverändert seit 3.8, Dreieck für Dreieck:** Matterhorn 8 km, Zugspitze 40 km, Rügen 75 km, Alpen 600 km, Deutschland 900 km.
@@ -274,11 +318,11 @@ Typisch: 25–40 Farbwechsel im Flachland und Mittelgebirge, 50–80 im Hochgebi
 - **Online nach dem Hochladen von 3.4** (23.12.2026, beide Seiten auf GitHub Pages, Byte für Byte gleich mit dem geprüften Bau): intern Triglav 8 km (816–2.856 m, 26,9 mm, 44 Wechsel) und Brocken 8 km (nur DGM5, Mapterhorn wird nicht gefragt); Kundenversion Langkofel 10 km (1.214–3.159 m, 22,8 mm, 65 Wechsel). Diesen Auftrag abgeschickt und über die Startseite intern geöffnet: dasselbe Modell bis auf das letzte Dreieck, kein neuer Abruf. Prüfberichte ohne Fehler.
 - **Aufträge früherer Versionen:** mit 3.1, 3.2, 3.3 und 3.3.1 erzeugt und in 3.4 geöffnet – dieselben Netze, kein Abruf.
 - **Höhendaten in den automatischen Tests:** `test_hoehen.mjs` (welche Quelle wo, hoher Norden, alte Aufträge, Vermerke, leere Kacheln und Gräben, Übergang an der Grenze, Ausfall) und `e2e_hoehen.py` (dasselbe in beiden Fassungen im Browser, Netz nachgebildet).
-- **Rechenkern (Node, in `npm test`):** Automatik (`test_relief.mjs`), 19 Modellvarianten aus echten Höhen (Tirol) und künstlichen Inseln – alle Formen, Schlüssellöcher, Standfüße, Strecke rot und eingetieft, beide Regler an den Anschlägen, gerade Grenzen, Landmassen (auch vom Kartenrand angeschnitten), ein- und zweifarbig, flache Küste: Netze geschlossen, keine Überschneidung der Farbteile (die Gegenprobe der Dateien erlaubt bis 0,1 mm³, weil Land und Wasser getrennt auf 0,004 mm vereinfacht werden), Projektdateien mit `verify3mf` und lib3mf ohne Fehler (`test_modell.mjs`, `pruefe_dateien.py`). Dazu elf Karten mit den neuen Höhenfarben samt Vergleich mit der Sofortvorschau (`test_aussehen.mjs`), sechs mit der Strecke zum Einschieben (`test_einlage.mjs`) sowie alle Größen der Kundenversion mit Reinigungsturm, Strecke und Markierung am Hang (`test_groessen.mjs`).
+- **Rechenkern (Node, in `npm test`):** Automatik (`test_relief.mjs`), 19 Modellvarianten aus echten Höhen (Tirol) und künstlichen Inseln – alle Formen, Schlüssellöcher, Standfüße, Strecke rot und eingetieft, beide Regler an den Anschlägen, gerade Grenzen, Landmassen (auch vom Kartenrand angeschnitten), ein- und zweifarbig, flache Küste: Netze geschlossen, keine Überschneidung der Farbteile (die Gegenprobe der Dateien erlaubt bis 0,1 mm³, weil Land und Wasser getrennt auf 0,004 mm vereinfacht werden), Projektdateien mit `verify3mf` und lib3mf ohne Fehler (`test_modell.mjs`, `pruefe_dateien.py`). Dazu elf Karten mit den neuen Höhenfarben samt Vergleich mit der Sofortvorschau (`test_aussehen.mjs`), sechs mit der Strecke zum Einschieben (`test_einlage.mjs`), Karten ohne Rahmen und nebeneinander mit Klammern, Aufhängern und Wellen (`test_karten.mjs`) sowie alle Größen der Kundenversion mit Reinigungsturm, Strecke und Markierung am Hang (`test_groessen.mjs`).
 - **Große Karten mit echten Küsten und Flüssen** (Natural Earth, Höhen aus ETOPO): Deutschland, Europa mit „Nur die Landmasse in der Mitte“, Rügen, Island, Skandinavien, Italien, Alpen, Neuseeland (mit Lizenz-Hinweis), Mittelmeer 6.000 km – ohne Fehler, 26–60 Farbwechsel.
-- **Browser (Chrome, Netz nachgebildet):** Kundenversion am Rechner und am Handy (Touch), Auftrag in der internen Fassung öffnen (auch der vom Handy: dasselbe Modell ohne neuen Abruf), alle Regler mit Sofortvorschau, Passprobe, ein Auftrag von früher, Downloads, Landmassen, Ausfall der Gewässer-Dienste – 130 Prüfungen ohne Fehler. Die Tests von Stadtkarte, Lithophanie und Kundenversion laufen unverändert durch.
+- **Browser (Chrome, Netz nachgebildet):** Kundenversion am Rechner und am Handy (Touch), Auftrag in der internen Fassung öffnen (auch der vom Handy: dasselbe Modell ohne neuen Abruf), alle Regler mit Sofortvorschau, beide Passproben, ein Auftrag von früher, Downloads, Landmassen, drei Karten nebeneinander vom Handy bis zur internen Fassung, Ausfall der Gewässer-Dienste – 162 Prüfungen ohne Fehler. Die Tests von Stadtkarte, Lithophanie und Kundenversion laufen unverändert durch.
 - **Online mit echten Daten** (21.12.2026 abends und in der Nacht zum 22.12., Chrome am Rechner, beide Seiten auf GitHub Pages): interne Fassung – Zugspitze 40 km (13,2 mm, Fels ab 2.125 m auf 6 % der Fläche, 13 Seen, 42 Farbwechsel), Garmisch 12 km mit amtlichem DGM5 (25 mm, 50 Wechsel), Rügen 75 km mit „Nur die Landmasse in der Mitte“ (Festland wird Meer, Hiddensee bleibt, 25 Wechsel), Mecklenburg 60 km (97 Seen, 31 Wechsel), Deutschland 900 km (41 Wechsel), Europa 4.000 km (Afrika wird Meer, 42 Wechsel), Jotunheimen 60 km (85 Wechsel, siehe oben; der Hinweis nennt „Seen in vielen Höhen (Wasserfarbe in 38 Schichten über dem Rahmen)“), Strecke als GPX-Datei ohne Höhen (Testlinie Garmisch–Reintal–Zugspitze, 361 Punkte, 22 km: Der Ausschnitt stellt sich auf die Strecke ein – 13 km –, die Höhen kommen aus dem amtlichen Geländemodell, Relief 24,4 mm, 0,8-fach gestaucht; rot 162 Wechsel, in Landfarbe 52). Kundenversion – Suche „Watzmann“, Herz, 3D-Ansicht (11,6 mm, 49 Wechsel), Regler +30 % (15 mm). Alle Prüfberichte ohne Fehler; Rechnen 10–23 s, mit Laden der Daten 40–100 s. Die online abgerufenen Seiten sind Byte für Byte gleich mit dem geprüften Bau.
 - **Weitere Länder mit echten Daten** (23.12.2026, 8–12 km breit, im Modell / in Wirklichkeit): Kebnekaise 2.087 / 2.097 m, Saana (Finnland) 1.026 / 1.029 m, Suur Munamägi (Estland) 316 / 318 m, Torre (Portugal) 1.993 / 1.993 m, Olympos (Zypern) 1.950 / 1.952 m, Half Dome 2.693 / 2.694 m, Scafell Pike 975 / 978 m, Snowdon 1.078 / 1.085 m, Yushan (Taiwan) 3.932 / 3.952 m, Gaiziņkalns (Lettland) 311 / 312 m, Fuji 3.764 / 3.776 m. Am Kirkjufell auf Island (427 statt 463 m) ist das Raster von 10 m für den schmalen Grat zu grob. Am Moldoveanu (Rumänien) und am Mount Kosciuszko (Australien) hat auch Mapterhorn nichts Genaueres; dort sind es die Terrain Tiles. Alle Prüfberichte ohne Fehler.
-- **Offen:** Passprobe und Probedruck (Sitz der Strecke, Übergänge, feine Grate, Stand auf den Füßen, Schlüssellöcher, Lesbarkeit der Rückseite, Plattform der Markierung); echte Handys; eine echte aufgezeichnete Tour (mit Höhen und Zeiten); Norwegen mit der neuen Obergrenze und den neuen Bergseen mit echten Daten.
+- **Offen:** beide Passproben (Strecke, Klammern und Aufhänger) und Probedruck (Sitz der Strecke, Fugen zwischen den Karten, Wellen, Übergänge, feine Grate, Stand auf den Füßen, Schlüssellöcher, Lesbarkeit der Rückseite, Plattform der Markierung); echte Handys; eine echte aufgezeichnete Tour (mit Höhen und Zeiten); mehrere Karten nebeneinander und Wellen mit echten Daten; Norwegen mit der neuen Obergrenze und den neuen Bergseen mit echten Daten.
 
-Wünsche für die nächste Version stehen in [Liste_naechste_Version.md](Liste_naechste_Version.md) – darunter der Rahmen als eigenes Teil und Karten aus mehreren Feldern (beides von Lennart).
+Wünsche für die nächste Version stehen in [Liste_naechste_Version.md](Liste_naechste_Version.md) – darunter der Rahmen als eigenes Teil (Lennart).

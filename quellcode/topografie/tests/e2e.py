@@ -9,18 +9,20 @@
 #      gerade Farbgrenzen, Prüfbericht, alle Downloads, Auftrag speichern, Landmassen (Insel), Farbvorlage
 #   3. Kundenversion am Handy (Touch): Karte mit einem Finger ziehen, mit zwei Fingern zoomen, alles tippen,
 #      3D-Ansicht drehen, abschicken; dazu kleines Handy, quer und Tablet
-#   4. Gewässer-Dienste fallen aus: Die Kundenversion rechnet nicht und sagt es, die interne Fassung rechnet
+#   4. Karten ohne Rahmen, mehrere nebeneinander: Kundenversion am Handy (+ und × antippen, 3D-Ansicht, abschicken, neu laden,
+#      andere Form), interne Fassung (derselbe Auftrag, Karten ändern, Klammern aus, Passprobe, Gewässer in Stücken)
+#   5. Gewässer-Dienste fallen aus: Die Kundenversion rechnet nicht und sagt es, die interne Fassung rechnet
 #      ohne Gewässer und weist darauf hin
 # Aufruf (im Ordner quellcode):
 #   node build.mjs /tmp/intern && node build.mjs --kunde /tmp/kunde
 #   python3 topografie/tests/e2e.py /tmp/kunde /tmp/intern [kunde/repo/bilder] [--schnell]
-#   (--schnell: ohne Teil 3 und 4; mit Bilder-Ordner entstehen die Bildschirmfotos für das README der Kundenversion)
+#   (--schnell: ohne Teil 3 und 5, --karten: nur Teil 4; mit Bilder-Ordner entstehen die Bildschirmfotos für das README der Kundenversion)
 import io, json, os, re, shutil, sys, tempfile, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 Q = os.path.abspath(os.path.join(HERE, '..', '..'))
-SCHNELL = '--schnell' in sys.argv
-sys.argv = [a for a in sys.argv if a != '--schnell']
+SCHNELL, NUR_KARTEN = '--schnell' in sys.argv, '--karten' in sys.argv
+sys.argv = [a for a in sys.argv if a not in ('--schnell', '--karten')]
 sys.path.insert(0, os.path.join(HERE, 'pylib'))
 sys.path.insert(0, os.path.join(Q, 'kunde', 'tests'))
 sys.path.insert(0, os.path.join(Q, 'stadtkarte', 'tests', 'pylib'))
@@ -268,7 +270,7 @@ def kunde_rechner(br, base, z, errors):
     mf = [n for n in namen if n.endswith('.3mf')]
     check(len(mf) == 1 and mf[0].startswith(a['nummer'] + '_Topografie_Testtour_Nordkette') and {'auftrag.json', 'vorschau.png', 'LIESMICH.txt'} <= set(namen), f'Kunde: Auftragspaket vollständig ({namen})')
     check(a['nummer'].startswith('TO-') and a['produkt'] == '3D-Reliefkarte' and 'Geschenk' in a['kommentar'] and a['quelle'].startswith('Kundenversion'), f"Kunde: Auftragsnummer {a['nummer']}, Wunsch im Auftrag")
-    check(j['app'] == 'Topografie-Generator' and j['params']['relief']['adjust'] == 40 and j['params']['zones']['shift'] == 20 and j['dem']['dem']['look'] == 2 and j['params']['gpx']['enabled'] and j.get('track') and j.get('dem') and j.get('water'), 'Kunde: Auftragsdatei mit Einstellungen, Höhendaten, Gewässern und Strecke')
+    check(j['app'] == 'Topografie-Generator' and j['params']['relief']['adjust'] == 40 and j['params']['zones']['shift'] == 20 and j['dem']['dem']['look'] == 3 and j['params']['gpx']['enabled'] and j.get('track') and j.get('dem') and j.get('water'), 'Kunde: Auftragsdatei mit Einstellungen, Höhendaten, Gewässern und Strecke')
     lies = zf.read('LIESMICH.txt').decode('utf-8')
     check(all(t in lies for t in ['3D-Reliefkarte', 'Relief:', 'Regler +40 %', 'Fels und Schnee: mehr als vorgeschlagen', 'Rot (Strecke, einzeln', 'Reinigungsturm an', 'Geschenk', 'Geländemodelle über Mapterhorn', '5 Rot (PLA Basic)', 'Strecke von oben in die Nut drücken']), 'Kunde: LIESMICH mit Zusammenfassung, Wunsch, Druckhinweisen und Quellen')
     pfad = os.path.join(OUT, 'kunde.3mf')
@@ -592,6 +594,169 @@ def intern_handy(br, base, z, errors, zh, mh):
     ctx.close()
 
 
+def kunde_karten(br, base, z, errors):
+    """Kundenversion am Handy: ohne Rahmen, drei Waben nebeneinander."""
+    m = br.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True, accept_downloads=True)
+    netz.routen(m, base, z)
+    mp = m.new_page()
+    mp.on('pageerror', lambda e: errors.append('Karten Handy: ' + str(e)))
+    mp.goto(f'{base}/kunde/topografie.html')
+    mp.wait_for_function('window.__kunde !== undefined', timeout=30000)
+    mp.wait_for_timeout(700)
+    mp.evaluate("window.__kunde.pick({ lat: 47.27, lon: 11.45, name: 'Karwendel, Tirol', short: 'Karwendel', bbox: [47.20, 11.36, 47.34, 11.54] })")
+    check(mp.is_hidden('#mehrere') and mp.is_hidden('#text-frei'), 'Karten: mit Rahmen kein Knopf zum Anfügen')
+    for sel in ['#formen .opt[data-v="hex"]', '#groessen .opt[data-v="S"]', '#halt .opt[data-v="frei"]']:
+        mp.tap(sel)
+        mp.wait_for_timeout(150)
+    p0 = mp.evaluate('window.__kunde.S.params')
+    check(not p0['frame']['enabled'] and p0['mount']['hanger'] and not p0['mount']['keyholes'] and p0['filaments'][-1]['label'] == 'Jadeweiß' and mp.is_visible('#mehrere') and mp.is_visible('#t-name') and mp.is_hidden('#t-oben') and mp.input_value('#t-name') == 'Karwendel',
+          'Karten: ohne Rahmen – Aufhänger, Name nur auf der Rückseite, „Karten anfügen“')
+    K.pruefe_layout(mp, 'Handy ohne Rahmen')
+    mp.tap('#btn-mehr')
+    mp.wait_for_timeout(900)
+    lage = """() => { const b = document.querySelector('#buehne').getBoundingClientRect(); return [...document.querySelectorAll('.plaetze > button')].map((e) => { const r = e.getBoundingClientRect(); return { t: e.className, w: r.width, h: r.height, drin: r.left >= b.left && r.right <= b.right + 0.5 && r.top >= b.top && r.bottom <= b.bottom + 0.5, x: r.left + r.width / 2, y: r.top + r.height / 2 }; }); }"""
+    k = mp.evaluate(lage)
+    check(sum(1 for q in k if 'plus' in q['t']) == 6 and all(q['drin'] and min(q['w'], q['h']) >= 44 for q in k) and mp.evaluate('scrollY') < 5, f'Karten: sechs + rund um die Wabe, alle im Bild und mindestens 44 px groß, die Seite springt zur Karte ({len(k)} Knöpfe)')
+    mp.screenshot(path=f'{OUT}/t30_handy_anfuegen.png')
+    mp.locator('.platz-plus').nth(0).tap()
+    mp.wait_for_timeout(300)
+    mp.locator('.platz-plus').nth(4).tap()
+    mp.wait_for_timeout(400)
+    p = mp.evaluate('window.__kunde.S.params')
+    k = mp.evaluate(lage)
+    d = min(((a['x'] - b['x']) ** 2 + (a['y'] - b['y']) ** 2) ** 0.5 for i, a in enumerate(k) for b in k[i + 1:])
+    check(len(p['fields']['list']) == 3 and p['center'] == p0['center'] and p['groundWidth'] == p0['groundWidth'] and abs(mp.evaluate('window.__kunde.sucher().sectionWidth()') / p0['groundWidth'] - 1) < 0.01, f"Karten: zwei angefügt ({p['fields']['list']}), Ausschnitt und Maßstab der ersten bleiben")
+    check(all(q['drin'] for q in k) and d >= 40, f'Karten: alle Knöpfe liegen frei im Bild (kleinster Abstand der Mitten {d:.0f} px)')
+    mp.screenshot(path=f'{OUT}/t31_handy_drei.png')
+    mp.locator('.platz-name.weg').nth(2).tap()
+    mp.wait_for_timeout(300)
+    check(len(mp.evaluate('window.__kunde.S.params.fields.list')) == 2, 'Karten: × nimmt eine Karte weg')
+    mp.locator('.platz-plus').nth(0).tap()
+    mp.wait_for_timeout(300)
+    # drei Waben um einen Punkt, wie sie Lennart wollte
+    mp.evaluate("() => { const k = window.__kunde, p = k.S.params; p.fields.list = [[0, 0], [1, 0], [1, -1]]; p.center = { lat: 47.27, lon: 11.40 }; p.mark = { ...p.mark, enabled: true, shape: 'star', lat: null, lon: null }; k.fieldsChanged(); }")
+    mp.tap('.platz-fertig')
+    mp.wait_for_timeout(300)
+    check(mp.locator('.plaetze > button').count() == 0 and mp.locator('.platz-name').count() == 3 and '3 ×' in mp.inner_text('#fuss-was') and '3 Karten' in mp.inner_text('#mehr-info') and 'zusammen' in mp.inner_text('#mehr-info'), f"Karten: „Fertig“ räumt die Knöpfe weg ({mp.inner_text('#fuss-was')} · {mp.inner_text('#mehr-info')[:50]})")
+    mp.screenshot(path=f'{OUT}/t32_handy_waben.png')
+    mp.evaluate("document.querySelector('#halt').scrollIntoView()")
+    mp.wait_for_timeout(200)
+    mp.screenshot(path=f'{OUT}/t33_handy_waben_leiste.png')
+    K.pruefe_layout(mp, 'Handy drei Karten')
+    mp.tap('#btn-weiter')
+    mp.wait_for_function("window.__kunde.S.phase === 'ansehen' && window.__kunde.S.built && !window.__kunde.S.busy", timeout=400000)
+    mp.wait_for_timeout(1000)
+    r = mp.evaluate("() => ({ d: window.__kunde.S.builtParams.detail, m: window.__kunde.S.built.meta, issues: window.__kunde.S.built.report.issues, warn: window.__kunde.S.built.warnings, platten: window.__kunde.S.built.plates.map((q) => q.name) })")
+    mm = r['m']
+    check(r['d'] == 'mid' and not r['issues'] and not r['warn'] and r['platten'] == ['Topografie A', 'Topografie B', 'Topografie C', 'Klammern und Aufhänger'] and mm['clips'] == 6 and len(mm['hangers']) == 2 and mm['base'] == 5.6, f"Karten: je Karte eine Platte, 6 Klammern, 2 Aufhänger ({r['platten']}, {mm['ms'] / 1000:.1f} s)")
+    mp.screenshot(path=f'{OUT}/t34_handy_waben_3d.png')
+    z0 = mp.inner_text('#zusammenfassung')
+    check(all(t in z0 for t in ['3 Karten nebeneinander', 'zusammen', 'mit Klammern auf der Rückseite', 'ohne Rahmen, zum Aufhängen', 'nur auf der Rückseite', 'in der Mitte von Karte']) and 'Schrift' not in z0, 'Karten: Zusammenfassung nennt Zahl, Maße, Verbindung und Halterung')
+    with mp.expect_download(timeout=300000) as dl:
+        mp.tap('#btn-weiter')
+    zk = os.path.join(OUT, 'karten_' + dl.value.suggested_filename)
+    dl.value.save_as(zk)
+    mp.wait_for_selector('#fertig[open]', timeout=30000)
+    zf = zipfile.ZipFile(zk)
+    lies = zf.read('LIESMICH.txt').decode('utf-8')
+    check(all(t in lies for t in ['Platte 4 (Klammern und Aufhänger): einfarbig', 'Jadeweiß (PLA Basic) wird nur für Platte 4', 'Lageplan auf der Rückseite', 'bis sie einklicken', '„OBEN“', 'Schrauben, von vorn gesehen und von A aus gemessen: B']), 'Karten: LIESMICH mit Zusammensetzen, Aufhängen und Lage der Schrauben')
+    pfad = os.path.join(OUT, 'karten.3mf')
+    open(pfad, 'wb').write(zf.read([n for n in zf.namelist() if n.endswith('.3mf')][0]))
+    pruefe_3mf(pfad, 'Karten')
+    mp.tap('#fertig-ok')
+    mp.wait_for_timeout(600)
+    mp.reload()
+    mp.wait_for_function('window.__kunde !== undefined', timeout=30000)
+    mp.wait_for_timeout(500)
+    p = mp.evaluate('window.__kunde.S.params')
+    check(p['fields']['list'] == [[0, 0], [1, 0], [1, -1]] and not p['frame']['enabled'] and p['mount']['hanger'] and mp.locator('.platz-name').count() == 3, 'Karten: Nach dem Neuladen liegen sie wieder nebeneinander')
+    mp.tap('#verbunden .opt[data-v="nein"]')
+    check(mp.evaluate('window.__kunde.S.params.fields.clips') is False and mp.is_visible('#btn-eine'), 'Karten: einzeln statt verbunden')
+    mp.tap('#formen .opt[data-v="circle"]')
+    mp.wait_for_timeout(200)
+    check(mp.evaluate('window.__kunde.S.params.fields.list') == [] and mp.is_hidden('#mehrere') and not mp.evaluate('window.__kunde.S.params.frame.enabled'), 'Karten: Kreis – nur eine Karte, weiter ohne Rahmen')
+    mp.tap('#halt .opt[data-v="wand"]')
+    mp.wait_for_timeout(200)
+    p = mp.evaluate('window.__kunde.S.params')
+    check(p['frame']['enabled'] and p['mount']['keyholes'] and not p['mount']['hanger'] and len(p['filaments']) == 4 and mp.is_visible('#t-oben'), 'Karten: zurück zum Rahmen mit Schlüssellöchern und Beschriftung')
+    m.close()
+    return zk, mm
+
+
+def intern_karten(br, base, z, errors, zk, mk):
+    """Interne Fassung: Kundenauftrag mit drei Karten, dann selbst Karten anfügen und wegnehmen."""
+    ctx = br.new_context(viewport={'width': 1440, 'height': 900}, accept_downloads=True, device_scale_factor=1)
+    netz.routen(ctx, base, z)
+    page = ctx.new_page()
+    page.on('pageerror', lambda e: errors.append('Karten intern: ' + str(e)))
+    page.goto(f'{base}/intern/topografie.html')
+    page.wait_for_function('window.__app !== undefined', timeout=30000)
+    page.wait_for_timeout(500)
+    daten = lambda: {k: v for k, v in abrufe(z).items() if k != 'karte'}  # ohne die Hintergrundkarte
+    vorher = daten()
+    j = zipfile.ZipFile(zk).read('auftrag.json').decode('utf-8')
+    page.evaluate('(t) => window.__app.openOrder(JSON.parse(t))', j)
+    page.click('#btn-build')
+    page.wait_for_function(FERTIG, timeout=400000)
+    r = page.evaluate("() => ({ m: window.__app.S.built.meta, issues: window.__app.S.built.report.issues, swaps: window.__app.S.built.report.plates.map((q) => q.swaps), text: document.querySelector('#report').innerText })")
+    # (die Auftragsdatei speichert Höhen auf einen Viertelmeter genau)
+    abw = {k: (r['m'][k], mk[k]) for k in ('reliefMM', 'exaggeration', 'zTop', 'volume') if abs(r['m'][k] / mk[k] - 1) > 1e-4}
+    if r['m']['fields'] != mk['fields']: abw['fields'] = (r['m']['fields'], mk['fields'])
+    check(daten() == vorher and not r['issues'] and not abw, f"Karten intern: dasselbe Modell wie beim Kunden, ohne neuen Abruf (Relief {r['m']['reliefMM']:.1f} mm{', anders: ' + str(abw) if abw else ''}{'' if daten() == vorher else f', Abrufe {vorher} -> {daten()}'})")
+    check(f"{sum(r['swaps'])} Farbwechsel" in page.inner_text('#status') and '6 Klammern verbinden' in r['text'] and '2 Aufhänger' in r['text'] and '3 Karten (A, B, C)' in r['text'], f"Karten intern: Prüfbericht nennt Karten, Klammern und Aufhänger ({page.inner_text('#status')})")
+    page.wait_for_timeout(500)
+    page.screenshot(path=f'{OUT}/t35_intern_waben.png')
+    # Fels und Schnee sofort: ein Regler für alle Karten
+    page.evaluate("() => { const e = document.querySelector('#rock-at'); e.value = 1700; e.dispatchEvent(new Event('input', { bubbles: true })); }")
+    page.wait_for_function('window.__app.preview.live === true', timeout=10000)
+    page.wait_for_timeout(400)
+    page.screenshot(path=f'{OUT}/t36_intern_waben_fels.png')
+    check('statt' in page.inner_text('#zones-info'), f"Karten intern: Farbgrenzen sofort auf allen Karten ({page.inner_text('#zones-info')[:80]})")
+    page.evaluate("document.querySelector('#btn-zones-auto').click()")
+    # Karten ändern
+    page.evaluate("document.querySelector('#btn-fields').click()")
+    page.wait_for_timeout(700)
+    plus = page.locator('.fplus').count()
+    check(plus == 9 and page.locator('.fname.weg').count() == 3 and page.is_visible('#btn-fields-done') and page.is_hidden('#mapinfo'), f'Karten intern: neun freie Plätze um drei Waben ({plus})')
+    page.screenshot(path=f'{OUT}/t37_intern_anfuegen.png')
+    page.locator('.fplus').nth(0).click()
+    page.wait_for_timeout(500)
+    n4 = page.evaluate('window.__app.S.params.fields.list')
+    page.locator('.fname.weg').first.click()
+    page.wait_for_timeout(500)
+    n3 = page.evaluate('window.__app.S.params.fields.list')
+    page.click('#btn-fields-done')
+    check(len(n4) == 4 and len(n3) < 4 and page.locator('.fplus').count() == 0, f'Karten intern: + fügt an, × nimmt weg ({len(n4)} -> {len(n3)})')
+    page.evaluate("document.querySelector('#btn-fields-one').click()")
+    p = page.evaluate('window.__app.S.params')
+    check(p['fields']['list'] == [] and not p['frame']['enabled'] and p['mount']['hanger'], 'Karten intern: „Nur eine Karte“ (weiter ohne Rahmen, mit Aufhänger)')
+    # Rahmen an und aus: Der Aufhänger kommt und geht
+    schalter = "(s) => { const e = document.querySelector(s); e.checked = !e.checked; e.dispatchEvent(new Event('change', { bubbles: true })); }"
+    page.evaluate(schalter, '[data-p="frame.enabled"]')
+    an = page.evaluate('[window.__app.S.params.frame.enabled, window.__app.S.params.mount.hanger, window.__app.S.params.filaments.length]')
+    page.evaluate(schalter, '[data-p="frame.enabled"]')
+    aus = page.evaluate('[window.__app.S.params.frame.enabled, window.__app.S.params.mount.hanger, window.__app.S.params.filaments.length]')
+    check(an == [True, False, 4] and aus == [False, True, 5], f'Karten intern: Rahmen an {an}, aus {aus}')
+    # Wellen: Schalter
+    page.evaluate(schalter, '#waves-on')
+    check(page.evaluate('window.__app.S.params.water.waves') is False, 'Karten intern: Wellen abschalten')
+    page.evaluate(schalter, '#waves-on')
+    with page.expect_download(timeout=120000) as d:
+        page.evaluate("document.querySelector('#btn-passprobe-klick').click()")
+    pfad = os.path.join(OUT, 'passprobe_klammern.3mf')
+    d.value.save_as(pfad)
+    check(d.value.suggested_filename == 'Passprobe_Klammern.3mf', 'Karten intern: Passprobe für Klammern und Aufhänger')
+    pruefe_3mf(pfad, 'Passprobe Klammern')
+    # drei Karten zu je 55 km: Die Gewässer kommen in Stücken vom Kartenserver
+    o0 = z.get('overpass', 0)
+    page.evaluate("() => { const p = window.__app.S.params; p.groundWidth = 55000; p.fields.list = [[0, 0], [1, 0], [1, -1]]; window.__app.fieldsChanged(); }")
+    page.click('#btn-build')
+    page.wait_for_function("!window.__app.S.busy && window.__app.S.built && window.__app.S.built.params.groundWidth === 55000", timeout=400000)
+    r = page.evaluate("() => ({ m: window.__app.S.built.meta, issues: window.__app.S.built.report.issues, warn: window.__app.S.built.warnings, seen: window.__app.S.water.lakes.length })")
+    check(z.get('overpass', 0) - o0 == 4 and not r['issues'] and r['m']['maps'] == 3, f"Karten intern: 96 km breite Gruppe – Gewässer in {z.get('overpass', 0) - o0} Abfragen, jeder See einmal ({r['seen']})")
+    ctx.close()
+
+
 def ausfall(br, base, errors):
     """Die Gewässer-Dienste antworten nicht (beide Overpass-Server ausgelastet)."""
     z = netz.Zaehler()
@@ -630,11 +795,15 @@ def main():
     errors = []
     with sync_playwright() as pw:
         br = pw.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
-        zk, a, mk = kunde_rechner(br, base, z, errors)
-        intern(br, base, z, errors, zk, a, mk)
-        if not SCHNELL:
+        if not NUR_KARTEN:
+            zk, a, mk = kunde_rechner(br, base, z, errors)
+            intern(br, base, z, errors, zk, a, mk)
+        if not SCHNELL and not NUR_KARTEN:
             zh, mh = kunde_handy(br, base, z, errors)
             intern_handy(br, base, z, errors, zh, mh)
+        zg, mg = kunde_karten(br, base, z, errors)
+        intern_karten(br, base, z, errors, zg, mg)
+        if not SCHNELL and not NUR_KARTEN:
             ausfall(br, base, errors)
         br.close()
     httpd.shutdown()
@@ -644,7 +813,7 @@ def main():
     if K.BILDER:
         # Bildschirmfotos für das README der Kundenversion (quellcode/kunde/repo/bilder)
         os.makedirs(K.BILDER, exist_ok=True)
-        for src, dst in [('t05_kunde_gestaltet', 'reliefkarte'), ('t06_kunde_3d', 'reliefkarte_3d'), ('t23_handy_3d', 'handy_reliefkarte')]:
+        for src, dst in [('t05_kunde_gestaltet', 'reliefkarte'), ('t06_kunde_3d', 'reliefkarte_3d'), ('t23_handy_3d', 'handy_reliefkarte'), ('t31_handy_drei', 'handy_karten')]:
             if os.path.exists(f'{OUT}/{src}.png'):
                 Image.open(f'{OUT}/{src}.png').convert('RGB').save(os.path.join(K.BILDER, dst + '.png'), optimize=False)
     print(f'\n{len(fails)} Fehler' if fails else '\nAlle Prüfungen bestanden')

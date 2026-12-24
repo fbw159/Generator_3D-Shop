@@ -3,7 +3,7 @@
 // „Automatisch“ ist der Standard und gilt auch in der Kundenversion (proj.js, applyPalette): Rahmen, Sockel und
 // Schnee weiß, Gewässer, Schrift und Markierung marineblau, Fels grau, Land grün; die Strecke zum Einschieben rot auf einer
 // eigenen Platte, eine aufgedruckte Strecke rot statt Grau.
-import { FIL } from '../core/proj.js';
+import { FIL, hasSmallParts } from '../core/proj.js';
 
 const f = (...ids) => ids.map((id) => ({ ...FIL[id] }));
 export const AUTO = 'auto';
@@ -41,5 +41,6 @@ export const SLOT_ROWS = [
   ['rock', 'Fels', (p) => p.zones.rock], ['snow', 'Schnee', (p) => p.zones.snow],
   ['text', 'Schrift', (p) => p.frame.enabled], ['mark', 'Markierung', (p) => p.mark.enabled],
   ['track', 'Strecke', (p) => p.gpx.enabled && (p.gpx.style === 'color' || p.gpx.style === 'insert')], ['feet', 'Standfüße', (p) => p.frame.enabled && p.mount.feet],
+  ['clip', 'Klammern, Aufhänger', hasSmallParts],
 ];
 export const KINDS = [['PLA-Matte', 'PLA Matte'], ['PLA', 'PLA Basic'], ['PETG-HF', 'PETG HF']];
