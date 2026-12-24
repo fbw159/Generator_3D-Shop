@@ -90,6 +90,10 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - Der größte Teil sind die Farbwechsel: Jeder kostet mit Laden, Spülen und Turm rund 160 Sekunden, die Formel rechnet mit 80. Auch die Mehrkosten für Gelände, viele Seen und die rote Strecke sind deshalb zu niedrig angegeben.
    - Zu tun: an etwa zehn Karten je Generator neu eichen, danach die Zeiten in den Anleitungen und in der Preisliste nachziehen. Modelle und Druckdateien ändern sich dadurch nicht.
 
+10. **Versatz absichern** (Hinweis aus Figuren- und Brückengenerator, nachgeprüft am 24.12.2026)
+   - `offset2` in `quellcode/stadtkarte/src/core/geo.js` vergrößert und verkleinert Flächen. Liegt am unteren Rand einer Fläche ein Splitter ohne Inhalt oder ein Loch, rechnet Clipper verkehrt herum, und die Fläche verschwindet. In fünf echten Aufträgen und allen Testmodellen traf das 1 von rund 17.000 Rechnungen, es fehlten 0,14 mm² an einem Haus. Es könnte aber auch einmal eine große Fläche treffen.
+   - Zu tun: `versatzSicher` aus `js/lib/geo.js` des Brückengenerators übernehmen. Alles, was heute stimmt, bleibt dabei gleich.
+
 ## Erledigt
 
 - **24.12.2026:** Version 3.9 (interne Fassung und Kundenversion) – **Fehler aus dem großen Prüflauf behoben** (46 Stadtkarten und 40 Reliefkarten mit echten Daten, Go von Finn für alle Punkte):
