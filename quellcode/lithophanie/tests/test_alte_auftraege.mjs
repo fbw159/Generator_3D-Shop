@@ -1,6 +1,6 @@
 // Alte Aufträge und gespeicherte Einstellungen müssen dasselbe Modell ergeben wie bisher. Hier stehen Fälle so, wie
-// ältere Fassungen sie gespeichert haben (ohne die Felder, die nach 3.7 dazugekommen sind), und Kennzahlen der Netze, die
-// Fassung 3.7 daraus gebaut hat: Dreiecke, Volumen, Summe der Quadrate aller Koordinaten je Achse.
+// ältere Fassungen sie gespeichert haben (bis 3.7 ohne die Felder, die in 3.8 dazugekommen sind, danach ohne die aus 3.10), und
+// Kennzahlen der Netze, die diese Fassungen daraus gebaut haben: Dreiecke, Volumen, Summe der Quadrate aller Koordinaten je Achse.
 //   node lithophanie/tests/test_alte_auftraege.mjs                 prüfen
 //   node lithophanie/tests/test_alte_auftraege.mjs --schreiben     Kennzahlen neu schreiben (nur mit einem alten Rechenkern!)
 import fs from 'fs';
@@ -33,6 +33,8 @@ const alt = { version: '1.0' };
 const base = { name: 'LI-261215-AB2C', width: 120, height: 90, cornerRadius: 8, diameter: 90, angle: 120, repeats: 1, seamBar: false, frameW: 3, frameT: 4,
   tMin: 0.8, tMax: 3, res: 0.2, eyelet: false, topRing: true, podest: 0, clearance: 0.45, slotDepth: 0, lightD: 41, lights: 0, overhang: 60, fill: 'waende',
   lithoColor: '#FFFFFF', lithoColorName: 'Weiss', holderColor: '#0078BF', holderColorName: 'Marineblau' };
+const v38 = { stand: 'saeule', flameUp: 0.5, flameDist: 0, flameBack: 0.4, flameNear: 24, flameFar: 65, tilt: 45, lightComp: 0.5, rahmen: 'S', quer: false,
+  rahmenFuss: true, ledGap: 12.5, ledT: 1.6, ledPlug: 7, image: { lift: 1, visible: true } };      // dazugekommen in 3.8
 const image = { zoom: 1, panX: 0, panY: 0, rotate: 0, mirror: false, auto: true, brightness: 0, contrast: 0, gamma: 1, smooth: 0, sharpen: 0, invert: false };
 const cases = [
   { shape: 'flach', contour: 'rechteck', holder: 'leuchtsockel', width: 130, height: 165 },
@@ -49,6 +51,10 @@ const cases = [
   { shape: 'zylinder', holder: 'lampensockel', diameter: 120, height: 150, lights: 3, repeats: 2, podest: 25, seamBar: true },
   { shape: 'flach', contour: 'rechteck', holder: 'standfuss', width: 120, height: 90, image: { auto: false } },
   { shape: 'flach', contour: 'rechteck', holder: 'leuchtsockel', width: 60, height: 60, tMin: 0.6, tMax: 3.4, frameT: 3.4, overhang: 45, fill: 'fuellung' },
+  { ...v38, shape: 'zylinder', holder: 'lampensockel', diameter: 100, height: 160 },
+  { ...v38, shape: 'zylinder', holder: 'lampensockel', diameter: 120, height: 150, repeats: 2, lights: 2, podest: 20 },
+  { ...v38, shape: 'flach', contour: 'rechteck', holder: 'leuchtsockel', width: 130, height: 165 },
+  { ...v38, shape: 'bogen', holder: 'bogenfuss_licht', width: 160, height: 120 },
 ].map((c) => ({ ...base, ...c, image: { ...image, ...(c.image || {}) } }));
 
 const gray0 = I.downscale(photo());

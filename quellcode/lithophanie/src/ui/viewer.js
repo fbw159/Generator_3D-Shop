@@ -1,7 +1,7 @@
 // 3D-Vorschau mit three.js: Zusammenbau oder Druckplatten, Licht an (Durchlicht) / aus (Relief)
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { transmissionImage } from './transmission.js';
+import { transmissionImage, lidGlow } from './transmission.js';
 import { bbox } from '../core/meshutil.js';
 import { platesOf } from '../core/model.js';
 import { TEALIGHT } from '../core/light.js';
@@ -76,6 +76,13 @@ export class Viewer {
     this.lithoPlain = new THREE.MeshStandardMaterial({ color: PLA_WHITE, roughness: 0.82, metalness: 0 });
     this.holderMat = new THREE.MeshStandardMaterial({ color: 0x0078bf, roughness: 0.55, metalness: 0 });
     this.whiteMat = new THREE.MeshStandardMaterial({ color: PLA_WHITE, roughness: 0.75, metalness: 0 });     // weiße Teile der Halterung (Lichtkasten)
+    // Deckel der Lampe: schimmert im Licht über der Öffnung, der Rand über der Wand bleibt dunkel
+    const shine = document.createElement('canvas');
+    shine.width = shine.height = 256;
+    const sg = shine.getContext('2d'), sr = sg.createRadialGradient(128, 128, 0, 128, 128, 128);
+    for (const [at, v] of [[0, 255], [0.55, 235], [0.84, 205], [0.9, 60], [1, 40]]) sr.addColorStop(at, `rgb(${v},${v},${v})`);
+    sg.fillStyle = sr; sg.fillRect(0, 0, 256, 256);
+    this.lidMat = new THREE.MeshStandardMaterial({ color: PLA_WHITE, roughness: 0.75, metalness: 0, toneMapped: false, emissiveMap: new THREE.CanvasTexture(shine) });
     this.boardMat = new THREE.MeshStandardMaterial({ color: 0x3c5a45, roughness: 0.6, metalness: 0 });       // LED-Platten
     this.tealightMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.6 });
     this.flameMat = new THREE.MeshBasicMaterial({ color: 0xffc46b, toneMapped: false });
@@ -123,7 +130,12 @@ export class Viewer {
     for (const part of model.parts) {
       const isLitho = part.key === 'litho';
       const geo = geometryOf(isLitho ? part.render : part.mesh, isLitho);
-      const mesh = new THREE.Mesh(geo, isLitho ? this.lithoMaterial() : part.filament === 1 ? this.whiteMat : this.holderMat);
+      const mesh = new THREE.Mesh(geo, isLitho ? this.lithoMaterial() : part.key === 'deckel' ? this.lidMat : part.filament === 1 ? this.whiteMat : this.holderMat);
+      if (part.key === 'deckel') {
+        const q = part.mesh.pos, uv = new Float32Array(q.length / 3 * 2), r = 2 * part.info.radius;
+        for (let i = 0; i < q.length / 3; i++) { uv[2 * i] = 0.5 + q[3 * i] / r; uv[2 * i + 1] = 0.5 + q[3 * i + 1] / r; }
+        geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      }
       mesh.matrixAutoUpdate = false;
       this.parts.push({ part, mesh });
     }
@@ -137,8 +149,12 @@ export class Viewer {
 
   updateTexture() {
     if (!this.model) return;
+    const look = { source: this.light.source, color: this.light.color, exposure: this.light.exposure };
+    const lit = this.light.on && this.view !== 'plates';
+    this.lidMat.color.set(lit ? 0x6f675c : PLA_WHITE);         // im Dunkeln zählt der Schein von innen, nicht das Raumlicht
+    this.lidMat.emissive.setRGB(...(lit ? lidGlow(this.model, look) : [0, 0, 0]));
     if (!this.light.on) { this.request(); return; }
-    const img = transmissionImage(this.model, { source: this.light.source, color: this.light.color, exposure: this.light.exposure });
+    const img = transmissionImage(this.model, look);
     if (this.tex) this.tex.dispose();
     const t = new THREE.DataTexture(img.data, img.w, img.h, THREE.RGBAFormat, THREE.UnsignedByteType);
     t.colorSpace = THREE.SRGBColorSpace;
@@ -166,7 +182,7 @@ export class Viewer {
     const own = this.model && (this.model.lights.length || this.model.boards.length);       // Halterung mit eigenem Licht
     this.back.intensity = on && !own ? 1.1 : 0;
     for (const { part, mesh } of this.parts || []) if (part.key === 'litho') mesh.material = this.lithoMaterial();
-    if (on && !opts.skipTexture) this.updateTexture();
+    if (on && !opts.skipTexture) this.updateTexture(); else if (!on) { this.lidMat.color.set(PLA_WHITE); this.lidMat.emissive.setRGB(0, 0, 0); }
     this.layoutGlows();
     if (was !== on) this.request();
     this.request();

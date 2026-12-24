@@ -26,7 +26,7 @@ export const PRODUKTE = [
       aktiv: true,
       mehrzahl: 'Lithophanien', beschreibung: 'Ihr Leuchtbild aus einem Foto', wahl: 'Foto',
       titel: 'Lithophanie',
-      text: 'Ihr Foto als Leuchtbild – flach, gebogen oder als kleine Lampe. Im Gegenlicht erscheint das Motiv in feinen Graustufen.',
+      text: 'Ihr Foto als Leuchtbild – flach oder gebogen. Im Gegenlicht erscheint das Motiv in feinen Graustufen.',
       knopf: 'Lithophanie gestalten',
     },
     intern: {

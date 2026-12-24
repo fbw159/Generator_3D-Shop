@@ -117,17 +117,28 @@ with sync_playwright() as p:
         if out and fname in ('handy_hochformat_exif6.jpg', 'sehr_hoch_1zu5.jpg', 'winzig_40x30.png'):
             pg.screenshot(path=os.path.join(out, 'foto_' + fname.split('.')[0] + '.png'))
 
-    # 2) Hochformat-Foto auf der Lampe: Hinweis zum Beschnitt mit Tipp
+    # 2) Hochformat-Foto auf der Lampe: ganz zu sehen und mehrmals ringsum; von Hand „einmal“: Hinweis zum Beschnitt mit Tipp
     load(pg, os.path.join(bilder, 'handy_hochformat_exif6.jpg'))
     pg.evaluate("() => { window.__prev = window.__litho.model; }")
     pg.click('#shapeSeg button[data-v=zylinder]')
     pg.wait_for_function('() => window.__litho.model !== window.__prev', timeout=90000)
     wait_idle(pg)
     facts = state(pg)['facts']
-    ok = 'abgeschnitten' in facts and 'zweimal' in facts
-    print(f"{'OK    ' if ok else 'FEHLER'} Lampe mit Hochformat-Foto: {' '.join(facts.split())[-170:]}")
-    if not ok: fails.append('Lampe/Hochformat: Hinweis fehlt')
+    n, h, d = pg.evaluate('() => [window.__litho.p.repeats, window.__litho.p.height, window.__litho.p.diameter]')
+    ok = 'abgeschnitten' not in facts and f'{n}× ringsum' in facts and n in (3, 4) and h <= 1.36 * d and f'({n}×)' in pg.locator('#repeatSelect option').first.text_content()
+    print(f"{'OK    ' if ok else 'FEHLER'} Lampe mit Hochformat-Foto: {n}× ringsum, Ø {d} × {h} mm")
+    if not ok: fails.append('Lampe/Hochformat: nicht ganz zu sehen')
     if out: pg.screenshot(path=os.path.join(out, 'foto_lampe_hochformat.png'))
+    pg.evaluate("() => { window.__prev = window.__litho.model; document.querySelectorAll('details').forEach((x) => { x.open = true; }); }")
+    pg.select_option('#repeatSelect', '1')
+    pg.wait_for_function('() => window.__litho.model !== window.__prev', timeout=90000)
+    wait_idle(pg)
+    facts = state(pg)['facts']
+    ok = 'abgeschnitten' in facts and 'automatisch' in facts and pg.evaluate('() => window.__litho.p.repeats === 1 && !window.__litho.p.repeatAuto')
+    print(f"{'OK    ' if ok else 'FEHLER'} Lampe von Hand einmal ringsum: {' '.join(facts.split())[-170:]}")
+    if not ok: fails.append('Lampe/Hochformat: Hinweis fehlt')
+    pg.select_option('#repeatSelect', '0')
+    wait_idle(pg)
 
     # 3) Leeres Zahlenfeld: alter Wert bleibt
     pg.click('#shapeSeg button[data-v=flach]')

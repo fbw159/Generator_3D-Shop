@@ -7,7 +7,7 @@
 <meta name="description" content="Fotos in Lithophanien umwandeln – flach, gebogen oder als Lampe, mit passender Halterung. Läuft offline im Browser.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2032%2032%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%230a2989%22%2F%3E%3Cpath%20d%3D%22M19.6%208.4%2028%205.6v6.4z%22%20fill%3D%22%23ffb44a%22%20opacity%3D%22.5%22%2F%3E%3Cpath%20d%3D%22M13.1%2012h5.8l1.7%2014H11.4z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M12.4%2017.6h7.2M11.9%2022h8.2%22%20stroke%3D%22%230a2989%22%20stroke-width%3D%221.7%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%228%22%20width%3D%226%22%20height%3D%223.6%22%20rx%3D%22.6%22%20fill%3D%22%23ffb44a%22%2F%3E%3Cpath%20d%3D%22M12.2%208%2016%205l3.8%203z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M7%2027.2h18%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
 <!--
-  Lithophanie – Generator 3D-Shop 3.9 (interne Fassung) · 3D-Druckservice Rostock
+  Lithophanie – Generator 3D-Shop 3.10 (interne Fassung) · 3D-Druckservice Rostock
   Eine Datei, läuft offline. Quellcode: Ordner quellcode/ (Aufbau: node build.mjs)
   Enthaltene Fremdsoftware:
    - three.js – MIT-Lizenz, Copyright © 2010–2026 three.js authors
@@ -648,11 +648,12 @@ label.full { margin: 12px 0; }
           <label><span>Höhe sichtbar</span><span class="unit"><input type="number" data-p="height" min="20" max="240" step="1"><span>mm</span></span></label>
           <label data-show="bogen"><span>Bogenwinkel</span><span class="unit"><input type="number" data-p="angle" min="30" max="300" step="5"><span>°</span></span></label>
           <label data-show="abgerundet"><span>Eckenradius</span><span class="unit"><input type="number" data-p="cornerRadius" min="0" max="60" step="1"><span>mm</span></span></label>
-          <label data-show="zylinder"><span>Bild ringsum</span><select data-p="repeats" data-num><option value="1">einmal</option><option value="2">zweimal</option><option value="3">dreimal</option><option value="4">viermal</option></select></label>
+          <label data-show="zylinder"><span>Bild ringsum</span><select id="repeatSelect"><option value="0">automatisch</option><option value="1">einmal</option><option value="2">zweimal</option><option value="3">dreimal</option><option value="4">viermal</option></select></label>
         </div>
+        <p class="hint" id="repeatHint" data-show="zylinder"></p>
         <div class="knoepfe-zeile" data-show="frei"><button class="link" id="btnFitAspect" type="button">Höhe ans Bild anpassen</button></div>
         <p class="hint" data-show="rahmen">Breite, Höhe und Rand gibt der Bilderrahmen vor, siehe „Halterung und Licht“.</p>
-        <label class="check" data-show="zylinder"><input type="checkbox" data-p="seamBar"> Steg an der Bildnaht</label>
+        <label class="check" data-show="zylinder"><input type="checkbox" data-p="seamBar"> Steg zwischen den Bildern</label>
       </div>
     </details>
 
@@ -682,7 +683,9 @@ label.full { margin: 12px 0; }
         <label class="check" data-show="rahmen"><input type="checkbox" data-p="rahmenFuss"> Fuß zum Hinstellen (beim Aufhängen nicht nötig)</label>
         <p class="hint" id="frameHint" data-show="rahmen"></p>
         <p class="hint" id="slotInfo"></p>
-        <label class="check" data-show="lampensockel"><input type="checkbox" data-p="topRing"> Kopfring oben (schützt die Kante)</label>
+        <div class="field" data-show="lampensockel">
+          <label><span>Oben</span><select id="topSelect"><option value="deckel">weißer Deckel (empfohlen)</option><option value="ring">offener Kopfring (bis 3.9)</option><option value="offen">nichts</option></select></label>
+        </div>
         <label class="regler" data-show="lampensockel"><span>Teelicht erhöht</span><input type="range" data-p="podest" min="0" max="100" step="1" data-unit=" mm"><output></output></label>
         <label class="check" data-show="eyelet"><input type="checkbox" data-p="eyelet"> Öse zum Aufhängen (Fensterbild)</label>
         <div class="farbe" data-show="halter">
@@ -6331,12 +6334,13 @@ three/build/three.module.js:
     stray: 0.02,
     // Streulicht aus dem Raum je Teelicht, Anteil von full
     bounce: 0.35,
-    // geschlossene weiße Lampe: Licht von der Wand gegenüber, Anteil des Mittelwerts (gerechnet mit Ø 80 bis 120 mm)
+    // geschlossene weiße Lampe mit offenem Kopfring (bis 3.9) und Bogen: Licht von der Wand gegenüber, Anteil des Mittelwerts
     absorb: 1.5,
     // Lichtverlust in weißem PLA je mm, für den Ausgleich über die Dicke
     full: 1 / 3e3
     // so viel Licht zeigt die Vorschau als „gut beleuchtet“ (ein Teelicht im Abstand 55 mm)
   };
+  var LAMP = { wall: 0.77, lid: 0.8, base: 0.15, tealight: 0.55, shade: 0.7 };
   function flameSeen(h, rho) {
     const g = TEALIGHT.flame - TEALIGHT.body;
     if (h >= -g) return 1;
@@ -6351,7 +6355,52 @@ three/build/three.module.js:
     const a = l.axis, h = wx * a[0] + wy * a[1] + wz * a[2];
     return cos / (r2 * Math.sqrt(r2)) * flameSeen(h, Math.sqrt(Math.max(0, r2 - h * h)));
   }
-  function lightField(L, lights, lift, step = 2.5) {
+  function lampGlow({ R, z0, z1, lid: lid2 }, lights) {
+    const N = Math.max(12, Math.round((z1 - z0) / 3)), dz = (z1 - z0) / N, z = Array.from({ length: N }, (_, i2) => z0 + (i2 + 0.5) * dz);
+    const turns = lights.some((l) => Math.hypot(l.flame[0], l.flame[1]) > 0.5) ? 24 : 1, area2 = Math.PI * R * R;
+    const around = (f) => {
+      let s = 0;
+      for (let k = 0; k < turns; k++) {
+        const a = 2 * Math.PI * (k + 0.5) / turns;
+        for (const l of lights) s += f(l, Math.cos(a), Math.sin(a));
+      }
+      return s / turns;
+    };
+    const wall = z.map((q2) => around((l, c, s) => directLight(l, [R * c, R * s, q2], [-c, -s, 0])));
+    let top = 0;
+    for (let i2 = 0; i2 < 8; i2++) {
+      const r = R * Math.sqrt((i2 + 0.5) / 8);
+      top += around((l, c, s) => directLight(l, [r * c, r * s, z1], [0, 0, -1])) / 8;
+    }
+    const up = LAMP.tealight * Math.max(0, 4 * Math.PI * lights.length - wall.reduce((s, e) => s + e, 0) * 2 * Math.PI * R * dz - top * area2);
+    const zt = lights.reduce((s, l) => s + l.flame[2], 0) / lights.length - (TEALIGHT.flame - TEALIGHT.body);
+    const first = z.map((q2, i2) => {
+      const d = q2 - zt;
+      return wall[i2] + (d > 0 ? up / Math.PI * d * R / (R * R + d * d) ** 2 : 0);
+    });
+    const firstTop = top + up / area2 * R * R / (R * R + (z1 - zt) ** 2);
+    const ring = (x2) => 1 - x2 * (x2 * x2 + 1.5) / (x2 * x2 + 1) ** 1.5, disc = (d) => {
+      const x2 = d / (2 * R);
+      return (x2 * x2 + 0.5) / Math.sqrt(x2 * x2 + 1) - x2;
+    };
+    const K2 = z.map((a) => z.map((b) => ring(Math.abs(a - b) / (2 * R)) * dz / (2 * R) * LAMP.wall));
+    const q = 2 + ((z1 - z0) / R) ** 2, ends = (q - Math.sqrt(q * q - 4)) / 2, back = lid2 ? LAMP.lid : 0;
+    let E = first, Et = firstTop, Eb = 0;
+    for (let n = 0; n < 60; n++) {
+      const next = z.map((h, i2) => first[i2] + (h < zt ? 1 - LAMP.shade * TEALIGHT.r / R : 1) * (K2[i2].reduce((s, k, j) => s + k * E[j], 0) + disc(z1 - h) * back * Et + disc(h - z0) * LAMP.base * Eb));
+      const sum = (f) => z.reduce((s, h, j) => s + f(h) * E[j], 0) * LAMP.wall * 2 * dz / R;
+      const t = firstTop + sum((h) => disc(z1 - h)) + ends * LAMP.base * Eb, b = sum((h) => disc(h - z0)) + ends * back * Et;
+      E = next;
+      Et = t;
+      Eb = b;
+    }
+    const extra = E.map((e, i2) => Math.max(0, e - wall[i2]));
+    return { at: (h) => {
+      const x2 = Math.min(N - 1, Math.max(0, (h - z0) / dz - 0.5)), i2 = Math.min(N - 2, x2 | 0);
+      return extra[i2] + (extra[i2 + 1] - extra[i2]) * (x2 - i2);
+    }, lid: Et };
+  }
+  function lightField(L, lights, lift, step = 2.5, room = null) {
     if (!lights || !lights.length) return null;
     const [u0, u1, v0, v1] = L.imageRect;
     const nu = Math.max(9, Math.ceil((u1 - u0) / step) + 1), nv = Math.max(9, Math.ceil((v1 - v0) / step) + 1);
@@ -6387,9 +6436,19 @@ three/build/three.module.js:
       n = E.length;
     }
     const wrap = flat ? 0 : L.geo.closed ? 1 : Math.max(0, 1 - 2 * Math.sin(L.geo.alpha / 2) / L.geo.alpha);
-    const extra = LIGHT.stray * LIGHT.full * lights.length + LIGHT.bounce * wrap * sum / n;
+    const glow = room && !flat ? lampGlow(room, lights) : null;
+    const extra = LIGHT.stray * LIGHT.full * lights.length + (glow ? 0 : LIGHT.bounce * wrap * sum / n);
     let ln = 0, low = Infinity, topRow = -1;
+    if (glow) {
+      max2 = 0;
+      sum = 0;
+    }
     for (let k = 0; k < E.length; k++) {
+      if (glow) {
+        E[k] += glow.at(v0 + (k / nu | 0) * dv + lift);
+        max2 = Math.max(max2, E[k]);
+        sum += E[k];
+      }
       E[k] += extra;
       if (seen[k]) {
         ln += Math.log(E[k]);
@@ -6404,7 +6463,7 @@ three/build/three.module.js:
       return (E[o] * (1 - a) + E[o + 1] * a) * (1 - b) + (E[o + nu] * (1 - a) + E[o + nu + 1] * a) * b;
     };
     const m = max2 + extra;
-    return { at, max: m, mean: sum / n + extra, ref: Math.exp(ln / n), top: E[Math.max(0, topRow) * nu + mid] / m, low: low / m };
+    return { at, max: m, mean: sum / n + extra, ref: Math.exp(ln / n), top: E[Math.max(0, topRow) * nu + mid] / m, low: low / m, lid: glow ? glow.lid + extra : 0 };
   }
   function lightCompensation(field, amount) {
     if (!field || !(amount > 0)) return null;
@@ -6582,7 +6641,7 @@ three/build/three.module.js:
     const rho = n > 1 ? (lightD + LIGHT_GAP) / (2 * Math.sin(Math.PI / n)) : 0;
     return Math.ceil(2 * (rho + lightD / 2 + 1.6 + c / 2 + frameT));
   }
-  function lampLights({ Rin, frameT, clearance: c, lightD, count }) {
+  function lampLights({ Rin, frameT, clearance: c, lightD, count, front = false }) {
     const rp = lightD / 2, rgi = Rin - c / 2;
     const rhoMax = rgi - 1.6 - rp;
     const want = count > 0 ? Math.round(count) : 1;
@@ -6594,7 +6653,7 @@ three/build/three.module.js:
       if (rho > rhoMax + 1e-9) continue;
       const pts2 = [];
       for (let k = 0; k < n; k++) {
-        const t = Math.PI / n + 2 * Math.PI * k / n;
+        const t = (front ? 0 : Math.PI / n) + 2 * Math.PI * k / n;
         pts2.push(n === 1 ? [0, 0] : [rho * Math.sin(t), -rho * Math.cos(t)]);
       }
       const note = n < want ? `Für ${want} Teelichter ist die Lampe zu schmal – ${n === 1 ? "eines" : n} eingesetzt (${want} passen ab Ø ${lampMinDiameter({ frameT, clearance: c, lightD }, want)} mm).` : null;
@@ -6915,6 +6974,27 @@ three/build/three.module.js:
         radius: Rb,
         noLight: plan.note || null
       };
+    } finally {
+      T.free();
+    }
+  }
+  var LID = {
+    plate: 2.4,
+    // Dicke (mm)
+    rim: 2.4,
+    // Rand außen um den Zylinder
+    edge: 1,
+    // Fase an der Oberkante
+    lead: 0.5
+    // Fase innen am Rand, damit er leicht aufgleitet
+  };
+  function lampLid(MF, o) {
+    const T = scope();
+    try {
+      const rg = o.Rin + o.frameT + o.clearance / 2, ro = rg + LID.rim, depth = o.depth ?? 4, h = round02(LID.plate + depth);
+      const prof = [[0, 0], [ro - LID.edge, 0], [ro, LID.edge], [ro, h - 0.6], [ro - 0.6, h], [rg + LID.lead, h], [rg, h - LID.lead], [rg, h - depth], [0, h - depth]];
+      const res = T(T(new MF.CrossSection([prof])).revolve(segs(ro)));
+      return { mesh: toMesh(res), name: "Deckel", depth, height: h, roof: h - depth, size: [2 * ro, 2 * ro, h], radius: ro, solid: true, fill: 1 };
     } finally {
       T.free();
     }
@@ -7706,7 +7786,14 @@ three/build/three.module.js:
   var STANDS = { saeule: "Auf einer Säule", mulde: "Im Sockel (bis 3.7)" };
   var WITH_LIGHT = ["leuchtsockel", "bogenfuss_licht", "lampensockel"];
   var TALL_LIGHT = 160;
-  var tooTallForTealight = (p) => Math.round(p.height / 10) > TALL_LIGHT / 10;
+  var LAMP_RATIO = 1.35;
+  var lampMaxHeight = (diameter) => Math.round(LAMP_RATIO * diameter);
+  var tooTallForTealight = (p) => p.shape === "zylinder" ? p.height > lampMaxHeight(p.diameter) + 1 : Math.round(p.height / 10) > TALL_LIGHT / 10;
+  function lampRepeats(ia, per, extra, hMax) {
+    let n = ia > 2.4 ? 1 : ia > 1.15 ? 2 : 3;
+    while (n > 1 && n < 4 && per / n / ia + extra > hMax + 2) n++;
+    return n;
+  }
   var DENSITY_PLA = 1.24;
   var DENSITY_MATTE = 1.32;
   var OLD_HOLDER = {
@@ -7735,9 +7822,11 @@ three/build/three.module.js:
     angle: 120,
     // Bogenwinkel in Grad
     repeats: 1,
-    // Zylinder: Bild n-mal ringsum
+    // Zylinder: Bild n-mal ringsum …
+    repeatAuto: false,
+    //   … passend zum Foto (lampRepeats, seit 3.10)
     seamBar: false,
-    // Zylinder: Steg an der Naht
+    // Zylinder: Steg zwischen den Bildern (dort liegt auch die Drucknaht)
     frameW: 3,
     // Rahmenbreite
     frameT: 4,
@@ -7752,7 +7841,9 @@ three/build/three.module.js:
     eyelet: false,
     // Öse (nur flach, ohne Halterung)
     topRing: true,
-    // Zylinder: Kopfring
+    // Zylinder: oben etwas aufsetzen, …
+    lid: false,
+    //   … den weißen Deckel (seit 3.10) oder den offenen Kopfring (bis 3.9)
     podest: 0,
     // Zylinder: Teelicht erhöht (mm)
     clearance: 0.45,
@@ -7821,7 +7912,11 @@ three/build/three.module.js:
   var NEW_PHOTO = {
     image: { lift: 1, visible: true },
     stand: "saeule",
-    lightComp: 0.5
+    lightComp: 0.5,
+    lid: true,
+    repeatAuto: true,
+    seamBar: true
+    // nur Lampe: Der Steg trennt die Bilder und verdeckt die Drucknaht
   };
   function forNewPhoto(p) {
     return { ...p, ...NEW_PHOTO, image: { ...p.image, ...NEW_PHOTO.image } };
@@ -7879,6 +7974,7 @@ three/build/three.module.js:
     gap_infill_speed: "250,250"
   };
   var HOLDER_LEAN = { ...HOLDER_SETTINGS, bottom_shell_layers: "3", sparse_infill_pattern: "grid", sparse_infill_density: "10%" };
+  var HOLDER_SOLID = { ...HOLDER_SETTINGS, wall_loops: "3", top_shell_layers: "6", bottom_shell_layers: "6" };
   var HOLDER_OK = (shape, holder) => !!(HOLDERS[shape] && HOLDERS[shape][holder]);
   function normalize(p0) {
     const p = { ...DEFAULTS, ...p0, image: { ...DEFAULTS.image, ...p0.image && typeof p0.image === "object" ? p0.image : {} } };
@@ -7953,7 +8049,9 @@ three/build/three.module.js:
     }
     p.eyelet = !!p.eyelet;
     p.topRing = !!p.topRing;
+    p.lid = !!p.lid;
     p.seamBar = !!p.seamBar;
+    p.repeatAuto = !!p.repeatAuto;
     p.fill = FILL_MODES[p.fill] ? p.fill : DEFAULTS.fill;
     const im = p.image;
     const inum = (k, lo, hi) => {
@@ -8018,6 +8116,7 @@ three/build/three.module.js:
     const v0 = slotDepth + fw, v1 = H - topExtra - fw;
     const u0 = closed ? 0 : fw, u1 = closed ? W : W - fw;
     const n = closed ? p.repeats : 1;
+    const turn = closed && p.lid && n % 2 === 0 ? 180 / n : 0, c = Math.cos(turn * Math.PI / 180), s = Math.sin(turn * Math.PI / 180);
     const frame = (u, v) => {
       if (v < v0 || v > v1) return true;
       if (!closed) return u < u0 || u > u1;
@@ -8035,6 +8134,7 @@ three/build/three.module.js:
       slotDepth,
       geo,
       topExtra,
+      turn,
       domain: [0, W, 0, H],
       imageRect: [u0, u1, v0, v1],
       aspect: (u1 - u0) / n / (v1 - v0),
@@ -8042,7 +8142,10 @@ three/build/three.module.js:
       inside: () => true,
       frame,
       totalH: H,
-      toWorld: (u, v, t) => wrapPoint(geo, u, v, t)
+      toWorld: (u, v, t) => {
+        const [x2, y, z] = wrapPoint(geo, u, v, t);
+        return turn ? [x2 * c - y * s, x2 * s + y * c, z] : [x2, y, z];
+      }
     };
   }
   function visibleTest(L, img) {
@@ -8071,9 +8174,10 @@ three/build/three.module.js:
     const up = (x2, y, z) => tiltedLight([x2, y, z + TEALIGHT.flame], 0);
     if (!WITH_LIGHT.includes(p.holder)) return { lights: [], lift: 0 };
     if (L.kind === "zylinder") {
-      const h = round02(Math.max(L.slotDepth, 6) + FLOOR + 0.4), plan2 = lampLights({ ...common, Rin: L.geo.R });
-      const zp = Math.max(FLOOR, round02(h + p.podest) - 6);
-      return { lights: plan2.pts.map(([x2, y]) => up(x2, y, zp)), lift: h - L.slotDepth, note: plan2.note, reason: plan2.reason };
+      const h = round02(Math.max(L.slotDepth, 6) + FLOOR + 0.4), plan2 = lampLights({ ...common, Rin: L.geo.R, front: p.lid });
+      const zp = Math.max(FLOOR, round02(h + p.podest) - 6), lift2 = h - L.slotDepth;
+      const room = p.lid ? { R: L.geo.R, z0: h, z1: lift2 + L.totalH, lid: p.topRing } : null;
+      return { lights: plan2.pts.map(([x2, y]) => up(x2, y, zp)), lift: lift2, note: plan2.note, reason: plan2.reason, room };
     }
     const lift = round02(L.slotDepth + FLOOR) - L.slotDepth, [, , iz0, iz1] = L.imageRect;
     const rule = { z0: lift + iz0, ih: iz1 - iz0, up: p.flameUp, dist: p.flameDist, back: p.flameBack, near: p.flameNear, far: p.flameFar, tilt: p.tilt, lightD: p.lightD };
@@ -8236,7 +8340,7 @@ three/build/three.module.js:
       if (sh) {
         const q = sh.sdf(u, v);
         if (q >= 0 || sh.isFrame(u, v, q)) continue;
-      }
+      } else if (L.frame(u, v)) continue;
       const t = th(u, v);
       s += t;
       n++;
@@ -8321,13 +8425,13 @@ three/build/three.module.js:
       lift = st.slotFloorZ;
       add(st);
     } else {
-      const st = lampBase(MF, { ...common, Rin: L.geo.R, podest: p.podest });
+      const st = lampBase(MF, { ...common, Rin: L.geo.R, podest: p.podest, front: p.lid });
       lift = st.slotFloorZ;
       add(st);
       if (p.topRing) {
-        const ring = topRing(MF, { Rin: L.geo.R, frameT: p.frameT, clearance: p.clearance, depth: L.topExtra });
-        const ztop = lift + L.totalH;
-        add(ring, "ring", M.mul(M.translate(0, 0, ztop + ring.height - ring.depth), M.rotX180()));
+        const o = { Rin: L.geo.R, frameT: p.frameT, clearance: p.clearance, depth: L.topExtra }, cap = p.lid ? lampLid(MF, o) : topRing(MF, o);
+        add(cap, p.lid ? "deckel" : "ring", M.mul(M.translate(0, 0, lift + L.totalH + cap.height - cap.depth), M.rotX180()));
+        if (p.lid) parts[parts.length - 1].filament = 1;
       }
     }
     return { lift, parts, notes };
@@ -8337,7 +8441,7 @@ three/build/three.module.js:
     const L = layout(p);
     const res = effectiveRes(L, opts.res ?? p.res, opts.maxCells);
     const led = p.holder === "bilderrahmen";
-    const plan = lightPlan(p, L), field = led ? panelField(L, p) : lightField(L, plan.lights, plan.lift);
+    const plan = lightPlan(p, L), field = led ? panelField(L, p) : lightField(L, plan.lights, plan.lift, 2.5, plan.room);
     const th = thicknessField(L, gray, Math.max(0.05, Math.min(0.1, res / 2)), lightCompensation(field, p.lightComp));
     const warnings = [];
     const parts = [];
@@ -8370,6 +8474,7 @@ three/build/three.module.js:
       p.lightD,
       p.podest,
       p.topRing,
+      p.lid,
       p.cornerRadius,
       p.lights,
       p.stand,
@@ -8400,7 +8505,8 @@ three/build/three.module.js:
       warnings.push(...h.notes);
       if (led) boards = h.boards.map((b) => ({ size: b.size, matrix: M.mul(h.place, M.translate(...b.at)) }));
       for (const l of plan.lights) lights.push([...l.flame, l.axis]);
-      if (field && !led && tooTallForTealight(p)) warnings.push(`Bei ${fmt(p.height / 10)} cm Höhe kommt oben nur noch etwa ${Math.round(100 * field.top)} % des Lichts an. Für Teelichter ist das hoch: Besser wirkt der Bilderrahmen mit LED oder eine kleinere Größe (bis ${TALL_LIGHT / 10} cm).`);
+      if (field && tooTallForTealight(p) && L.kind === "zylinder") warnings.push(`Für Ø ${fmt(p.diameter / 10)} cm ist die Lampe mit ${fmt(p.height / 10)} cm hoch: Oben kommen nur noch etwa ${Math.round(100 * field.top)} % des Lichts an. Besser sind höchstens ${fmt(lampMaxHeight(p.diameter) / 10)} cm.`);
+      else if (field && !led && tooTallForTealight(p)) warnings.push(`Bei ${fmt(p.height / 10)} cm Höhe kommt oben nur noch etwa ${Math.round(100 * field.top)} % des Lichts an. Für Teelichter ist das hoch: Besser wirkt der Bilderrahmen mit LED oder eine kleinere Größe (bis ${TALL_LIGHT / 10} cm).`);
     }
     const lithoName = "Lithophanie";
     parts.push({
@@ -8409,7 +8515,7 @@ three/build/three.module.js:
       filament: 1,
       mesh: { pos: litho.pos, idx: litho.idx },
       render: lithoRender,
-      assembly: M.translate(0, 0, lift),
+      assembly: L.turn ? M.mul(M.translate(0, 0, lift), M.rotZ(L.turn)) : M.translate(0, 0, lift),
       stats: litho.stats
     });
     for (const h of holderParts) parts.push({ ...h, filament: h.filament || 2 });
@@ -8483,7 +8589,7 @@ three/build/three.module.js:
     for (const h of hold) {
       const b = bbox(h.mesh.pos);
       const w = b[3] - b[0];
-      const obj = { name: h.name, parts: [{ name: h.name, mesh: h.mesh, filament: h.filament }], settings: { ...h.info.lean ? HOLDER_LEAN : HOLDER_SETTINGS } };
+      const obj = { name: h.name, parts: [{ name: h.name, mesh: h.mesh, filament: h.filament }], settings: { ...h.info.solid ? HOLDER_SOLID : h.info.lean ? HOLDER_LEAN : HOLDER_SETTINGS } };
       if (cur && cur.objects[0].parts[0].filament === h.filament && used + GAP + w <= FREE) {
         cur.objects.push(obj);
         used += GAP + w;
@@ -9089,6 +9195,12 @@ three/build/three.module.js:
     }
     return { data, w: tw, h: tht };
   }
+  function lidGlow(model, opts = {}) {
+    const { source = "uniform", color = "warm", exposure = 1 } = opts, f = source === "tealight" ? model.field : null;
+    if (!f || !f.lid) return [0, 0, 0];
+    const e = f.lid / LIGHT.full * 2.4 * exposure / Math.max(1, f.max / LIGHT.full), tint = (LIGHT_COLORS[color] || LIGHT_COLORS.warm).tint;
+    return ABS.map((a, c) => 1 - Math.exp(-e * tint[c] * Math.exp(-a * (LID.plate - model.p.tMin))));
+  }
 
   // lithophanie/src/ui/viewer.js
   var BED3 = 256;
@@ -9163,6 +9275,13 @@ three/build/three.module.js:
       this.lithoPlain = new THREE.MeshStandardMaterial({ color: PLA_WHITE, roughness: 0.82, metalness: 0 });
       this.holderMat = new THREE.MeshStandardMaterial({ color: 30911, roughness: 0.55, metalness: 0 });
       this.whiteMat = new THREE.MeshStandardMaterial({ color: PLA_WHITE, roughness: 0.75, metalness: 0 });
+      const shine = document.createElement("canvas");
+      shine.width = shine.height = 256;
+      const sg = shine.getContext("2d"), sr = sg.createRadialGradient(128, 128, 0, 128, 128, 128);
+      for (const [at, v] of [[0, 255], [0.55, 235], [0.84, 205], [0.9, 60], [1, 40]]) sr.addColorStop(at, `rgb(${v},${v},${v})`);
+      sg.fillStyle = sr;
+      sg.fillRect(0, 0, 256, 256);
+      this.lidMat = new THREE.MeshStandardMaterial({ color: PLA_WHITE, roughness: 0.75, metalness: 0, toneMapped: false, emissiveMap: new THREE.CanvasTexture(shine) });
       this.boardMat = new THREE.MeshStandardMaterial({ color: 3955269, roughness: 0.6, metalness: 0 });
       this.tealightMat = new THREE.MeshStandardMaterial({ color: 16052714, roughness: 0.6 });
       this.flameMat = new THREE.MeshBasicMaterial({ color: 16761963, toneMapped: false });
@@ -9209,7 +9328,15 @@ three/build/three.module.js:
       for (const part of model.parts) {
         const isLitho = part.key === "litho";
         const geo = geometryOf(isLitho ? part.render : part.mesh, isLitho);
-        const mesh = new THREE.Mesh(geo, isLitho ? this.lithoMaterial() : part.filament === 1 ? this.whiteMat : this.holderMat);
+        const mesh = new THREE.Mesh(geo, isLitho ? this.lithoMaterial() : part.key === "deckel" ? this.lidMat : part.filament === 1 ? this.whiteMat : this.holderMat);
+        if (part.key === "deckel") {
+          const q = part.mesh.pos, uv = new Float32Array(q.length / 3 * 2), r = 2 * part.info.radius;
+          for (let i2 = 0; i2 < q.length / 3; i2++) {
+            uv[2 * i2] = 0.5 + q[3 * i2] / r;
+            uv[2 * i2 + 1] = 0.5 + q[3 * i2 + 1] / r;
+          }
+          geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+        }
         mesh.matrixAutoUpdate = false;
         this.parts.push({ part, mesh });
       }
@@ -9226,11 +9353,15 @@ three/build/three.module.js:
     }
     updateTexture() {
       if (!this.model) return;
+      const look = { source: this.light.source, color: this.light.color, exposure: this.light.exposure };
+      const lit = this.light.on && this.view !== "plates";
+      this.lidMat.color.set(lit ? 7300956 : PLA_WHITE);
+      this.lidMat.emissive.setRGB(...lit ? lidGlow(this.model, look) : [0, 0, 0]);
       if (!this.light.on) {
         this.request();
         return;
       }
-      const img = transmissionImage(this.model, { source: this.light.source, color: this.light.color, exposure: this.light.exposure });
+      const img = transmissionImage(this.model, look);
       if (this.tex) this.tex.dispose();
       const t = new THREE.DataTexture(img.data, img.w, img.h, THREE.RGBAFormat, THREE.UnsignedByteType);
       t.colorSpace = THREE.SRGBColorSpace;
@@ -9258,6 +9389,10 @@ three/build/three.module.js:
       this.back.intensity = on && !own ? 1.1 : 0;
       for (const { part, mesh } of this.parts || []) if (part.key === "litho") mesh.material = this.lithoMaterial();
       if (on && !opts.skipTexture) this.updateTexture();
+      else if (!on) {
+        this.lidMat.color.set(PLA_WHITE);
+        this.lidMat.emissive.setRGB(0, 0, 0);
+      }
       this.layoutGlows();
       if (was !== on) this.request();
       this.request();
@@ -9715,12 +9850,12 @@ three/build/three.module.js:
     lines.push(`Lithophanie, erzeugt am ${date.toLocaleDateString("de-DE")} mit dem Lithophanie-Generator.`, "");
     lines.push("| | |", "|---|---|");
     lines.push(`| Form | ${shapeName} |`);
-    if (p.shape === "zylinder") lines.push(`| Lampe | Ø ${f1(info.outerDiameter)} mm außen, ${f1(s[2])} mm hoch |`);
+    if (p.shape === "zylinder") lines.push(`| Lampe | Ø ${f1(info.outerDiameter)} mm außen, ${f1(s[2])} mm hoch${p.repeats > 1 ? `, Foto ${p.repeats}× ringsum` : ""} |`);
     else if (p.shape === "bogen") lines.push(`| Bogen | ${f1(p.width)} mm abgewickelt, ${p.angle}° gebogen, ${f1(info.chord)} mm breit, ${f1(s[2])} mm hoch |`);
     else lines.push(`| Maße | ${f1(s[0])} × ${f1(s[2])} mm, ${f1(p.frameT)} mm stark |`);
-    lines.push(`| Bildfläche | ${f1(info.imageMM[0])} × ${f1(info.imageMM[1])} mm |`);
+    lines.push(`| Bildfläche | ${f1(info.imageMM[0] / (p.shape === "zylinder" ? p.repeats : 1))} × ${f1(info.imageMM[1])} mm |`);
     lines.push(`| Dicke | ${f1(p.tMin)} mm (hell) bis ${f1(p.tMax)} mm (dunkel), im Mittel ${f2(info.thick.mean)} mm, Rahmen ${f1(p.frameW)} mm breit |`);
-    lines.push(`| Halterung | ${holder}${model.parts.some((q) => q.key === "ring") ? " + Kopfring" : ""} |`);
+    lines.push(`| Halterung | ${holder}${model.parts.some((q) => q.key === "ring") ? " + Kopfring" : model.parts.some((q) => q.key === "deckel") ? " + weißer Deckel" : ""} |`);
     if (info.frame) lines.push(`| Rahmen | außen ${info.frame.outer.map(f1).join(" × ")} mm, für ${info.frame.boards} Leuchtplatten (Bambu „Lithophane LED Backlight Board Kit“, ${info.frame.kit}) |`);
     lines.push(`| Material | Lithophanie ca. ${Math.round(info.grams)} g weißes PLA (massiv)` + (info.holders.length ? `, Halterung ca. ${Math.round(info.holders.reduce((a, h) => a + h.grams, 0))} g` : "") + " (Richtwerte) |");
     lines.push("");
@@ -9752,8 +9887,8 @@ three/build/three.module.js:
         lines.push("", "Zum Öffnen die Rückwand an der Kabelaussparung anheben.");
       } else if (p.shape === "zylinder") {
         if (nLights) lines.push(`- ${tea} in die Mulde des Sockels setzen, einschalten.`);
-        lines.push("- Zylinder in die Ringnut stellen" + (p.topRing ? ", Kopfring oben aufsetzen." : "."));
-        if (nLights) lines.push("- Zum Ein- und Ausschalten den Zylinder abheben. Von unten lässt sich das Teelicht durch das Loch herausdrücken.");
+        lines.push("- Zylinder in die Ringnut stellen" + (!p.topRing ? "." : p.lid ? ", Deckel oben auflegen. Er wirft das Licht zurück, ohne ihn wird es oben dunkler." : ", Kopfring oben aufsetzen."));
+        if (nLights) lines.push(`- Zum Ein- und Ausschalten den Zylinder abheben${p.topRing && p.lid ? " und dabei am Bild anfassen, der Deckel liegt nur lose auf" : ""}. Von unten lässt sich das Teelicht durch das Loch herausdrücken.`);
       } else {
         lines.push("- Lithophanie mit der Steckkante in den Schlitz der Halterung stecken (Relief nach vorn).");
         if (nLights && column) lines.push(`- ${nLights === 1 ? "Ein" : nLights} ${tea} in ${nLights === 1 ? "die Schale" : "die Schalen"} auf der Säule setzen. Die Schale ist zum Bild geneigt, damit das ganze Bild Licht bekommt. Zum Ein- und Ausschalten das Teelicht am Gehäuse greifen und herausheben.`);
@@ -9855,7 +9990,7 @@ three/build/three.module.js:
   }
   var FIT_HMAX = 230;
   var FIT_HMIN = 30;
-  var LAMP_HMAX = 160;
+  var LAMP_HMIN = 50;
   function fittedSize(p, gray0, ratio = null) {
     const rot = (p.image.rotate || 0) % 2 === 1;
     return sizeForRatio(p, ratio || (rot ? gray0.h / gray0.w : gray0.w / gray0.h));
@@ -9872,9 +10007,9 @@ three/build/three.module.js:
         height = (width - 2 * fw) / ia + 2 * fw;
       }
     } else {
-      const R = p.diameter / 2 - p.frameT;
-      const per = 2 * Math.PI * R / p.repeats;
-      height = Math.min(LAMP_HMAX, per / ia + 2 * fw);
+      const per = 2 * Math.PI * (p.diameter / 2 - p.frameT), hMax = Math.min(FIT_HMAX, lampMaxHeight(p.diameter));
+      const repeats = p.repeatAuto ? lampRepeats(ia, per, 2 * fw, hMax) : p.repeats;
+      return { width, height: Math.round(Math.max(LAMP_HMIN, Math.min(hMax, per / repeats / ia + 2 * fw))), repeats };
     }
     return { width, height: Math.max(FIT_HMIN, Math.min(FIT_HMAX, Math.round(height))) };
   }
@@ -10695,7 +10830,7 @@ three/build/three.module.js:
         beschreibung: "Ihr Leuchtbild aus einem Foto",
         wahl: "Foto",
         titel: "Lithophanie",
-        text: "Ihr Foto als Leuchtbild – flach, gebogen oder als kleine Lampe. Im Gegenlicht erscheint das Motiv in feinen Graustufen.",
+        text: "Ihr Foto als Leuchtbild – flach oder gebogen. Im Gegenlicht erscheint das Motiv in feinen Graustufen.",
         knopf: "Lithophanie gestalten"
       },
       intern: {
@@ -11230,7 +11365,8 @@ three/build/three.module.js:
     else if (p.shape === "bogen") dims = `${fmt4(s[0])} × ${fmt4(s[1])} × ${fmt4(s[2])} mm`;
     else dims = `${fmt4(s[0])} × ${fmt4(s[2])} mm`;
     rows.push(["Lithophanie", dims, `ca. ${fmt4(i2.grams, 0)} g`]);
-    rows.push(["Bildfläche", `${fmt4(i2.imageMM[0])} × ${fmt4(i2.imageMM[1])} mm` + (p.shape === "zylinder" && p.repeats > 1 ? ` (${p.repeats}× ringsum)` : ""), ""]);
+    const n = p.shape === "zylinder" ? p.repeats : 1;
+    rows.push(["Bildfläche", `${fmt4(i2.imageMM[0] / n)} × ${fmt4(i2.imageMM[1])} mm` + (n > 1 ? `, ${n}× ringsum` : ""), ""]);
     rows.push(["Dicke im Bild", `im Mittel ${fix2(i2.thick.mean)} mm, ${fmt4(i2.thick.thick * 100, 0)} % über ${fmt4(p.tMax - 0.5)} mm`, ""]);
     if (i2.print) {
       const pr = i2.print;
@@ -11246,7 +11382,7 @@ three/build/three.module.js:
       const nm = partLabel(h.name).replace(" mit Teelicht", "");
       rows.push([
         nm,
-        h.name === "Lampensockel" || h.name === "Kopfring" ? `Ø ${fmt4(hs[0])} × ${fmt4(hs[2])} mm` : `${fmt4(hs[0])} × ${fmt4(hs[1])} × ${fmt4(hs[2])} mm`,
+        ["Lampensockel", "Kopfring", "Deckel"].includes(h.name) ? `Ø ${fmt4(hs[0])} × ${fmt4(hs[2])} mm` : `${fmt4(hs[0])} × ${fmt4(hs[1])} × ${fmt4(hs[2])} mm`,
         `ca. ${fmt4(h.grams, 0)} g`
       ]);
     }
@@ -11274,7 +11410,7 @@ three/build/three.module.js:
       let tip = "";
       if (p.holder === "bilderrahmen") tip = " Der Bilderrahmen hat ein festes Format: Den Ausschnitt im Bild durch Ziehen wählen, oder eine andere Größe.";
       else if (Math.abs(f.height - p.height) > 1 || f.width !== p.width) tip = " »Höhe ans Bild anpassen« zeigt das ganze Foto.";
-      else if (p.shape === "zylinder" && where === "oben und unten") tip = " Für Hochformat-Fotos eignet sich »Bild ringsum: zweimal« oder eine flache Form.";
+      else if (p.shape === "zylinder" && where === "oben und unten" && p.repeats < 4) tip = " Mit »Bild ringsum: automatisch« ist mehr davon zu sehen.";
       else if (p.shape === "flach" && p.contour === "herz") tip = " Das Herz hat eine feste Form – den Ausschnitt im Bild links durch Ziehen wählen.";
       out.push(`Vom Foto bleiben etwa ${Math.round(frac * 100)} % sichtbar, ${where} wird abgeschnitten.${tip}`);
     }
@@ -11402,6 +11538,21 @@ three/build/three.module.js:
           schedule({ model: true });
         } else store();
       });
+    });
+    $("repeatSelect").addEventListener("change", (e) => {
+      const n = Number(e.target.value);
+      S.p.repeatAuto = n === 0;
+      if (n) S.p.repeats = n;
+      fitToImage();
+      syncUI(false);
+      schedule({ model: true, frame: true });
+    });
+    $("topSelect").addEventListener("change", (e) => {
+      S.p.topRing = e.target.value !== "offen";
+      if (S.p.topRing) S.p.lid = e.target.value === "deckel";
+      S.p = normalize(S.p);
+      syncUI(false);
+      schedule({ model: true });
     });
     document.querySelectorAll("#beforeSeg button").forEach((b) => b.addEventListener("click", () => {
       S.before = b.dataset.v === "1";
@@ -11673,6 +11824,11 @@ three/build/three.module.js:
     show('[data-show~="stand"]', ["leuchtsockel", "bogenfuss_licht"].includes(p.holder));
     show('[data-show~="saeule"]', ["leuchtsockel", "bogenfuss_licht"].includes(p.holder) && p.stand === "saeule");
     $("widthLabel").textContent = p.shape === "bogen" ? "Breite abgewickelt" : "Breite";
+    $("repeatSelect").value = p.repeatAuto ? "0" : String(p.repeats);
+    $("repeatSelect").options[0].textContent = p.repeatAuto && p.shape === "zylinder" ? `automatisch (${p.repeats}×)` : "automatisch";
+    $("repeatHint").textContent = p.repeatAuto ? "Querformat 2×, Hochformat 3× oder 4×: So ist das Motiv von vorn ganz zu sehen. Ein Panorama läuft einmal herum." : "Von vorn sieht man nur etwa ein Drittel des Umfangs gut.";
+    $("repeatHint").textContent += ` Bei diesem Durchmesser höchstens ${fmt4(lampMaxHeight(p.diameter), 0)} mm hoch, sonst wird es oben dunkel.`;
+    $("topSelect").value = !p.topRing ? "offen" : p.lid ? "deckel" : "ring";
     document.querySelectorAll("#holderColors button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.hex.toUpperCase() === p.holderColor.toUpperCase())));
     $("holderColorName").textContent = (COLORS.find((c) => c.hex.toUpperCase() === p.holderColor.toUpperCase()) || {}).label || "";
     syncLightCount();

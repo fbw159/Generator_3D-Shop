@@ -52,6 +52,8 @@ for (const [width, angle] of [[120, 120], [200, 120], [160, 200]]) cases.push({ 
 for (const [rahmen, quer] of [['S', false], ['L', true]]) cases.push({ shape: 'flach', holder: 'bilderrahmen', rahmen, quer, lightComp: 0.5 });      // Passung: test_rahmen.mjs
 cases.push({ shape: 'zylinder', holder: 'lampensockel', diameter: 150, height: 120, topRing: true, lights: 3 });
 cases.push({ shape: 'zylinder', holder: 'lampensockel', diameter: 125, height: 120, topRing: true, lights: 4, podest: 30 });
+// Lampe mit weißem Deckel (Standard bei neuen Fotos), Bild mehrmals ringsum mit Steg; Licht und Größen prüft test_lampe.mjs
+for (const [diameter, height, repeats] of [[80, 81, 2], [100, 134, 3], [120, 162, 4]]) cases.push({ shape: 'zylinder', holder: 'lampensockel', diameter, height, repeats, seamBar: true, lid: true, lightComp: 0.5 });
 
 const res = Number(process.argv[2] || 0.5);
 let fails = 0;
@@ -104,9 +106,9 @@ for (const c of cases) {
     lines.push(`   ${part.name}: ${ck.tris} Dr., Vol ${(ck.volume / 1000).toFixed(2)} cm³, offen ${ck.open}, doppelt ${ck.dup}, entartet ${ck.degenerate} (min ${ck.minArea.toExponential(1)}), ` +
       `Manifold ${mfOk ? 'ok' : 'FEHLER'} Genus ${genus}, Maße ${(bb[3] - bb[0]).toFixed(1)} x ${(bb[4] - bb[1]).toFixed(1)} x ${(bb[5] - bb[2]).toFixed(1)}, zmin ${bb[2].toFixed(3)}`);
   }
-  // Passprobe: Lithophanie im Halter, Kopfring auf dem Zylinder.
+  // Passprobe: Lithophanie im Halter, Deckel oder Kopfring auf dem Zylinder.
   // Durchdringung in Einbaulage; Seitenspalt mit 1 mm Abstand zum Boden bzw. Dach gemessen.
-  for (const key of ['halter', 'ring']) {
+  for (const key of ['halter', 'ring', 'deckel']) {
     if (mans.litho && mans[key]) {
       const inter = mans.litho.intersect(mans[key]);
       const iv = inter.volume();

@@ -26,15 +26,16 @@ const SIZES = {
   bogen: [['S', 'Klein', 120], ['M', 'Mittel', 160], ['L', 'Groß', 200]],      // Breite abgewickelt
   zylinder: [['S', 'Klein', 80], ['M', 'Mittel', 100], ['L', 'Groß', 120]],    // Durchmesser
 };
-// Bilderrahmen für LED-Leuchtplatten: fertig eingebaut, aber ausgeblendet, bis der Testdruck passt. Danach hier true.
-const RAHMEN_ZEIGEN = false;
+// Bilderrahmen für LED-Leuchtplatten und Lampe: fertig eingebaut, aber ausgeblendet, bis der Testdruck passt. Danach hier true
+// (bei der Lampe auch den Text der Kachel in gemeinsam/produkte.js: „flach, gebogen oder als kleine Lampe“).
+const RAHMEN_ZEIGEN = false, LAMPE_ZEIGEN = false;
 const HALTER = {
   standfuss: ['Standfuß', 'zum Hinstellen'],
   leuchtsockel: ['Leuchtsockel', 'mit LED-Teelichtern bis Ø 40 mm'],
   bilderrahmen: ['Bilderrahmen', 'für LED-Leuchtplatten von Bambu (nicht enthalten)'],
   bogenfuss_licht: ['Bogenfuß mit Licht', 'mit LED-Teelichtern bis Ø 40 mm'],
   bogenfuss: ['Bogenfuß', 'zum Hinstellen'],
-  lampensockel: ['Lampensockel', 'mit LED-Teelichtern bis Ø 40 mm'],
+  lampensockel: ['Lampensockel und Deckel', 'mit LED-Teelichtern bis Ø 40 mm, Deckel in Weiß'],
   keine: ['Ohne Halterung', 'nur das Leuchtbild'],
 };
 const FORMS = { flach: 'Flach', bogen: 'Gebogen', zylinder: 'Lampe' };
@@ -46,7 +47,7 @@ const S = {
   MF: null, viewer: null, model: null, holderCache: new Map(),
   light: { on: true, source: 'tealight', color: 'warm', exposure: 1 },
   busy: false,
-  rahmen: RAHMEN_ZEIGEN,
+  rahmen: RAHMEN_ZEIGEN, lampe: LAMPE_ZEIGEN,
   ratio: null,        // Seitenverhältnis eines aufgezogenen Ausschnitts (null = ganzes Foto)
   phase: 'gestalten', // 'gestalten' (Foto, Form, Größe, Halterung) oder 'ansehen' (3D-Modell, Wunsch, Auftrag abschicken)
 };
@@ -193,14 +194,15 @@ function setLight(on) {
 // ------------------------------------------------------------------ Anzeige
 function render() {
   const p = S.p;
-  for (const b of $$('#formen .opt')) b.setAttribute('aria-pressed', String(b.dataset.v === p.shape));
+  for (const b of $$('#formen .opt')) { b.setAttribute('aria-pressed', String(b.dataset.v === p.shape)); b.hidden = b.dataset.v === 'zylinder' && !S.lampe; }
+  $('#formen').style.setProperty('--n', S.lampe ? 3 : 2);
   $('#umrisse').hidden = p.shape !== 'flach';
   for (const b of $$('#umrisse .opt')) b.setAttribute('aria-pressed', String(b.dataset.v === p.contour));
   $('#groessen').innerHTML = sizesOf(p).map(([k, name]) => {
     const q = k === S.size ? p : sized(p, k);
     return `<button type="button" class="opt" data-v="${k}" aria-pressed="${k === S.size}">${name}<small>${esc(dimsText(q))}</small></button>`;
   }).join('');
-  $('#groesse-info').textContent = imRahmen(p) ? 'Der Bilderrahmen hat feste Größen. Den Ausschnitt können Sie im Foto verschieben.' : p.shape === 'zylinder' ? 'Die Höhe richtet sich nach Ihrem Foto (höchstens 16 cm).' : 'Die Höhe richtet sich nach dem Seitenverhältnis Ihres Fotos.';
+  $('#groesse-info').textContent = imRahmen(p) ? 'Der Bilderrahmen hat feste Größen. Den Ausschnitt können Sie im Foto verschieben.' : p.shape === 'zylinder' ? `${p.repeats > 1 ? `Ihr Foto ist ${p.repeats}-mal ringsum zu sehen, damit man es von jeder Seite ganz sieht.` : 'Ihr Foto läuft einmal rund um die Lampe.'} Die Höhe richtet sich nach dem Foto.` : 'Die Höhe richtet sich nach dem Seitenverhältnis Ihres Fotos.';
   const hs = Object.keys(HOLDERS[p.shape]).filter((k) => k !== 'bilderrahmen' || S.rahmen);
   $('#halter').innerHTML = hs.map((k) => {
     const [name, sub] = HALTER[k] || [HOLDERS[p.shape][k], ''];
@@ -216,7 +218,7 @@ function render() {
   const hell = liftNote();
   $('#hell-info').textContent = hell; $('#hell-info').hidden = !hell;
   $('#fuss-was').textContent = `${p.shape === 'flach' ? (CONTOURS[p.contour] || '').replace(' (Fenster)', '') : FORMS[p.shape]}, ${dimsText(p)}`;
-  $('#fuss-wo').textContent = p.holder === 'keine' ? 'ohne Halterung' : `${HALTER[p.holder][0]} in ${col.label}`;
+  $('#fuss-wo').textContent = p.holder === 'keine' ? 'ohne Halterung' : `${HALTER[p.holder][0].replace(' und Deckel', '')} in ${col.label}`;
 }
 
 /** Dunkle Fotos hellt der Rechenkern von selbst auf; war es viel, sagt es ein kurzer Satz. */
@@ -276,7 +278,7 @@ function restore() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE) || 'null');
     if (s) {
-      p = { ...p, shape: s.shape, contour: s.contour, holder: s.holder === 'bilderrahmen' && !S.rahmen ? 'standfuss' : s.holder, lights: s.lights || 0 };
+      p = { ...p, shape: s.shape === 'zylinder' && !S.lampe ? 'flach' : s.shape, contour: s.contour, holder: s.holder === 'bilderrahmen' && !S.rahmen ? 'standfuss' : s.holder, lights: s.lights || 0 };
       const c = COLORS.find((x) => x.hex === s.holderColor);
       if (c) { p.holderColor = c.hex; p.holderColorName = c.file; }
       if (['S', 'M', 'L'].includes(s.size)) S.size = s.size;
@@ -289,8 +291,8 @@ function restore() {
 function summary(p, model) {
   const col = COLORS.find((c) => c.hex.toUpperCase() === p.holderColor.toUpperCase()) || COLORS[0];
   const n = model.lights.length;
-  const form = p.shape === 'flach' ? `Flach, ${(CONTOURS[p.contour] || p.contour).replace(' (Fenster)', '')}` : p.shape === 'bogen' ? `Gebogen (${p.angle}°)` : 'Lampe (Zylinder)';
-  let halter = p.holder === 'keine' ? 'ohne Halterung' : `${HALTER[p.holder][0]} in ${col.label}`;
+  const form = p.shape === 'flach' ? `Flach, ${(CONTOURS[p.contour] || p.contour).replace(' (Fenster)', '')}` : p.shape === 'bogen' ? `Gebogen (${p.angle}°)` : `Lampe${p.repeats > 1 ? `, Foto ${p.repeats}-mal ringsum` : ''}`;
+  let halter = p.holder === 'keine' ? 'ohne Halterung' : p.holder === 'lampensockel' ? `Lampensockel in ${col.label}, Deckel in Weiß` : `${HALTER[p.holder][0]} in ${col.label}`;
   if (imRahmen(p)) halter += `, ${p.width === p.height ? 'quadratisch' : p.quer ? 'quer' : 'hoch'}, mit Fuß und Aufhänger, ohne Leuchtplatten`;
   if (n) halter += `, ${n === 1 ? 'Platz für ein LED-Teelicht' : `Platz für ${n} LED-Teelichter`}`;
   return [
@@ -351,7 +353,7 @@ function druckZeilen(model) {
     `Platte 1: Lithophanie stehend in weißem PLA, Prozess „0.12mm High Quality“, nur Wände (${pr.walls} je Seite), ${pr.brim} mm Rand` + (pr.slowdown ? `, ab ${SLOWDOWN.startH / 10} cm Höhe langsamer.` : '.'),
   ];
   if (model.info.frame) out.push('Bilderrahmen: Lichtkasten in Weiß auf Platte 2, die übrigen Teile in der gewählten Farbe, 0,20 mm im Standard-Tempo.');
-  else if (model.parts.length > 1) out.push('Halterung auf eigener Platte in der gewählten Farbe, 0,20 mm im Standard-Tempo.');
+  else if (model.parts.length > 1) out.push(`Halterung auf eigener Platte in der gewählten Farbe, 0,20 mm im Standard-Tempo.${model.parts.some((q) => q.key === 'deckel') ? ' Deckel der Lampe in Weiß auf Platte 3.' : ''}`);
   out.push('Bei langen Drucken den oberen Glasdeckel abnehmen (Wärmestau im Gehäuse).');
   return out;
 }
@@ -531,7 +533,7 @@ async function main() {
   // Wurde die Seite beim letzten Mal mitten in der Berechnung beendet (meist: Arbeitsspeicher voll)?
   watchRuns(RUN, () => (running || S.busy ? { size: S.size } : null));
   if (runCrashed(RUN)) toast(`Die letzte Berechnung ist nicht fertig geworden – vermutlich hat der Arbeitsspeicher dieses Geräts nicht gereicht. ${MEM_TIPP}`, 20000, true);
-  window.__kunde = { S, submit, toView, toDesign, loadPhoto, setLight, rahmen: (an) => { S.rahmen = an; render(); } };      // rahmen(): nur für die Tests
+  window.__kunde = { S, submit, toView, toDesign, loadPhoto, setLight, rahmen: (an) => { S.rahmen = an; render(); }, lampe: (an) => { S.lampe = an; render(); } };      // rahmen() und lampe(): nur für die Tests
 }
 
 window.addEventListener('DOMContentLoaded', main);

@@ -6,7 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import Module from 'manifold-3d';
-import { buildModel, normalize, platesOf, lithoPrint, HOLDER_SETTINGS, HOLDER_LEAN, WALL_LINES, SLOWDOWN, BED } from '../src/core/model.js';
+import { buildModel, normalize, platesOf, lithoPrint, HOLDER_SETTINGS, HOLDER_LEAN, HOLDER_SOLID, WALL_LINES, SLOWDOWN, BED } from '../src/core/model.js';
 import { PROCESS, APP_VERSION } from '../src/core/export3mf.js';
 import { adjustImage, calibrationImage } from '../src/core/image.js';
 
@@ -34,6 +34,7 @@ function keysOk(settings, what) {
 }
 keysOk(HOLDER_SETTINGS, 'Halterung');
 keysOk(HOLDER_LEAN, 'Halterung mit Säule, Bilderrahmen');
+keysOk(HOLDER_SOLID, 'Deckel der Lampe');
 
 // Zwischenbahnen: Im Slicer von Bambu Studio 2.9.2 gemessen brechen 60 % ab 45° und 50 % ab 35° ab, 60 % mit 35° nur knapp nicht.
 // Der Übergang ist 0,4 mm lang; so viel dünner wird ein Keil darauf höchstens. Die Zwischenbahn muss breiter sein als das.
@@ -53,6 +54,7 @@ const cases = [
   ['Herz mit Leuchtsockel', { shape: 'flach', contour: 'herz', holder: 'leuchtsockel', width: 110, height: 95 }, { brim: 5 }],
   ['Bogen 150 mm, 120 mm hoch', { shape: 'bogen', holder: 'bogenfuss_licht', width: 150, height: 120, angle: 120 }, { brim: 5, slowdown: true, tall: false }],
   ['Lampe Ø 120 × 200', { shape: 'zylinder', holder: 'lampensockel', diameter: 120, height: 200, topRing: true }, { brim: 5, slowdown: false }],
+  ['Lampe Ø 100 × 134 mit Deckel', { shape: 'zylinder', holder: 'lampensockel', diameter: 100, height: 134, repeats: 3, seamBar: true, lid: true }, { walls: 5, brim: 5, slowdown: false }],
   ['Leuchtsockel mit Säule', { shape: 'flach', contour: 'rechteck', holder: 'leuchtsockel', width: 130, height: 130, stand: 'saeule' }, { brim: 5, slowdown: true }],
   ['Bogen mit Säule', { shape: 'bogen', holder: 'bogenfuss_licht', width: 160, height: 90, stand: 'saeule' }, { brim: 5, slowdown: false }],
   ['Bilderrahmen groß', { shape: 'flach', holder: 'bilderrahmen', rahmen: 'L' }, { walls: 4, brim: 8, slowdown: true, tall: true }],
@@ -88,7 +90,7 @@ for (const [name, c, want] of cases) {
   check(JSON.stringify(litho.settings) === JSON.stringify(s), `${name}: Platte 1 trägt die Lithophanie-Einstellungen`);
   for (const pl of plates.slice(1)) {
     const want = model.p.holder === 'bilderrahmen' || (model.p.stand === 'saeule' && model.lights.length) ? HOLDER_LEAN : HOLDER_SETTINGS;
-    for (const o of pl.objects) check(JSON.stringify(o.settings) === JSON.stringify(want), `${name}: ${o.name} trägt die Halterungs-Einstellungen`);
+    for (const o of pl.objects) check(JSON.stringify(o.settings) === JSON.stringify(o.name === 'Deckel' ? HOLDER_SOLID : want), `${name}: ${o.name} trägt die Halterungs-Einstellungen`);
   }
   // Hinweis bei hohen flachen Bildern nennt Rand und Verlangsamung
   const w = model.warnings.find((x) => x.startsWith('Hohe flache Lithophanie'));

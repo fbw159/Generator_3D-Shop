@@ -117,11 +117,12 @@
           <label><span>Höhe sichtbar</span><span class="unit"><input type="number" data-p="height" min="20" max="240" step="1"><span>mm</span></span></label>
           <label data-show="bogen"><span>Bogenwinkel</span><span class="unit"><input type="number" data-p="angle" min="30" max="300" step="5"><span>°</span></span></label>
           <label data-show="abgerundet"><span>Eckenradius</span><span class="unit"><input type="number" data-p="cornerRadius" min="0" max="60" step="1"><span>mm</span></span></label>
-          <label data-show="zylinder"><span>Bild ringsum</span><select data-p="repeats" data-num><option value="1">einmal</option><option value="2">zweimal</option><option value="3">dreimal</option><option value="4">viermal</option></select></label>
+          <label data-show="zylinder"><span>Bild ringsum</span><select id="repeatSelect"><option value="0">automatisch</option><option value="1">einmal</option><option value="2">zweimal</option><option value="3">dreimal</option><option value="4">viermal</option></select></label>
         </div>
+        <p class="hint" id="repeatHint" data-show="zylinder"></p>
         <div class="knoepfe-zeile" data-show="frei"><button class="link" id="btnFitAspect" type="button">Höhe ans Bild anpassen</button></div>
         <p class="hint" data-show="rahmen">Breite, Höhe und Rand gibt der Bilderrahmen vor, siehe „Halterung und Licht“.</p>
-        <label class="check" data-show="zylinder"><input type="checkbox" data-p="seamBar"> Steg an der Bildnaht</label>
+        <label class="check" data-show="zylinder"><input type="checkbox" data-p="seamBar"> Steg zwischen den Bildern</label>
       </div>
     </details>
 
@@ -151,7 +152,9 @@
         <label class="check" data-show="rahmen"><input type="checkbox" data-p="rahmenFuss"> Fuß zum Hinstellen (beim Aufhängen nicht nötig)</label>
         <p class="hint" id="frameHint" data-show="rahmen"></p>
         <p class="hint" id="slotInfo"></p>
-        <label class="check" data-show="lampensockel"><input type="checkbox" data-p="topRing"> Kopfring oben (schützt die Kante)</label>
+        <div class="field" data-show="lampensockel">
+          <label><span>Oben</span><select id="topSelect"><option value="deckel">weißer Deckel (empfohlen)</option><option value="ring">offener Kopfring (bis 3.9)</option><option value="offen">nichts</option></select></label>
+        </div>
         <label class="regler" data-show="lampensockel"><span>Teelicht erhöht</span><input type="range" data-p="podest" min="0" max="100" step="1" data-unit=" mm"><output></output></label>
         <label class="check" data-show="eyelet"><input type="checkbox" data-p="eyelet"> Öse zum Aufhängen (Fensterbild)</label>
         <div class="farbe" data-show="halter">

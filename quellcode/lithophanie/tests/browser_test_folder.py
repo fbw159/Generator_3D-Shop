@@ -27,7 +27,7 @@ try:
         # alle Bereiche aufklappen (Bedienelemente sonst verdeckt)
         pg.evaluate("() => document.querySelectorAll('details').forEach(d => d.open = true)")
         pg.wait_for_timeout(800)
-        # Lampe mit Kopfring, Name mit Umlauten
+        # Lampe mit Deckel, Name mit Umlauten
         pg.click("#shapeSeg button[data-v=zylinder]")
         pg.wait_for_timeout(2500)
         pg.fill("[data-p=name]", "Auftrag 4711 Müller")

@@ -28,6 +28,7 @@ const cases = [
   { name: 'Test Leuchtsockel 2', shape: 'flach', contour: 'rechteck', holder: 'leuchtsockel', width: 120, height: 90, lights: 2 },
   { name: 'Test Bogen 2 Teelichter', shape: 'bogen', holder: 'bogenfuss_licht', width: 150, height: 100, angle: 120, lights: 2 },
   { name: 'Test Lampe 3 Teelichter', shape: 'zylinder', holder: 'lampensockel', diameter: 150, height: 120, topRing: true, lights: 3, podest: 20 },
+  { name: 'Test Lampe Deckel', shape: 'zylinder', holder: 'lampensockel', diameter: 100, height: 134, repeats: 3, seamBar: true, lid: true, lightComp: 0.5 },
   { name: 'Test Hochformat Leuchtsockel', shape: 'flach', contour: 'rechteck', holder: 'leuchtsockel', width: 170, height: 226 },
   { name: 'Test Leuchtsockel Säule', shape: 'flach', contour: 'rechteck', holder: 'leuchtsockel', width: 130, height: 171, stand: 'saeule', lightComp: 0.5 },
   { name: 'Test Bogen Säule', shape: 'bogen', holder: 'bogenfuss_licht', width: 160, height: 122, angle: 120, stand: 'saeule', lightComp: 0.5 },

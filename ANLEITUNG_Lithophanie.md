@@ -35,7 +35,7 @@ Rechts liegen die Einstellungen in fünf aufklappbaren Bereichen – **1 Foto**,
 - **Dateien:** JPG, PNG, WebP, GIF, BMP, AVIF und SVG. Die Drehung aus der Kamera (EXIF) wird beachtet – Hochformat-Fotos vom Handy stehen richtig. Durchsichtige Stellen zählen als Weiß (dünn).
 - **Nicht möglich** sind HEIC (iPhone), TIFF, RAW-Dateien der Kamera und PDF. Dafür erscheint ein Hinweis, wie man das Foto umwandelt; das bisherige Bild bleibt stehen.
 - **Größe:** Sehr große Fotos (getestet bis 8000 × 6000 Pixel) werden zum Rechnen auf 2000 Pixel verkleinert. Hat ein Foto für die gewählte Größe zu wenig Pixel, erscheint ein Hinweis mit der empfohlenen Mindestbreite.
-- **Seitenverhältnis:** Beim Laden passt sich die Höhe so an, dass das ganze Foto zu sehen ist (die Breite bleibt). Bei sehr hohen Fotos würde die Lithophanie dafür höher als 230 mm – dann wird sie stattdessen schmaler. Herz und Kreis haben eine feste Form, die Lampe wird höchstens 160 mm hoch vorgeschlagen; dort wählt man den Ausschnitt mit dem Rahmen. Wird viel vom Foto abgeschnitten, sagt ein Hinweis wie viel und was hilft.
+- **Seitenverhältnis:** Beim Laden passt sich die Höhe so an, dass das ganze Foto zu sehen ist (die Breite bleibt). Bei sehr hohen Fotos würde die Lithophanie dafür höher als 230 mm – dann wird sie stattdessen schmaler. Herz und Kreis haben eine feste Form, dort wählt man den Ausschnitt mit dem Rahmen. Auf der Lampe steht das Foto mehrmals ringsum (siehe „Lampe“). Wird viel vom Foto abgeschnitten, sagt ein Hinweis wie viel und was hilft.
 - Unter dem Dateinamen stehen Pixelmaße und Format (z. B. „4032 × 3024 Pixel · Querformat 4:3“).
 
 ### Ausschnitt
@@ -63,7 +63,7 @@ Ein dunkles Foto würde fast überall dick und ließe kaum Licht durch. Deshalb 
 |---|---|---|
 | Flach | Rechteck, Rechteck mit runden Ecken, Rundbogen, Oval, Kreis, Herz | Standfuß · Leuchtsockel für LED-Teelichter · Bilderrahmen für LED-Platten (nur Rechteck) · ohne (auf Wunsch mit Öse als Fensterbild) |
 | Gebogen | Bogenwinkel 30–300° | Bogenfuß mit LED-Teelicht · Bogenfuß · ohne |
-| Lampe | Zylinder, Bild 1–4× ringsum, Steg an der Naht | Lampensockel mit LED-Teelicht (optional erhöht) + Kopfring · ohne |
+| Lampe | Zylinder, Foto 1–4× ringsum, Steg zwischen den Bildern | Lampensockel mit LED-Teelicht und weißem Deckel · ohne |
 
 ![Herz mit Leuchtsockel](bilder/lithophanie/herz_leuchtsockel.png)
 
@@ -75,14 +75,34 @@ Ein dunkles Foto würde fast überall dick und ließe kaum Licht durch. Deshalb 
 - **Teelicht flach im Sockel (bis Version 3.7):** Unter „Teelicht steht“ lässt sich auf den alten Sockel umstellen: Mulden 24 mm hinter dem Bild, darunter ein Drückloch Ø 14 mm zum Herausschieben. Ältere Aufträge und Einstellungsdateien behalten ihn. Er ist flacher, das Bild wird aber oben fast schwarz, sobald es höher als etwa 10 cm ist.
 - **Teelichter selbst wählen:** Unter „Halterung und Licht“ steht die Zahl der Teelichter auf „Auto“ (Regeln oben und unten). Mit 1–4 legt man sie fest. Beim Leuchtsockel werden sie gleichmäßig hinter dem Bild verteilt; reicht die Bildbreite nicht, stehen sie im Mindestabstand nebeneinander und der Sockel wird breiter als das Bild – ein Hinweis nennt dann die Länge. Bei Bogen und Lampe sind Anzahlen, die nicht hineinpassen, ausgegraut (der Grund steht beim Darüberfahren). Wird eine gewählte Anzahl später durch eine Größenänderung unmöglich, setzt der Generator so viele ein wie passen und sagt das.
 - **Bogenfuß mit Teelicht:** Auch hier steht das Teelicht auf einer geneigten Säule, die Flamme auf halber Bildhöhe und im Mittelpunkt des Bogens, höchstens 65 mm vom Bild. So ist sie überall fast gleich weit weg. Mehrere Säulen (eine je etwa 90 mm Bogenlänge, höchstens drei) stehen nebeneinander, zusammen höchstens gut 2 cm breiter als der Bogen. Passt keine hinein, entsteht der Fuß ohne Teelicht, und ein Hinweis sagt das. Mit „flach im Sockel“ stehen die Teelichter wie früher in Mulden auf einem Kreis innerhalb des Bogens.
-- **Lampensockel:** Ringnut für die Unterkante, 4 mm Wand, Mulde mit Drückloch; „Teelicht erhöht“ setzt die Teelichter auf eine Säule (gleichmäßigeres Licht in hohen Lampen). Automatisch ein Teelicht in der Mitte; mehrere stehen im Kreis, so nah an der Mitte wie der Steg erlaubt. Oben kommen in der Lampe 15 bis 20 % des hellsten Lichts an, weil die weiße Wand Licht zurückwirft. Mit Standardwerten passen eines ab Ø 53 mm, zwei ab Ø 102 mm, drei ab Ø 110 mm und vier ab Ø 122 mm Außendurchmesser. Passt keines, hat der Sockel keine Mulde, und ein Hinweis sagt das.
-- **Druckplatten:** Lampensockel und Kopfring liegen nebeneinander auf Platte 2, solange beide darauf passen. Bei großen Lampen (ab etwa Ø 115 mm) bekommt der Kopfring eine eigene Platte 3.
-- **Kopfring:** 4 mm tiefe Nut über der Oberkante, oben offen; wird umgedreht gedruckt.
+- **Lampensockel:** Ringnut für die Unterkante, 4 mm Wand, Mulde mit Drückloch. Automatisch ein Teelicht in der Mitte; mehrere stehen im Kreis, so nah an der Mitte wie der Steg erlaubt. Mit Standardwerten passen eines ab Ø 53 mm, zwei ab Ø 102 mm, drei ab Ø 110 mm und vier ab Ø 122 mm Außendurchmesser. Passt keines, hat der Sockel keine Mulde, und ein Hinweis sagt das. Der Deckel steht im Abschnitt „Lampe“.
 - Herz, Oval und Kreis sind unten gerade abgeschnitten – so stehen sie sicher im Schlitz und auf der Druckplatte. Beim Herz und beim Kreis ändern sich Breite und Höhe gemeinsam.
 
 ![Drei Teelichter im breiten Bogen, von hinten](bilder/lithophanie/teelichter.png)
 
 Alle Halterungen werden ohne Stützen gedruckt (Öffnungen oben, Überhang höchstens 45°). Es gibt bewusst keine eingebaute Elektrik – nur Platz für LED-Teelichter oder LED-Platten.
+
+### Lampe
+
+Von einem Zylinder sieht man von vorn nur etwa ein Drittel gut. Seit Version 3.10 steht das Foto deshalb mehrmals ringsum, und die Höhe richtet sich nach Foto und Durchmesser. So ist das Motiv von vorn ganz zu sehen, und vom Foto wird nichts abgeschnitten. In der Kundenversion ist die Lampe fertig eingebaut, aber nicht zu sehen, bis der Testdruck passt (`LAMPE_ZEIGEN` in `quellcode/kunde/lithophanie.js`).
+
+| Foto | Bilder ringsum | Höhe bei Ø 80 mm | bei Ø 100 mm | bei Ø 120 mm |
+|---|---|---|---|---|
+| Panorama, breiter als 2,4 : 1 | 1 | 81 mm (3 : 1) | 102 mm | 123 mm |
+| quer 3 : 2 | 2 | 81 mm | 102 mm | 123 mm |
+| quer 4 : 3 | 2 | 91 mm | 114 mm | 138 mm |
+| quadratisch | 3 | 81 mm | 102 mm | 123 mm |
+| hoch 3 : 4 | 3 | 107 mm | 134 mm | 162 mm |
+| hoch 2 : 3 | 4 | 91 mm | 114 mm | 138 mm |
+
+- **Zahl der Bilder:** Unter „Bild ringsum“ steht „automatisch“, 1 bis 4 lassen sich auch von Hand wählen.
+- **Höhe:** höchstens das 1,35-Fache des Durchmessers, also 108 mm bei Ø 80 mm, 135 mm bei Ø 100 mm und 162 mm bei Ø 120 mm. Dann kommen oben noch rund 45 % des hellsten Lichts an. Beim 1,6-Fachen wären es 35 %, beim Doppelten 24 %. Von Hand geht mehr, ein Hinweis sagt dann, was oben ankommt.
+- **Weißer Deckel:** Er wirft das Licht zurück, das sonst oben hinausgeht. Ohne ihn kommt oben nur halb so viel an. Außerdem schaut niemand von oben ins Teelicht. Er liegt lose auf der Oberkante, der Rand greift 4 mm außen herum. Gedruckt wird er umgedreht auf einer eigenen Platte, aus demselben weißen PLA Basic wie das Bild und ganz voll, damit sich im Licht kein Füllmuster abzeichnet. Unter „Oben“ gibt es weiterhin den offenen Kopfring (bis 3.9) oder nichts.
+- **Steg zwischen den Bildern:** Er trennt die Bilder, und im hinteren liegt die Drucknaht. Bei zwei und vier Bildern steht die Lampe in der Vorschau so gedreht, dass vorn die Mitte eines Bildes ist.
+- **Ein- und Ausschalten:** Den Zylinder am Bild anfassen und aus dem Sockel heben.
+- **„Teelicht erhöht“ am besten bei 0 lassen:** Oben wird es damit heller, unten aber dunkel, weil das Gehäuse des Teelichts Schatten wirft. Bei Ø 100 × 134 mm und 20 mm mehr Höhe kommen oben 53 statt 45 % an, ganz unten nur noch 20 %.
+- **Ältere Aufträge und Einstellungsdateien** bleiben, wie sie waren: einmal ringsum, bis 160 mm hoch, mit offenem Kopfring.
+- **Nach dem Testdruck anpassen:** `LAMP` (wie viel Licht Wand und Deckel zurückwerfen, `src/core/light.js`), `LID` (Maße des Deckels, `holders.js`), `LAMP_RATIO` (größte Höhe, `model.js`).
 
 ### Bilderrahmen für LED-Platten
 
@@ -124,8 +144,9 @@ Wie viel Licht an einer Stelle ankommt, hängt vom Abstand zur Flamme ab (doppel
 
 - **Lichtausgleich:** Was an Unterschied bleibt, gleicht die Dicke zur Hälfte aus. Wo wenig Licht ankommt, wird das Bild bis etwa 0,3 mm dünner, nahe an der Flamme entsprechend dicker. „Dicke hell“ und „Dicke dunkel“ bleiben die Grenzen. Ohne Teelicht, beim Testbild und bei älteren Aufträgen ist der Ausgleich aus.
 - **Von Hand:** Unter „Licht einstellen“ lassen sich Höhe, Abstand, Neigung und Lichtausgleich ändern. Darüber steht, wie viel Licht oben und in der dunkelsten Ecke ankommt.
-- **Über 16 cm Bildhöhe** sind Teelichter oben schwach, ein Hinweis sagt das.
-- **Die Vorschau** zeigt ein schwach beleuchtetes Bild auch dunkel, weil sich die Helligkeit auf einen festen Wert bezieht. Sie ist gerechnet und nicht gemessen. Die Startwerte für Teelicht, Streulicht und Helligkeit stehen in `TEALIGHT` und `LIGHT` (`src/core/light.js`), nach einem Testdruck lassen sie sich dort anpassen.
+- **Über 16 cm Bildhöhe** sind Teelichter oben schwach, ein Hinweis sagt das. Für die Lampe gilt eine eigene Grenze, siehe „Lampe“.
+- **In der geschlossenen Lampe** werfen Wand, Deckel und Sockel das Licht viele Male hin und her. Das rechnet `lampGlow` in derselben Datei.
+- **Die Vorschau** zeigt ein schwach beleuchtetes Bild auch dunkel, weil sich die Helligkeit auf einen festen Wert bezieht. Sie ist gerechnet und nicht gemessen. Die Startwerte für Teelicht, Streulicht und Helligkeit stehen in `TEALIGHT`, `LIGHT` und `LAMP` (`src/core/light.js`), nach einem Testdruck lassen sie sich dort anpassen.
 
 ## Druckeinstellungen (stehen schon in der Projektdatei)
 
@@ -133,10 +154,10 @@ In Bambu Studio muss nichts angepasst werden: Projektdatei mit **Datei → Proje
 
 | | Platte 1: Lithophanie | Platte 2: Halterung |
 |---|---|---|
-| Filament | weißes PLA Basic (Jade White) – lässt mehr Licht durch als Matte | PLA Matte in der gewählten Farbe (seit 3.0) |
-| Lage | stehend | wie konstruiert (Kopfring umgedreht) |
+| Filament | weißes PLA Basic (Jade White) – lässt mehr Licht durch als Matte | PLA Matte in der gewählten Farbe (seit 3.0), Deckel der Lampe weißes PLA Basic (Platte 3) |
+| Lage | stehend | wie konstruiert (Deckel und Kopfring der Lampe umgedreht) |
 | Schichthöhe | 0,12 mm | 0,20 mm |
-| Innenaufbau | nur Wände (Arachne): so viele Linien, dass alles Wand ist – beim 4-mm-Rahmen 5 je Seite; 100 % Füllung (Rectilinear) füllt Reste; Mindestbreite einer Bahn 75 %, Übergangswinkel 35° | 2 Wände, 15 % Füllung; Säulensockel und Bilderrahmen 10 % |
+| Innenaufbau | nur Wände (Arachne): so viele Linien, dass alles Wand ist – beim 4-mm-Rahmen 5 je Seite; 100 % Füllung (Rectilinear) füllt Reste; Mindestbreite einer Bahn 75 %, Übergangswinkel 35° | 2 Wände, 15 % Füllung; Säulensockel und Bilderrahmen 10 %; Deckel der Lampe 3 Wände und ganz voll |
 | Tempo | Außenwand 60, Innenwand 150, Füllung 180 mm/s | Standard-Tempo (Außenwand 200, Innenwand 300 mm/s) |
 | Mit der Höhe | flach und gebogen: ab 10 cm langsamer, ab 20 cm höchstens 45 mm/s und 1.000 mm/s² (Bambu „Slow down by height“); die Lampe nicht | – |
 | Sonstiges | Naht hinten; Rand (Brim) 5 mm, bei flachen Bildern über 150 mm und beim Herz ohne Halterung 8 mm | keine Stützen |
@@ -161,8 +182,8 @@ Grundlage: Drucker „Bambu Lab P1S 0.4 nozzle“, Prozess „0.12mm High Qualit
 
 ## Was geprüft wurde
 
-- **Geometrie:** 44 Kombinationen aus Form, Umriss und Halterung (auch Sonderfälle wie ohne Rahmen, Bogen über 200°, kleine Lampe mit Podest), jeweils bei 0,15 / 0,2 / 0,25 / 0,3 / 0,35 / 0,4 mm Raster: geschlossene, richtig orientierte Netze ohne entartete Dreiecke, als Körper von Manifold akzeptiert.
-- **Passung:** Lithophanie in der Halterung und Kopfring auf dem Zylinder als Zusammenbau gerechnet: Durchdringung 0, Seitenspalt 0,225 mm wie vorgesehen.
+- **Geometrie:** 47 Kombinationen aus Form, Umriss und Halterung (auch Sonderfälle wie ohne Rahmen, Bogen über 200°, kleine Lampe mit Podest), jeweils bei 0,15 / 0,2 / 0,25 / 0,3 / 0,35 / 0,4 mm Raster: geschlossene, richtig orientierte Netze ohne entartete Dreiecke, als Körper von Manifold akzeptiert.
+- **Passung:** Lithophanie in der Halterung, Deckel und Kopfring auf dem Zylinder als Zusammenbau gerechnet: Durchdringung 0, Seitenspalt 0,225 mm wie vorgesehen.
 - **Überhänge:** Relief höchstens 60°, Umrisse höchstens 45°. Einzige Ausnahme: die Spitze der Tropfen-Öse, eine Rasterzelle breit.
 - **Projektdateien:** mit dem Prüfprogramm `quellcode/stadtkarte/tests/pylib/lib/verify3mf.py` gegen die System-Presets aus dem Bambu-Studio-Quellcode geprüft, zusätzlich mit lib3mf eingelesen – auch die direkt im Browser erzeugten Dateien. Seit 2.1 prüft es auch jede Objekt-Einstellung wie Bambu Studio: pro Objekt erlaubt, gültiger Wert, je Düsenvariante ein Wert (`bambu_optionen.json`, gelesen aus `PrintConfig.hpp/.cpp` von Bambu Studio 2.8.2; alle genutzten Einstellungen gibt es ab 2.2.0.85). `lithophanie/tests/pruefe_projekte.py` zeigt dazu die wirksamen Werte je Objekt, `lithophanie/tests/test_druck.mjs` prüft Wände, Rand und Verlangsamung für alle Formen.
 - **Testschnitt** mit PrusaSlicer 2.7.2 und eurem P1S-Prüfprofil (0,12 mm, 100 %, Rand 5 mm), noch mit den Einstellungen vor 2.1. Alle Teile schneiden fehlerfrei. Richtwerte (mit den neuen Einstellungen dauern Lithophanien länger – die echten Zeiten zeigt Bambu Studio beim Slicen):
@@ -176,8 +197,6 @@ Grundlage: Drucker „Bambu Lab P1S 0.4 nozzle“, Prozess „0.12mm High Qualit
 | Oval mit Öse 80 × 111 mm | 1 h 35 min | 18 g |
 | Bogen 150 mm, 120° | 2 h 39 min | 44 g |
 | Bogenfuß mit Teelicht | 36 min | 26 g |
-| Lampe Ø 90 × 132 mm | 5 h 59 min | 96 g |
-| Lampensockel + Kopfring | 1 h 02 min | 43 g |
 | Herz 200 × 154 mm | 4 h 22 min | 63 g |
 | Leuchtsockel mit 2 Teelichtern dazu | 41 min | 30 g |
 | Kreis Ø 110 mm | 1 h 51 min | 25 g |
@@ -185,7 +204,6 @@ Grundlage: Drucker „Bambu Lab P1S 0.4 nozzle“, Prozess „0.12mm High Qualit
 | Bogenfuß mit 3 Teelichtern dazu | 1 h 16 min | 55 g |
 | Leuchtsockel mit 2 Teelichtern (Bild 120 mm) | 39 min | 28 g |
 | Lampensockel Ø 158 mm, 3 Teelichter, 20 mm erhöht | 2 h 22 min | 119 g |
-| Kopfring Ø 155 mm (eigene Platte) | 26 min | 18 g |
 
   PrusaSlicer meldet bei den flachen und gebogenen Teilen „Low bed adhesion“ – typisch für dünne, stehende Teile; dafür ist der Rand eingestellt. Vor dem Überhang-Begrenzer meldete er zusätzlich überhängende Kanten und lange Brücken, die sind jetzt weg.
 - **Slicer von Bambu Studio 2.9.2** (aus dem Quellcode gebaut, ohne Oberfläche): Lithophanien und alle neuen Halterungen schneiden fehlerfrei. Zeiten samt Vorbereitung des Druckers:
@@ -203,12 +221,23 @@ Grundlage: Drucker „Bambu Lab P1S 0.4 nozzle“, Prozess „0.12mm High Qualit
 | Bilderrahmen Quadratisch | 52 min, 1 h 05 min, 1 h 22 min, 35 min | 158 g |
 | Bilderrahmen Groß | 59 min, 1 h 15 min, 1 h 43 min, 35 min | 180 g |
 
+- **Lampen mit Deckel (3.10)** mit PrusaSlicer 2.7.2 und den Werten der Projektdatei, Testfoto einer Katze. An zwei Teilen verglichen liegen diese Zeiten höchstens 5 % neben denen von Bambu Studio:
+
+| Lampe | Lithophanie | Sockel | Deckel | zusammen |
+|---|---|---|---|---|
+| Ø 80 × 81 mm, quer, 2× ringsum | 5 h 19 min, 58 g | 35 min, 24 g | 20 min, 20 g | 6 h 15 min, 103 g |
+| Ø 80 × 107 mm, hoch, 3× | 7 h 40 min, 71 g | 37 min, 26 g | 20 min, 20 g | 8 h 37 min, 117 g |
+| Ø 100 × 102 mm, quer, 2× | 7 h 42 min, 88 g | 50 min, 37 g | 29 min, 30 g | 9 h 01 min, 155 g |
+| Ø 100 × 134 mm, hoch, 3× | 11 h 03 min, 108 g | 52 min, 40 g | 29 min, 30 g | 12 h 25 min, 177 g |
+| Ø 120 × 162 mm, hoch, 3× | 14 h 59 min, 152 g | 1 h 13 min, 58 g | 40 min, 42 g | 16 h 52 min, 252 g |
+
 - **Teelichter:** Anzahl und Lage rechnerisch für 13.500 flache Kombinationen (alle Umrisse, Breiten 30–250 mm, verschiedene Höhen, Rahmen und Muldengrößen), 19.488 Bögen und 1.920 Lampen geprüft – Abstand der Mulden untereinander, Steg zum Schlitz, Lage hinter dem Bild bzw. in der Wölbung. Dazu 3.080 Kombinationen mit fest gewählter Anzahl (1–4) für flach, Bogen und Lampe – entweder genau so viele oder weniger mit Hinweis, und die Auswahl in der Oberfläche sagt dasselbe wie der Bau. Räumlich 29 Fälle: ein Teelicht-Körper Ø 40 × 17 mm in jeder Mulde berührt weder Halterung noch Lithophanie noch das Nachbar-Teelicht.
 - **Säule und Licht:** 25 Größen und Formen mit 1 bis 4 Teelichtern: geschlossener Körper, kein Überhang über 45°, das Teelicht passt hinein und berührt nichts, der Sockel passt auf die Platte und kippt erst über 30°. Bis 17 cm Bildhöhe kommen oben mindestens 20 % des hellsten Lichts an. In der Vorschau ist dasselbe Bild mit dem alten Sockel oben fast schwarz und mit der Säule gleichmäßig hell.
+- **Lampe:** acht Fotoformate mit vier Durchmessern: Das ganze Foto ist zu sehen, die Höhe bleibt unter der Grenze, oben kommen mindestens 40 % des hellsten Lichts an. Der Deckel sitzt mit 0,2 mm Luft je Seite, stößt an kein Teelicht und hat keinen Überhang über 45°. Das Licht in der geschlossenen Lampe ist an sechs Größen mit einer Simulation verglichen (24 Millionen Lichtstrahlen je Fall): oben höchstens 3, unten höchstens 10 Prozentpunkte daneben. Alles gerechnet, noch nicht gedruckt.
 - **Bilderrahmen:** alle Größen hoch und quer, dazu fünf Fälle mit anderen LED-Maßen: Teile geschlossen, Luft wie vorgesehen (Lithophanie 0,4 mm, Lichtkasten 0,2 mm je Seite), nichts steckt ineinander, die Rückwand rastet und hält, die Platten liegen auf und werden gehalten, keine Überhänge über 45° (nur die Hauben der Aufhänger sind 10 mm überbrückt). Alles gerechnet, noch nicht gedruckt.
 - **Aufhellen:** an den Bildern der ersten Testdrucke und an unterbelichteten Vergleichsfotos geprüft. Dunkle Fotos liegen danach im Mittel bei 1,86 mm, helle bleiben Punkt für Punkt gleich.
 - **Ausschnitt:** 80.000 zufällige Zugbewegungen an allen Griffen gerechnet (der Rahmen bleibt im Foto, die Gegenseite steht fest, feste Formen behalten ihr Verhältnis), dazu mit Maus und Finger in Chrome aufgezogen, angefasst und verschoben.
-- **Alte Aufträge:** zufällige Einstellungen ohne die neuen Felder ergeben mit dem alten und dem neuen Rechenkern Zahl für Zahl dasselbe Netz. Für später stehen 14 Fälle mit Kennzahlen in `tests/alte_auftraege.json`.
+- **Alte Aufträge:** zufällige Einstellungen ohne die neuen Felder ergeben mit dem alten und dem neuen Rechenkern Zahl für Zahl dasselbe Netz. Für später stehen 18 Fälle mit Kennzahlen in `tests/alte_auftraege.json`, vier davon aus 3.8 und 3.9.
 - **Zufallstest:** über 2.000 zufällige Einstellungen, auch weit außerhalb der Eingabefelder (wie aus einer beschädigten Einstellungsdatei) – alle bauen sich, alle Teile sind geschlossen und gültig, mehrere Teile liegen nur dann auf einer Platte, wenn sie zusammen darauf passen.
 - **Oberfläche** in Chrome durchgeklickt: alle Formen, Licht an/aus, Druckplatten, Export, Ordner speichern, Einstellungen sichern und laden, schmales Fenster (Handy) – ohne Fehlermeldungen.
 - **Fotos:** 20 Testdateien über den Knopf am Bild geladen – alle Formate, Handy-Foto mit EXIF-Drehung, 40 × 30 bis 8000 × 6000 Pixel, Seitenverhältnis 1:5 bis 5:1, dazu kaputte und nicht unterstützte Dateien. Maße, Formatangabe und Hinweise stimmen, keine Fehler in der Konsole.
@@ -247,6 +276,7 @@ Der Quellcode liegt in `quellcode/lithophanie/`, gebaut wird gemeinsam mit der S
 node lithophanie/tests/test_geometry.mjs 0.3     # alle Formen x Halterungen, Netz- und Passprobe
 node lithophanie/tests/test_lights.mjs --table   # Anzahl und Lage der Teelichter im Sockel, räumliche Probe
 node lithophanie/tests/test_licht.mjs --table    # Säule, Licht, Lichtausgleich und Vorschau
+node lithophanie/tests/test_lampe.mjs --table    # Lampe: Fotoformate, Höhe, Deckel, Licht
 node lithophanie/tests/test_rahmen.mjs           # Bilderrahmen: Passung, Rasten, Auflagen, Druckplatten, Licht
 node lithophanie/tests/test_ausschnitt.mjs       # Ausschnitt aufziehen
 node lithophanie/tests/test_fuzz.mjs 300         # zufällige Einstellungen, auch unsinnige
@@ -259,6 +289,7 @@ python3 lithophanie/tests/browser_test_bedienung.py ../lithophanie.html
 python3 lithophanie/tests/browser_test_aufhellen.py ../lithophanie.html ../../3D-Shop_Kundenversion/lithophanie.html
 python3 lithophanie/tests/browser_test_licht.py ../lithophanie.html ../../3D-Shop_Kundenversion/lithophanie.html
 python3 lithophanie/tests/browser_test_rahmen.py ../lithophanie.html ../../3D-Shop_Kundenversion/lithophanie.html
+python3 lithophanie/tests/browser_test_lampe.py ../lithophanie.html ../../3D-Shop_Kundenversion/lithophanie.html
 python3 lithophanie/tests/browser_test_ausschnitt.py ../lithophanie.html ../../3D-Shop_Kundenversion/lithophanie.html   # auch das Häkchen für die Bildrechte
 python3 lithophanie/tests/readme_bilder.py ../lithophanie.html ../bilder/lithophanie
 ```

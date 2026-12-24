@@ -3,7 +3,7 @@
 // zeichnen, aufziehen und verschieben, Projektdatei für Bambu Studio, Einstellungsdatei mit Foto.
 import { naturalAspect } from '../core/shapes.js';
 import { rgbaToGray, cropRect, cropFromRect, MAX_WORK_PX } from '../core/image.js';
-import { platesOf, photoOf, photoKey, normalize, layout } from '../core/model.js';
+import { platesOf, photoOf, photoKey, normalize, layout, lampMaxHeight, lampRepeats } from '../core/model.js';
 import { write3mf } from '../core/export3mf.js';
 
 export const VERSION = '1.0';
@@ -104,12 +104,13 @@ export function formatLabel(w, h) {
 }
 
 // ------------------------------------------------------------------ Maße ans Foto
-export const FIT_HMAX = 230, FIT_HMIN = 30, LAMP_HMAX = 160;
+export const FIT_HMAX = 230, FIT_HMIN = 30, LAMP_HMIN = 50;     // Lampe: Unter 50 mm stößt ein hohes Teelicht an den Deckel
 
 /**
  * Maße, bei denen die Bildfläche das Seitenverhältnis des Fotos hat. Die Breite bleibt – außer das
  * Foto würde dafür höher als 230 mm: Dann wird die Lithophanie schmaler statt das Foto zu beschneiden.
- * Herz: feste Form (Höhe aus der Breite). Lampe: höchstens 160 mm hoch, der Rest wird beschnitten.
+ * Herz: feste Form (Höhe aus der Breite). Lampe: Das Foto steht passend oft ringsum (repeatAuto), die Höhe folgt ihm bis zum
+ * 1,35-Fachen des Durchmessers (lampMaxHeight), der Rest wird beschnitten; liefert dann auch repeats.
  */
 export function fittedSize(p, gray0, ratio = null) {
   const rot = (p.image.rotate || 0) % 2 === 1;
@@ -129,9 +130,9 @@ export function sizeForRatio(p, ia) {
       height = (width - 2 * fw) / ia + 2 * fw;
     }
   } else {
-    const R = p.diameter / 2 - p.frameT;
-    const per = 2 * Math.PI * R / p.repeats;
-    height = Math.min(LAMP_HMAX, per / ia + 2 * fw);
+    const per = 2 * Math.PI * (p.diameter / 2 - p.frameT), hMax = Math.min(FIT_HMAX, lampMaxHeight(p.diameter));
+    const repeats = p.repeatAuto ? lampRepeats(ia, per, 2 * fw, hMax) : p.repeats;
+    return { width, height: Math.round(Math.max(LAMP_HMIN, Math.min(hMax, per / repeats / ia + 2 * fw))), repeats };
   }
   return { width, height: Math.max(FIT_HMIN, Math.min(FIT_HMAX, Math.round(height))) };
 }

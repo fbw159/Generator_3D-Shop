@@ -1,6 +1,6 @@
 // Lithophanie-Generator – Oberfläche
 import Module from 'manifold-3d';
-import { DEFAULTS, normalize, buildModel, HOLDERS, lightOptions, SLOWDOWN, forNewPhoto, forTestImage, frameFacts, partLabel } from '../core/model.js';
+import { DEFAULTS, normalize, buildModel, HOLDERS, lightOptions, SLOWDOWN, forNewPhoto, forTestImage, frameFacts, partLabel, lampMaxHeight } from '../core/model.js';
 import { FRAMES, LED } from '../core/rahmen.js';
 import { CONTOURS, naturalAspect } from '../core/shapes.js';
 import { rgbaToGray, downscale, calibrationImage, cropRect, LIFT } from '../core/image.js';
@@ -264,7 +264,8 @@ function updateFacts() {
   else if (p.shape === 'bogen') dims = `${fmt(s[0])} × ${fmt(s[1])} × ${fmt(s[2])} mm`;
   else dims = `${fmt(s[0])} × ${fmt(s[2])} mm`;
   rows.push(['Lithophanie', dims, `ca. ${fmt(i.grams, 0)} g`]);
-  rows.push(['Bildfläche', `${fmt(i.imageMM[0])} × ${fmt(i.imageMM[1])} mm` + (p.shape === 'zylinder' && p.repeats > 1 ? ` (${p.repeats}× ringsum)` : ''), '']);
+  const n = p.shape === 'zylinder' ? p.repeats : 1;
+  rows.push(['Bildfläche', `${fmt(i.imageMM[0] / n)} × ${fmt(i.imageMM[1])} mm` + (n > 1 ? `, ${n}× ringsum` : ''), '']);
   rows.push(['Dicke im Bild', `im Mittel ${fix2(i.thick.mean)} mm, ${fmt(i.thick.thick * 100, 0)} % über ${fmt(p.tMax - 0.5)} mm`, '']);
   if (i.print) {
     // Druckeinstellungen der Lithophanie, wie sie in der Projektdatei stehen
@@ -276,7 +277,7 @@ function updateFacts() {
   for (const h of i.holders) {
     const hs = h.size;
     const nm = partLabel(h.name).replace(' mit Teelicht', '');
-    rows.push([nm, h.name === 'Lampensockel' || h.name === 'Kopfring' ? `Ø ${fmt(hs[0])} × ${fmt(hs[2])} mm` : `${fmt(hs[0])} × ${fmt(hs[1])} × ${fmt(hs[2])} mm`,
+    rows.push([nm, ['Lampensockel', 'Kopfring', 'Deckel'].includes(h.name) ? `Ø ${fmt(hs[0])} × ${fmt(hs[2])} mm` : `${fmt(hs[0])} × ${fmt(hs[1])} × ${fmt(hs[2])} mm`,
       `ca. ${fmt(h.grams, 0)} g`]);
   }
   let html = '<table>' + rows.map(r => `<tr><th>${escapeHtml(r[0])}</th><td>${r[1]}</td><td class="g">${r[2]}</td></tr>`).join('') + '</table>';
@@ -308,7 +309,7 @@ function photoNotes(m) {
     let tip = '';
     if (p.holder === 'bilderrahmen') tip = ' Der Bilderrahmen hat ein festes Format: Den Ausschnitt im Bild durch Ziehen wählen, oder eine andere Größe.';
     else if (Math.abs(f.height - p.height) > 1 || f.width !== p.width) tip = ' »Höhe ans Bild anpassen« zeigt das ganze Foto.';
-    else if (p.shape === 'zylinder' && where === 'oben und unten') tip = ' Für Hochformat-Fotos eignet sich »Bild ringsum: zweimal« oder eine flache Form.';
+    else if (p.shape === 'zylinder' && where === 'oben und unten' && p.repeats < 4) tip = ' Mit »Bild ringsum: automatisch« ist mehr davon zu sehen.';
     else if (p.shape === 'flach' && p.contour === 'herz') tip = ' Das Herz hat eine feste Form – den Ausschnitt im Bild links durch Ziehen wählen.';
     out.push(`Vom Foto bleiben etwa ${Math.round(frac * 100)} % sichtbar, ${where} wird abgeschnitten.${tip}`);
   }
@@ -403,6 +404,21 @@ function bindUI() {
       if (el.type === 'number' && Number(el.value) !== S.p[key]) el.value = S.p[key];
       if (key !== 'name') { syncUI(false); schedule({ model: true }); } else store();
     });
+  });
+
+  // Lampe: Zahl der Bilder ringsum (danach passt die Höhe wieder zum Foto) und was oben draufkommt
+  $('repeatSelect').addEventListener('change', (e) => {
+    const n = Number(e.target.value);
+    S.p.repeatAuto = n === 0;
+    if (n) S.p.repeats = n;
+    fitToImage();
+    syncUI(false); schedule({ model: true, frame: true });
+  });
+  $('topSelect').addEventListener('change', (e) => {
+    S.p.topRing = e.target.value !== 'offen';
+    if (S.p.topRing) S.p.lid = e.target.value === 'deckel';
+    S.p = normalize(S.p);
+    syncUI(false); schedule({ model: true });
   });
 
   // Vergleich vorher/nachher: nur die Ansicht, die Druckdateien entstehen immer mit dem aufgehellten Foto
@@ -645,6 +661,13 @@ function syncUI(all = true) {
   show('[data-show~="stand"]', ['leuchtsockel', 'bogenfuss_licht'].includes(p.holder));
   show('[data-show~="saeule"]', ['leuchtsockel', 'bogenfuss_licht'].includes(p.holder) && p.stand === 'saeule');
   $('widthLabel').textContent = p.shape === 'bogen' ? 'Breite abgewickelt' : 'Breite';
+  $('repeatSelect').value = p.repeatAuto ? '0' : String(p.repeats);
+  $('repeatSelect').options[0].textContent = p.repeatAuto && p.shape === 'zylinder' ? `automatisch (${p.repeats}×)` : 'automatisch';
+  $('repeatHint').textContent = p.repeatAuto
+    ? 'Querformat 2×, Hochformat 3× oder 4×: So ist das Motiv von vorn ganz zu sehen. Ein Panorama läuft einmal herum.'
+    : 'Von vorn sieht man nur etwa ein Drittel des Umfangs gut.';
+  $('repeatHint').textContent += ` Bei diesem Durchmesser höchstens ${fmt(lampMaxHeight(p.diameter), 0)} mm hoch, sonst wird es oben dunkel.`;
+  $('topSelect').value = !p.topRing ? 'offen' : p.lid ? 'deckel' : 'ring';
   // Farben
   document.querySelectorAll('#holderColors button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.hex.toUpperCase() === p.holderColor.toUpperCase())));
   $('holderColorName').textContent = (COLORS.find(c => c.hex.toUpperCase() === p.holderColor.toUpperCase()) || {}).label || '';

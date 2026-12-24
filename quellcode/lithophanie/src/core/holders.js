@@ -4,7 +4,7 @@
 // Konstruiert mit Manifold (robuste Boolesche Operationen, immer geschlossene Körper).
 // Koordinaten wie die Lithophanie im Zusammenbau: z = 0 ist die Tischfläche, der Betrachter
 // steht bei −y. Alle Halterungen werden in genau dieser Lage gedruckt (Öffnungen oben,
-// keine Überhänge, keine Stützen) – nur der Kopfring wird umgedreht gedruckt.
+// keine Überhänge, keine Stützen) – nur Deckel und Kopfring der Lampe werden umgedreht gedruckt.
 // Jede Funktion liefert ein Dreiecksnetz {pos, idx} und gibt den WASM-Speicher wieder frei.
 
 import { TEALIGHT } from './light.js';
@@ -209,10 +209,11 @@ export function lampMinDiameter({ frameT, clearance: c, lightD }, n = 1) {
 
 /**
  * Teelichter im Lampensockel: eines in der Mitte, oder n auf einem Kreis – so nah an der Mitte wie
- * der Steg von 8 mm erlaubt (gleichmäßiges Licht ringsum). count 0 = automatisch (eines).
+ * der Steg von 8 mm erlaubt (gleichmäßiges Licht ringsum). count 0 = automatisch (eines). front: das erste steht vorn, wo
+ * auch die Mitte eines Bildes ist (seit 3.10), sonst wie bisher dazwischen.
  * Liefert {pts, rho, note} – pts leer mit reason, wenn nicht einmal eines hineinpasst.
  */
-export function lampLights({ Rin, frameT, clearance: c, lightD, count }) {
+export function lampLights({ Rin, frameT, clearance: c, lightD, count, front = false }) {
   const rp = lightD / 2, rgi = Rin - c / 2;
   const rhoMax = rgi - 1.6 - rp;
   const want = count > 0 ? Math.round(count) : 1;
@@ -224,7 +225,7 @@ export function lampLights({ Rin, frameT, clearance: c, lightD, count }) {
     if (rho > rhoMax + 1e-9) continue;
     const pts = [];
     for (let k = 0; k < n; k++) {
-      const t = Math.PI / n + 2 * Math.PI * k / n;       // zwei: links und rechts, drei: hinten + vorn links/rechts
+      const t = (front ? 0 : Math.PI / n) + 2 * Math.PI * k / n;       // sonst: zwei links und rechts, drei hinten + vorn links/rechts
       pts.push(n === 1 ? [0, 0] : [rho * Math.sin(t), -rho * Math.cos(t)]);
     }
     const note = n < want ? `Für ${want} Teelichter ist die Lampe zu schmal – ${n === 1 ? 'eines' : n} eingesetzt (${want} passen ab Ø ${lampMinDiameter({ frameT, clearance: c, lightD }, want)} mm).` : null;
@@ -521,9 +522,9 @@ export function arcStand(MF, o) {
 }
 
 // --------------------------------------------------------------------------------------
-// Zylinder: Lampensockel (Ringnut + Teelicht-Mulde, optional Podest) und Kopfring
+// Zylinder: Lampensockel (Ringnut + Teelicht-Mulde, optional Podest), oben Deckel oder Kopfring
 // --------------------------------------------------------------------------------------
-/** o: {Rin, frameT, clearance, slotDepth, lightD, podest (mm über Sockel), wall, count (Teelichter, 0 = eines)} */
+/** o: {Rin, frameT, clearance, slotDepth, lightD, podest (mm über Sockel), wall, count (Teelichter, 0 = eines), front} */
 export function lampBase(MF, o) {
   const T = scope();
   try {
@@ -575,7 +576,27 @@ export function lampBase(MF, o) {
   } finally { T.free(); }
 }
 
-/** Kopfring: deckt die Oberkante ab, oben offen. Wird mit der Nut nach oben gedruckt. */
+// Der Deckel ist weiß wie die Lithophanie: Er wirft das Licht zurück, das sonst oben hinausgeht (dort kommt rund doppelt so viel an),
+// und niemand schaut von oben in den hellen Innenraum. 2,4 mm sind zwölf volle Schichten, sonst scheint das Füllmuster durch.
+export const LID = {
+  plate: 2.4,   // Dicke (mm)
+  rim: 2.4,     // Rand außen um den Zylinder
+  edge: 1,      // Fase an der Oberkante
+  lead: 0.5,    // Fase innen am Rand, damit er leicht aufgleitet
+};
+
+/** Deckel der Lampe: geschlossen, liegt auf der Oberkante, der Rand greift depth mm außen herum. Gedruckt mit der Oberseite nach unten. */
+export function lampLid(MF, o) {
+  const T = scope();
+  try {
+    const rg = o.Rin + o.frameT + o.clearance / 2, ro = rg + LID.rim, depth = o.depth ?? 4, h = round02(LID.plate + depth);
+    const prof = [[0, 0], [ro - LID.edge, 0], [ro, LID.edge], [ro, h - 0.6], [ro - 0.6, h], [rg + LID.lead, h], [rg, h - LID.lead], [rg, h - depth], [0, h - depth]];
+    const res = T(T(new MF.CrossSection([prof])).revolve(segs(ro)));
+    return { mesh: toMesh(res), name: 'Deckel', depth, height: h, roof: h - depth, size: [2 * ro, 2 * ro, h], radius: ro, solid: true, fill: 1 };
+  } finally { T.free(); }
+}
+
+/** Kopfring (bis 3.9): deckt die Oberkante ab, oben offen. Wird mit der Nut nach oben gedruckt. */
 export function topRing(MF, o) {
   const T = scope();
   try {

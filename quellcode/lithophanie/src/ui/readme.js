@@ -20,12 +20,12 @@ export function orderReadme(model, files, date = new Date()) {
   lines.push(`Lithophanie, erzeugt am ${date.toLocaleDateString('de-DE')} mit dem Lithophanie-Generator.`, '');
   lines.push('| | |', '|---|---|');
   lines.push(`| Form | ${shapeName} |`);
-  if (p.shape === 'zylinder') lines.push(`| Lampe | Ø ${f1(info.outerDiameter)} mm außen, ${f1(s[2])} mm hoch |`);
+  if (p.shape === 'zylinder') lines.push(`| Lampe | Ø ${f1(info.outerDiameter)} mm außen, ${f1(s[2])} mm hoch${p.repeats > 1 ? `, Foto ${p.repeats}× ringsum` : ''} |`);
   else if (p.shape === 'bogen') lines.push(`| Bogen | ${f1(p.width)} mm abgewickelt, ${p.angle}° gebogen, ${f1(info.chord)} mm breit, ${f1(s[2])} mm hoch |`);
   else lines.push(`| Maße | ${f1(s[0])} × ${f1(s[2])} mm, ${f1(p.frameT)} mm stark |`);
-  lines.push(`| Bildfläche | ${f1(info.imageMM[0])} × ${f1(info.imageMM[1])} mm |`);
+  lines.push(`| Bildfläche | ${f1(info.imageMM[0] / (p.shape === 'zylinder' ? p.repeats : 1))} × ${f1(info.imageMM[1])} mm |`);
   lines.push(`| Dicke | ${f1(p.tMin)} mm (hell) bis ${f1(p.tMax)} mm (dunkel), im Mittel ${f2(info.thick.mean)} mm, Rahmen ${f1(p.frameW)} mm breit |`);
-  lines.push(`| Halterung | ${holder}${model.parts.some(q => q.key === 'ring') ? ' + Kopfring' : ''} |`);
+  lines.push(`| Halterung | ${holder}${model.parts.some(q => q.key === 'ring') ? ' + Kopfring' : model.parts.some(q => q.key === 'deckel') ? ' + weißer Deckel' : ''} |`);
   if (info.frame) lines.push(`| Rahmen | außen ${info.frame.outer.map(f1).join(' × ')} mm, für ${info.frame.boards} Leuchtplatten (Bambu „Lithophane LED Backlight Board Kit“, ${info.frame.kit}) |`);
   lines.push(`| Material | Lithophanie ca. ${Math.round(info.grams)} g weißes PLA (massiv)` +
     (info.holders.length ? `, Halterung ca. ${Math.round(info.holders.reduce((a, h) => a + h.grams, 0))} g` : '') + ' (Richtwerte) |');
@@ -59,8 +59,8 @@ export function orderReadme(model, files, date = new Date()) {
       lines.push('', 'Zum Öffnen die Rückwand an der Kabelaussparung anheben.');
     } else if (p.shape === 'zylinder') {
       if (nLights) lines.push(`- ${tea} in die Mulde des Sockels setzen, einschalten.`);
-      lines.push('- Zylinder in die Ringnut stellen' + (p.topRing ? ', Kopfring oben aufsetzen.' : '.'));
-      if (nLights) lines.push('- Zum Ein- und Ausschalten den Zylinder abheben. Von unten lässt sich das Teelicht durch das Loch herausdrücken.');
+      lines.push('- Zylinder in die Ringnut stellen' + (!p.topRing ? '.' : p.lid ? ', Deckel oben auflegen. Er wirft das Licht zurück, ohne ihn wird es oben dunkler.' : ', Kopfring oben aufsetzen.'));
+      if (nLights) lines.push(`- Zum Ein- und Ausschalten den Zylinder abheben${p.topRing && p.lid ? ' und dabei am Bild anfassen, der Deckel liegt nur lose auf' : ''}. Von unten lässt sich das Teelicht durch das Loch herausdrücken.`);
     } else {
       lines.push('- Lithophanie mit der Steckkante in den Schlitz der Halterung stecken (Relief nach vorn).');
       if (nLights && column) lines.push(`- ${nLights === 1 ? 'Ein' : nLights} ${tea} in ${nLights === 1 ? 'die Schale' : 'die Schalen'} auf der Säule setzen. Die Schale ist zum Bild geneigt, damit das ganze Bild Licht bekommt. Zum Ein- und Ausschalten das Teelicht am Gehäuse greifen und herausheben.`);

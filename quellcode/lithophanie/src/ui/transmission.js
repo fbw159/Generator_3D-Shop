@@ -6,6 +6,7 @@
 // sieht auch in der Vorschau dunkel aus. Ist umgekehrt eine Stelle heller als „gut beleuchtet“, richtet sich die Belichtung
 // nach ihr wie bei einer Kamera, und der Rest wirkt dunkler. Die Werte sind Richtwerte für die Anzeige, keine Messung.
 import { LIGHT } from '../core/light.js';
+import { LID } from '../core/holders.js';
 
 export const LIGHT_COLORS = {
   warm: { name: 'Warmweiß', tint: [1.0, 0.70, 0.40] },
@@ -67,6 +68,14 @@ export function transmissionImage(model, opts = {}) {
     data[o + 3] = 255;
   }
   return { data, w: tw, h: tht };
+}
+
+/** Der weiße Deckel der Lampe schimmert von innen: Farbe {r, g, b} (linear, 0..1) nach derselben Rechnung wie das Bild. */
+export function lidGlow(model, opts = {}) {
+  const { source = 'uniform', color = 'warm', exposure = 1 } = opts, f = source === 'tealight' ? model.field : null;
+  if (!f || !f.lid) return [0, 0, 0];
+  const e = f.lid / LIGHT.full * 2.4 * exposure / Math.max(1, f.max / LIGHT.full), tint = (LIGHT_COLORS[color] || LIGHT_COLORS.warm).tint;
+  return ABS.map((a, c) => 1 - Math.exp(-e * tint[c] * Math.exp(-a * (LID.plate - model.p.tMin))));
 }
 
 /** Graustufen-Vorschau der Dicke (für das kleine Bild in der Seitenleiste nicht nötig, aber für Tests). */

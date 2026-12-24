@@ -30,13 +30,15 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
    - **Kartendaten auf dem eigenen Server** (Idee Finn, 22.12.2026, noch nicht entschieden): die OpenStreetMap-Daten für Deutschland als eine Datei mit auf den Webspace legen; der Browser liest daraus nur den gewählten Ausschnitt. Dann hängen deutsche Karten nicht mehr an fremden Kartenservern – am 22.12.2026 waren beide stundenweise nicht zu erreichen. Bis dahin bleibt es beim Abruf wie jetzt.
    - Größen der Kundenversion: „Groß“ ist bei Quadrat und Kreis 21 cm, weil darüber der Reinigungsturm nicht mehr mit auf die Platte passt (beim Quadrat steht die Karte seit 2.9 dafür am Rand, seit 2.9.1 mit schmalem Turm ohne Rippen daneben). Größere Karten nur einfarbig/zweifarbig oder intern.
 
-5. **Lithophanie: nächste Schritte** (seit 3.8, 23.12.2026)
+5. **Lithophanie: nächste Schritte** (seit 3.8, Lampe seit 3.10, Stand 24.12.2026)
    - **Testdrucke im Januar**, sobald der Nozzle-Wiper eingebaut ist. Alles mit der internen Fassung speichern, Lithophanien in weißem PLA Basic. Die Zeiten kommen aus dem Slicer von Bambu Studio 2.9.2.
      1. *Testbild*, flach, Rechteck, 100 mm, Standfuß (2:48 h): Dicke hell und dunkel fürs eigene Filament einstellen.
      2. *Das dunkle Foto der ersten Testdrucke* mit dem neuen Leuchtsockel, Rundbogen 120 × 148 mm (6:09 h): Kommt oben genug Licht an, passt das Teelicht, steht der Sockel fest? Rückseite ansehen, Fehlstellen fotografieren.
      3. *Bilderrahmen „Klein“* (7:26 h), vorher die LED-Platten (KC009) kaufen, nachmessen und im Generator eintragen. Zuerst nur Platte 3 drucken (1:52 h), daran zeigt sich, ob die Teile einrasten. Nach einer Stunde Licht die Wärme messen: Der Rahmen soll unter 50 °C bleiben, PLA wird ab etwa 55 °C weich.
-   - **Danach nachstellen** (alles in `quellcode/lithophanie/src/core/`): Aufhellen `LIFT` (`image.js`), Säule `CUP` und `flameRule` (`holders.js`), Licht und Vorschau `TEALIGHT` und `LIGHT` (`light.js`), Luft und Rastnasen des Rahmens `BOX`, Maße der LED-Platten `LED` (`rahmen.js`).
+     4. *Lampe* Ø 80 mm mit einem Foto im Querformat, sonst alles auf Vorgabe (81 mm hoch bei 3 : 2, Foto zweimal ringsum, weißer Deckel). Zusammen gut 6 Stunden und gut 100 g: Lithophanie 5:19 h, Sockel 35 min, Deckel 20 min (PrusaSlicer mit den Werten der Projektdatei). Im Dunkeln ansehen: Ist das Motiv von vorn ganz zu sehen? Ist es oben hell genug? Zeichnet sich im Deckel etwas ab? Sitzt er gut und lässt sich leicht abheben? Passt das Teelicht?
+   - **Danach nachstellen** (alles in `quellcode/lithophanie/src/core/`): Aufhellen `LIFT` (`image.js`), Säule `CUP` und `flameRule` (`holders.js`), Licht und Vorschau `TEALIGHT`, `LIGHT` und für die Lampe `LAMP` (`light.js`), Deckel der Lampe `LID` (`holders.js`), ihre größte Höhe `LAMP_RATIO` (`model.js`), Luft und Rastnasen des Rahmens `BOX`, Maße der LED-Platten `LED` (`rahmen.js`).
    - **Bilderrahmen in der Kundenversion freischalten**, wenn Passung und Wärme stimmen: `RAHMEN_ZEIGEN` in `quellcode/kunde/lithophanie.js` auf `true`. Verkauft wird er ohne LED.
+   - **Lampe in der Kundenversion freischalten**, wenn der Testdruck gut aussieht: `LAMPE_ZEIGEN` in derselben Datei auf `true` und den Text der Kachel in `quellcode/gemeinsam/produkte.js` ergänzen („flach, gebogen oder als kleine Lampe“).
    - **Falls die Fehlstellen auf der Rückseite bleiben:** Außenwand langsamer (30 bis 40 statt 60 mm/s), Überhang auf 45° begrenzen. Keine Stützen an der Bildfläche. `WALL_LINES` in `model.js` nicht frei weiterdrehen, sonst bricht der Slicer ab (Anleitung, „Druckeinstellungen“).
 
 6. **Topografie: nächste Schritte** (seit 3.1 im Generator 3D-Shop, 21.12.2026)
@@ -96,6 +98,15 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 
 ## Erledigt
 
+- **24.12.2026:** Version 3.10 (interne Fassung und Kundenversion) – **Lampe umgebaut** (Frage von Finn am 23.12.2026, ob die runde Lampe überhaupt etwas taugt, danach sein Go; noch nicht gedruckt):
+  - **Das Problem:** Das Foto lief einmal um den Zylinder. Von vorn sieht man davon nur etwa ein Drittel gut, bei Hochformat war meist mehr als die Hälfte abgeschnitten. Oben kamen 12 bis 19 % des hellsten Lichts an.
+  - **Foto passend oft ringsum** (`lampRepeats` in `model.js`): Panorama einmal, quer zweimal, quadratisch und 3 : 4 dreimal, schmaler viermal. Zwischen den Bildern steht ein Steg, im hinteren liegt die Drucknaht.
+  - **Höhe begrenzt** auf das 1,35-Fache des Durchmessers (`LAMP_RATIO`): Ø 80 mm höchstens 108 mm, Ø 100 mm 135 mm, Ø 120 mm 162 mm. Von Hand geht mehr, mit Hinweis.
+  - **Weißer Deckel** statt offenem Kopfring (`lampLid` in `holders.js`): Oben kommen damit 45 bis 70 % an, ohne ihn nur halb so viel. Der Kopfring bleibt wählbar.
+  - **Licht in der geschlossenen Lampe** (`lampGlow` in `light.js`), geprüft gegen eine eigene Simulation mit 24 Millionen Lichtstrahlen je Fall.
+  - **Kundenversion:** Lampe eingebaut, aber ausgeblendet. Wer sie dort zuletzt gewählt hatte, bekommt „Flach“.
+  - **Alte Aufträge** und Einstellungsdateien ergeben dieselbe Lampe wie bisher (vier weitere Fälle in `alte_auftraege.json`).
+  - **Tests:** neu `test_lampe` und `browser_test_lampe`.
 - **24.12.2026:** Version 3.9 (interne Fassung und Kundenversion) – **Fehler aus dem großen Prüflauf behoben** (46 Stadtkarten und 40 Reliefkarten mit echten Daten, Go von Finn für alle Punkte):
   - **Stadtkarte, Inhalt** (`features.js`, `buildings.js`, `model.js`): Häuser in Baulücken, Plätze und Grünflächen mit Insel (Relationen), Fußgängerbrücken über Wasser ab 1:8.000, dünne Burgtürme und Dachreiter, Flüsse zwischen Häuserblöcken, Siedlungsflächen auf sehr großen Ausschnitten.
   - **Datenabruf** (`tiles3d.js`, `osm.js`, `ui/engine.js`): neue Adresse für die 3D-Gebäude der Niederlande (`latest`, gilt für jede neue Ausgabe); fehlt beim Amt ein Teil, wird der Rest trotzdem genutzt; Kartendaten älter als 30 Tage kommen nur, wenn kein Server neuere hat. Prüfbericht, `LIESMICH.txt` und die Kundenversion sagen es (`dataNotes`).

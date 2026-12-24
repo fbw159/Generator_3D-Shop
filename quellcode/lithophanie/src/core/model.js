@@ -7,7 +7,7 @@
 import { flatShape, bottomWidth, CONTOURS, OVAL_CUT } from './shapes.js';
 import { meshFlat } from './mesh_flat.js';
 import { meshWrap, wrapPoint } from './mesh_wrap.js';
-import { flatStand, arcStand, lampBase, topRing, autoSlotDepth, flatColumnStand, arcColumnStand } from './holders.js';
+import { flatStand, arcStand, lampBase, lampLid, topRing, autoSlotDepth, flatColumnStand, arcColumnStand } from './holders.js';
 import { flatLightXs, flatBaseLength, arcLights, lampLights, lampMinDiameter, arcColumns, flameRule, tiltedLight, round02, CUP, FLOOR, LIGHT_WEB } from './holders.js';
 import { TEALIGHT, lightField, lightCompensation } from './light.js';
 import { FRAMES, BOX, buildFrame, framePanel, frameDims, panelField } from './rahmen.js';
@@ -27,7 +27,20 @@ export const HOLDERS = {
 export const STANDS = { saeule: 'Auf einer Säule', mulde: 'Im Sockel (bis 3.7)' };
 const WITH_LIGHT = ['leuchtsockel', 'bogenfuss_licht', 'lampensockel'];
 export const TALL_LIGHT = 160;        // über dieser Bildhöhe sind Teelichter oben schwach (Hinweis, auf ganze cm gerundet)
-export const tooTallForTealight = (p) => Math.round(p.height / 10) > TALL_LIGHT / 10;
+// Lampe: Wie viel Licht oben ankommt, hängt nur davon ab, wie hoch sie im Verhältnis zum Durchmesser ist. Mit Deckel sind es bei
+// 1,35 rund 45 % des hellsten Lichts, bei 1,6 noch 35 %, bei 2 nur 24 % (mit offenem Kopfring halb so viel). 1,35 ist zugleich
+// die Höhe, die ein Hochformat-Foto 3:4 dreimal ringsum braucht.
+export const LAMP_RATIO = 1.35;
+export const lampMaxHeight = (diameter) => Math.round(LAMP_RATIO * diameter);
+export const tooTallForTealight = (p) => (p.shape === 'zylinder' ? p.height > lampMaxHeight(p.diameter) + 1 : Math.round(p.height / 10) > TALL_LIGHT / 10);
+
+/** Wie oft ein Foto (Breite / Höhe = ia) ringsum passt, damit es von vorn ganz zu sehen ist: quer zweimal, sonst dreimal, sehr hohe
+ *  Fotos viermal (dann wird nichts abgeschnitten). Ein Panorama läuft einmal ganz herum. per: Umfang, extra: Rahmen oben und unten. */
+export function lampRepeats(ia, per, extra, hMax) {
+  let n = ia > 2.4 ? 1 : ia > 1.15 ? 2 : 3;
+  while (n > 1 && n < 4 && per / n / ia + extra > hMax + 2) n++;
+  return n;
+}
 
 export const DENSITY_PLA = 1.24;      // g/cm³
 export const DENSITY_MATTE = 1.32;    // g/cm³, Bambu PLA Matte (Halterungen seit 3.0)
@@ -50,8 +63,9 @@ export const DEFAULTS = {
   cornerRadius: 8,
   diameter: 90,        // Zylinder: Außendurchmesser
   angle: 120,          // Bogenwinkel in Grad
-  repeats: 1,          // Zylinder: Bild n-mal ringsum
-  seamBar: false,      // Zylinder: Steg an der Naht
+  repeats: 1,          // Zylinder: Bild n-mal ringsum …
+  repeatAuto: false,   //   … passend zum Foto (lampRepeats, seit 3.10)
+  seamBar: false,      // Zylinder: Steg zwischen den Bildern (dort liegt auch die Drucknaht)
   frameW: 3,           // Rahmenbreite
   frameT: 4,           // Rahmendicke
   tMin: 0.8,           // Dicke an der hellsten Stelle
@@ -59,7 +73,8 @@ export const DEFAULTS = {
   res: 0.2,            // Rasterweite beim Export (mm)
   holder: 'standfuss',
   eyelet: false,       // Öse (nur flach, ohne Halterung)
-  topRing: true,       // Zylinder: Kopfring
+  topRing: true,       // Zylinder: oben etwas aufsetzen, …
+  lid: false,          //   … den weißen Deckel (seit 3.10) oder den offenen Kopfring (bis 3.9)
   podest: 0,           // Zylinder: Teelicht erhöht (mm)
   clearance: 0.45,     // Spiel im Schlitz (gesamt)
   slotDepth: 0,        // 0 = automatisch
@@ -94,6 +109,7 @@ export const DEFAULTS = {
 export const NEW_PHOTO = {
   image: { lift: 1, visible: true },
   stand: 'saeule', lightComp: 0.5,
+  lid: true, repeatAuto: true, seamBar: true,      // nur Lampe: Der Steg trennt die Bilder und verdeckt die Drucknaht
 };
 
 /** Einstellungen für ein neu geladenes Foto (p mit den Werten aus NEW_PHOTO). */
@@ -191,6 +207,9 @@ export const HOLDER_SETTINGS = {
  *  Schalen und das langsamere Gyroid) und 10 statt 15 % Füllung. Ein Sockel mit zwei Säulen druckt so rund 40 Minuten schneller. */
 export const HOLDER_LEAN = { ...HOLDER_SETTINGS, bottom_shell_layers: '3', sparse_infill_pattern: 'grid', sparse_infill_density: '10%' };
 
+/** Deckel der Lampe: Platte (12 Schichten) und Rand ganz voll, sonst zeichnet sich im Licht das Füllmuster ab. */
+export const HOLDER_SOLID = { ...HOLDER_SETTINGS, wall_loops: '3', top_shell_layers: '6', bottom_shell_layers: '6' };
+
 const HOLDER_OK = (shape, holder) => !!(HOLDERS[shape] && HOLDERS[shape][holder]);
 
 /** Einstellungen bereinigen (Grenzen, gültige Kombinationen). */
@@ -235,7 +254,7 @@ export function normalize(p0) {
   // Halterungsfarben bis 2.9.3 (PLA Basic, die Rollen gibt es nicht mehr) -> Farbe der Standardpalette
   const alt = OLD_HOLDER[p.holderColor.toUpperCase()];
   if (alt) { p.holderColor = alt[0]; p.holderColorName = alt[1]; }
-  p.eyelet = !!p.eyelet; p.topRing = !!p.topRing; p.seamBar = !!p.seamBar;
+  p.eyelet = !!p.eyelet; p.topRing = !!p.topRing; p.lid = !!p.lid; p.seamBar = !!p.seamBar; p.repeatAuto = !!p.repeatAuto;
   p.fill = FILL_MODES[p.fill] ? p.fill : DEFAULTS.fill;
   const im = p.image;
   const inum = (k, lo, hi) => { let v = toNum(im[k]); if (!isFinite(v)) v = DEFAULTS.image[k]; im[k] = Math.min(hi, Math.max(lo, v)); };
@@ -283,6 +302,9 @@ export function layout(p) {
   const v0 = slotDepth + fw, v1 = H - topExtra - fw;
   const u0 = closed ? 0 : fw, u1 = closed ? W : W - fw;
   const n = closed ? p.repeats : 1;
+  // Hinten (u = 0) liegen Drucknaht und Bildnaht. Bei zwei und vier Bildern wäre vorn auch eine Bildnaht: Dann steht die Lampe im
+  // Zusammenbau so gedreht, dass vorn die Mitte eines Bildes ist. Gedruckt wird sie ungedreht.
+  const turn = closed && p.lid && n % 2 === 0 ? 180 / n : 0, c = Math.cos(turn * Math.PI / 180), s = Math.sin(turn * Math.PI / 180);
   const frame = (u, v) => {
     if (v < v0 || v > v1) return true;
     if (!closed) return u < u0 || u > u1;
@@ -295,11 +317,11 @@ export function layout(p) {
     return false;
   };
   return {
-    kind: p.shape, p, slotDepth, geo, topExtra,
+    kind: p.shape, p, slotDepth, geo, topExtra, turn,
     domain: [0, W, 0, H],
     imageRect: [u0, u1, v0, v1], aspect: ((u1 - u0) / n) / (v1 - v0), repeats: n,
     inside: () => true, frame, totalH: H,
-    toWorld: (u, v, t) => wrapPoint(geo, u, v, t),
+    toWorld: (u, v, t) => { const [x, y, z] = wrapPoint(geo, u, v, t); return turn ? [x * c - y * s, x * s + y * c, z] : [x, y, z]; },
   };
 }
 
@@ -334,16 +356,18 @@ export function photoKey(p0) {
 
 /**
  * Teelichter der eingestellten Halterung – reine Rechnung ohne Manifold, dieselbe für Halterung, Lichtausgleich, Hinweise und
- * Vorschau. Liefert {lights: [{foot, flame, axis, tilt}], lift (Schlitzsohle über dem Tisch), note, reason}.
+ * Vorschau. Liefert {lights: [{foot, flame, axis, tilt}], lift (Schlitzsohle über dem Tisch), note, reason, room (Innenraum der
+ * Lampe mit Deckel, für lightField)}.
  */
 export function lightPlan(p, L) {
   const common = { frameT: p.frameT, clearance: p.clearance, lightD: p.lightD, count: p.lights };
   const up = (x, y, z) => tiltedLight([x, y, z + TEALIGHT.flame], 0);
   if (!WITH_LIGHT.includes(p.holder)) return { lights: [], lift: 0 };
   if (L.kind === 'zylinder') {
-    const h = round02(Math.max(L.slotDepth, 6) + FLOOR + 0.4), plan = lampLights({ ...common, Rin: L.geo.R });
-    const zp = Math.max(FLOOR, round02(h + p.podest) - 6);                                      // wie lampBase()
-    return { lights: plan.pts.map(([x, y]) => up(x, y, zp)), lift: h - L.slotDepth, note: plan.note, reason: plan.reason };
+    const h = round02(Math.max(L.slotDepth, 6) + FLOOR + 0.4), plan = lampLights({ ...common, Rin: L.geo.R, front: p.lid });
+    const zp = Math.max(FLOOR, round02(h + p.podest) - 6), lift = h - L.slotDepth;               // wie lampBase()
+    const room = p.lid ? { R: L.geo.R, z0: h, z1: lift + L.totalH, lid: p.topRing } : null;
+    return { lights: plan.pts.map(([x, y]) => up(x, y, zp)), lift, note: plan.note, reason: plan.reason, room };
   }
   const lift = round02(L.slotDepth + FLOOR) - L.slotDepth, [, , iz0, iz1] = L.imageRect;
   const rule = { z0: lift + iz0, ih: iz1 - iz0, up: p.flameUp, dist: p.flameDist, back: p.flameBack, near: p.flameNear, far: p.flameFar, tilt: p.tilt, lightD: p.lightD };
@@ -490,7 +514,7 @@ export function thicknessStats(L, th) {
   const [a, b, c, d] = L.imageRect, sh = L.kind === 'flach' ? L.shape : null, lim = L.p.tMax - 0.5;
   let s = 0, n = 0, k = 0;
   for (let v = c + 0.5; v < d; v++) for (let u = a + 0.5; u < b; u++) {
-    if (sh) { const q = sh.sdf(u, v); if (q >= 0 || sh.isFrame(u, v, q)) continue; }
+    if (sh) { const q = sh.sdf(u, v); if (q >= 0 || sh.isFrame(u, v, q)) continue; } else if (L.frame(u, v)) continue;
     const t = th(u, v);
     s += t; n++; if (t > lim) k++;
   }
@@ -590,13 +614,13 @@ export function buildHolders(p, L, MF, plan = lightPlan(p, L)) {
     lift = st.slotFloorZ;
     add(st);
   } else {
-    const st = lampBase(MF, { ...common, Rin: L.geo.R, podest: p.podest });
+    const st = lampBase(MF, { ...common, Rin: L.geo.R, podest: p.podest, front: p.lid });
     lift = st.slotFloorZ;
     add(st);
     if (p.topRing) {
-      const ring = topRing(MF, { Rin: L.geo.R, frameT: p.frameT, clearance: p.clearance, depth: L.topExtra });
-      const ztop = lift + L.totalH;
-      add(ring, 'ring', M.mul(M.translate(0, 0, ztop + ring.height - ring.depth), M.rotX180()));
+      const o = { Rin: L.geo.R, frameT: p.frameT, clearance: p.clearance, depth: L.topExtra }, cap = p.lid ? lampLid(MF, o) : topRing(MF, o);
+      add(cap, p.lid ? 'deckel' : 'ring', M.mul(M.translate(0, 0, lift + L.totalH + cap.height - cap.depth), M.rotX180()));
+      if (p.lid) parts[parts.length - 1].filament = 1;       // weiß wie die Lithophanie
     }
   }
   return { lift, parts, notes };
@@ -612,7 +636,7 @@ export function buildModel(p0, gray, MF, opts = {}) {
   const L = layout(p);
   const res = effectiveRes(L, opts.res ?? p.res, opts.maxCells);
   const led = p.holder === 'bilderrahmen';
-  const plan = lightPlan(p, L), field = led ? panelField(L, p) : lightField(L, plan.lights, plan.lift);
+  const plan = lightPlan(p, L), field = led ? panelField(L, p) : lightField(L, plan.lights, plan.lift, 2.5, plan.room);
   const th = thicknessField(L, gray, Math.max(0.05, Math.min(0.1, res / 2)), lightCompensation(field, p.lightComp));
   const warnings = [];
   const parts = [];
@@ -635,7 +659,7 @@ export function buildModel(p0, gray, MF, opts = {}) {
   let holderParts = [];
   const cache = opts.holderCache;
   const hkey = JSON.stringify([p.shape, p.holder, p.contour, p.width, p.height, p.diameter, p.angle, p.frameT,
-    p.frameW, p.clearance, L.slotDepth, p.lightD, p.podest, p.topRing, p.cornerRadius, p.lights,
+    p.frameW, p.clearance, L.slotDepth, p.lightD, p.podest, p.topRing, p.lid, p.cornerRadius, p.lights,
     p.stand, p.flameUp, p.flameDist, p.flameBack, p.flameNear, p.flameFar, p.tilt,
     p.rahmen, p.quer, p.rahmenFuss, p.ledGap, p.ledT, p.ledPlug]);
   if (p.holder !== 'keine' && MF && opts.holders !== false) {
@@ -650,13 +674,14 @@ export function buildModel(p0, gray, MF, opts = {}) {
     lift = h.lift; holderParts = h.parts; warnings.push(...h.notes);
     if (led) boards = h.boards.map((b) => ({ size: b.size, matrix: M.mul(h.place, M.translate(...b.at)) }));
     for (const l of plan.lights) lights.push([...l.flame, l.axis]);
-    if (field && !led && tooTallForTealight(p)) warnings.push(`Bei ${fmt(p.height / 10)} cm Höhe kommt oben nur noch etwa ${Math.round(100 * field.top)} % des Lichts an. Für Teelichter ist das hoch: Besser wirkt der Bilderrahmen mit LED oder eine kleinere Größe (bis ${TALL_LIGHT / 10} cm).`);
+    if (field && tooTallForTealight(p) && L.kind === 'zylinder') warnings.push(`Für Ø ${fmt(p.diameter / 10)} cm ist die Lampe mit ${fmt(p.height / 10)} cm hoch: Oben kommen nur noch etwa ${Math.round(100 * field.top)} % des Lichts an. Besser sind höchstens ${fmt(lampMaxHeight(p.diameter) / 10)} cm.`);
+    else if (field && !led && tooTallForTealight(p)) warnings.push(`Bei ${fmt(p.height / 10)} cm Höhe kommt oben nur noch etwa ${Math.round(100 * field.top)} % des Lichts an. Für Teelichter ist das hoch: Besser wirkt der Bilderrahmen mit LED oder eine kleinere Größe (bis ${TALL_LIGHT / 10} cm).`);
   }
 
   const lithoName = 'Lithophanie';
   parts.push({
     key: 'litho', name: lithoName, filament: 1, mesh: { pos: litho.pos, idx: litho.idx },
-    render: lithoRender, assembly: M.translate(0, 0, lift), stats: litho.stats,
+    render: lithoRender, assembly: L.turn ? M.mul(M.translate(0, 0, lift), M.rotZ(L.turn)) : M.translate(0, 0, lift), stats: litho.stats,
   });
   for (const h of holderParts) parts.push({ ...h, filament: h.filament || 2 });
 
@@ -714,7 +739,7 @@ function fmt(v) { return (Math.round(v * 10) / 10).toLocaleString('de-DE'); }
 /**
  * Platten für die Projektdatei: 1 = Lithophanie (Weiß), danach die Halterung (Farbe). Halterungsteile
  * liegen nebeneinander, solange sie dieselbe Farbe haben und auf eine Platte passen – sonst bekommt jedes
- * eine eigene Platte (z. B. Lampensockel und Kopfring großer Lampen, der weiße Lichtkasten des Bilderrahmens).
+ * eine eigene Platte (z. B. Lampensockel und weißer Deckel, der weiße Lichtkasten des Bilderrahmens).
  */
 export function platesOf(model) {
   const lit = model.parts.find(q => q.key === 'litho');
@@ -726,7 +751,7 @@ export function platesOf(model) {
   for (const h of hold) {
     const b = bbox(h.mesh.pos);
     const w = b[3] - b[0];
-    const obj = { name: h.name, parts: [{ name: h.name, mesh: h.mesh, filament: h.filament }], settings: { ...(h.info.lean ? HOLDER_LEAN : HOLDER_SETTINGS) } };
+    const obj = { name: h.name, parts: [{ name: h.name, mesh: h.mesh, filament: h.filament }], settings: { ...(h.info.solid ? HOLDER_SOLID : h.info.lean ? HOLDER_LEAN : HOLDER_SETTINGS) } };
     if (cur && cur.objects[0].parts[0].filament === h.filament && used + GAP + w <= FREE) { cur.objects.push(obj); used += GAP + w; }
     else { cur = { name: 'Halterung', objects: [obj] }; plates.push(cur); used = w; }
   }
