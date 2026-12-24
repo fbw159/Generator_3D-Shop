@@ -96,7 +96,7 @@ Von einem Zylinder sieht man von vorn nur etwa ein Drittel gut. Seit Version 3.1
 | hoch 2 : 3 | 4 | 91 mm | 114 mm | 138 mm |
 
 - **Zahl der Bilder:** Unter „Bild ringsum“ steht „automatisch“, 1 bis 4 lassen sich auch von Hand wählen.
-- **Höhe:** höchstens das 1,35-Fache des Durchmessers, also 108 mm bei Ø 80 mm, 135 mm bei Ø 100 mm und 162 mm bei Ø 120 mm. Dann kommen oben noch rund 45 % des hellsten Lichts an. Beim 1,6-Fachen wären es 35 %, beim Doppelten 24 %. Von Hand geht mehr, ein Hinweis sagt dann, was oben ankommt.
+- **Höhe:** höchstens das 1,35-Fache des Durchmessers, also 108 mm bei Ø 80 mm, 135 mm bei Ø 100 mm und 162 mm bei Ø 120 mm. Dann kommen oben noch rund 45 % des hellsten Lichts an. Beim 1,6-Fachen wären es 35 %, beim Doppelten 24 %. Ändert man den Durchmesser, passt sich die Höhe von selbst an. Von Hand geht mehr, ein Hinweis sagt dann, was oben ankommt.
 - **Weißer Deckel:** Er wirft das Licht zurück, das sonst oben hinausgeht. Ohne ihn kommt oben nur halb so viel an. Außerdem schaut niemand von oben ins Teelicht. Er liegt lose auf der Oberkante, der Rand greift 4 mm außen herum. Gedruckt wird er umgedreht auf einer eigenen Platte, aus demselben weißen PLA Basic wie das Bild und ganz voll, damit sich im Licht kein Füllmuster abzeichnet. Unter „Oben“ gibt es weiterhin den offenen Kopfring (bis 3.9) oder nichts.
 - **Steg zwischen den Bildern:** Er trennt die Bilder, und im hinteren liegt die Drucknaht. Bei zwei und vier Bildern steht die Lampe in der Vorschau so gedreht, dass vorn die Mitte eines Bildes ist.
 - **Ein- und Ausschalten:** Den Zylinder am Bild anfassen und aus dem Sockel heben.

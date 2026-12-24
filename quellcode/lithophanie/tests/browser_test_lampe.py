@@ -108,6 +108,12 @@ with sync_playwright() as p:
     check(i.get('S.p.height') == 200 and 'Oben kommen nur noch' in i.pg.inner_text('#facts') and '12,2 cm' in i.pg.inner_text('#facts'), 'von Hand 200 mm hoch: geht, mit Hinweis auf höchstens 12,2 cm')
     i.act(lambda: i.pg.click('#btnFitAspect'))
     check(i.get(LAGE) == [90, 120, 3], '„Höhe ans Bild anpassen“: wieder 120 mm')
+    feld = "([k, v]) => { const e = document.querySelector(`input[data-p=${k}]`); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }"
+    i.act(lambda: i.pg.evaluate(feld, ['diameter', 80]))
+    klein = [i.get(LAGE), i.pg.input_value('input[data-p=height]'), i.pg.inner_text('#facts')]
+    i.act(lambda: i.pg.evaluate(feld, ['diameter', 120]))
+    check(klein[0] == [80, 107, 3] and klein[1] == '107' and 'abgeschnitten' not in klein[2] and 'Oben kommen' not in klein[2] and i.get(LAGE) == [120, 162, 3], f'anderer Durchmesser: Die Höhe folgt von selbst ({klein[0]}, {i.get(LAGE)})')
+    i.act(lambda: i.pg.evaluate(feld, ['diameter', 90]))
     # Druckplatten und Projektdatei
     i.pg.click('#viewSeg button[data-v=plates]')
     i.pg.wait_for_timeout(700)

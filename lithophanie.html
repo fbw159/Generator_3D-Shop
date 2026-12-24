@@ -11533,7 +11533,11 @@ three/build/three.module.js:
         S.p = normalize(S.p);
         if (el.type === "range") outputOf(el);
         if (el.type === "number" && Number(el.value) !== S.p[key]) el.value = S.p[key];
-        if (key !== "name") {
+        if (key === "diameter") {
+          fitToImage();
+          syncUI(false);
+          schedule({ model: true, frame: true });
+        } else if (key !== "name") {
           syncUI(false);
           schedule({ model: true });
         } else store();

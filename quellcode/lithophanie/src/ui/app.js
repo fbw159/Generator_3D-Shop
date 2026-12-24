@@ -402,7 +402,9 @@ function bindUI() {
       S.p = normalize(S.p);
       if (el.type === 'range') outputOf(el);
       if (el.type === 'number' && Number(el.value) !== S.p[key]) el.value = S.p[key];
-      if (key !== 'name') { syncUI(false); schedule({ model: true }); } else store();
+      // Lampe: Die Höhe folgt dem Durchmesser, sonst wäre das Foto beschnitten oder die Lampe zu hoch
+      if (key === 'diameter') { fitToImage(); syncUI(false); schedule({ model: true, frame: true }); }
+      else if (key !== 'name') { syncUI(false); schedule({ model: true }); } else store();
     });
   });
 
