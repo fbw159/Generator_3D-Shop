@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Lampe seit 3.10 im echten Chrome: Foto passend oft ringsum, Höhe nach dem Durchmesser begrenzt, weißer Deckel, Wechsel zum
-Kopfring, Einstellungen aus 3.9, Projektdatei. In der Kundenversion ist sie eingebaut, aber nicht zu sehen; der Test schaltet
-sie mit __kunde.lampe(true) frei.
+Kopfring, Einstellungen aus 3.9, Projektdatei. In der Kundenversion ist sie zu sehen (seit 3.11); ob sie sich dort ausblenden
+lässt, prüft der Test mit __kunde.lampe(false).
 
 Aufruf:  python3 lithophanie/tests/browser_test_lampe.py INTERN/lithophanie.html KUNDE/lithophanie.html
 """
@@ -148,15 +148,20 @@ with sync_playwright() as p:
     k = Page(b, KUNDE, 'window.__kunde.S', store=('kunde.lithophanie.v1', {'shape': 'zylinder', 'contour': 'rechteck', 'holder': 'lampensockel', 'size': 'M'}),
              viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
     knopf = '#formen .opt[data-v=zylinder]'
-    check(k.get('S.p.shape') == 'flach' and k.get('S.p.holder') in ('standfuss', 'leuchtsockel') and k.pg.is_hidden(knopf) and 'Lampe' not in k.pg.inner_text('body'),
-          f"Kundenversion: Lampe ist nicht zu sehen, auch nicht über gespeicherte Werte (flach, {k.get('S.p.holder')})")
-    breit = [k.pg.locator(f'#formen .opt[data-v={v}]').bounding_box() for v in ('flach', 'bogen')]
-    check(abs(breit[0]['width'] - breit[1]['width']) < 1 and breit[0]['y'] == breit[1]['y'] and breit[0]['width'] > 150, f"zwei Formen füllen die Zeile (je {breit[0]['width']:.0f} px)")
-    k.act(lambda: k.pg.set_input_files('#datei', QUER))
+    breiten = lambda *vs: [round(k.pg.locator(f'#formen .opt[data-v={v}]').bounding_box()['width']) for v in vs]
+    check(k.get('S.p.shape') == 'zylinder' and k.get('S.p.holder') == 'lampensockel' and k.get(TEILE) == 'litho,halter,deckel' and k.pg.get_attribute(knopf, 'aria-pressed') == 'true',
+          'Kundenversion: Die zuletzt gewählte Lampe ist wieder da, mit Deckel')
+    drei = breiten('flach', 'bogen', 'zylinder')
+    check(max(drei) - min(drei) <= 1 and drei[0] > 100, f'drei Formen füllen die Zeile (je {drei[0]} px)')
+    k.pg.evaluate('() => window.__kunde.lampe(false)')
+    zwei = breiten('flach', 'bogen')
+    check(k.pg.is_hidden(knopf) and abs(zwei[0] - zwei[1]) <= 1 and zwei[0] > 150, f'ausblenden geht: zwei Formen füllen die Zeile (je {zwei[0]} px)')
     k.pg.evaluate('() => window.__kunde.lampe(true)')
+    k.act(lambda: k.pg.tap('#formen .opt[data-v=flach]'))
+    k.act(lambda: k.pg.set_input_files('#datei', QUER))
     k.act(lambda: k.pg.tap(knopf))
     d, h, n = k.get(LAGE)
-    check([d, n] == [100, 2] and h <= 135 and '2-mal ringsum' in k.pg.inner_text('#groesse-info') and 'Deckel in Weiß' in k.pg.inner_text('#halter'), f'freigeschaltet: Ø {d} × {h} mm, Foto {n}-mal ringsum')
+    check([d, n] == [100, 2] and h <= 135 and '2-mal ringsum' in k.pg.inner_text('#groesse-info') and 'Deckel in Weiß' in k.pg.inner_text('#halter'), f'Lampe gewählt: Ø {d} × {h} mm, Foto {n}-mal ringsum')
     check(k.pg.evaluate('() => document.documentElement.scrollWidth <= innerWidth'), 'Handy: kein seitliches Scrollen')
     groessen = []
     for v in 'SML':

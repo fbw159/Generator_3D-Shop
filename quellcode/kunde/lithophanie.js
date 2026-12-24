@@ -26,9 +26,10 @@ const SIZES = {
   bogen: [['S', 'Klein', 120], ['M', 'Mittel', 160], ['L', 'Groß', 200]],      // Breite abgewickelt
   zylinder: [['S', 'Klein', 80], ['M', 'Mittel', 100], ['L', 'Groß', 120]],    // Durchmesser
 };
-// Bilderrahmen für LED-Leuchtplatten und Lampe: fertig eingebaut, aber ausgeblendet, bis der Testdruck passt. Danach hier true
-// (bei der Lampe auch den Text der Kachel in gemeinsam/produkte.js: „flach, gebogen oder als kleine Lampe“).
-const RAHMEN_ZEIGEN = false, LAMPE_ZEIGEN = false;
+// Neues ist immer in beiden Fassungen zu sehen, auch vor dem Testdruck (Finn, 24.12.2026). Soll der Bilderrahmen für
+// LED-Leuchtplatten oder die Lampe zum Start doch fehlen, hier false setzen (bei der Lampe auch den Text der Kachel in
+// gemeinsam/produkte.js kürzen).
+const RAHMEN_ZEIGEN = true, LAMPE_ZEIGEN = true;
 const HALTER = {
   standfuss: ['Standfuß', 'zum Hinstellen'],
   leuchtsockel: ['Leuchtsockel', 'mit LED-Teelichtern bis Ø 40 mm'],

@@ -37,8 +37,7 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
      3. *Bilderrahmen „Klein“* (7:26 h), vorher die LED-Platten (KC009) kaufen, nachmessen und im Generator eintragen. Zuerst nur Platte 3 drucken (1:52 h), daran zeigt sich, ob die Teile einrasten. Nach einer Stunde Licht die Wärme messen: Der Rahmen soll unter 50 °C bleiben, PLA wird ab etwa 55 °C weich.
      4. *Lampe* Ø 80 mm mit einem Foto im Querformat, sonst alles auf Vorgabe (81 mm hoch bei 3 : 2, Foto zweimal ringsum, weißer Deckel). Zusammen gut 6 Stunden und gut 100 g: Lithophanie 5:19 h, Sockel 35 min, Deckel 20 min (PrusaSlicer mit den Werten der Projektdatei). Im Dunkeln ansehen: Ist das Motiv von vorn ganz zu sehen? Ist es oben hell genug? Zeichnet sich im Deckel etwas ab? Sitzt er gut und lässt sich leicht abheben? Passt das Teelicht?
    - **Danach nachstellen** (alles in `quellcode/lithophanie/src/core/`): Aufhellen `LIFT` (`image.js`), Säule `CUP` und `flameRule` (`holders.js`), Licht und Vorschau `TEALIGHT`, `LIGHT` und für die Lampe `LAMP` (`light.js`), Deckel der Lampe `LID` (`holders.js`), ihre größte Höhe `LAMP_RATIO` (`model.js`), Luft und Rastnasen des Rahmens `BOX`, Maße der LED-Platten `LED` (`rahmen.js`).
-   - **Bilderrahmen in der Kundenversion freischalten**, wenn Passung und Wärme stimmen: `RAHMEN_ZEIGEN` in `quellcode/kunde/lithophanie.js` auf `true`. Verkauft wird er ohne LED.
-   - **Lampe in der Kundenversion freischalten**, wenn der Testdruck gut aussieht: `LAMPE_ZEIGEN` in derselben Datei auf `true` und den Text der Kachel in `quellcode/gemeinsam/produkte.js` ergänzen („flach, gebogen oder als kleine Lampe“).
+   - **Zum Start entscheiden, ob Lampe und Bilderrahmen in der Kundenversion bleiben.** Beide sind dort zu sehen (seit 3.11). Überzeugt ein Testdruck nicht oder fehlt er noch, in `quellcode/kunde/lithophanie.js` `LAMPE_ZEIGEN` oder `RAHMEN_ZEIGEN` auf `false` setzen, bei der Lampe auch den Text der Kachel in `quellcode/gemeinsam/produkte.js` kürzen. Der Bilderrahmen wird ohne LED verkauft.
    - **Falls die Fehlstellen auf der Rückseite bleiben:** Außenwand langsamer (30 bis 40 statt 60 mm/s), Überhang auf 45° begrenzen. Keine Stützen an der Bildfläche. `WALL_LINES` in `model.js` nicht frei weiterdrehen, sonst bricht der Slicer ab (Anleitung, „Druckeinstellungen“).
 
 6. **Topografie: nächste Schritte** (seit 3.1 im Generator 3D-Shop, 21.12.2026)
@@ -98,13 +97,14 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
 
 ## Erledigt
 
+- **24.12.2026:** Version 3.11 (interne Fassung und Kundenversion) – **Lampe und Bilderrahmen auch in der Kundenversion** (Finn: „Immer in beiden, zum Start ändern wir das sonst zur Not“). Neues wird nicht mehr bis zum Testdruck ausgeblendet. Sonst unverändert.
 - **24.12.2026:** Version 3.10 (interne Fassung und Kundenversion) – **Lampe umgebaut** (Frage von Finn am 23.12.2026, ob die runde Lampe überhaupt etwas taugt, danach sein Go; noch nicht gedruckt):
   - **Das Problem:** Das Foto lief einmal um den Zylinder. Von vorn sieht man davon nur etwa ein Drittel gut, bei Hochformat war meist mehr als die Hälfte abgeschnitten. Oben kamen 12 bis 19 % des hellsten Lichts an.
   - **Foto passend oft ringsum** (`lampRepeats` in `model.js`): Panorama einmal, quer zweimal, quadratisch und 3 : 4 dreimal, schmaler viermal. Zwischen den Bildern steht ein Steg, im hinteren liegt die Drucknaht.
   - **Höhe begrenzt** auf das 1,35-Fache des Durchmessers (`LAMP_RATIO`): Ø 80 mm höchstens 108 mm, Ø 100 mm 135 mm, Ø 120 mm 162 mm. Von Hand geht mehr, mit Hinweis.
   - **Weißer Deckel** statt offenem Kopfring (`lampLid` in `holders.js`): Oben kommen damit 45 bis 70 % an, ohne ihn nur halb so viel. Der Kopfring bleibt wählbar.
   - **Licht in der geschlossenen Lampe** (`lampGlow` in `light.js`), geprüft gegen eine eigene Simulation mit 24 Millionen Lichtstrahlen je Fall.
-  - **Kundenversion:** Lampe eingebaut, aber ausgeblendet. Wer sie dort zuletzt gewählt hatte, bekommt „Flach“.
+  - **Kundenversion:** Lampe eingebaut (zu sehen seit 3.11).
   - **Alte Aufträge** und Einstellungsdateien ergeben dieselbe Lampe wie bisher (vier weitere Fälle in `alte_auftraege.json`).
   - **Tests:** neu `test_lampe` und `browser_test_lampe`.
 - **24.12.2026:** Version 3.9 (interne Fassung und Kundenversion) – **Fehler aus dem großen Prüflauf behoben** (46 Stadtkarten und 40 Reliefkarten mit echten Daten, Go von Finn für alle Punkte):
@@ -122,7 +122,7 @@ Wünsche und Änderungen für die nächste Überarbeitung des Generator 3D-Shop 
   - **Dunkle Fotos** hellt der Generator von selbst auf, bis das Bild im Mittel knapp 1,9 mm dick ist (`liftDark` in `lithophanie/src/core/image.js`). Gemessen wird nur der sichtbare Teil. Intern mit Regler und Vergleich vorher/nachher, in der Kundenversion mit einem kurzen Satz.
   - **Teelicht auf einer Säule** (`holders.js`): Flamme in halber Bildhöhe, 24 bis 65 mm hinter dem Bild, Schale um 45° geneigt. Oben kommen gut 20 bis 30 % statt 1 bis 4 % des hellsten Lichts an. Was an Unterschied bleibt, gleicht die Dicke zur Hälfte aus. Der alte Sockel bleibt wählbar.
   - **Ehrliche Vorschau:** Halterung, Lichtausgleich, Hinweise und Vorschau nutzen eine Rechnung (`light.js`), die Helligkeit bezieht sich auf einen festen Wert.
-  - **Bilderrahmen für LED-Platten** (`rahmen.js`): Bambu „Lithophane LED Backlight Board Kit“, drei Größen, hoch und quer, ohne Kleber und Stützen. Dicke und Stecker der Platten sind geschätzt und einstellbar. In der Kundenversion eingebaut, aber ausgeblendet.
+  - **Bilderrahmen für LED-Platten** (`rahmen.js`): Bambu „Lithophane LED Backlight Board Kit“, drei Größen, hoch und quer, ohne Kleber und Stützen. Dicke und Stecker der Platten sind geschätzt und einstellbar. In der Kundenversion eingebaut (zu sehen seit 3.11).
   - **Weniger Lücken in der Wand** (`WALL_LINES` in `model.js`): Mindestbreite einer Bahn 75 % statt 85 %, Übergangswinkel 35° statt 10°. Im Slicer von Bambu Studio 2.9.2 sind es 0,7 bis 0,9 statt 8 bis 9 Lücken je Schicht, der Druck ist 6 bis 10 % schneller.
   - **Ausschnitt aufziehen** in beiden Fassungen, mit Maus oder Finger, an Ecken und Kanten anzupassen. Bei Rechteck, Rundbogen, Oval und Bogen folgt die Höhe dem Rahmen, Herz, Kreis, Lampe und Bilderrahmen behalten ihr Verhältnis.
   - **Rechte am Foto:** In der Kundenversion geht ein Auftrag erst mit dem Häkchen „Ich habe die Rechte an diesem Foto“ raus. Die Bestätigung steht in `auftrag.json`, `LIESMICH.txt` und intern im Kasten „Kundenauftrag“.

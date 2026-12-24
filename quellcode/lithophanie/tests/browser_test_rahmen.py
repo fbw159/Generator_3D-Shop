@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Bilderrahmen für LED-Platten im echten Chrome: Auswahl, Größen, hoch und quer, LED-Maße, Wechsel zurück, Vorschau, Projektdatei.
-In der Kundenversion ist er eingebaut, aber nicht zu sehen; der Test schaltet ihn mit __kunde.rahmen(true) frei.
+In der Kundenversion ist er zu sehen (seit 3.11); ob er sich dort ausblenden lässt, prüft der Test mit __kunde.rahmen(false).
 
 Aufruf:  python3 lithophanie/tests/browser_test_rahmen.py INTERN/lithophanie.html KUNDE/lithophanie.html
 """
@@ -128,12 +128,15 @@ with sync_playwright() as p:
     # ---------------------------------------------------------------- Kundenversion
     k = Page(b, KUNDE, 'window.__kunde.S', '#datei', store=('kunde.lithophanie.v1', {'shape': 'flach', 'contour': 'rechteck', 'holder': 'bilderrahmen', 'size': 'M'}),
              viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
-    check(k.get("S.p.holder") == 'standfuss' and k.pg.query_selector('#halter .opt[data-v=bilderrahmen]') is None, 'Kundenversion: Bilderrahmen ist nicht zu sehen, auch nicht über gespeicherte Werte')
-    k.act(lambda: k.pg.set_input_files('#datei', QUER))
+    check(k.get("S.p.holder") == 'bilderrahmen' and k.get(SIZE) == [156, 156] and k.pg.get_attribute('#halter .opt[data-v=bilderrahmen]', 'aria-pressed') == 'true', 'Kundenversion: Der zuletzt gewählte Bilderrahmen ist wieder da')
+    k.pg.evaluate('() => window.__kunde.rahmen(false)')
+    check(k.pg.query_selector('#halter .opt[data-v=bilderrahmen]') is None, 'ausblenden geht')
     k.pg.evaluate('() => window.__kunde.rahmen(true)')
+    k.act(lambda: k.pg.tap('#halter .opt[data-v=standfuss]'))
+    k.act(lambda: k.pg.set_input_files('#datei', QUER))
     k.act(lambda: k.pg.tap('#halter .opt[data-v=bilderrahmen]'))
     k.act(lambda: k.pg.tap('#groessen .opt[data-v=S]'))
-    check(k.get(SIZE) == [156, 106] and 'Quadratisch' in k.pg.inner_text('#groessen') and k.pg.is_hidden('#teelichter'), f'freigeschaltet: {k.get(SIZE)} mm, drei Rahmengrößen')
+    check(k.get(SIZE) == [156, 106] and 'Quadratisch' in k.pg.inner_text('#groessen') and k.pg.is_hidden('#teelichter'), f'Bilderrahmen gewählt: {k.get(SIZE)} mm, drei Rahmengrößen')
     check(k.pg.evaluate('() => document.documentElement.scrollWidth <= innerWidth'), 'Handy: kein seitliches Scrollen')
     k.act(lambda: k.pg.tap('#umrisse .opt[data-v=oval]'))
     check(k.get("S.p.holder === 'standfuss' && S.p.contour === 'oval' && S.p.frameW === 3 && S.p.frameT === 4"), 'anderer Umriss: Standfuß, normaler Rand')

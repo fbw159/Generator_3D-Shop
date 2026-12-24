@@ -84,7 +84,7 @@ Alle Halterungen werden ohne Stützen gedruckt (Öffnungen oben, Überhang höch
 
 ### Lampe
 
-Von einem Zylinder sieht man von vorn nur etwa ein Drittel gut. Seit Version 3.10 steht das Foto deshalb mehrmals ringsum, und die Höhe richtet sich nach Foto und Durchmesser. So ist das Motiv von vorn ganz zu sehen, und vom Foto wird nichts abgeschnitten. In der Kundenversion ist die Lampe fertig eingebaut, aber nicht zu sehen, bis der Testdruck passt (`LAMPE_ZEIGEN` in `quellcode/kunde/lithophanie.js`).
+Von einem Zylinder sieht man von vorn nur etwa ein Drittel gut. Seit Version 3.10 steht das Foto deshalb mehrmals ringsum, und die Höhe richtet sich nach Foto und Durchmesser. So ist das Motiv von vorn ganz zu sehen, und vom Foto wird nichts abgeschnitten. In der Kundenversion gibt es sie mit Ø 8, 10 und 12 cm. Soll sie dort zum Start fehlen, `LAMPE_ZEIGEN` in `quellcode/kunde/lithophanie.js` auf `false` setzen.
 
 | Foto | Bilder ringsum | Höhe bei Ø 80 mm | bei Ø 100 mm | bei Ø 120 mm |
 |---|---|---|---|---|
@@ -106,7 +106,7 @@ Von einem Zylinder sieht man von vorn nur etwa ein Drittel gut. Seit Version 3.1
 
 ### Bilderrahmen für LED-Platten
 
-Für flache, rechteckige Bilder. Hinter der Lithophanie liegen Leuchtplatten von Bambu („Lithophane LED Backlight Board Kit“). Das Licht ist heller und gleichmäßiger als mit Teelichtern, deshalb passt der Rahmen auch zu großen Bildern. **Verkauft wird er ohne LED.** In der Kundenversion ist er fertig eingebaut, aber nicht zu sehen, bis der Testdruck passt (`RAHMEN_ZEIGEN` in `quellcode/kunde/lithophanie.js`).
+Für flache, rechteckige Bilder. Hinter der Lithophanie liegen Leuchtplatten von Bambu („Lithophane LED Backlight Board Kit“). Das Licht ist heller und gleichmäßiger als mit Teelichtern, deshalb passt der Rahmen auch zu großen Bildern. **Verkauft wird er ohne LED.** In der Kundenversion gibt es ihn in denselben drei Größen, mit Fuß und Aufhänger. Soll er dort zum Start fehlen, `RAHMEN_ZEIGEN` in `quellcode/kunde/lithophanie.js` auf `false` setzen.
 
 | Lithophanie mit 2 mm Rand | Leuchtplatten | Rahmen außen, 33 mm tief |
 |---|---|---|
