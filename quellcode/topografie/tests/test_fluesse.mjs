@@ -63,6 +63,15 @@ console.log('\nAuswahl je Karte');
   const R = pickRivers(net, kasten(51.2, 10.4, 900), 900000);
   const dicht = R.map((r, i) => { let n = 0, m = 0; for (let k = 1; k < r.pts.length; k++) { m++; if (nearest(r.pts[k], R, i) < 0.008 * 900) n++; } return n / m; });
   ok(dicht.every((v, i) => v < 0.6 || R[i].pts.length < 12), `keine doppelten Linien (höchstens ${zahl(100 * Math.max(...dicht))} % eines Flusses dicht neben einem anderen)`);
+  // Leere Gegenden bekommen ihren längsten Fluss, auch wenn er kürzer ist; alle anderen bleiben, wie sie sind
+  {
+    const wahl = (lat, lon, km, lone = NETZ.LONE) => { const was = NETZ.LONE; NETZ.LONE = lone; try { return pickRivers(net, kasten(lat, lon, km), km * 1000); } finally { NETZ.LONE = was; } };
+    const E = wahl(54, 15, 4000), ohne = wahl(54, 15, 4000, 1), neu = E.slice(ohne.length), ORTE = { 'Themse (Reading)': [-0.97, 51.46], 'Shannon (Athlone)': [-7.94, 53.42], 'Tiber (Rom)': [12.48, 41.9] };
+    const fehlt = Object.keys(ORTE).filter((o) => nearest(ORTE[o], neu) > 25);
+    ok(!fehlt.length && neu.length <= 8 && neu.every((r) => r.sea && r.end) && JSON.stringify(E.slice(0, ohne.length)) === JSON.stringify(ohne), `Europa: in leeren Gegenden ${neu.length} dazu, darunter ${Object.keys(ORTE).join(', ')}${fehlt.length ? ` – FEHLT ${fehlt.join(', ')}` : ''}`);
+    const abstand = Math.min(...neu.flatMap((r) => r.pts.map((p) => nearest(p, ohne)))); ok(abstand > 0.043 * 4000, `… keiner davon näher als ${zahl(abstand)} km an einem anderen`);
+    ok([[51.2, 10.4, 900], [47, 10.5, 600], [40, -3.7, 1150], [53.85, 12.4, 230]].every(([a, b, km]) => wahl(a, b, km).length === wahl(a, b, km, 1).length), 'Deutschland, Alpen, Spanien und Mecklenburg-Vorpommern haben genug, dort kommt keiner dazu');
+  }
   // Mehrere Karten nebeneinander: mehr Platz, mehr Flüsse
   const box = kasten(50, 12, 1200), breit = [box[0], box[1] - (box[3] - box[1]), box[2], box[3] + (box[3] - box[1])];
   ok(pickRivers(net, breit, 1200000).length > 1.6 * pickRivers(net, box, 1200000).length, 'drei Karten nebeneinander zeigen entsprechend mehr Flüsse');

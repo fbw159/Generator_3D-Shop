@@ -214,7 +214,7 @@ Seit 24.12.2026 (Wunsch Lennart, aus Bildern ausgesucht: lange Wellen, fein). Ge
 
 Seit 25.12.2026 neu (Hinweis Lennart: auf der Europakarte ein riesiger Fluss und sonst kaum einer, manche hörten einfach auf). Jeder Fluss läuft jetzt bis ins Meer, in einen See oder in einen größeren Fluss. Code: `fluesse.js` (Netz und Auswahl), `fluss_modell.js` (Lage, Gefälle, Breite, Farbe).
 
-- **Welche Flüsse:** Es zählt ihre Länge im Verhältnis zur Karte. Wer ins Meer mündet, muss mindestens 8 % der Kartenbreite lang sein, ein Nebenfluss 15 %. Dicht neben einem größeren entfällt er. Auf einer Europakarte (4.000 km) sind das knapp 80 statt sieben, auf einer Deutschlandkarte (900 km) knapp 50.
+- **Welche Flüsse:** Es zählt ihre Länge im Verhältnis zur Karte. Wer ins Meer mündet, muss mindestens 8 % der Kartenbreite lang sein, ein Nebenfluss 15 %. Dicht neben einem größeren entfällt er. Wo weit und breit keiner ist, reichen 4,5 % – so hat die Europakarte auch Themse, Shannon und Tiber. Auf einer Europakarte (4.000 km) sind das rund 80 statt sieben, auf einer Deutschlandkarte (900 km) knapp 50.
 - **Breite:** an der Quelle schmal, zur Mündung hin breiter, beim Standard von 0,6 bis 1,2 mm.
 - **Lage:** Auf großen Karten stimmen die Linien nur auf ein paar Kilometer. Der Generator rückt sie in den Talgrund und lässt das Flussbett bis zur Mündung fallen. Buckel in den Höhendaten werden durchschnitten.
 - **Mündung:** Trichter und Fjorde, die auf der Karte zu schmal für das Meer sind, führt der Fluss als Linie weiter, bis das Meer zu sehen ist (die Elbe ab Hamburg, die Warnow ab Rostock).

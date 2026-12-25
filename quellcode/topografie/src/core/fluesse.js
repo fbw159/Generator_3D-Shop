@@ -15,6 +15,8 @@ export const NETZ = { // Anteile der Kartenbreite
   MAIN: 0.08, // so lang muss ein Fluss mindestens sein, der ins Meer mündet (sie kommen zuerst dran) …
   LONG: 0.15, // … ein Nebenfluss …
   ARM: 0.06, // … und ein Nebenarm (Rheindelta)
+  LONE: 0.045, // In leeren Gegenden reicht so viel (Themse, Shannon und Tiber auf der Europakarte) …
+  FAR: 0.05, // … leer heißt: So weit ringsum (knapp 1 cm) liegt noch kein Fluss
   SEEN: 0.05, // so viel davon muss auf der Karte liegen
   GAP: 0.015, // näher neben einem größeren Fluss gilt ein Fluss als doppelt (rund 2 mm auf der Karte) …
   SHARE: 0.45, // … wenn das für diesen Teil seiner Länge gilt: dann entfällt er
@@ -305,12 +307,20 @@ export function pickRivers(net, box, groundW, view = box) {
   const inn = (p, b) => p[1] >= b[0] && p[1] <= b[2] && p[0] >= b[1] && p[0] <= b[3];
   // Belegt: Zellen (halb so breit wie GAP), in denen schon ein größerer Fluss liegt; ring: Nachbarzellen bis ROOM
   const kx = Math.cos((((view[0] + view[2]) / 2) * Math.PI) / 180), c = (0.5 * N.GAP * W) / KM, taken = new Set(), cellOf = (p) => Math.floor((p[0] * kx) / c) * 1e6 + Math.floor(p[1] / c);
-  const ring = [], R = (2 * N.ROOM) / N.GAP, n = Math.floor(R);
-  for (let dx = -n; dx <= n; dx++) for (let dy = -n; dy <= n; dy++) if (Math.hypot(dx, dy) <= R) ring.push([dx * 1e6 + dy, Math.hypot(dx, dy) < 1.9]);
-  ring.sort((a, b) => b[1] - a[1]);
+  const rings = (room) => { const l = [], R = (2 * room) / N.GAP, n = Math.floor(R); for (let dx = -n; dx <= n; dx++) for (let dy = -n; dy <= n; dy++) if (Math.hypot(dx, dy) <= R) l.push([dx * 1e6 + dy, Math.hypot(dx, dy) < 1.9]); return l.sort((a, b) => b[1] - a[1]); };
+  const ring = rings(N.ROOM);
   // Mehrere Karten nebeneinander: entsprechend mehr Flüsse
   const more = Math.max(1, ((view[2] - view[0]) * KM * (view[3] - view[1]) * KM * kx) / (W * W));
   const kmOn = (r) => { const km = [r.off || 0]; for (let i = 1; i < r.pts.length; i++) km.push(km[i - 1] + kmOf(r.pts[i - 1], r.pts[i])); return km; };
+  // Den sichtbaren Lauf in kleinen Schritten abgehen: fn(Zelle, Schrittlänge in km)
+  const walk = (r, km, fn, i0 = 0) => {
+    for (let i = i0 + 1; i < r.pts.length; i++) {
+      const a = r.pts[i - 1], b = r.pts[i];
+      if (!crosses(a, b, view)) continue;
+      const d = km[i] - km[i - 1], m = Math.max(1, Math.ceil(d / (0.35 * N.GAP * W)));
+      for (let k = 0; k < m; k++) { const p = at(a, b, (k + 0.5) / m); if (inn(p, view)) fn(cellOf(p), d / m); }
+    }
+  };
   const chosen = [];
   let ink = 0;
   for (const r of [...net.filter((q) => q.sea && !q.off), ...net.filter((q) => !q.sea || q.off)]) {
@@ -320,19 +330,7 @@ export function pickRivers(net, box, groundW, view = box) {
     if (len < (km[0] ? N.ARM : r.sea ? N.MAIN : N.LONG) * W) continue;
     // Was sieht man davon, und wie viel liegt dicht neben einem größeren Fluss?
     let seen = 0, twin = 0, tight = 0; const cells = [];
-    for (let i = 1; i < r.pts.length; i++) {
-      const a = r.pts[i - 1], b = r.pts[i];
-      if (!crosses(a, b, view)) continue;
-      const d = km[i] - km[i - 1], m = Math.max(1, Math.ceil(d / (0.35 * N.GAP * W)));
-      for (let k = 0; k < m; k++) {
-        const p = at(a, b, (k + 0.5) / m);
-        if (!inn(p, view)) continue;
-        const q = cellOf(p), hit = ring.find(([v]) => taken.has(q + v));
-        seen += d / m;
-        if (hit) { tight += d / m; if (hit[1]) twin += d / m; }
-        cells.push(q);
-      }
-    }
+    walk(r, km, (q, d) => { const hit = ring.find(([v]) => taken.has(q + v)); seen += d; if (hit) { tight += d; if (hit[1]) twin += d; } cells.push(q); });
     if (seen < N.SEEN * W || twin > N.SHARE * seen || (!km[0] && !r.sea && seen - tight < N.FREE * seen)) continue;
     for (const q of cells) taken.add(q);
     ink += seen / W;
@@ -348,6 +346,19 @@ export function pickRivers(net, box, groundW, view = box) {
     if (!hit) continue;
     const was = chosen.find((q) => q.r === hit.r);
     if (was) was.i0 = Math.min(was.i0, hit.i0); else chosen.push(hit);
+  }
+  // Leere Gegenden: der jeweils längste Fluss dort, auch wenn er kürzer ist
+  for (const { r, km, i0 } of chosen) walk(r, km, (q) => taken.add(q), i0);
+  const wide = rings(N.FAR);
+  for (const r of net) {
+    if (!r.sea || r.off || (r.box && (r.box[0] > view[3] || r.box[2] < view[1] || r.box[1] > view[2] || r.box[3] < view[0]))) continue;
+    const km = kmOn(r), len = km[km.length - 1];
+    if (len < N.LONE * W || len >= N.MAIN * W) continue;
+    let seen = 0, near = false; const cells = [];
+    walk(r, km, (q, d) => { seen += d; near = near || wide.some(([v]) => taken.has(q + v)); cells.push(q); });
+    if (near || seen < 0.9 * len) continue;
+    for (const q of cells) taken.add(q);
+    chosen.push({ r, km, i0: 0 });
   }
   for (const { r, km, i0 } of chosen) out.push(...pieces({ pts: r.pts.slice(i0), km: km.slice(i0), sea: r.sea, arm: km[0] > 0 }, box, W, N.SMOOTH, tol));
   return out;
