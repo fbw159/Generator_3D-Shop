@@ -2,7 +2,8 @@
 // Markierung, eigene Strecke, Wunsch). Alles, was das Relief gut aussehen lässt, regelt die Automatik des
 // Rechenkerns (topografie/src/core/relief.js, zonen.js): wie hoch das Relief wird und ab welcher Höhe Fels grau und Schnee
 // weiß ist. In der 3D-Ansicht gibt es zwei Regler – Relief flacher oder höher, bis 50 %, und (seit 24.12.2026, nur im
-// Gebirge) weniger oder mehr Fels und Schnee, sofort in der Ansicht zu sehen.
+// Gebirge) weniger oder mehr Fels und Schnee, sofort in der Ansicht zu sehen – und (seit 25.12.2026, Wunsch Lennart) Schalter für
+// Flüsse und Seen.
 // Eine Farbauswahl gibt es nicht: Rahmen, Sockel und Schnee sind weiß, Gewässer, Schrift und Markierung
 // marineblau, Land grün, Fels grau; eine eigene Strecke (GPX) wird als roter Streifen einzeln gedruckt und in eine Nut im
 // Relief eingesetzt (einlage.js). Ohne Rahmen (seit 24.12.2026) hängt die Karte an einem Aufhänger, der hinten einklickt, und
@@ -180,6 +181,8 @@ function render() {
   $('#relief-wert').textContent = adjustText(p.relief.adjust);
   $('#fels').value = p.zones.shift;
   $('#fels-wert').textContent = shiftText(p.zones.shift);
+  $('#w-rivers').checked = p.water.rivers !== 'off';
+  $('#w-lakes').checked = p.water.lakes;
   // Fußzeile
   $('#fuss-was').textContent = `${n ? `${n} × ` : ''}${SHAPES[p.shape]}, ${sizeLabel(p.shape, p.width)}`;
   $('#fuss-wo').textContent = `${p.name || 'Ihr Gebiet'}, Ausschnitt ${fmtKm(p.groundWidth)}`;
@@ -418,6 +421,17 @@ function felsLive(v) {
   }, 0);
 }
 
+/** Schalter für Flüsse und Seen: nur, was es auf dieser Karte gibt. */
+function wasserInfo() {
+  const m = S.built && S.built.meta, w = S.builtParams && S.builtParams.water, has = (key) => !!(S.water && S.water[key] && S.water[key].length);
+  const rivers = !!m && (w.rivers === 'off' ? has('rivers') : m.rivers), lakes = !!m && (w.lakes ? m.lakes > 0 : has('lakes'));
+  $('#s-wasser').hidden = !rivers && !lakes;
+  $('#w-rivers').parentElement.hidden = !rivers;
+  $('#w-lakes').parentElement.hidden = !lakes;
+  $('#wasser-titel').textContent = rivers && lakes ? 'Flüsse und Seen' : rivers ? 'Flüsse' : 'Seen';
+  $('#wasser-info').textContent = `Ausgeschaltet ist dort einfach Land.${m && m.sea ? ' Das Meer bleibt blau.' : ''}`;
+}
+
 /** Was beim Laden fehlte (engine.js, buildTopo), einfach gesagt, und die Quellen der Karte. */
 function renderData() {
   const { notes, meta } = S.built;
@@ -443,6 +457,7 @@ function showPhase() {
     renderSummary($('#zusammenfassung'), summary(S.builtParams));
     reliefInfo();
     felsInfo();
+    wasserInfo();
     renderData();
     preview.resize();
     fitView();
@@ -470,12 +485,12 @@ function toDesign() {
 }
 
 /**
- * Regler in der 3D-Ansicht (Relief, Fels und Schnee): neu rechnen (die Daten sind geladen, es dauert nur Sekunden) und
- * die Ansicht so lassen, wie sie gerade gedreht ist. o, key: Einstellung, v: neuer Wert (−50 … +50).
+ * Regler und Schalter in der 3D-Ansicht: neu rechnen (die Daten sind geladen, es dauert nur Sekunden) und die Ansicht so
+ * lassen, wie sie gerade gedreht ist. o, key: Einstellung, v: neuer Wert.
  */
 async function viewChanged(o, key, v, title) {
   const before = o[key];
-  o[key] = Math.max(-50, Math.min(50, Math.round(v / 10) * 10));
+  o[key] = v;
   changed();
   if (S.phase !== 'ansehen' || o[key] === before || S.busy) { if (S.phase === 'ansehen' && !S.busy && S.live) { preview.liveOff(); felsInfo(); } return; }
   const cam = preview.camera.position.clone(), tgt = preview.controls.target.clone();
@@ -487,6 +502,7 @@ async function viewChanged(o, key, v, title) {
     renderSummary($('#zusammenfassung'), summary(S.builtParams));
     reliefInfo();
     felsInfo();
+    wasserInfo();
   } else if (modelReady(S)) {
     // nicht gerechnet (abgebrochen, bevor es losging): Regler zurück auf das gezeigte Modell
     o[key] = before;
@@ -495,8 +511,11 @@ async function viewChanged(o, key, v, title) {
     felsInfo();
   } else toDesign();   // kein Modell mehr: zurück zur Gestaltung, „Weiter“ rechnet neu
 }
-const reliefChanged = (v) => viewChanged(S.params.relief, 'adjust', v, 'Ihr Relief wird neu berechnet');
-const felsChanged = (v) => viewChanged(S.params.zones, 'shift', v, 'Fels und Schnee werden angepasst');
+const zehner = (v) => Math.max(-50, Math.min(50, Math.round(v / 10) * 10));
+const reliefChanged = (v) => viewChanged(S.params.relief, 'adjust', zehner(v), 'Ihr Relief wird neu berechnet');
+const felsChanged = (v) => viewChanged(S.params.zones, 'shift', zehner(v), 'Fels und Schnee werden angepasst');
+const riversChanged = (on) => viewChanged(S.params.water, 'rivers', on ? 'color' : 'off', on ? 'Die Flüsse kommen dazu' : 'Die Karte entsteht ohne Flüsse');
+const lakesChanged = (on) => viewChanged(S.params.water, 'lakes', on, on ? 'Die Seen kommen dazu' : 'Die Karte entsteht ohne Seen');
 
 /** Daten laden (falls nötig) und das Modell rechnen. Ergebnis: true, wenn es geklappt hat. */
 async function build(title = 'Ihr 3D-Modell wird berechnet') {
@@ -564,8 +583,9 @@ function freeWorker() {
 /** Farben, wie sie dieses Modell wirklich hat (Fels und Schnee gibt es nur, wo das Gelände hoch genug ist). */
 function colorsText(p, m) {
   const z = (m && m.zones) || {};
-  const framed = p.frame.enabled;
-  const out = [`Weiß (${framed ? 'Rahmen, ' : ''}Sockel${z.snow ? `, Schnee ab ${r10(z.snow.m)} m` : ''})`, `Marineblau (Gewässer, ${framed ? 'Schrift, ' : ''}Markierung)`, 'Grün (Land)'];
+  const framed = p.frame.enabled, wasser = !m || m.sea || m.lakes || m.rivers;
+  const blau = [wasser && 'Gewässer', framed && 'Schrift', 'Markierung'].filter(Boolean).join(', ');
+  const out = [`Weiß (${framed ? 'Rahmen, ' : ''}Sockel${z.snow ? `, Schnee ab ${r10(z.snow.m)} m` : ''})`, `Marineblau (${blau})`, 'Grün (Land)'];
   if (z.rock) out.push(`Grau (Fels ab ${r10(z.rock.m)} m)`);
   if (m && m.insert) out.push('Rot (Strecke, einzeln gedruckt und eingesetzt)');
   return out.join(', ');
@@ -576,7 +596,7 @@ function summary(p) {
   const m = S.built && S.built.meta;
   const text = [p.text.top && `oben „${p.text.top}“`, p.text.bottom && `unten „${p.text.bottom}“`].filter(Boolean).join(', ');
   const font = (FONTS.find((f) => f[0] === p.text.font) || FONTS[0])[1];
-  const mk = p.mark;
+  const mk = p.mark, ohne = [p.water.rivers === 'off' && 'Flüsse', !p.water.lakes && 'Seen'].filter(Boolean).join(' und ');
   const rows = [
     ['Produkt', '3D-Reliefkarte'],
     ['Gebiet', `${p.name || 'ohne Namen'} (${p.center.lat.toFixed(5)}, ${p.center.lon.toFixed(5)})`],
@@ -587,6 +607,7 @@ function summary(p) {
     ['Beschriftung', !p.frame.enabled ? 'nur auf der Rückseite' : text ? `${text} (${font})` : 'ohne'],
     ['Relief', `${m ? reliefText(m).replace(/^Relief /, '') : 'Automatik'}${p.relief.adjust ? `, Regler ${adjustText(p.relief.adjust)}` : ''}`],
     ...(p.zones.shift && hasPeaks(m) ? [['Fels und Schnee', `${shiftText(p.zones.shift)} als vorgeschlagen (Regler ${adjustText(p.zones.shift)})`]] : []),
+    ...(ohne ? [['Gewässer', `ohne ${ohne}`]] : []),
     ['Farben', colorsText(p, m)],
     ['Markierung', mk.enabled ? `${MARKS[mk.shape] || mk.shape}${mk.lat != null ? ` bei ${mk.lat.toFixed(5)}, ${mk.lon.toFixed(5)}` : isMulti(p) ? ` in der Mitte von Karte ${plan.tiles.find((t) => !t.at[0] && !t.at[1]).id}` : ' in der Kartenmitte'}` : 'keine'],
   ];
@@ -669,10 +690,10 @@ function restore() {
   const D = JSON.parse(JSON.stringify(DEFAULTS));
   if (!SHAPES[p.shape]) p.shape = 'square';
   p.groundWidth = clampGw(+p.groundWidth || D.groundWidth);
-  // Relief, Fels und Schnee: Automatik, nur die beiden Regler bleiben; Gewässer, Rückseite und Landmassen wie im Generator
+  // Relief, Fels, Schnee und Gewässer: Automatik, nur die Regler und Schalter der 3D-Ansicht bleiben; Rückseite und Landmassen wie im Generator
   p.relief = { ...D.relief, adjust: Math.max(-50, Math.min(50, Math.round((+p.relief.adjust || 0) / 10) * 10)) };
   p.zones = { ...D.zones, shift: Math.max(-50, Math.min(50, Math.round((+(p.zones && p.zones.shift) || 0) / 10) * 10)) };
-  p.water = D.water;
+  p.water = { ...D.water, rivers: p.water && p.water.rivers === 'off' ? 'off' : D.water.rivers, lakes: !(p.water && p.water.lakes === false) };
   p.back = D.back;
   p.land = D.land;
   p.detail = 'auto';
@@ -769,9 +790,11 @@ function init() {
   $('#btn-gpx-weg').addEventListener('click', removeGpx);
   $('#relief').addEventListener('input', (e) => { $('#relief-wert').textContent = adjustText(+e.target.value); });
   $('#relief').addEventListener('change', (e) => reliefChanged(+e.target.value));
-  dock = bindDock($('#buehne'), $('#s-relief'), $('#s-fels'), () => S.phase === 'ansehen' && !!S.live);
+  dock = bindDock($('#buehne'), $('#s-relief'), $('#regler'), () => S.phase === 'ansehen' && !!S.live);
   $('#fels').addEventListener('input', (e) => felsLive(+e.target.value));
   $('#fels').addEventListener('change', (e) => felsChanged(+e.target.value));
+  $('#w-rivers').addEventListener('change', (e) => riversChanged(e.target.checked));
+  $('#w-lakes').addEventListener('change', (e) => lakesChanged(e.target.checked));
   $('#btn-weiter').addEventListener('click', () => (S.phase === 'ansehen' ? submit() : toView()));
   $('#btn-zurueck').addEventListener('click', toDesign);
   $('#zurueck-oben').addEventListener('click', toDesign);
@@ -788,7 +811,7 @@ function init() {
   if (crash) {
     toast(`Die letzte Berechnung${crash.gw ? ` (Ausschnitt ${fmtKm(crash.gw)})` : ''} ist nicht fertig geworden – vermutlich hat der Arbeitsspeicher dieses Geräts nicht gereicht. ${MEM_TIPP}`, 20000, true);
   }
-  window.__kunde = { S, fieldsChanged, build, submit, toView, toDesign, stale, sucher: () => sucher, preview: () => preview, pick, loadGpx, reliefChanged, felsChanged };
+  window.__kunde = { S, fieldsChanged, build, submit, toView, toDesign, stale, sucher: () => sucher, preview: () => preview, pick, loadGpx, reliefChanged, felsChanged, riversChanged, lakesChanged };
 }
 
 document.addEventListener('DOMContentLoaded', init);

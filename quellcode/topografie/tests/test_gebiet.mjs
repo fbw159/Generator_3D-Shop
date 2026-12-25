@@ -68,7 +68,6 @@ await setup();
   const bei = (lon) => { const s = synthIsland({ lat: -16.85, lon }, 50); return s; };
   const bau = (lon, water, dem) => { const r = buildModel(karte(-16.85, lon, 50, { text: { top: '', bottom: '' } }), dem, water), v = r.plates[0].objects[0].parts.map((q) => [q.key, vol3(q.mesh)]), o = { v: Object.fromEntries(v), lo: r.meta.lo, hi: r.meta.hi, sea: r.meta.sea, w: r.warnings }; freeAll(); return o; };
   const A = bei(12), B = bei(180);
-  const wrap = (x) => (x > 180 ? x - 360 : x);
   // Natural Earth: an der Datumsgrenze geteilt, östlich davon mit negativen Längen
   const teilen = (rings) => {
     const cut = (r, west) => { const o = []; for (let i = 0; i < r.length; i++) { const a = r[i], c = r[(i + 1) % r.length], ia = west ? a[0] <= 180 : a[0] >= 180, ic = west ? c[0] <= 180 : c[0] >= 180; if (ia) o.push(a); if (ia !== ic) { const f = (180 - a[0]) / (c[0] - a[0]); o.push([180, a[1] + (c[1] - a[1]) * f]); } } return o; };
@@ -78,7 +77,7 @@ await setup();
   globalThis.fetch = async (u) => {
     if (/_land/.test(u)) return FC(B.water.sea.land.map((q) => ({ geometry: { type: 'MultiPolygon', coordinates: teilen(q) }, properties: {} })));
     if (/lakes/.test(u)) return FC(B.water.lakes.map((l) => ({ geometry: { type: 'MultiPolygon', coordinates: teilen(l.rings) }, properties: {} })));
-    return FC(B.water.rivers.map((r) => ({ geometry: { type: 'LineString', coordinates: r.pts.map(([x, y]) => [wrap(x), y]) }, properties: { min_zoom: 3 } })));
+    throw new Error('unbekannte Datei ' + u); // Flüsse werden nicht geladen (test_fluesse.mjs)
   };
   const box = planGeometry(karte(-16.85, 180, 50)).bbox, ne = await fetchNaturalEarth(box, 'ne10', -16.85, 50000);
   ok(ne.sea.land.length >= 3 && ne.sea.land.flat(2).some((c) => c[0] > 180.05) && ne.sea.land.flat(2).every((c) => c[0] > 179 && c[0] < 181), `Natural Earth: beide Hälften im Bereich (${ne.sea.land.length} Stücke)`);
@@ -204,7 +203,8 @@ console.log('4. Große Seen über 60 km');
   await ensureWater(S, p, planGeometry(p)); ok(overpass.length === 1, '… noch einmal ohne neue Abfrage');
   const flach = { kind: 'grid', epsg: 4326, x0: 8, y1: 48.6, dx: 0.02, dy: 0.02, nx: 150, ny: 100, data: Float32Array.from({ length: 15000 }, (_, q) => 400 + 3 * (q % 150)), source: 'test', label: 'Test', credits: ['Test'] };
   const bau = (water) => { const r = buildModel(p, flach, water), o = { back: r.meta.back.join('\n'), lang: r.meta.credits.join('\n'), area: r.meta.waterArea, lakes: r.meta.lakes, flat: r.meta.flatLakes }; freeAll(); return o; };
-  const neu = bau(w), alt = bau({ source: 'ne10', sea: w.sea, lakes: [nah, klein].map((r) => ({ rings: [r], river: false, name: '' })), rivers: [] });
+  // ohne Flüsse: Seit 25.12.2026 stecken die echten in der Seite (hier der Rhein), sie zählten sonst zur Wasserfläche
+  const neu = bau({ ...w, rivers: [] }), alt = bau({ source: 'ne10', sea: w.sea, lakes: [nah, klein].map((r) => ({ rings: [r], river: false, name: '' })), rivers: [] });
   ok(/Natural Earth, © OpenStreetMap-Mitwirkende \(ODbL\),\nopenstreetmap\.org\/copyright/.test(neu.back) && /Große Seen: © OpenStreetMap/.test(neu.lang) && /Natural Earth/.test(neu.lang), 'beide Quellen auf der Rückseite und im Prüfbericht');
   ok(/Gewässer: Natural Earth \(gemeinfrei\)/.test(alt.back) && !/OpenStreetMap/.test(alt.back + alt.lang), 'älterer Auftrag: nur Natural Earth, wie bisher');
   const mm2 = (a) => a * planGeometry(p).scale ** 2, soll = mm2(Math.PI * 20000 * 6000 * 1.00125 - Math.PI * 1500 * 800 + Math.PI * 4000 * 3000 + 2 * Math.SQRT2 * 2000 * 1500);

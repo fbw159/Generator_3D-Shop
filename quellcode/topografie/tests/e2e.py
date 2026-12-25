@@ -4,11 +4,12 @@
 #   1. Kundenversion am Rechner: Startseite, Suche (Breite aus dem Umriss des Treffers), Ausschnitt per Regler
 #      (1 km bis 6.000 km, Rahmen auf der Webkarte verzerrt gezeichnet), Karte ziehen und zoomen, Form, Größe,
 #      Halterung (Kreis nur zum Aufhängen), Beschriftung, Markierung, eigene Strecke (GPX, roter Streifen auf eigener Platte),
-#      3D-Ansicht, Relief-Regler (rechnet neu, Ansicht bleibt), Auftrag abschicken, Auftragspaket und Projektdatei
+#      3D-Ansicht, Relief-Regler (rechnet neu, Ansicht bleibt), Flüsse und Seen aus und an, Auftrag abschicken, Auftragspaket und
+#      Projektdatei
 #   2. Interne Fassung: Auftrag über die Startseite öffnen, Kundenwunsch, Modell ohne neuen Abruf, beide Regler,
 #      gerade Farbgrenzen, Prüfbericht, alle Downloads, Auftrag speichern, Landmassen (Insel), Farbvorlage
 #   3. Kundenversion am Handy (Touch): Karte mit einem Finger ziehen, mit zwei Fingern zoomen, alles tippen,
-#      3D-Ansicht drehen, abschicken; dazu kleines Handy, quer und Tablet
+#      3D-Ansicht drehen, Flüsse ausschalten, abschicken; dazu kleines Handy, quer und Tablet
 #   4. Karten ohne Rahmen, mehrere nebeneinander: Kundenversion am Handy (+ und × antippen, 3D-Ansicht, abschicken, neu laden,
 #      andere Form), interne Fassung (derselbe Auftrag, Karten ändern, Klammern aus, Passprobe, Gewässer in Stücken)
 #   5. Gewässer-Dienste fallen aus: Die Kundenversion rechnet nicht und sagt es, die interne Fassung rechnet
@@ -254,6 +255,25 @@ def kunde_rechner(br, base, z, errors):
     check('mehr als vorgeschlagen' in page.inner_text('#zusammenfassung'), 'Kunde: Fels und Schnee in der Zusammenfassung')
     r2 = r3
 
+    # ---------------------------------------------------------------- Flüsse aus- und wieder einschalten (hier fließt der Inn)
+    w0 = page.evaluate("() => ({ r: window.__kunde.S.built.meta.rivers, l: window.__kunde.S.built.meta.lakes, c: window.__kunde.S.built.meta.riverColor })")
+    check(w0['r'] and not w0['l'] and w0['c']['colored'] >= 60 and page.is_visible('#s-wasser') and page.inner_text('#wasser-titel') == 'Flüsse' and page.is_checked('#w-rivers') and page.is_hidden('label:has(#w-lakes)'),
+          f"Kunde: Schalter „Flüsse“ (nur, was es auf der Karte gibt; der Inn ist zu {w0['c']['colored']} % blau)")
+    page.click('label:has(#w-rivers)')
+    page.wait_for_function('!window.__kunde.S.busy && window.__kunde.S.built && window.__kunde.S.built.meta.rivers === false', timeout=300000)
+    page.wait_for_timeout(600)
+    w1 = page.evaluate("() => ({ p: window.__kunde.S.params.water, b: window.__kunde.S.builtParams.water, i: window.__kunde.S.built.report.issues, phase: window.__kunde.S.phase, stale: window.__kunde.stale() })")
+    check(w1['p']['rivers'] == 'off' and w1['b']['rivers'] == 'off' and w1['p']['lakes'] and not w1['i'] and not w1['stale'] and w1['phase'] == 'ansehen' and not page.is_checked('#w-rivers') and page.is_visible('label:has(#w-rivers)') and abrufe(z) == ab0,
+          'Kunde: Flüsse aus – neu gerechnet, ohne Abruf, der Schalter bleibt da')
+    zus = page.inner_text('#zusammenfassung')
+    check('ohne Flüsse' in zus and 'Marineblau (Schrift, Markierung)' in zus, 'Kunde: „ohne Flüsse“ in der Zusammenfassung, Marineblau nur noch für Schrift und Markierung')
+    page.screenshot(path=f'{OUT}/t07b_kunde_ohne_fluesse.png')
+    page.click('label:has(#w-rivers)')
+    page.wait_for_function('!window.__kunde.S.busy && window.__kunde.S.built && window.__kunde.S.built.meta.rivers === true', timeout=300000)
+    page.wait_for_timeout(600)
+    r2 = page.evaluate("() => ({ m: window.__kunde.S.built.meta })")
+    check('ohne Flüsse' not in page.inner_text('#zusammenfassung') and r2['m']['riverColor'] == w0['c'] and page.evaluate("window.__kunde.S.params.water.rivers") == 'color', 'Kunde: Flüsse wieder an, wie vorher')
+
     # ---------------------------------------------------------------- Auftrag abschicken
     page.fill('#wunsch', 'Bitte als Geschenk verpacken – das Herz genau auf die Hütte.')
     with page.expect_download(timeout=300000) as d:
@@ -289,6 +309,29 @@ def kunde_rechner(br, base, z, errors):
     check(p['shape'] == 'rect' and p['text']['top'] == 'Unsere Nordkette' and p['relief']['adjust'] == 40 and p['mark']['enabled'] and not p['gpx']['enabled'] and [f['color'] for f in p['filaments']][2] == GRAU,
           'Kunde: Nach dem Neuladen steht die Gestaltung wieder da (ohne Strecke, wieder Grau)')
     check(page.evaluate("localStorage.getItem('topografie.params')") is None, 'Kunde: eigener Speicherplatz im Browser (die interne Fassung bleibt unberührt)')
+
+    # ---------------------------------------------------------------- Flüsse und Seen: Achensee und Inn, beide aus; der Stand bleibt
+    page.evaluate("window.__kunde.pick({ lat: 47.43, lon: 11.735, name: 'Achensee, Tirol', short: 'Achensee', bbox: [47.35, 11.62, 47.51, 11.85] })")
+    page.wait_for_timeout(300)
+    page.click('#btn-weiter')
+    page.wait_for_function("window.__kunde.S.phase === 'ansehen' && window.__kunde.S.built && !window.__kunde.S.busy", timeout=300000)
+    page.wait_for_timeout(800)
+    w2 = page.evaluate("() => ({ m: window.__kunde.S.built.meta, i: window.__kunde.S.built.report.issues })")
+    check(w2['m']['rivers'] and w2['m']['lakes'] == 1 and not w2['i'] and page.inner_text('#wasser-titel') == 'Flüsse und Seen' and page.is_visible('label:has(#w-rivers)') and page.is_visible('label:has(#w-lakes)') and 'Meer' not in page.inner_text('#wasser-info'),
+          f"Kunde: am Achensee beide Schalter ({page.inner_text('#wasser-info')})")
+    page.screenshot(path=f'{OUT}/t08b_kunde_achensee.png')
+    page.click('label:has(#w-lakes)')
+    page.wait_for_function('!window.__kunde.S.busy && window.__kunde.S.built && window.__kunde.S.built.meta.lakes === 0', timeout=300000)
+    page.wait_for_timeout(300)
+    check(page.evaluate('window.__kunde.S.built.meta.rivers') and 'ohne Seen' in page.inner_text('#zusammenfassung') and 'Gewässer' in page.inner_text('#zusammenfassung'), 'Kunde: Seen aus, die Flüsse bleiben')
+    page.click('label:has(#w-rivers)')
+    page.wait_for_function('!window.__kunde.S.busy && window.__kunde.S.built && window.__kunde.S.built.meta.rivers === false', timeout=300000)
+    page.wait_for_timeout(600)
+    check('ohne Flüsse und Seen' in page.inner_text('#zusammenfassung') and not page.is_checked('#w-rivers') and not page.is_checked('#w-lakes') and page.is_visible('label:has(#w-lakes)'), 'Kunde: beides aus, beide Schalter bleiben')
+    page.reload()
+    page.wait_for_function('window.__kunde !== undefined', timeout=30000)
+    w3 = page.evaluate('window.__kunde.S.params.water')
+    check(w3['rivers'] == 'off' and w3['lakes'] is False and w3['sea'] is True, f'Kunde: Nach dem Neuladen bleiben die Schalter, wie sie waren ({w3})')
     ctx.close()
     return zk, a, r2['m']
 
@@ -537,6 +580,16 @@ def kunde_handy(br, base, z, errors):
     regler(mp, '#relief', -30)
     mp.wait_for_function('!window.__kunde.S.busy && window.__kunde.S.built && window.__kunde.S.built.meta.relief.adjust === -30', timeout=300000)
     check(abs(mp.evaluate('window.__kunde.S.built.meta.reliefMM') / r['m']['reliefMM'] - 0.7) < 0.06, 'Handy: Relief-Regler −30 % rechnet neu')
+    # Schalter „Flüsse“: ganze Zeile antippbar, die 3D-Ansicht bleibt daneben stehen
+    mp.locator('#s-wasser').scroll_into_view_if_needed()
+    mp.wait_for_timeout(400)
+    sb = mp.locator('label:has(#w-rivers)').bounding_box()
+    check(sb and sb['height'] >= 40 and sb['width'] >= 90 and mp.evaluate('document.documentElement.scrollWidth') <= 390, f"Handy: Schalter „Flüsse“ gut antippbar ({sb['width']:.0f} × {sb['height']:.0f} px)")
+    K.pruefe_layout(mp, 'Handy Reliefkarte Schalter')
+    mp.screenshot(path=f'{OUT}/t23c_handy_schalter.png')
+    mp.tap('label:has(#w-rivers)')
+    mp.wait_for_function('!window.__kunde.S.busy && window.__kunde.S.built && window.__kunde.S.built.meta.rivers === false', timeout=300000)
+    check(not mp.is_checked('#w-rivers') and 'ohne Flüsse' in mp.inner_text('#zusammenfassung'), 'Handy: Flüsse per Tippen aus')
     mp.tap('#wunsch')
     mp.keyboard.type('Bitte gut verpacken.')
     K.fuss_frei(mp, 'Handy Reliefkarte 3D-Ansicht')
@@ -548,8 +601,8 @@ def kunde_handy(br, base, z, errors):
     mp.wait_for_timeout(500)
     mp.screenshot(path=f'{OUT}/t24_handy_fertig.png')
     j = json.loads(zipfile.ZipFile(zh).read('auftrag.json'))
-    check(j['auftrag']['kommentar'] == 'Bitte gut verpacken.' and j['params']['mount']['feet'] and j['params']['relief']['adjust'] == -30 and j['params']['detail'] == 'mid',
-          'Handy: Auftrag vollständig (Wunsch, Standfüße, Regler, Detailgrad wie gerechnet)')
+    check(j['auftrag']['kommentar'] == 'Bitte gut verpacken.' and j['params']['mount']['feet'] and j['params']['relief']['adjust'] == -30 and j['params']['detail'] == 'mid' and j['params']['water']['rivers'] == 'off' and j['params']['water']['lakes'],
+          'Handy: Auftrag vollständig (Wunsch, Standfüße, Regler, Schalter, Detailgrad wie gerechnet)')
     mh = mp.evaluate("() => ({ m: window.__kunde.S.built.meta, swaps: window.__kunde.S.built.report.plates[0].swaps })")
     lies = zipfile.ZipFile(zh).read('LIESMICH.txt').decode('utf-8')
     check('Platte 2 (Standfüße' in lies and 'Standfüße links und rechts' in lies, 'Handy: LIESMICH nennt die Platte mit den Standfüßen')

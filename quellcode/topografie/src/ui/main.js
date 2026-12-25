@@ -102,7 +102,7 @@ function readForm() {
     }
     setPath(p, path, v);
   }
-  // Flüsse: der Schalter „auch oberhalb des Rahmens farbig“ gehört zu „Farbig“
+  // Flüsse: der Schalter „bis zur Quelle farbig“ gehört zu „Farbig“
   if (p.water.rivers === 'color' && $('#rivers-all').checked) p.water.rivers = 'colorAll';
   const km = parseFloat(String($('#gw-km').value).replace(',', '.'));
   if (Number.isFinite(km)) p.groundWidth = Math.min(GROUND_MAX, Math.max(GROUND_MIN, km * 1000));
@@ -141,8 +141,8 @@ function updateVisibility() {
   $('#shift-out').textContent = pct(p.zones.shift);
   zoneControls();
   $('[data-hint="water.rivers"]').textContent = {
-    color: 'In Wasserfarbe, soweit sie nicht höher liegen als der Rahmen; weiter oben eingetieft in Landfarbe (spart Farbwechsel).',
-    colorAll: 'Überall in Wasserfarbe – am Hang ein Farbwechsel je Schicht.',
+    color: 'Blau von der Mündung bis nahe an die Quelle, so weit es sich lohnt – jede Schicht weiter oben kostet einen Farbwechsel.',
+    colorAll: 'Blau bis zur Quelle – am Hang ein Farbwechsel je Schicht.',
     carve: 'Als Rinne in Landfarbe, ohne Farbwechsel.',
     off: 'Flüsse werden nicht gezeichnet.',
   }[p.water.rivers] || '';
@@ -579,7 +579,7 @@ function dataInfo() {
   if (S.dem) out.push(`Höhen: ${S.dem.label || (S.dem.kind === 'tiles' ? `Terrain Tiles, Zoomstufe ${S.dem.z}` : 'geladen')}.`);
   if (S.water && S.water.source) {
     const srv = OVERPASS_SERVERS.find((s) => s.url === S.water.server);
-    out.push(S.water.source === 'osm' ? `Gewässer: OpenStreetMap (${srv ? srv.name.replace(/ \(Standard\)$/, '') : 'Overpass'}), ${fmtNum(S.water.lakes.length)} Seen, ${fmtNum(S.water.rivers.length)} Flussabschnitte.` : `Gewässer: Natural Earth${S.water.lakesFrom ? ', große Seen aus OpenStreetMap' : ''}, ${fmtNum(S.water.lakes.length)} Seen, ${fmtNum(S.water.rivers.length)} Flüsse.`);
+    out.push(S.water.source === 'osm' ? `Gewässer: OpenStreetMap (${srv ? srv.name.replace(/ \(Standard\)$/, '') : 'Overpass'}), ${fmtNum(S.water.lakes.length)} Seen, ${fmtNum(S.water.rivers.length)} ${S.water.rivers.some((r) => r.u) ? 'Flüsse und Kanäle' : 'Flussabschnitte'}.` : `Gewässer: Natural Earth${S.water.lakesFrom ? ', große Seen aus OpenStreetMap' : ''}, ${fmtNum(S.water.lakes.length)} Seen, ${fmtNum(S.water.rivers.length)} Flüsse.`);
   }
   if (S.waterNote) out.push(`Gewässer fehlen (${S.waterNote}).`);
   $('#data-info').textContent = out.join(' ') || 'Noch keine Daten geladen.';
@@ -741,7 +741,9 @@ function extraInfo(m, p) {
   out.push(`Höhenfarben: ${zoneText(m, p)}${z.rock || z.snow ? ` – ${z.band ? `natürliche Übergänge (Grenze ±${fmtNum(z.band, 1)} mm), mehrere Geländefarben in ${z.layers} Schichten` : 'gerade Grenzen'}` : ''}.`);
   out.push(`Aufbau: Sockel bis ${fmtNum(m.heights.sole, 1)} mm, Meeresspiegel bei ${fmtNum(m.heights.base, 1)} mm${m.heights.frame ? `, Rahmen ${fmtNum(m.heights.frame, 1)} mm dick und ${fmtNum(m.frameW, 1)} mm breit` : ''}, höchster Punkt ${fmtNum(m.heights.top, 1)} mm.`);
   if (m.demLabel) out.push(`Höhen: ${m.demLabel}.`);
-  if (m.riverColor) out.push(`Flüsse: ${m.riverColor.colored} % ihrer Fläche in Wasserfarbe (bis zur Rahmenhöhe), der Rest eingetieft in Landfarbe.`);
+  const rc = m.riverColor;
+  if (rc && rc.more == null) out.push(`Flüsse: ${rc.colored} % ihrer Fläche in Wasserfarbe (bis zur Rahmenhöhe), der Rest eingetieft in Landfarbe.`);
+  else if (rc) out.push(`Flüsse: ${rc.colored} % ihrer Länge blau${rc.more ? `, dafür ${rc.more} ${rc.more === 1 ? 'Schicht' : 'Schichten'} mit Wasserfarbe über ${m.heights.frame ? 'dem Rahmen' : 'dem flachen Land'}` : ''}${rc.colored < 100 ? `; weiter oben ${m.source === 'osm' ? 'eingetieft in Landfarbe' : 'entfallen sie'}` : ''}.`);
   if (m.land && m.land.dropped) out.push(`${m.land.dropped} von ${m.land.total} Landmassen ausgeblendet (Meer).`);
   if (m.gpx) out.push(`Strecke: ${fmtNum(m.gpx.distKm, 1)} km${m.gpx.up != null ? `, ${fmtInt(m.gpx.up)} m bergauf, ${fmtInt(m.gpx.down)} m bergab` : ''}${m.gpx.eleFrom === 'gelaende' ? ' (Höhen aus dem Geländemodell)' : ''}.`);
   if (m.insert) out.push(`Strecke zum Einschieben: ${fmtNum(m.insert.size[0])} × ${fmtNum(m.insert.size[1])} mm, bis ${fmtNum(m.insert.height, 1)} mm hoch, ${fmtNum(m.insert.width, 1)} mm breit${m.insert.pieces > 1 ? `, ${m.insert.pieces} Stücke` : ''}; Nut je Seite ${fmtNum(m.insert.play, 2)} mm breiter${m.insert.noses ? `, ${m.insert.noses} Klemmnasen` : ', ohne Klemmnasen (kleben)'}.`);

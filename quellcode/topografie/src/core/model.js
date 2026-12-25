@@ -36,6 +36,7 @@ import { terrainStats, autoRelief, bumpShare, belowSea, BELOW, lavaNear, lavaLin
 import { ZONEN, LOOK, northCap, bands, zoneFeatures, pickZones, mixedLayers } from './zonen.js';
 import { EINLAGE, smoothPath, insertShapes, insertSolid } from './einlage.js';
 import { waveField, LOOK_WAVES } from './wellen.js';
+import { placeRivers, riverWidth, taperContours, layBeds, blueRivers, carveRivers } from './fluss_modell.js';
 import { KLAMMER, POCKET_BASE, SCREW_Y, cleanPlay, clipSpots, hangerSpots, pocketsOf, pocketLevels, pocketsAt, clipSolid, hangerSolid, rowOf } from './klammer.js';
 import { trackStats, statLines } from './gpx.js';
 
@@ -282,7 +283,7 @@ function maskRegion(F, g, tol) {
 /**
  * pIn: Einstellungen (proj.js DEFAULTS), dem: Höhendaten (sampler.js) oder null (flach),
  * water: { source, sea: { coast: [{nodes, pts}] } | { land: [[ring, …], …] } | null,
- *          lakes: [{ rings, river }], rivers: [{ pts, w }] } (alle Punkte [lon, lat]),
+ *          lakes: [{ rings, river }], rivers: [{ pts, u, end, sea, arm, k }] (fluesse.js; ältere Aufträge: { pts, w }) } (alle Punkte [lon, lat]),
  * track: Strecke aus gpx.js oder null, opts: { analyse: nur die Landmassen bestimmen }.
  * Rückgabe wie die Stadtkarte: { plates, assembled, meta, warnings, params, plan }.
  */
@@ -417,16 +418,21 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
       lakes.push({ cs, river: !!lk.river, name: lk.name || '', osm: water.source === 'osm' || !!lk.osm });
     }
   }
-  let riverCS = G.empty2();
+  let riverCS = G.empty2(), flow = null; // flow: Flüsse mit Strecke seit der Quelle (fluss_modell.js)
   if (p.water.rivers !== 'off' && (water.rivers || []).length) {
-    const lines = [];
+    const lines = [], own = water.rivers.filter((rv) => rv.u);
+    if (own.length) {
+      flow = placeRivers(own.map((rv) => ({ ...rv, pts: rv.pts.map(([lon, lat]) => [nearLon(lon, p.center.lon), lat]) })), { toMM: (lon, lat) => proj.toMM(lat, lon), box, g, elev, scale, free: water.source !== 'osm' });
+      for (const r of flow) r.w = r.u.map((u) => riverWidth(u, p.water.riverWidth, r.k));
+    }
     for (const rv of water.rivers) {
+      if (rv.u) continue;
       if (!boxesHit(ringBoxLL(rv.pts), clipLL)) continue;
       const pts = simplifyLine(rv.pts.map(([lon, lat]) => proj.toMM(lat, lon)), tol);
       if (pts.length < 2) continue;
       lines.push({ pts, w: Math.max(0.6, p.water.riverWidth * (rv.w || 1)) });
     }
-    if (lines.length) riverCS = G.diff2(G.inter2(G.poly2(strokeContours(lines), 'NonZero'), boxCS), seaCS);
+    if (lines.length || (flow && flow.length)) riverCS = G.diff2(G.inter2(G.poly2(strokeContours(lines, flow ? taperContours(flow) : []), 'NonZero'), boxCS), seaCS);
   }
 
   // Knotenmasken: 1 Meer, 2 Fluss, 3+k See k
@@ -602,13 +608,32 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     const zl = Math.max(base, base + LIFT + (Math.max(lo, P10) - lo) * k - DW);
     // kleine Bergseen (dem.look, ältere Aufträge: nein): eingetieft in Landfarbe, wie die Flüsse oberhalb des Rahmens
     lk.plain = look && !p.water.smallLakes && zl > (p.frame.enabled ? Zf : base + LIFT + 2) && lk.nodes.length * c * c < LAKE_BLUE;
+    lk.z = zl;
     for (const q of lk.nodes) Z[q] = flat ? zl : Math.max(base, Z[q] - DW);
     lakeInfo.push({ flat, level: P10 });
   });
+  // Flüsse mit Strecke seit der Quelle: Betten, die zur Mündung hin fallen; blau bis zu einer Höhe, die sich lohnt (fluss_modell.js).
+  // Auf großen Karten (Natural Earth) beginnt ein Fluss dort, wo er blau wird; sonst ist er weiter oben eingetieft in Landfarbe.
+  let blue = null;
+  if (flow) {
+    for (let q = 0; q < N; q++) if (label[q] === 1) Z[q] = zSea;
+    layBeds(flow, Z, g, { label, inside, base, DW });
+    if (p.water.rivers === 'color') {
+      blue = blueRivers(flow, p.frame.enabled ? Zf : base + LIFT + 2);
+      for (const lk of lakes) if (lk.plain && blue.lines.length && lk.z <= blue.z + 1e-6) lk.plain = false; // in diesen Schichten liegt ohnehin Blau
+      if (water.source !== 'osm' && p.slots.water !== p.slots.land) {
+        flow = blue.lines;
+        riverCS = flow.length ? G.inter2(riverCS, G.poly2(taperContours(flow), 'NonZero')) : G.empty2();
+        riverMask.fill(0);
+        if (!riverCS.isEmpty()) rasterize(riverCS.toPolygons(), g, riverMask, 1);
+      }
+    }
+  }
   for (let q = 0; q < N; q++) {
     if (label[q] === 1) Z[q] = zSea;
     else if (riverMask[q] && label[q] === 0) Z[q] = Math.max(base, Z[q] - DW);
   }
+  if (flow) carveRivers(flow, Z, g, { label, base, DW });
 
   // Wellen auf großen, ebenen Wasserflächen (wellen.js; dem.look, ältere Aufträge: nein). Z bleibt der ruhige Wasserspiegel –
   // danach richten sich Ufer, Farbgrenzen, Markierung und Strecke –, Zw ist die Oberfläche, die gedruckt wird.
@@ -708,7 +733,10 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     const flatCS = G.inter2(G.union2([seaCS, ...lakes.filter((l) => l.flat && !l.plain).map((l) => l.cs)]), calm);
     const list = [flatCS, ...lakes.filter((l) => !l.flat && !l.plain).map((l) => l.cs)];
     if (p.water.rivers === 'colorAll') list.push(riverCS);
-    else if (p.water.rivers === 'color' && !riverCS.isEmpty()) {
+    else if (blue) {
+      if (blue.lines.length) list.push(water.source === 'osm' ? G.inter2(riverCS, G.poly2(taperContours(blue.lines), 'NonZero')) : riverCS);
+      riverNote = { colored: Math.round(100 * blue.colored), more: Math.round((blue.z - (p.frame.enabled ? Zf : base + LIFT + 2)) / 0.2) };
+    } else if (p.water.rivers === 'color' && !riverCS.isEmpty()) {
       // Flüsse farbig, soweit sie nicht höher liegen als der Rahmen (dort liegen ohnehin zwei Farben je Schicht);
       // weiter oben bleiben sie eingetieft in Landfarbe – sonst kostet jede Schicht bis zur Quelle einen Farbwechsel
       const zMax = p.frame.enabled ? Zf : base + LIFT + 2;
@@ -1145,8 +1173,11 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     const nWater = colorWater && waterOwn && !waterCS.isEmpty() ? lay.reduce((n, sl, i) => n + (i >= i0 && sl.includes(p.slots.water) ? 1 : 0), 0) : 0;
     const why = [], tips = [];
     if (cards.some((q) => q.parts.some((o) => /track/.test(o.key))) && p.gpx.style === 'color' && p.slots.track !== p.slots.land) { why.push('die farbige Strecke'); tips.push('Strecke eingetieft oder in Landfarbe'); }
-    if (p.water.rivers === 'colorAll' && !riverCS.isEmpty() && colorWater) { why.push('Flüsse bis zur Quelle farbig'); tips.push('Flüsse nur bis zur Rahmenhöhe farbig'); }
-    else if (nWater >= 8) { why.push(`Seen in vielen Höhen (Wasserfarbe in ${nWater} Schichten über dem Rahmen)`); tips.push('Seen aus'); }
+    if (p.water.rivers === 'colorAll' && !riverCS.isEmpty() && colorWater) { why.push('Flüsse bis zur Quelle farbig'); tips.push(flow ? 'Flüsse nicht bis zur Quelle farbig' : 'Flüsse nur bis zur Rahmenhöhe farbig'); }
+    else if (nWater >= 8) {
+      const river = riverNote && riverNote.more >= nWater; // so weit gehen schon die Flüsse nach oben
+      why.push(`${river ? 'Flüsse' : 'Seen'} in vielen Höhen (Wasserfarbe in ${nWater} Schichten über dem Rahmen)`); tips.push(river ? 'Flüsse eingetieft' : 'Seen aus');
+    }
     if (zoneInfo.band > 0 && zoneInfo.layers > 2) { why.push('natürliche Übergänge'); tips.push(look ? 'Übergang weniger verzahnt' : 'Übergänge „gerade“'); }
     tips.push('Relief flacher');
     warnings.push(`${multi ? `${most.name}: ` : ''}${sw0.swaps} Farbwechsel (${look ? 'laut Slicer je rund 2½ Minuten' : `je etwa ${SWAP_SECONDS} s`} und etwas Spülmaterial)${why.length ? ` – vor allem durch ${why.join(', ')}` : ''}. Weniger Wechsel: ${tips.join(', ')}.`);

@@ -8,6 +8,7 @@ import { deflateSync, inflateSync } from 'fflate';
 import { planGeometry, withDefaults, makeProjection, nearLon, isMulti, VERSION, OFFICIAL_MAX_M, LAKES_MAX_M, GROUND_MIN, GROUND_MAX } from '../core/proj.js';
 import { fetchDem, chooseZoom, buildQuery, buildLakeQuery, buildCoastQuery, gridBoxes, mergeAnswers, fetchOverpass, parseWater, splitDateline, joinWater, lakeArea, mergeLakes, fetchNaturalEarth, minPerimeter } from '../core/data.js';
 import { makeSampler } from '../core/sampler.js';
+import { osmRivers } from '../core/fluesse.js';
 import { RELIEF } from '../core/relief.js';
 import { LOOK_WAVES } from '../core/wellen.js';
 import { dropField, cleanFields } from '../core/felder.js';
@@ -341,9 +342,9 @@ export async function ensureWater(S, p, plan, signal, busy = noop, server = null
       parts.push({ water: parseWater(mergeAnswers(answers)), shift });
     }
     const pw = joinWater(parts);
-    w = { source: 'osm', bbox, minPerim, streams: !!p.water.streams, sea: pw.coast.length ? { coast: pw.coast } : null, lakes: pw.lakes, rivers: pw.rivers, server: res.server, bytes, fetched: new Date().toISOString() };
+    w = { source: 'osm', bbox, minPerim, streams: !!p.water.streams, sea: pw.coast.length ? { coast: pw.coast } : null, lakes: pw.lakes, rivers: osmRivers(pw.rivers, bbox, p.groundWidth), server: res.server, bytes, fetched: new Date().toISOString() };
   } else {
-    const ne = await fetchNaturalEarth(bbox, plan.source, p.center.lat, p.groundWidth, { signal, busy: (t, art) => busy(t, 0.24, art) });
+    const ne = await fetchNaturalEarth(bbox, plan.source, p.center.lat, p.groundWidth, { view: plan.bbox, signal, busy: (t, art) => busy(t, 0.24, art) });
     w = { source: plan.source, bbox, groundW: p.groundWidth, sea: ne.sea, lakes: ne.lakes, rivers: ne.rivers, fetched: new Date().toISOString() };
     // Große Seen (ab BIG_LAKE auf der Karte) mit genauem Ufer; klappt das nicht, bleiben die aus Natural Earth
     if (p.water.lakes && p.groundWidth <= LAKES_MAX_M && w.lakes.some((l) => lakeArea(l) * plan.scale ** 2 >= BIG_LAKE)) {

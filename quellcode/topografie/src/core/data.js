@@ -3,6 +3,8 @@
 // Aus Lennarts Topografie-Generator 4.0 (data.js); Gipfel, Orte und Skilifte gibt es hier nicht mehr.
 import { OVERPASS_SERVERS, askOverpass, sleep } from '../../../stadtkarte/src/core/osm.js';
 import { decodeTerrarium, repairTiles } from '../../../stadtkarte/src/core/terrain.js';
+import { unpackRivers, pickRivers, bins, toSeg, at } from './fluesse.js';
+import { FLUESSE } from './fluss_daten.js';
 
 const D2R = Math.PI / 180;
 export const TERRAIN_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
@@ -292,6 +294,9 @@ export function assembleRings(segs) {
 
 const geomPts = (g) => (g || []).filter(Boolean).map((p) => [p.lon, p.lat]);
 
+/** Verrohrt oder im Stollen (dieselbe Regel wie in der Stadtkarte, features.js) */
+const underground = (t) => !!(t.tunnel && t.tunnel !== 'no') || t.covered === 'yes' || t.location === 'underground';
+
 /** Overpass-JSON -> Gewässer { lakes: [{ rings, river, name }], rivers: [{ pts, w }], coast: [{ nodes, pts }] } */
 export function parseWater(j) {
   const lakes = [], rivers = [], coast = [];
@@ -308,9 +313,8 @@ export function parseWater(j) {
         lakes.push({ rings: [pts.slice(0, -1)], river: isRiver, name: t.name || '' });
         continue;
       }
-      if (t.waterway === 'river') rivers.push({ pts, w: 1.0, name: t.name || '' });
-      else if (t.waterway === 'canal') rivers.push({ pts, w: 0.8, name: t.name || '' });
-      else if (t.waterway === 'stream') rivers.push({ pts, w: 0.6, name: t.name || '' });
+      const w = { river: 1.0, canal: 0.8, stream: 0.6 }[t.waterway];
+      if (w) rivers.push({ pts, w, name: t.name || '', ...(underground(t) ? { under: true } : {}) });
     } else if (el.type === 'relation') {
       const outer = [], inner = [];
       for (const m of el.members || []) {
@@ -371,7 +375,24 @@ export function equivZoom(lat, groundWidth) {
   return Math.log2((40075016 * Math.cos(lat * D2R)) / groundWidth) + 1;
 }
 
-/** Natural-Earth-Gewässer im Bereich bbox [s, w, n, e]. res: 'ne10' | 'ne50'. */
+let netz = null;
+/**
+ * Flüsse für große Karten aus dem fertigen Netz (fluss_daten.js, stammt aus Natural Earth). box: Bereich der Daten, view: Bereich der
+ * Karte, sea: Landflächen – die der ganz großen Karten sind gröber, dort reicht die Mündung bis an deren Küste.
+ */
+function worldRivers(box, groundWidth, view, shifts, sea) {
+  netz = netz || unpackRivers(FLUESSE);
+  const net = shifts.length < 2 ? netz : netz.flatMap((r) => shifts.map((sh) => (sh ? { ...r, pts: r.pts.map(([x, y]) => [x + sh, y]), box: [r.box[0] + sh, r.box[1], r.box[2] + sh, r.box[3]] } : r)));
+  const out = pickRivers(net, box, groundWidth, view), ends = out.filter((r) => r.sea);
+  if (sea && ends.length) {
+    const P = ends.map((r) => r.pts[r.pts.length - 1]), best = P.map(() => null), near = bins(P, 0.5);
+    for (const poly of sea.land) for (const r of poly) for (let s = 0, m = r.length; s < m; s++) near(r[s], r[(s + 1) % m], 100, (k) => { const [d, t] = toSeg(P[k], r[s], r[(s + 1) % m]); if (!best[k] || d < best[k][0]) best[k] = [d, at(r[s], r[(s + 1) % m], t)]; });
+    ends.forEach((r, k) => { if (!best[k] || best[k][0] > 100 || best[k][0] < 0.2) return; r.pts.push(best[k][1]); r.u.push(+(r.u[r.u.length - 1] + (best[k][0] * 1000) / groundWidth).toFixed(4)); });
+  }
+  return out;
+}
+
+/** Natural-Earth-Gewässer im Bereich bbox [s, w, n, e]. res: 'ne10' | 'ne50'. opt.view: Bereich der Karte (danach richtet sich die Auswahl der Flüsse). */
 export async function fetchNaturalEarth(bbox, res, lat, groundWidth, opt = {}) {
   const sfx = res === 'ne10' ? '10m' : '50m';
   const padLon = (bbox[3] - bbox[1]) * 0.1, padLat = (bbox[2] - bbox[0]) * 0.1;
@@ -382,9 +403,9 @@ export async function fetchNaturalEarth(bbox, res, lat, groundWidth, opt = {}) {
   const moved = (coords, sh) => (!sh ? coords : typeof coords[0] === 'number' ? [coords[0] + sh, coords[1]] : coords.map((c) => moved(c, sh)));
   const each = (features, fn) => { for (const sh of shifts) for (const f of features) { if (!f.geometry) continue; const g = sh ? { ...f.geometry, coordinates: moved(f.geometry.coordinates, sh) } : f.geometry; if (inB(featBox(g))) fn(g, f.properties || {}); } };
   const zEq = equivZoom(lat, groundWidth);
-  const names = { land: `ne_${sfx}_land`, lakes: [`ne_${sfx}_lakes`], rivers: [`ne_${sfx}_rivers_lake_centerlines`] };
+  const names = { land: `ne_${sfx}_land`, lakes: [`ne_${sfx}_lakes`] };
   const europe = B[0] < 45 && B[2] > -25 && B[1] < 72 && B[3] > 34;
-  if (res === 'ne10' && europe) { names.lakes.push('ne_10m_lakes_europe'); names.rivers.push('ne_10m_rivers_europe'); }
+  if (res === 'ne10' && europe) names.lakes.push('ne_10m_lakes_europe');
   const out = { sea: null, lakes: [], rivers: [] };
   if (opt.sea !== false) {
     const land = await loadNE(names.land, opt);
@@ -405,18 +426,6 @@ export async function fetchNaturalEarth(bbox, res, lat, groundWidth, opt = {}) {
       });
     }
   }
-  if (opt.rivers !== false) {
-    for (const nm of names.rivers) {
-      const j = await loadNE(nm, opt);
-      each(j.features, (g, pr) => {
-        const mz = pr.min_zoom != null ? pr.min_zoom : 6;
-        if (mz > zEq + 0.5) return;
-        if (/Intermittent/i.test(pr.featurecla || '')) return;
-        const w = 1 + 0.15 * Math.max(0, Math.min(4, zEq - mz));
-        const list = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
-        for (const line of list) if (line.length >= 2) out.rivers.push({ pts: line, w, name: pr.name_de || pr.name || '' });
-      });
-    }
-  }
+  if (opt.rivers !== false) out.rivers = worldRivers([B[1], B[0], B[3], B[2]], groundWidth, opt.view || bbox, shifts, out.sea);
   return out;
 }

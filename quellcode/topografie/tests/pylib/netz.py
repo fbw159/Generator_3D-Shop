@@ -5,7 +5,7 @@
 # als die Terrain Tiles – daran sieht ein Test, woher die Höhen kommen. In Tirol, Schottland und auf den Lofoten nennt das
 # Verzeichnis ein Laserscan-Modell, sonst nur das weltweite GLO-30.
 # Amtliche Höhendienste antworten mit „nicht da“ (dann nimmt der Generator Mapterhorn oder die Terrain Tiles).
-import base64, functools, gzip, http.server, io, json, math, os, re, socketserver, struct, threading
+import base64, functools, gzip, http.server, io, json, math, os, re, socketserver, struct, threading, urllib.parse
 import numpy as np
 from PIL import Image
 
@@ -71,7 +71,7 @@ def _weg(i, tags, pts):
     return {"type": "way", "id": i, "tags": tags, "nodes": list(range(i * 100, i * 100 + len(pts))), "geometry": [{"lat": a, "lon": b} for a, b in pts]}
 
 
-INN = [(47.300, 11.050), (47.307, 11.072), (47.290, 11.150), (47.274, 11.239), (47.262, 11.320), (47.269, 11.404), (47.276, 11.460), (47.283, 11.517),
+INN = [(47.300, 11.050), (47.307, 11.072), (47.290, 11.150), (47.274, 11.239), (47.262, 11.320), (47.269, 11.404), (47.270375, 11.415), (47.276, 11.460), (47.283, 11.517),
        (47.293, 11.593), (47.318, 11.650), (47.350, 11.700), (47.391, 11.772), (47.420, 11.830), (47.444, 11.881), (47.460, 11.950)]
 SILL = [(47.130, 11.452), (47.160, 11.440), (47.200, 11.418), (47.235, 11.405), (47.262, 11.402), (47.269, 11.404)]
 ACHENSEE = [(47.4950, 11.7050), (47.4788, 11.7030), (47.4638, 11.7050), (47.4488, 11.7030), (47.4400, 11.7060), (47.4330, 11.7110), (47.4275, 11.7250), (47.4290, 11.7300),
@@ -80,12 +80,13 @@ OVERPASS = {"version": 0.6, "osm3s": {"timestamp_osm_base": "2026-12-20T00:00:00
     _weg(1, {"natural": "water", "name": "Achensee"}, ACHENSEE),
     _weg(2, {"waterway": "river", "name": "Inn"}, INN),
     _weg(3, {"waterway": "river", "name": "Sill"}, SILL),
-    _weg(4, {"waterway": "stream", "name": "Bach"}, [(47.330, 11.430), (47.300, 11.420), (47.276, 11.415)]),
+    _weg(4, {"waterway": "stream", "name": "Bach"}, [(47.330, 11.430), (47.300, 11.420), (47.276, 11.415), (47.270375, 11.415)]),
 ]}
+OHNE_BAECHE = {**OVERPASS, "elements": [w for w in OVERPASS["elements"] if w["tags"].get("waterway") != "stream"]}
 
 
 def natural_earth(name):
-    """Kleine Nachbildungen der Natural-Earth-Dateien: Festland östlich von 3° O und nördlich von 44° N, eine Insel, ein See, ein Fluss."""
+    """Kleine Nachbildungen der Natural-Earth-Dateien: Festland östlich von 3° O und nördlich von 44° N, eine Insel, ein See. Die Flüsse stecken in der Seite."""
     if '_land' in name:
         land = [[[3, 44], [40, 44], [40, 72], [3, 72], [3, 44]]]
         insel = [[[0.6, 49.0], [1.6, 49.0], [1.6, 49.8], [0.6, 49.8], [0.6, 49.0]]]
@@ -94,9 +95,6 @@ def natural_earth(name):
     if '_lakes' in name:
         return {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": "Bodensee", "min_zoom": 3},
                 "geometry": {"type": "Polygon", "coordinates": [[[9.0, 47.5], [9.7, 47.5], [9.7, 47.7], [9.0, 47.7], [9.0, 47.5]]]}}]}
-    if '_rivers' in name:
-        return {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": "Donau", "min_zoom": 3, "featurecla": "River"},
-                "geometry": {"type": "LineString", "coordinates": [[8.5, 48.0], [10.0, 48.4], [12.0, 48.9], [13.5, 48.6], [16.4, 48.2]]}}]}
     return {"type": "FeatureCollection", "features": []}
 
 
@@ -231,7 +229,7 @@ def routen(ctx, base, zaehler=None, gewaesser=True, kacheln=True, zustand=None):
             z.add('overpass')
             if not gewaesser:
                 return r.fulfill(status=504, body='<html>Gateway Timeout</html>', headers=cors)
-            return r.fulfill(**js(OVERPASS))
+            return r.fulfill(**js(OVERPASS if '"waterway"="stream"' in urllib.parse.unquote(r.request.post_data or u) else OHNE_BAECHE))
         if 'natural-earth' in u or 'natural_earth' in u or 'naturalearth' in u or u.endswith('.geojson'):
             z.add('naturalearth')
             if not gewaesser:

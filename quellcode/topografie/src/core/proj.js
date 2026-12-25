@@ -107,8 +107,9 @@ export const DEFAULTS = {
   // Seit 24.12.2026 (zonen.js, dem.look) gelten statt natural: blend – Übergang 0 (gerade) … 50 (Standard) … 100 (stark
   // verzahnt); rockAt, snowAt – von Hand gesetzte Grenzen in m (null: Automatik, verschoben um shift).
   zones: { rock: true, snow: true, shift: 0, natural: true, blend: 50, rockAt: null, snowAt: null },
-  // rivers: color (farbig, soweit sie nicht höher liegen als der Rahmen – darüber nur eingetieft: jede Schicht mit
-  // Wasserfarbe kostet einen Farbwechsel) | colorAll (überall farbig) | carve (nur eingetieft) | off
+  // rivers: color (von der Mündung aus farbig, so weit es sich lohnt – jede Schicht mit Wasserfarbe kostet einen Farbwechsel;
+  // fluss_modell.js; ältere Aufträge: bis zur Rahmenhöhe) | colorAll (überall farbig) | carve (nur eingetieft) | off
+  // riverWidth: mittlere Breite (mm), an der Quelle 0,6-mal, an der Mündung großer Flüsse 1,2-mal so breit
   // smallLakes: auch kleine Seen oberhalb des Rahmens blau (seit 24.12.2026 sonst eingetieft in Landfarbe)
   // waves: Wellen auf großen Wasserflächen (wellen.js); null: ja, außer bei Aufträgen von früher (dem.look)
   water: { sea: true, lakes: true, rivers: 'color', riverWidth: 1.0, streams: false, smallLakes: false, waves: null },
