@@ -4,8 +4,10 @@
 //    placeRivers rückt ihn zur Talsohle, Nebenflüsse enden danach wieder an ihrem Hauptfluss.
 //  - Gefälle: Das Flussbett fällt von der Quelle zur Mündung. Buckel in den Höhendaten (enge Schluchten, Brücken, Wald) werden
 //    durchschnitten; daneben steigt das Ufer schräg an, damit keine Schlitze entstehen.
+//  - Mündung: Trichter und Fjorde, die für das Meer auf der Karte zu schmal sind, führt der Fluss als Linie weiter (reachSea).
 //  - Farbe: Ein Fluss wird an genau einer Stelle blau und bleibt es bis zur Mündung; dort beginnt das Blau als schmale Spitze.
 import { gaussBlur, simplifyLine } from './raster.js';
+import { Heap } from './fluesse.js';
 
 export const FLUSS = {
   THIN: 0.6, // Breite an der Quelle (Anteil der eingestellten Flussbreite) …
@@ -17,6 +19,8 @@ export const FLUSS = {
   ROUND: 4, // Ecken der Linien werden abgerundet, höchstens so weit (mm) neben der Ecke beginnend
   VALLEY: 20, // so viel tiefer (m) muss es daneben sein, damit sich das Rücken lohnt
   JOIN: 1.2, // so nah (mm) endet ein Nebenfluss an seinem Hauptfluss
+  INLET: 45, // so lang (mm) führt ein Fluss höchstens durch einen schmalen Trichter oder Fjord zum Meer …
+  SHORE: 8, // … und so weit geradeaus, wenn die Kartendaten dort kein Wasser haben
   CUT: 2.5, // tiefer schneidet sich ein Fluss nicht ein (mm)
   BANK: 1.6, // Ufer: höchstens so steil (mm Höhe je mm Breite)
   HUMP: 1.2, // Buckel in den Höhendaten zählen beim Gefälle höchstens so hoch (mm)
@@ -98,7 +102,7 @@ function toValley(P, H, g, R, step, last) {
 /**
  * Flüsse auf die Karte legen. rivers: [{ pts [lon, lat], u, end, arm, k }], toMM(lon, lat) → [x, y], box: Bereich in mm, der gebraucht wird,
  * g: Raster, elev: Höhen (m), scale: mm je Meter, free: Die Linien sind nur ungefähr (Natural Earth) und dürfen zur Talsohle rücken.
- * Rückgabe: [{ pts (mm, alle ds mm ein Punkt), u, k, end, arm }] in derselben Reihenfolge (die längsten zuerst).
+ * Rückgabe: [{ pts (mm, alle ds mm ein Punkt), u, k, end, sea, arm }] in derselben Reihenfolge (die längsten zuerst).
  */
 export function placeRivers(rivers, { toMM, box, g, elev, scale, free }) {
   const ds = Math.max(0.35, 0.9 * g.c), R = free ? Math.min(FLUSS.REACH_MM, FLUSS.REACH * scale) : 0, move = R >= 1.2 * g.c, out = [], m = 4 + R;
@@ -138,9 +142,65 @@ export function placeRivers(rivers, { toMM, box, g, elev, scale, free }) {
     if (start && Math.hypot(start[0] - P[0][0], start[1] - P[0][1]) > 0.05) { P.unshift(start); U.unshift(U[0]); }
     const r = out.length, [Q, V] = resample(raw, ru, ds);
     Q.forEach((p, i) => { const k = key(p[0], p[1]), e = [r, V[i], p[0], p[1]]; if (near.has(k)) near.get(k).push(e); else near.set(k, [e]); });
-    out.push({ pts: P, u: U, k: rv.k || 0, end: !!rv.end, arm: !!rv.arm });
+    out.push({ pts: P, u: U, k: rv.k || 0, end: done, sea: !!rv.sea && done, arm: !!rv.arm });
   }
   return out;
+}
+
+/**
+ * Mündungstrichter und Fjorde, die schmaler sind als das schmalste Meer auf der Karte, fallen dort weg. Der Fluss läuft dann als Linie
+ * weiter, bis das Meer zu sehen ist – sonst hörte er mitten im Land auf (die Elbe in Hamburg, die Warnow in Rostock). sea: Meer, wie es
+ * gedruckt wird (Raster, 1), wetOf(): Meer samt aller schmalen Stellen (2: im Wasser, 1: gleich daneben), span: Kartenbreite (mm).
+ * Verlängert pts und u der Flüsse. Rückgabe: so viele waren es.
+ */
+export function reachSea(lines, { sea, wetOf, g, span }) {
+  const { nx, ny, c, x0, y0 } = g, at = (q) => [x0 + (q % nx) * c, y0 + Math.floor(q / nx) * c];
+  /** Zellen um p, höchstens R Zellen weit: fn(Zelle, Abstand in mm) */
+  const around = (p, R, fn) => { const u = (p[0] - x0) / c, v = (p[1] - y0) / c; for (let j = Math.max(0, Math.ceil(v - R)); j <= Math.min(ny - 1, Math.floor(v + R)); j++) for (let i = Math.max(0, Math.ceil(u - R)); i <= Math.min(nx - 1, Math.floor(u + R)); i++) fn(j * nx + i, Math.hypot(i - u, j - v) * c); };
+  let wet = null, n = 0;
+  for (const r of lines) {
+    if (!r.end) continue;
+    const p = r.pts[r.pts.length - 1];
+    if (p[0] < x0 || p[1] < y0 || p[0] > x0 + (nx - 1) * c || p[1] > y0 + (ny - 1) * c) continue;
+    let there = false;
+    around(p, 1.2, (q) => { if (sea[q] === 1) there = true; });
+    if (there) continue;
+    wet = wet || wetOf();
+    let start = -1, best = Infinity, goal = -1;
+    around(p, 3, (q, d) => { if (wet[q] && d < best) { best = d; start = q; } });
+    let path = null;
+    if (start >= 0) {
+      const dist = new Map([[start, 0]]), from = new Map(), H = new Heap();
+      H.push([0, start]);
+      while (H.size) {
+        const [d, q] = H.pop();
+        if (d > dist.get(q)) continue;
+        if (d > FLUSS.INLET) break;
+        if (sea[q] === 1) { goal = q; break; }
+        const i = q % nx, j = Math.floor(q / nx);
+        for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+          if ((!a && !b) || i + a < 0 || j + b < 0 || i + a >= nx || j + b >= ny) continue;
+          const k = q + b * nx + a;
+          if (!wet[k]) continue;
+          const v = d + c * Math.hypot(a, b) * (wet[k] === 2 ? 1 : 2);
+          if (!(dist.get(k) <= v)) { dist.set(k, v); from.set(k, q); H.push([v, k]); }
+        }
+      }
+      if (goal >= 0) { path = []; for (let q = goal; q !== undefined; q = from.get(q)) path.push(at(q)); path.reverse(); }
+    }
+    if (!path && r.sea) { // die Küste der ganz großen Karten ist gröber als das Flussnetz
+      best = FLUSS.SHORE;
+      around(p, FLUSS.SHORE / c, (q, d) => { if (sea[q] === 1 && d < best) { best = d; goal = q; } });
+      if (goal >= 0) { const e = at(goal), m = Math.max(1, Math.round(best / c)); path = Array.from({ length: m }, (_, k) => [p[0] + ((e[0] - p[0]) * (k + 1)) / m, p[1] + ((e[1] - p[1]) * (k + 1)) / m]); }
+    }
+    if (!path) continue;
+    n++;
+    let P = [p, ...path];
+    for (let pass = 0; pass < 4; pass++) P = P.map((q, i) => (i && i < P.length - 1 ? [(P[i - 1][0] + 2 * q[0] + P[i + 1][0]) / 4, (P[i - 1][1] + 2 * q[1] + P[i + 1][1]) / 4] : q));
+    r.pts = r.pts.slice(); r.u = r.u.slice();
+    for (let i = 1; i < P.length; i++) { r.pts.push(P[i]); r.u.push(r.u[r.u.length - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) / span); }
+  }
+  return n;
 }
 
 /** Umrisse von Linien, deren Breite sich ändert: [{ pts, w: [Breite je Punkt] }] → Konturen (alle mit derselben Drehrichtung). */
@@ -224,16 +284,26 @@ export function blueRivers(lines, z0) {
   for (const r of lines) for (let i = 1; i < r.pts.length; i++) { const d = step(r, i), k = Math.max(0, Math.ceil((r.bed[i] - z0) / 0.2 - 1e-6)); all += d; if (k <= FLUSS.MORE) layers[k] += d; }
   const [min, share, max] = FLUSS.PRICE, price = Math.min(max, Math.max(min, share * all));
   for (let k = 1, sum = 0, best = 0; k <= FLUSS.MORE; k++) { sum += layers[k] - price; if (sum > best) { best = sum; zMax = z0 + 0.2 * k; } }
-  for (const r of lines) {
-    const n = r.pts.length;
-    let s = 0;
-    while (s < n && r.bed[s] > zMax + 1e-6) s++;
-    if (n - s < 2) continue;
-    for (let i = s + 1; i < n; i++) blue += step(r, i);
-    if (!s) { out.push(r); continue; }
-    let len = 0;
-    const w = r.w.slice(s).map((v, k) => { if (k) len += Math.hypot(r.pts[s + k][0] - r.pts[s + k - 1][0], r.pts[s + k][1] - r.pts[s + k - 1][1]); return Math.min(v, FLUSS.MIN + ((v - FLUSS.MIN) * len) / FLUSS.TIP); });
-    out.push({ ...r, pts: r.pts.slice(s), u: r.u.slice(s), w, bed: r.bed.slice(s), z: r.z.slice(s), cut: r.cut.slice(s), land: r.land.slice(s) });
+  const first = lines.map((r) => { let s = 0; while (s < r.pts.length && r.bed[s] > zMax + 1e-6) s++; return s; });
+  // Mündet ein blauer Fluss in einen, der dort noch nicht blau ist, beginnt dessen Blau schon da – sonst hörte der Nebenfluss im Land auf
+  const J = FLUSS.JOIN, key = (x, y) => Math.floor(x / J) * 100003 + Math.floor(y / J), grey = new Map();
+  lines.forEach((r, k) => { for (let i = 0; i < first[k]; i++) { const q = key(...r.pts[i]); if (grey.has(q)) grey.get(q).push([k, i]); else grey.set(q, [[k, i]]); } });
+  for (let again = grey.size > 0; again;) {
+    again = false;
+    lines.forEach((r, k) => {
+      if (!r.end || first[k] > r.pts.length - 2) return;
+      const e = r.pts[r.pts.length - 1];
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [m, i] of grey.get(key(e[0] + a * J, e[1] + b * J)) || []) if (m !== k && i < first[m] && Math.hypot(lines[m].pts[i][0] - e[0], lines[m].pts[i][1] - e[1]) < J / 2) { first[m] = i; again = true; }
+    });
   }
+  lines.forEach((r, k) => {
+    const n = r.pts.length, s = first[k];
+    if (n - s < 2) return;
+    for (let i = s + 1; i < n; i++) blue += step(r, i);
+    if (!s) { out.push(r); return; }
+    let len = 0;
+    const w = r.w.slice(s).map((v, i) => { if (i) len += Math.hypot(r.pts[s + i][0] - r.pts[s + i - 1][0], r.pts[s + i][1] - r.pts[s + i - 1][1]); return Math.min(v, FLUSS.MIN + ((v - FLUSS.MIN) * len) / FLUSS.TIP); });
+    out.push({ ...r, pts: r.pts.slice(s), u: r.u.slice(s), w, bed: r.bed.slice(s), z: r.z.slice(s), cut: r.cut.slice(s), land: r.land.slice(s) });
+  });
   return { lines: out, z: zMax, colored: all > 0 ? blue / all : 1 };
 }

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { setup, ok, done, TESTS } from './lib.mjs';
 import { NETZ, KM, unpackRivers, pickRivers, osmRivers, toSeg, kmOf } from '../src/core/fluesse.js';
 import { FLUESSE } from '../src/core/fluss_daten.js';
-import { FLUSS, riverWidth, placeRivers } from '../src/core/fluss_modell.js';
+import { FLUSS, riverWidth, placeRivers, blueRivers } from '../src/core/fluss_modell.js';
 import { fetchNaturalEarth, parseWater } from '../src/core/data.js';
 import { buildModel } from '../src/core/model.js';
 import { reportOf, projectFile, makeStlFiles } from '../src/core/export.js';
@@ -120,6 +120,14 @@ const wege = (list) => parseWater({ elements: list.map(([art, pts, name], i) => 
 console.log('\nBreite');
 ok(riverWidth(0, 1) === 0.6 && Math.abs(riverWidth(0.7, 1) - 1.2) < 1e-9 && riverWidth(3, 1) === riverWidth(0.7, 1) && riverWidth(0.2, 1) > 0.8 && riverWidth(0, 0.6) === FLUSS.MIN, 'an der Quelle schmal, zur Mündung breiter, nie unter 0,6 mm');
 
+console.log('\nFarbe');
+{
+  // Der Hauptfluss läge erst ab dem vierten Punkt tief genug, der Nebenfluss mündet schon am dritten
+  const fluss = (pts, bed) => ({ pts, bed, u: pts.map((_, i) => i / 10), w: pts.map(() => 1), z: bed, cut: bed, land: pts.map(() => 1), end: true });
+  const h = fluss([[0, 0], [2, 0], [4, 0], [6, 0], [8, 0]], [3, 2.6, 2.3, 1.9, 1.5]), nf = fluss([[4, 4], [4, 2], [4, 0]], [2.5, 2, 1.95]), hoch = fluss([[20, 0], [22, 0]], [5, 4]), B = blueRivers([h, nf, hoch], 2);
+  ok(B.lines.length === 2 && B.lines[0].pts[0][0] === 4 && B.lines[1].pts.length === 2 && blueRivers([h, hoch], 2).lines[0].pts[0][0] === 6, 'wo ein blauer Nebenfluss mündet, ist auch der Hauptfluss blau');
+}
+
 // ---------------------------------------------------------------- Modell: ein Tal, das nach Osten fällt, mit Seitental
 await setup();
 const C0 = { lat: 47.2, lon: 11.4 }, kx = KM * 1000 * Math.cos(C0.lat * D2R), ky = KM * 1000, ll = (x, y) => [C0.lon + x / kx, C0.lat + y / ky];
@@ -162,6 +170,22 @@ console.log('\nModell: OpenStreetMap, 30 km, mit einem Damm im Tal');
   for (const [art, text, pruef] of [['off', 'aus: keine Flüsse', (r) => !blauVon(r) && !r.meta.rivers], ['carve', 'nur eingetieft: kein Blau, aber eine Rinne', (r) => { const zc = profil(r, linie(W, sohle, -0.3, 0.2, 50)), neben = profil(r, linie(W, (x) => sohle(x) + 0.02 * W, -0.3, 0.2, 50)); const t = zc.map((v, i) => neben[i] - v); r.tief = t.sort((a, b) => a - b)[Math.floor(t.length / 10)]; return !blauVon(r) && r.meta.rivers && r.tief > 0.3; }], ['colorAll', 'bis zur Quelle blau', (r) => !!blauVon(r) && r.meta.riverColor === null]]) {
     const r = buildModel(param(W, { water: { rivers: art } }), dem, water), k = reportOf(r); const gut = pruef(r); ok(k.issues.length === 0 && gut, `${text} (${k.plates[0].swaps} Wechsel${r.tief != null ? `, ${zahl(r.tief, 2)} mm tief und mehr` : ''})`); freeAll();
   }
+}
+
+console.log('\nModell: Mündungstrichter, 100 km');
+{
+  // Meer im Westen, davon ein Trichter 30 km ins Land, der am Ende nur 200 m breit ist (0,3 mm auf der Karte): wie bei der Elbe
+  const W = 100000, km = (x, y) => ll(x * 1000, y * 1000), n = 300, half = 0.62 * W, d = (2 * half) / n, data = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = (-half + (i + 0.5) * d) / 1000, y = (half - (j + 0.5) * d) / 1000; data[j * n + i] = Math.max(0, 3 * (x + 20) + 4 * Math.max(0, Math.abs(y) - 2)); }
+  const dem = { kind: 'grid', epsg: 4326, x0: C0.lon - half / kx, y1: C0.lat + half / ky, dx: d / kx, dy: d / ky, nx: n, ny: n, data, source: 'kuenstlich', label: 'Küste', credits: ['künstliche Testdaten'], look: 3, fine: true, low: 0.01, flat: 0.04 };
+  const land = [km(-20, 70), km(70, 70), km(70, -70), km(-20, -70), km(-20, -2), km(-5, -1), km(10, -0.1), km(10, 0.1), km(-5, 1), km(-20, 2)], fluss = Array.from({ length: 19 }, (_, i) => km(55 - 2.5 * i, 0));
+  // Abstand (mm) zwischen Fluss und Meer: null, wenn beide ein Stück sind oder sich berühren
+  const bau = (ufer, river) => { const r = buildModel(param(W), dem, { source: 'ne10', sea: { land: [[ufer]] }, lakes: [], rivers: [river] }), k = reportOf(r), T = blauVon(r).mesh.decompose(), o = { weg: T.length < 2 ? 0 : T[0].minGap(T[1], 40), teile: T.length, fehler: k.issues.length, blau: r.meta.riverColor && r.meta.riverColor.colored }; freeAll(); return o; };
+  const u = fluss.map((_, i) => 0.3 + i * 0.025), a = bau(land, { pts: fluss, u, end: true, sea: true }), ohne = bau(land, { pts: fluss, u });
+  ok(a.weg < 0.02 && a.teile < 3 && !a.fehler && a.blau > 40 && ohne.weg > 2, `der Fluss läuft durch den Trichter bis ins Meer (Abstand ${zahl(a.weg, 2)} mm, ohne Verlängerung ${zahl(ohne.weg, 1)} mm; ${a.blau} % blau)`);
+  // Kein Wasser in den Daten (die ganz großen Karten haben eine grobe Küste): geradeaus zum Meer
+  const g = bau([km(-20, 70), km(70, 70), km(70, -70), km(-20, -70)], { pts: [...fluss, km(-17, 0)], u: [...u, 0.9], end: true, sea: true });
+  ok(g.weg < 0.02 && g.teile < 3 && !g.fehler, `endet er kurz vor einer groben Küste, wird er bis dorthin verlängert (Abstand ${zahl(g.weg, 2)} mm)`);
 }
 
 console.log('\nModell: Natural Earth, 100 km, die Linien liegen neben dem Tal');

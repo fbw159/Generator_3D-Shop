@@ -36,7 +36,7 @@ import { terrainStats, autoRelief, bumpShare, belowSea, BELOW, lavaNear, lavaLin
 import { ZONEN, LOOK, northCap, bands, zoneFeatures, pickZones, mixedLayers } from './zonen.js';
 import { EINLAGE, smoothPath, insertShapes, insertSolid } from './einlage.js';
 import { waveField, LOOK_WAVES } from './wellen.js';
-import { placeRivers, riverWidth, taperContours, layBeds, blueRivers, carveRivers } from './fluss_modell.js';
+import { placeRivers, reachSea, riverWidth, taperContours, layBeds, blueRivers, carveRivers } from './fluss_modell.js';
 import { KLAMMER, POCKET_BASE, SCREW_Y, cleanPlay, clipSpots, hangerSpots, pocketsOf, pocketLevels, pocketsAt, clipSolid, hangerSolid, rowOf } from './klammer.js';
 import { trackStats, statLines } from './gpx.js';
 
@@ -380,7 +380,7 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     return out;
   };
   const minArea = Math.max(0.8, 6 * c * c);
-  let seaCS = G.empty2(), seaNote = '', seaOk = !!(p.water.sea && water.source);
+  let seaCS = G.empty2(), seaNote = '', seaOk = !!(p.water.sea && water.source), seaAll = null; // seaAll: samt Stellen, die zu schmal sind
   if (p.water.sea && water.sea) {
     if (water.sea.coast) {
       const ways = [];
@@ -402,7 +402,8 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
       }
       seaCS = G.diff2(boxCS, G.union2(parts));
     }
-    seaCS = G.clean2(G.opened(G.inter2(seaCS, boxCS), Math.min(0.8, 2 * c)), minArea);
+    seaAll = G.inter2(seaCS, boxCS);
+    seaCS = G.clean2(G.opened(seaAll, Math.min(0.8, 2 * c)), minArea);
     if (!seaCS.isEmpty()) seaNote = 'Meer';
   }
   const lakes = [];
@@ -423,6 +424,11 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     const lines = [], own = water.rivers.filter((rv) => rv.u);
     if (own.length) {
       flow = placeRivers(own.map((rv) => ({ ...rv, pts: rv.pts.map(([lon, lat]) => [nearLon(lon, p.center.lon), lat]) })), { toMM: (lon, lat) => proj.toMM(lat, lon), box, g, elev, scale, free: water.source !== 'osm' });
+      if (!seaCS.isEmpty()) {
+        const sea = new Uint8Array(N), wetOf = () => { const w = new Uint8Array(N); rasterize(G.offset2(seaAll, 0.75 * c, 'Round', 8).toPolygons(), g, w, 1); rasterize(seaAll.toPolygons(), g, w, 2); return w; };
+        rasterize(seaCS.toPolygons(), g, sea, 1);
+        reachSea(flow, { sea, wetOf, g, span: p.groundWidth * scale });
+      }
       for (const r of flow) r.w = r.u.map((u) => riverWidth(u, p.water.riverWidth, r.k));
     }
     for (const rv of water.rivers) {
@@ -621,6 +627,11 @@ export function buildModel(pIn, dem, water, progress = () => {}, track = null, o
     if (p.water.rivers === 'color') {
       blue = blueRivers(flow, p.frame.enabled ? Zf : base + LIFT + 2);
       for (const lk of lakes) if (lk.plain && blue.lines.length && lk.z <= blue.z + 1e-6) lk.plain = false; // in diesen Schichten liegt ohnehin Blau
+      // Seen, in die ein blauer Fluss mündet oder durch die er fließt, gehören dazu
+      for (const r of blue.lines) for (const q of r.pts) {
+        const i = Math.round((q[0] - g.x0) / c), j = Math.round((q[1] - g.y0) / c), l = i < 0 || j < 0 || i >= nx || j >= ny ? 0 : label[j * nx + i];
+        if (l > 2 && lakes[l - 3].plain) lakes[l - 3].plain = false;
+      }
       if (water.source !== 'osm' && p.slots.water !== p.slots.land) {
         flow = blue.lines;
         riverCS = flow.length ? G.inter2(riverCS, G.poly2(taperContours(flow), 'NonZero')) : G.empty2();
